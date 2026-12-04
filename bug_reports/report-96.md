@@ -1,10 +1,12 @@
-# report-96: a shared-WAN failover takes 1.3 to 2.5 s of which more than half is dhcpcd's start-up, and the new active node drops replies of flows it just committed
+# report-96 (corrected 2026-12-03, see the note below): a shared-WAN failover takes 1.3 to 2.5 s of which more than half is dhcpcd's start-up, and the new active node drops replies of flows it just committed
 
 - **Status:** open
 - **Found:** 2026-12-03, a field pair on 2.0.59 (shared WAN, keepalived, dhcpcd on a macvlan), three irtt voice probes (20 ms) through the pair: a maintenance failover and failback, a reboot of the active node, a reboot of the other node. Evidence is kept local (`bug_reports/field_irtt/`, not committed: it names the field unit)
 - **Area:** shared WAN (pivot), HA (conntrackd commit)
 - **Requirements:** R-SW-10 to R-SW-12 (the pivot, to be checked), R-HA-12 (conntrackd); a new target for the time to the first forwarded packet needs a decision record
 - **Severity:** medium: every failover costs every flow 1.5 to 2 s, and established TCP flows from the WAN side are dropped for up to a minute afterwards
+
+> **Correction.** Point 1 below is wrong as written. `wan.sh` already installs the address and the default route from the copied lease before it starts dhcpcd (`up()`), so dhcpcd's REQUEST wait is not on the connectivity path: the irtt records show traffic back 0.4 to 0.6 s before the first REQUEST. The outage is 1.1 to 2.0 s; the journals account for about 1.0 s (election, wan0, notify chain) and nothing timestamps the rest. The defect is now: *the time between the route being installed and the first packet passing is not measured*; the next field run captures the taker's `wan0p` (white paper, section 5). Point 2 stands.
 
 ## What happens
 

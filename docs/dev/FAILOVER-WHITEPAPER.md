@@ -16,6 +16,9 @@ A client's gap is from the fault to step 4, and the quality of what comes after 
 
 ## 2. Where the time went: four takeovers on a field pair
 
+> **Correction, 2026-12-03 (owner's question: "we should take [the lease] as fact ... we should not wait").** Sections 2 and 2a call dhcpcd's wait before its first REQUEST "the" gap. That is wrong. `wan.sh` already takes the copied lease as fact: in `up()` it adds the address and the default route from the lease env at once (`ip addr replace`, `ip route replace default ... metric 10`, `lease=copied`) *before* it starts dhcpcd, which only confirms the lease (`-b`, no waiting). The `dhcpcd: adding default route` lines in the journal are dhcpcd re-adding a route that is already there, not the moment connectivity returned. The irtt records agree: traffic came back 0.4 to 0.6 s *before* dhcpcd's first REQUEST in all three probed failovers. What the journal does show is that address and route are in place about 1.0 s after the fault (election 0.4 to 0.6 s, wan0 added, notify chain); the probes show 1.1 to 2.0 s of outage. **The remaining 0.1 to 1 s is between "route installed" and "first packet through" and nothing in the journals timestamps it.** Candidates: the ISP side learning the shared MAC on a new port and the gateway's ARP, a lease binding the ISP checks on the port, the kernel's neighbour entry. The next run must capture it (section 5).
+
+
 Journals of both nodes, UTC, 20 ms irtt probes through the pair. "To route" is from the fault (or the priority-0 advert) to the default route in the kernel.
 
 | Takeover | Cause | Taken by | Election | wan0 added | dhcpcd start to REQUEST | To route | Probe outage |
@@ -69,7 +72,7 @@ The field figures of section 2 are election plus 1.0 to 2.1 s. Replacing keepali
 
 ## 4. What changes
 
-1. **The address and route before the REQUEST.** On a pivot with `lease=copied` the node holds a valid lease from the old master; adding the address and the default route at once, and letting dhcpcd renew behind them, removes the wait. The target is to-route at the election time plus a few tens of milliseconds, 0.5 to 0.7 s for a keepalived pair. Needs a decision record and a rig block that probes with irtt (the `f_irtt_verify` block of phase F already has the probe; the limit moves from the 45 s of today to a measured number).
+1. ~~**The address and route before the REQUEST.**~~ Already done by `wan.sh` (see the correction under section 2); what is open is the unmeasured 0.1 to 1 s after the route is in. The text below is kept as written. On a pivot with `lease=copied` the node holds a valid lease from the old master; adding the address and the default route at once, and letting dhcpcd renew behind them, removes the wait. The target is to-route at the election time plus a few tens of milliseconds, 0.5 to 0.7 s for a keepalived pair. Needs a decision record and a rig block that probes with irtt (the `f_irtt_verify` block of phase F already has the probe; the limit moves from the 45 s of today to a measured number).
 2. **`wan0` as part of the election, not after it.** The macvlan is added by keepalived's notify; creating it ahead of time on the backup (with the same MAC, link down) is the way to cut the 0.04 to 0.18 s and to remove the difference between nodes. Decision record needed: two nodes with the same MAC up at once is the danger.
 3. **Flows that were open.** Find why committed entries drop replies (`nf_conntrack_tcp_be_liberal`, the commit order against the GARP) on the KVM bed first.
 4. **Per-node timing in the field.** Keep the journal and the irtt probe of every failover test, and add the priority skew to the report so that the node's rank is not mistaken for a node's slowness. A repeat of the field test with each node as the taker three times would settle whether dmzd-1 is slower in itself.
@@ -87,5 +90,7 @@ With 2.1.1 or later (R-CLI-100), on each node before the test and after it:
     sudo dmzctl diag stop --out $(hostname)-failover.tar.gz     # the whole journal of the window, the kernel, the previous boot, HA and network state
 
 or in one command afterwards: `sudo dmzctl diag --since 5m --until now --out FILE` (`--anonymize` strips identities). Times in the journal files are UTC with microseconds, so the two nodes' files line up. Run `dmzctl ha rate-reset` first if two role changes have happened in the last three minutes. Do three failovers per node as taker, so that the spread of one node is visible.
+
+For the open question above, also capture the taker's WAN underlay during the failover: `sudo tcpdump -i wan0p -nn -e -w $(hostname)-wan.pcap 'arp or icmp or udp port 2112 or port 67 or port 68'` on both nodes (about 60 s), started before the failover. The first outbound packet, the gateway's ARP exchange and the gratuitous ARPs say where the time goes.
 
 Before 2.1.1, by hand: `journalctl --utc -o short-precise --since "<local start>" --until "<local end>"` (journalctl reads `--since` in the node's *local* zone even with `--utc`).
