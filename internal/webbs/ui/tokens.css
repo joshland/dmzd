@@ -1,0 +1,146 @@
+/* dmzd — generated from tokens.json */
+:root, [data-theme="ice"] {
+  --dz-paper: #d3ebee; /* Page background, the ground everything prints on. Ice is the default theme; Night is for dark-mode users. */
+  --dz-panel: #c2e2e8; /* Flat tinted blocks: cards, the sidebar, table hover. Text on it: dz-ink (9.1:1 ice) or dz-ink-2 (4.8:1 ice). */
+  --dz-panel-2: #e4f4f6; /* The lighter cell: inputs, toasts, code blocks, the active row inside a panel. */
+  --dz-strip: #b3d8e0; /* Deeper tint for decorative vertical strips and skeleton blocks. Never put body text on it. */
+  --dz-rule: #8fb3b8; /* 1px hairlines: table rows, dividers between stats, the light half of tick rules. Decorative only, never a control border and never text. */
+  --dz-dots: #9ec4ca; /* Dot-grid fields (dz-dots, empty states, the cover). Pattern only. */
+  --dz-ink: #25373a; /* Text, display type, heavy rules, control borders, the primary button fill. 10.0:1 on dz-paper (ice), 14.2:1 (night). */
+  --dz-ink-2: #4a6266; /* Secondary text: micro labels, IPs, timestamps, captions, index numbers. 5.2:1 on dz-paper, 4.8:1 on dz-panel (ice). Never for anything clickable. */
+  --dz-on-ink: #d3ebee; /* Text and icons on a dz-ink or dz-alert fill (primary and danger buttons, the active nav item, the offline bar). */
+  --dz-signal: #f8f82c; /* Signal yellow. Means 'look here': pending changes, the apply banner, the build ticket, the checked toggle, the one edge band on the shell. A fill only, never text or a thin line. Text on it is dz-on-signal (12.7:1). On Ice it has almost no lightness difference from the paper, so a yellow block always carries ink text, stripes or a border. */
+  --dz-on-signal: #1e2c2f; /* Text, stripes and barcodes on a dz-signal fill, in both themes. */
+  --dz-alert: #a52f0c; /* Blocked, error, offline. The X marker, error text (5.6:1 on paper ice), the danger button and offline bar fill (with dz-on-ink text). Never decoration. */
+  --dz-go: #136b45; /* Allowed, healthy, online, protected. Square markers and status words (5.3:1 on paper ice). Never buttons or large fills. */
+  --dz-tag: #a8287a; /* The pink pass-tier accent. Only for the eyebrow word above a section heading (one per screen at most) and the DMZ zone tag. 5.2:1 on paper (ice). */
+  --shadow-overlay: 4px 4px 0 0 #25373a; /* Hard offset print shadow, no blur. Menus, dialogs and toasts only. */
+}
+[data-theme="night"] {
+  --dz-paper: #111a1c;
+  --dz-panel: #18252a;
+  --dz-panel-2: #203036;
+  --dz-strip: #22343a;
+  --dz-rule: #3a5257;
+  --dz-dots: #2e4449;
+  --dz-ink: #d3ebee;
+  --dz-ink-2: #94afb3;
+  --dz-on-ink: #111a1c;
+  --dz-alert: #ff8a5c;
+  --dz-go: #5ed49a;
+  --dz-tag: #f28ccd;
+  --shadow-overlay: 4px 4px 0 0 #000000;
+}
+:root {
+  --space-1: 4px; /* Marker-to-word gap in status tags. */
+  --space-2: 8px; /* Label to control; icon to text; the dot-grid pitch. */
+  --space-3: 12px; /* Gap between buttons; padding under a card head rule. */
+  --space-4: 16px; /* Table cell horizontal padding; gap inside the page header. */
+  --space-5: 24px; /* Card padding; grid gutter. */
+  --space-6: 32px; /* Between page sections. */
+  --space-7: 40px; /* Page padding. */
+  --space-8: 64px; /* Empty-state padding; the gap above the page title. */
+  --radius-0: 0px; /* Everything. dmzd is square: buttons, inputs, cards, tags, toggles, status markers. No rounded corners anywhere. */
+  --stroke-hair: 1px; /* dz-rule hairlines between rows and stats. */
+  --stroke-bold: 2px; /* Ink borders on buttons, inputs, the id box and toggles; table header rule. */
+  --stroke-heavy: 8px; /* The ink bar under a page title. One per page. */
+  --font-display: Saira, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Barlow, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-text-hero: 500 120px/0.9 var(--font-display); /* The product name on the login screen and the cover. Nowhere else. */
+  --text-text-title: 500 64px/60px var(--font-display); /* Page title, one per page, sitting on the heavy ink bar (dz-head). */
+  --text-text-heading: 500 30px/34px var(--font-display); /* Section headings and dialog titles. */
+  --text-text-stat: 500 48px/48px var(--font-display); /* Big numbers in stat tiles and the id box. Tabular figures. */
+  --text-text-body: 400 15px/22px var(--font-sans); /* Body copy, table cells, event lines. */
+  --text-text-strong: 600 15px/22px var(--font-sans); /* Row names, toast titles, nav labels. */
+  --text-text-section: 700 13px/16px var(--font-sans); /* Card titles and index-list titles. Always uppercase (CSS text-transform; write the source text in sentence case). */
+  --text-text-button: 700 13px/16px var(--font-sans); /* Button labels. Uppercase via CSS. */
+  --text-text-index: 700 13px/16px var(--font-sans); /* Index numbers in front of list rows, nav items and card titles. Color dz-ink-2. */
+  --text-text-micro: 700 11px/14px var(--font-sans); /* Micro labels on rules, stat labels, form labels, table headers. Uppercase via CSS. Never smaller than 11px. */
+  --text-text-caption: 500 13px/18px var(--font-sans); /* Captions, hints, relative times. Color dz-ink-2. */
+  --text-text-mono: 400 13px/20px var(--font-mono); /* IPs, ports, MAC addresses, log detail lines, countdowns. */
+}
+.text-hero {
+  font-family: var(--font-display);
+  font-size: 120px;
+  line-height: 0.9;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+.text-title {
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 60px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+.text-heading {
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.text-stat {
+  font-family: var(--font-display);
+  font-size: 48px;
+  line-height: 48px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.text-body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.text-strong {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.text-section {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.text-button {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.text-index {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.text-micro {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.text-caption {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.text-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
