@@ -89,14 +89,30 @@ type vipSpec struct{ cidr, dev string }
 
 var vipList []vipSpec
 
+func linkUp(name string) bool {
+	ifc, err := net.InterfaceByName(name)
+	return err == nil && ifc.Flags&net.FlagUp != 0 && ifc.Flags&net.FlagRunning != 0
+}
+
+// carrierDown (the carrier rule of docs/spec/ha-elector.md): a VIP device without carrier, or every heartbeat interface without carrier (one heartbeat interface that is up keeps a
+// path to the peer, so a master whose HA link alone is down stays master while the segment heartbeat is heard; with no heartbeat
+// interface left it cannot learn that the peer took over, and leaves the VIPs as keepalived's FAULT does).
 func carrierDown() bool {
 	for _, v := range vipList {
-		ifc, err := net.InterfaceByName(v.dev)
-		if err != nil || ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagRunning == 0 {
+		if !linkUp(v.dev) {
 			return true
 		}
 	}
-	return false
+	any := false
+	for _, name := range strings.Split(*hb, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			any = true
+			if linkUp(name) {
+				return false
+			}
+		}
+	}
+	return any
 }
 
 func readInputs() elector.Inputs {
