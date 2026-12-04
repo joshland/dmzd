@@ -94,3 +94,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-94](report-94.md) | An apply on a node whose `inet dmz` table is gone loads the hold ruleset and never the main one | fixed in 2.0.65 (rig proof: run 1200) |
 | [report-95](report-95.md) | On Fedora the rollback of a first apply keeps `table inet dmz` loaded; a failed bird.service stays failed after `routing:` is dropped | fixed in 2.0.66 (rig proof: run 1199, 1200) |
 | [report-96](report-96.md) | A shared-WAN failover takes 1.3 to 2.5 s of which more than half is dhcpcd's start-up, and the new active node drops replies of flows it just committed | open |
+| [report-97](report-97.md) | A data race between the guard's reload (SIGHUP) and its tick on the WAN device name | fixed in 2.1.2 |

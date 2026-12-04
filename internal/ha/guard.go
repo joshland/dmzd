@@ -114,6 +114,7 @@ type Guard struct {
 	LeaseProbe func(o Obs, phase string) *LeaseView
 
 	mu           sync.Mutex
+	wanName      atomic.Value // string: cfg.WANName for wanPresent, which runs outside mu (Reload writes cfg under it)
 	cfg          Config
 	secret       []byte
 	machine      *Machine
@@ -152,6 +153,7 @@ type Guard struct {
 // the takeback state file (R-SW-15).
 func NewGuard(cfg Config, secret []byte, clock Clock, sys System) *Guard {
 	g := &Guard{Clock: clock, Sys: sys, Spawn: func(f func()) { go f() }, cfg: cfg, secret: secret}
+	g.wanName.Store(cfg.WANName)
 	g.replay = NewReplay(clock.Now)
 	resume := g.vrrp() == "MASTER" && g.wanPresent() // /run is tmpfs: a boot never resumes
 	g.machine = NewMachine(clock.Now(), cfg.Settings, nil, resume)
@@ -197,7 +199,8 @@ func (g *Guard) vrrp() string {
 }
 
 func (g *Guard) wanPresent() bool {
-	return g.Sys.Exists("/sys/class/net/" + g.cfg.WANName)
+	name, _ := g.wanName.Load().(string)
+	return g.Sys.Exists("/sys/class/net/" + name)
 }
 
 // noLease is true in a VIP pair: nothing to copy (R-HA-33).
@@ -871,6 +874,7 @@ func (g *Guard) Reload(cfg Config, key []byte) (changed []string, err error) {
 	g.mu.Lock()
 	oldBind := [3]string{g.cfg.HAAddr, strconv.Itoa(g.cfg.SyncPort), string(g.secret)}
 	g.cfg, g.secret = cfg, key
+	g.wanName.Store(cfg.WANName)
 	changed = g.machine.Reconfigure(cfg.Settings)
 	if dc, err := cfg.Damping.effective(); err != nil {
 		g.Sys.Log("reload: the damping settings are refused, the running ones stay: " + err.Error())
