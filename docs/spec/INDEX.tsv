@@ -362,7 +362,7 @@ R-ELECT-6	ELECT	planned	Priority is the arithmetic of R-HA-5, unchanged, so ever
 R-ELECT-7	ELECT	planned	Advertisement. Each heartbeat frame on every path carries the sender's state, effective ...		0	none
 R-ELECT-8	ELECT	planned	Preemption. With ha.preempt: true the higher effective priority takes MASTER from a ...		0	none
 R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter in /var/lib/dmz/ha/epoch (0600), raised ...		0	none
-R-ELECT-10	ELECT	planned	Fencing with the witness. When a witness is configured (../contracts/ha-lease.md section 8, ...	Q-LEASE-1,Q-LEASE-8	0	none
+R-ELECT-10	ELECT	planned	Fencing with the witness: an optional enhancement. The witness is never required: ...	Q-LEASE-1,Q-LEASE-8	0	none
 R-ELECT-11	ELECT	planned	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		0	none
 R-ELECT-12	ELECT	planned	VIPs are added and removed through netlink, in the order R-HA-4 gives ...		0	none
 R-ELECT-13	ELECT	planned	Ownership is a kernel lease. The elector adds each VIP with a ...		0	none
