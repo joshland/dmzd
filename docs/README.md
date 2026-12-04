@@ -82,6 +82,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 16 | [dev/SECURITY-PLANS.md](dev/SECURITY-PLANS.md) | Plan (not built): IDS/IPS (Suricata first) and other hardening ideas |
 | 17 | [dev/FUTURE-PLANS.md](dev/FUTURE-PLANS.md) | Ideas for later: wireless on dmzd devices; split-ha (the owner brings the manual configuration as evidence) |
 | 17a | [dev/SPLIT-HA.md](dev/SPLIT-HA.md) | split-ha: two dedicated nodes each carrying its own VIP slice, each able to carry both (architecture, not built) |
+| 17b | [dev/ELECTOR-TORTURE.md](dev/ELECTOR-TORTURE.md) | How keepalive-dmzd (the native HA elector, R-ELECT) is tortured: the properties, the simulator (built), the lab, the rigs, the keepalived baseline, the catalogue of cases |
 | 17a | [dev/INDEXES.md](dev/INDEXES.md) | The generated indexes of decisions and requirements ([decision/INDEX.tsv](decision/INDEX.tsv), [spec/INDEX.tsv](spec/INDEX.tsv)), `make index`, the rig-coverage gaps |
 | 18 | [dev/CLI-REVIEW.md](dev/CLI-REVIEW.md) | For review (Q-CLI-19): every command today, the proposed task-shaped CLI, ten scenarios before and after |
 

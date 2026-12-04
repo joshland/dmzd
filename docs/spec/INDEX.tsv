@@ -357,28 +357,28 @@ R-ELECT-1	ELECT	planned	dmzd shall offer a native elector as an alternative to t
 R-ELECT-2	ELECT	planned	The control plane shall be IPv6 only: election messages ride the signed ...	Q-HA-39	0	none
 R-ELECT-3	ELECT	planned	The elector shall be opt-in and reversible until its last phase: ha.elector: ...	Q-HA-39	0	none
 R-ELECT-4	ELECT	planned	No behaviour of keepalived that the field or the rig relies on ...		0	none
-R-ELECT-5	ELECT	planned	States are the ones the rest of dmzd already reads (/run/dmz/ha.state, ../contracts/ha-state.md): ...	Q-HA-39	0	none
-R-ELECT-6	ELECT	planned	Priority is the arithmetic of R-HA-5, unchanged, so every number in the ...		0	none
-R-ELECT-7	ELECT	planned	Advertisement. Each heartbeat frame on every path carries the sender's state, effective ...		0	none
-R-ELECT-8	ELECT	planned	Preemption. With ha.preempt: true the higher effective priority takes MASTER from a ...		0	none
-R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter in /var/lib/dmz/ha/epoch (0600), raised ...		0	none
+R-ELECT-5	ELECT	planned	States are the ones the rest of dmzd already reads (/run/dmz/ha.state, ../contracts/ha-state.md): ...	Q-HA-39	0	unit
+R-ELECT-6	ELECT	planned	Priority is the arithmetic of R-HA-5, unchanged, so every number in the ...		0	unit
+R-ELECT-7	ELECT	planned	Advertisement. Each heartbeat frame on every path carries the sender's state, effective ...		0	unit
+R-ELECT-8	ELECT	planned	Preemption. With ha.preempt: true the higher effective priority takes MASTER from a ...		0	unit
+R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter in /var/lib/dmz/ha/epoch (0600), raised ...		0	unit
 R-ELECT-10	ELECT	planned	Fencing with the witness: an optional enhancement. The witness is never required: ...	Q-LEASE-1,Q-LEASE-8	0	none
-R-ELECT-11	ELECT	planned	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		0	none
+R-ELECT-11	ELECT	planned	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		0	unit
 R-ELECT-12	ELECT	planned	VIPs are added and removed through netlink, in the order R-HA-4 gives ...		0	none
-R-ELECT-13	ELECT	planned	Ownership is a kernel lease. The elector adds each VIP with a ...		0	none
+R-ELECT-13	ELECT	planned	Ownership is a kernel lease. The elector adds each VIP with a ...		0	unit
 R-ELECT-14	ELECT	planned	IPv6 VIPs (ha.vip.lan6 and others) use the same mechanism with nodad semantics ...		0	none
 R-ELECT-15	ELECT	planned	On a transition to MASTER, after the VIPs are added, the elector ...		0	none
-R-ELECT-16	ELECT	planned	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		0	none
+R-ELECT-16	ELECT	planned	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		0	unit
 R-ELECT-17	ELECT	planned	The segment, not only the HA link. VRRP notices a partition of ...		0	none
 R-ELECT-18	ELECT	planned	Tracked inputs are read by the elector directly, without the file indirection, ...		0	none
 R-ELECT-19	ELECT	planned	A transition shall do, in this order: persist the epoch (into MASTER), ...		0	none
 R-ELECT-20	ELECT	planned	dmzctl ha status shall show the elector: state, epoch, effective priority and ...		0	none
 R-ELECT-21	ELECT	planned	Authority is the pair's sync key (ha.sync_key_file, ../contracts/ha-guard.md section 2) and the ...		0	none
-R-ELECT-22	ELECT	planned	The elector shall be deterministic under test: a pure function of (state, ...		0	none
+R-ELECT-22	ELECT	planned	The elector shall be deterministic under test (built as internal/ha/elector with its ...		0	unit
 R-ELECT-23	ELECT	planned	keepalived stays as the interop fallback. ha.elector: keepalived is a supported mode ...		0	none
 R-ELECT-24	ELECT	planned	Shared-WAN pairs (ha.wan.shared: true, R-SW) keep keepalived in the first phases: validation ...		0	none
 R-ELECT-25	ELECT	planned	Virtual MAC. ha.vmac: true (default false) gives the VIPs a MAC that ...		0	none
-R-ELECT-26	ELECT	planned	More than two nodes. A group of N nodes (ha.peers, a list; ...		0	none
+R-ELECT-26	ELECT	planned	More than two nodes. A group of N nodes (ha.peers, a list; ...		0	unit
 R-ENR-1	ENR	built	A blob is <prefix><body>: prefix dmz-req1: (request) or dmz-resp1: (response); body = ...		0	unit
 R-ENR-2	ENR	built	Decoding, in order, with these errors (plain text, the caller prefixes them, ...		0	unit
 R-ENR-3	ENR	built	Request object:		0	unit

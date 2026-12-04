@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package elector is the election core of keepalive-dmzd: a pure state machine, a function of (state, event, now) with a caller-supplied
+// monotonic clock. It does no I/O. A host (the guard) feeds it received adverts, ticks and input changes and carries out the actions it returns,
+// in order; the order is part of the contract (the epoch is persisted before the VIPs are added). The simulator in this package's tests drives it
+// through faults the real network produces.
+//
+// The design is in docs/spec/ha-elector.md (planned). This package is not wired into the guard yet.
+package elector
+
+import (
+	"sort"
+	"time"
+)
+
+// State is the VRRP-style state the rest of dmzd already reads.
+type State int
+
+const (
+	Init State = iota
+	Backup
+	Master
+	Fault
+	Stop
+)
+
+func (s State) String() string {
+	return [...]string{"INIT", "BACKUP", "MASTER", "FAULT", "STOP"}[s]
+}
+
+// Priority terms (the arithmetic of the pair's existing priorities: base 150 or 100, maintenance -80, WAN check -60).
+const (
+	MaintWeight = 80
+	WANWeight   = 60
+)
+
+// maxEpochJump bounds how far above its own epoch an advert may claim to be; a larger jump is a corrupt or hostile frame and is dropped.
+const maxEpochJump = 1 << 32
+
+// Config is the static part of a node's election.
+type Config struct {
+	ID             string        // this node's id (its role name)
+	Peers          []string      // every other node of the group
+	Priority       int           // base priority
+	Preempt        bool          // a higher-ranked healthy node takes MASTER from a lower-ranked one
+	PreemptDelay   time.Duration // how long it must have outranked the master before it acts
+	AdvertInterval time.Duration // default 1 s
+	DeadFactor     int           // adverts missed before a peer is dead, default 3
+	StartupGrace   time.Duration // how long a starting node only listens, default three dead intervals
+	Epoch          uint64        // the persisted epoch at start
+}
+
+// Inputs are the tracked conditions the host reads (maintenance file, WAN check, carrier, the role-rate limiter).
+type Inputs struct {
+	Maintenance bool // weight -80, and a MASTER steps down for a healthy better-ranked backup
+	WANDown     bool // weight -60
+	CarrierDown bool // FAULT
+	LimiterHeld bool // the role limiter has tripped: no new transition into MASTER (a yield for safety is still made)
+}
+
+// Advert is what a node tells the others, on every path, inside the signed frame.
+type Advert struct {
+	From     string
+	State    State
+	Priority int // effective; 0 in FAULT
+	Epoch    uint64
+	Preempt  bool
+	Boot     uint64   // random per start of the sender
+	Seq      uint64   // increasing per sender and boot; the same advert carries the same Seq on every path
+	Hears    []string // the peers the sender currently considers alive: how a node learns that its own adverts are not getting through
+}
+
+// Kind of an Action.
+type Kind int
+
+const (
+	ActSend         Kind = iota // send Advert on every path
+	ActPersistEpoch             // write Epoch to the epoch file before anything after it happens
+	ActAddVIPs                  // add the VIPs (with a finite lifetime)
+	ActRefreshVIPs              // extend the VIPs' lifetime
+	ActRemoveVIPs
+	ActAnnounce // gratuitous ARP and unsolicited NA
+	ActNotify   // run the notify chain with State
+)
+
+// Action is one thing the host does, in the order returned.
+type Action struct {
+	Kind   Kind
+	Advert Advert
+	Epoch  uint64
+	State  State
+	Reason string
+}
+
+type peerView struct {
+	last    Advert
+	heard   map[string]time.Duration // per path
+	boot    uint64
+	seq     uint64
+	seqAt   time.Duration // when this Seq was first received
+	stopped bool
+}
+
+type mutation int
+
+const (
+	mutNone         mutation = iota
+	mutNoPersist             // the epoch is not persisted before the VIPs
+	mutNeverDead             // a peer is never declared dead
+	mutNoYield               // a MASTER ignores a higher-ranked MASTER
+	mutNoStall               // a resumed, stalled MASTER keeps its VIPs and its belief
+	mutNoGrace               // no startup grace
+	mutIgnoreEpoch           // contention compares priority only
+	mutNoSeq                 // stale and duplicate adverts are processed
+	mutNoStopAdvert          // a clean stop does not tell the peer
+)
+
+// Machine is one node's elector. Methods are not safe for concurrent use.
+type Machine struct {
+	cfg      Config
+	dead     time.Duration
+	grace    time.Duration
+	state    State
+	epoch    uint64 // the highest epoch seen or taken
+	masterEp uint64 // the epoch this node became MASTER with; what a MASTER advertises and defends
+	persist  uint64 // the epoch last handed out for persisting
+	startAt  time.Duration
+	lastStep time.Duration
+	lastSend time.Duration
+	sent     bool
+	seq      uint64
+	boot     uint64
+	in       Inputs
+	peers    map[string]*peerView
+	outSince time.Duration
+	outing   bool
+	contend  map[string]time.Duration // since when a peer MASTER that does not hear us has been contending
+	mut      mutation                 // test hook: a deliberately broken variant, to prove the suite catches it
+}
+
+// New returns a machine in INIT. boot must differ on every start of the process.
+func New(cfg Config, boot uint64) *Machine {
+	if cfg.AdvertInterval <= 0 {
+		cfg.AdvertInterval = time.Second
+	}
+	if cfg.DeadFactor <= 0 {
+		cfg.DeadFactor = 3
+	}
+	dead := time.Duration(cfg.DeadFactor) * cfg.AdvertInterval
+	if cfg.StartupGrace <= 0 {
+		cfg.StartupGrace = 3 * dead
+	}
+	m := &Machine{cfg: cfg, dead: dead, grace: cfg.StartupGrace, epoch: cfg.Epoch, persist: cfg.Epoch, boot: boot, peers: map[string]*peerView{}, contend: map[string]time.Duration{}}
+	return m
+}
+
+// State, Epoch and Priority report the machine.
+func (m *Machine) State() State  { return m.state }
+func (m *Machine) Epoch() uint64 { return m.epoch }
+
+// Priority is the effective priority: base minus the weights; 0 in FAULT.
+func (m *Machine) Priority() int {
+	if m.state == Fault || m.in.CarrierDown {
+		return 0
+	}
+	p := m.cfg.Priority
+	if m.in.Maintenance {
+		p -= MaintWeight
+	}
+	if m.in.WANDown {
+		p -= WANWeight
+	}
+	return p
+}
+
+// Dead is the dead interval.
+func (m *Machine) Dead() time.Duration { return m.dead }
+
+// VIPLifetime is the kernel lifetime the host gives the VIPs and refreshes on every ActRefreshVIPs. It is one dead interval less one advert
+// interval: the peers declare a silent master dead one dead interval after its last advert, and that advert can be one interval younger than the
+// last refresh, so a lifetime of a full dead interval would let a killed master's VIPs outlive the takeover (found by the simulator).
+func (m *Machine) VIPLifetime() time.Duration { return m.dead - m.cfg.AdvertInterval }
+
+// Start moves INIT to BACKUP (or FAULT with the carrier down) and begins the startup grace.
+func (m *Machine) Start(now time.Duration, in Inputs) []Action {
+	m.in = in
+	m.startAt, m.lastStep = now, now
+	m.state = Backup
+	if m.mut == mutNoGrace {
+		m.grace = 0
+	}
+	var a []Action
+	a = m.evaluate(now, a)
+	a = append(a, m.send(now))
+	return a
+}
+
+// SetInputs applies a change of the tracked conditions.
+func (m *Machine) SetInputs(now time.Duration, in Inputs) []Action {
+	a := m.stall(now, nil)
+	old := m.Priority()
+	m.in = in
+	a = m.evaluate(now, a)
+	if m.Priority() != old || len(a) > 0 {
+		a = append(a, m.send(now))
+	}
+	m.lastStep = now
+	return a
+}
+
+// Shutdown is a clean stop: tell the peers, then give the VIPs up.
+func (m *Machine) Shutdown(now time.Duration) []Action {
+	var a []Action
+	was := m.state
+	m.state = Stop
+	if m.mut != mutNoStopAdvert {
+		a = append(a, m.send(now)) // a fresh Seq, so the peer does not take it for a copy of the last advert
+	}
+	if was == Master {
+		a = append(a, Action{Kind: ActRemoveVIPs, Reason: "stop"})
+	}
+	a = append(a, Action{Kind: ActNotify, State: Stop})
+	m.lastStep = now
+	return a
+}
+
+// Tick advances time: adverts are sent on schedule, a silent peer is noticed, a stalled master yields.
+func (m *Machine) Tick(now time.Duration) []Action {
+	if m.state == Stop {
+		return nil
+	}
+	a := m.stall(now, nil)
+	st, pr := m.state, m.Priority()
+	a = m.evaluate(now, a)
+	if !m.sent || now-m.lastSend >= m.cfg.AdvertInterval || m.state != st || m.Priority() != pr {
+		a = append(a, m.send(now)) // a change of state or priority is told at once, not at the next interval
+	}
+	m.lastStep = now
+	return a
+}
+
+// Recv handles an advert that arrived on a path.
+func (m *Machine) Recv(now time.Duration, path string, adv Advert) []Action {
+	if m.state == Stop || adv.From == m.cfg.ID || !m.isPeer(adv.From) {
+		return nil
+	}
+	a := m.stall(now, nil)
+	v := m.peers[adv.From]
+	if v == nil {
+		v = &peerView{heard: map[string]time.Duration{}}
+		m.peers[adv.From] = v
+	}
+	if m.mut != mutNoSeq && v.boot == adv.Boot && v.seq > 0 {
+		if adv.Seq < v.seq { // reordered or replayed: never believed
+			m.lastStep = now
+			return a
+		}
+		if adv.Seq == v.seq { // the same advert on another path: that path is alive, nothing else is news
+			// ...but only a copy that arrives with the original. A copy of the last advert a dead node sent, replayed later, proves nothing.
+			if now-v.seqAt < m.cfg.AdvertInterval {
+				v.heard[path] = now
+			}
+			m.lastStep = now
+			return a
+		}
+	}
+	if adv.Epoch > m.epoch && adv.Epoch-m.epoch > maxEpochJump {
+		m.lastStep = now
+		return a
+	}
+	v.boot, v.seq, v.seqAt, v.last = adv.Boot, adv.Seq, now, adv
+	v.heard[path] = now
+	v.stopped = adv.State == Stop
+	if adv.Epoch > m.epoch {
+		m.epoch = adv.Epoch
+		if m.epoch > m.persist {
+			m.persist = m.epoch
+			a = append(a, Action{Kind: ActPersistEpoch, Epoch: m.epoch, Reason: "seen"})
+		}
+	}
+	st, pr := m.state, m.Priority()
+	a = m.evaluate(now, a)
+	if m.state != st || m.Priority() != pr {
+		a = append(a, m.send(now))
+	}
+	m.lastStep = now
+	return a
+}
+
+func (m *Machine) isPeer(id string) bool {
+	for _, p := range m.cfg.Peers {
+		if p == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Machine) advert(now time.Duration) Advert {
+	ep := m.epoch
+	if m.state == Master {
+		ep = m.masterEp // not the highest epoch seen: hearing a higher one must not make a stale master look current
+	}
+	return Advert{From: m.cfg.ID, State: m.state, Priority: m.Priority(), Epoch: ep, Preempt: m.cfg.Preempt, Boot: m.boot, Seq: m.seq, Hears: m.liveIDs(now)}
+}
+
+func (m *Machine) send(now time.Duration) Action {
+	m.seq++
+	m.lastSend, m.sent = now, true
+	ad := m.advert(now)
+	return Action{Kind: ActSend, Advert: ad}
+}
+
+// stall: a master that was not run for longer than the dead interval (a frozen process, a paused VM) cannot trust its belief: the peers have
+// declared it dead and may have taken over. It gives the VIPs up before it does anything else and listens for a new grace.
+func (m *Machine) stall(now time.Duration, a []Action) []Action {
+	if m.mut == mutNoStall || m.state == Init || now-m.lastStep <= m.dead {
+		return a
+	}
+	if m.state == Master {
+		m.state = Backup
+		a = append(a, Action{Kind: ActRemoveVIPs, Reason: "stalled"}, Action{Kind: ActNotify, State: Backup, Reason: "stalled"})
+	}
+	m.startAt = now
+	m.outing = false
+	return a
+}
+
+func (m *Machine) alive(v *peerView, now time.Duration) bool {
+	if v.stopped {
+		return false
+	}
+	if m.mut == mutNeverDead {
+		return len(v.heard) > 0
+	}
+	for _, t := range v.heard {
+		if now-t < m.dead {
+			return true
+		}
+	}
+	return false
+}
+
+// outranks is (priority, then the smaller id) of a over b.
+func outranks(ap int, aid string, bp int, bid string) bool {
+	if ap != bp {
+		return ap > bp
+	}
+	return aid < bid
+}
+
+func (m *Machine) liveIDs(now time.Duration) []string {
+	var ids []string
+	for id, v := range m.peers {
+		if m.alive(v, now) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func (m *Machine) evaluate(now time.Duration, a []Action) []Action {
+	if m.state == Stop {
+		return a
+	}
+	if m.in.CarrierDown {
+		if m.state != Fault {
+			if m.state == Master {
+				a = append(a, Action{Kind: ActRemoveVIPs, Reason: "carrier"})
+			}
+			m.state = Fault
+			m.outing = false
+			a = append(a, Action{Kind: ActNotify, State: Fault, Reason: "carrier"})
+		}
+		return a
+	}
+	if m.state == Fault {
+		m.state = Backup
+		m.startAt = now // a node back from FAULT listens before it acts
+		a = append(a, Action{Kind: ActNotify, State: Backup, Reason: "carrier back"})
+	}
+	ids := m.liveIDs(now)
+	for id := range m.contend {
+		if m.state != Master || !contains(ids, id) {
+			delete(m.contend, id)
+		}
+	}
+	switch m.state {
+	case Master:
+		for _, id := range ids {
+			v := m.peers[id]
+			if v.last.State != Master {
+				continue
+			}
+			higher := false
+			if m.mut == mutIgnoreEpoch {
+				higher = outranks(v.last.Priority, id, m.Priority(), m.cfg.ID)
+			} else if v.last.Epoch != m.masterEp {
+				higher = v.last.Epoch > m.masterEp
+			} else {
+				higher = outranks(v.last.Priority, id, m.Priority(), m.cfg.ID)
+			}
+			if higher && m.mut != mutNoYield {
+				m.state = Backup
+				a = append(a, Action{Kind: ActRemoveVIPs, Reason: "peer " + id + " outranks"}, Action{Kind: ActNotify, State: Backup, Reason: "yielded"})
+				return a
+			}
+			// A peer MASTER that does not hear us cannot be made to yield by our adverts (a one-way loss): after one dead interval of that, we
+			// are the one who can hear, so we give way whatever the rank, and the pair has one MASTER instead of two.
+			if !contains(v.last.Hears, m.cfg.ID) {
+				since, ok := m.contend[id]
+				if !ok {
+					m.contend[id] = now
+				} else if now-since >= m.dead && m.mut != mutNoYield {
+					delete(m.contend, id)
+					m.state = Backup
+					a = append(a, Action{Kind: ActRemoveVIPs, Reason: "peer " + id + " cannot hear us"}, Action{Kind: ActNotify, State: Backup, Reason: "one-way"})
+					return a
+				}
+			} else {
+				delete(m.contend, id)
+			}
+		}
+		if m.in.Maintenance {
+			for _, id := range ids {
+				v := m.peers[id]
+				if v.last.State == Backup && outranks(v.last.Priority, id, m.Priority(), m.cfg.ID) {
+					m.state = Backup
+					a = append(a, Action{Kind: ActRemoveVIPs, Reason: "maintenance"}, Action{Kind: ActNotify, State: Backup, Reason: "maintenance"})
+					return a
+				}
+			}
+		}
+		a = append(a, Action{Kind: ActRefreshVIPs})
+	case Backup:
+		var masters, backups []string
+		for _, id := range ids {
+			switch m.peers[id].last.State {
+			case Master:
+				masters = append(masters, id)
+			case Backup:
+				backups = append(backups, id)
+			}
+		}
+		if len(masters) > 0 {
+			if m.cfg.Preempt && !m.in.LimiterHeld && m.Priority() > 0 {
+				all := true
+				for _, id := range masters {
+					v := m.peers[id]
+					if !outranks(m.Priority(), m.cfg.ID, v.last.Priority, id) || !contains(v.last.Hears, m.cfg.ID) {
+						all = false // and a master that does not hear us would not see us take over: no preemption it cannot answer
+					}
+				}
+				if all {
+					if !m.outing {
+						m.outing, m.outSince = true, now
+					}
+					if now-m.outSince >= m.cfg.PreemptDelay {
+						return m.become(now, a, "preempt")
+					}
+					return a
+				}
+			}
+			m.outing = false
+			return a
+		}
+		m.outing = false
+		if now-m.startAt < m.grace || m.in.LimiterHeld || m.Priority() <= 0 {
+			return a
+		}
+		for _, id := range backups {
+			if !outranks(m.Priority(), m.cfg.ID, m.peers[id].last.Priority, id) {
+				return a
+			}
+		}
+		return m.become(now, a, "no live master")
+	}
+	return a
+}
+
+func (m *Machine) become(now time.Duration, a []Action, why string) []Action {
+	m.epoch++
+	m.masterEp = m.epoch
+	m.state = Master
+	m.outing = false
+	if m.mut != mutNoPersist {
+		a = append(a, Action{Kind: ActPersistEpoch, Epoch: m.epoch, Reason: why})
+	}
+	if m.epoch > m.persist {
+		m.persist = m.epoch
+	}
+	return append(a,
+		Action{Kind: ActAddVIPs, Epoch: m.epoch, Reason: why},
+		Action{Kind: ActAnnounce},
+		Action{Kind: ActNotify, State: Master, Reason: why})
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
