@@ -129,6 +129,9 @@ type Guard struct {
 	drift        driftObs // R-HA-34
 	limSaved     []byte
 	prevVRRP     string
+	operatorAt   float64 // when the operator last acted (takeback, the maintenance flag changed): a role change soon after is the operator's (Q-HA-41)
+	maintSeen    bool
+	prevMaint    bool
 	wanMisses    int // consecutive missed WAN gateway pings (Q-HA-34)
 	stopping     atomic.Bool
 	rebind       bool
@@ -456,6 +459,12 @@ func (g *Guard) observe() Obs {
 	if m, ok := g.readStripped(paths.HAMaintFile); ok && m != "" && m != "0" {
 		o.Maint = true
 	}
+	g.mu.Lock()
+	if g.maintSeen && g.prevMaint != o.Maint {
+		g.operatorAt = g.Clock.Now() // Q-HA-41: the operator switched maintenance
+	}
+	g.maintSeen, g.prevMaint = true, o.Maint
+	g.mu.Unlock()
 	if g.LeaseProbe != nil {
 		o.Lease = g.LeaseProbe(o, phase)
 	}
@@ -846,6 +855,7 @@ func (g *Guard) Control(line []byte) []byte {
 			return answer(obj{{"ok", true}, {"message", "takeback counter reset: automatic takeback is armed again"}})
 		}
 		g.mu.Lock()
+		g.operatorAt = now // Q-HA-41
 		ok, msg := g.machine.TakebackCmd(now)
 		g.mu.Unlock()
 		return answer(obj{{"ok", ok}, {"message", msg}})

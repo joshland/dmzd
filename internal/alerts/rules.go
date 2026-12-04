@@ -168,7 +168,7 @@ func HAGuard(cur, prev *metrics.Snapshot) []Cond {
 		case "dmz_ha_guard_alarm":
 			id, subj := label(s, "id"), label(s, "subject")
 			sev := map[string]string{"AL-HA-25": "warning", "AL-HA-30": "critical", "AL-HA-31": "critical"}[id]
-			if sev == "" {
+			if sev == "" || (id == "AL-HA-30" && label(s, "operator") == "1") { // Q-HA-41: only the operator's own role changes tripped it
 				sev = "warning"
 			}
 			out = append(out, Cond{ID: id, Subject: subj, Class: Problem, Severity: sev, Reason: "the HA guard raised " + id + " for " + subj + " (dmzctl ha status, dmzctl doctor)"})

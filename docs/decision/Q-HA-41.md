@@ -1,9 +1,9 @@
 ---
 id: Q-HA-41
 title: "Should a role change the operator caused count toward the AL-HA-30 limiter?"
-status: open
+status: decided
 raised: 2026-12-04
-decided:
+decided: 2026-12-04
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-HA-41: Should a role change the operator caused count toward the AL-HA-30 limiter?
 
-Decision: Not decided.
+Decision: Option B: the limit still counts and trips on every role change; an AL-HA-30 raised only by changes that followed an operator action is a warning.
 
 ## Question
 
@@ -35,8 +35,10 @@ B: the protection stays, the alarm stops crying wolf. A is the cleaner reading o
 
 ## Decision
 
-Not decided.
+Owner (2026-12-04), verbatim: "q-ha-41: B."
+
+Every role change still counts toward the limit and the limit still blocks the automatic takeback. The guard marks a change as the operator's when it follows an operator action by at most 60 s: `dmzctl ha takeback`, or the maintenance flag changing (`failover`, `maintenance on|off`). An AL-HA-30 raised only by such changes carries `operator: true` in the status file, the `operator="1"` label on `dmz_ha_guard_alarm`, and is a warning (doctor `ha.rolerate` a warning too). One automatic change in the window keeps it critical. A change the process did not see (the counter survived a restart) counts as automatic.
 
 ## Actions
 
-- [ ] Spec R-HA-30, the guard, the alert catalogue, a test.
+- [x] Spec R-HA-30, the guard (`operatorAt`, `Damping.onlyOperator`), the alert catalogue, `TestRoleRate_RHA30_OperatorChangesTripAWarning`, `TestHAGuard_ALHA30_OperatorIsAWarning` (this commit).

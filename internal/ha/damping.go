@@ -82,7 +82,8 @@ type Damping struct {
 	flapping map[string]bool // AL-HA-25 raised per path
 	allAlarm bool            // AL-HA-25 raised for "all paths"
 	lim      damp.LimiterState
-	tripped  bool // AL-HA-30 raised
+	tripped  bool      // AL-HA-30 raised
+	changes  []roleChg // the role changes of this process with their cause, to tell an operator's from an automatic one (Q-HA-41)
 	failSafe damp.FailSafe
 }
 
@@ -157,8 +158,21 @@ func (d *Damping) Observe(now float64, in []PathIn) (map[string]damp.View, damp.
 	return out, fs, events
 }
 
-// RecordRoleChange counts a role change seen at now and returns the alarm line when this change tripped the limit (R-HA-30).
-func (d *Damping) RecordRoleChange(now float64) []string {
+// OperatorWindow is how long after an operator's action (a takeback, the maintenance flag changing) a role change counts as the operator's (Q-HA-41).
+const OperatorWindow = 60.0
+
+type roleChg struct {
+	at float64
+	op bool
+}
+
+// RecordRoleChange counts a role change seen at now and returns the alarm line when this change tripped the limit (R-HA-30). operator says the change
+// followed an operator's action: it is counted all the same (the limit still holds), but an alarm raised only by such changes is a warning (Q-HA-41).
+func (d *Damping) RecordRoleChange(now float64, operator bool) []string {
+	d.changes = append(d.changes, roleChg{now, operator})
+	if len(d.changes) > 64 {
+		d.changes = d.changes[len(d.changes)-64:]
+	}
 	var trip bool
 	d.lim, trip = damp.Record(d.cfg.Limiter, d.lim, clockTime(now))
 	if !trip {
@@ -232,9 +246,31 @@ func (d *Damping) Report(now float64) any {
 		alarms = append(alarms, obj{{"id", damp.AlarmFlapping}, {"subject", "all paths"}})
 	}
 	if verdict.Tripped {
-		alarms = append(alarms, obj{{"id", damp.AlarmRoleRate}, {"subject", "role changes"}})
+		al := obj{{"id", damp.AlarmRoleRate}, {"subject", "role changes"}}
+		if d.onlyOperator(now, len(st.Changes)) {
+			al = append(al, kv{"operator", true})
+		}
+		alarms = append(alarms, al)
 	}
 	return obj{{"paths", ps}, {"fail_safe", d.failSafe.Active}, {"rolerate", lv}, {"alarms", alarms}}
+}
+
+// onlyOperator is true when the n changes the limiter holds in its window are all known to this process and all followed an operator's action. A change the
+// process does not know (the counter survived a restart) is an automatic one: the answer errs towards the critical alarm (Q-HA-41).
+func (d *Damping) onlyOperator(now float64, n int) bool {
+	if n == 0 {
+		return false
+	}
+	seen, op := 0, 0
+	for _, c := range d.changes {
+		if now-c.at <= d.cfg.Limiter.Window.Seconds() {
+			seen++
+			if c.op {
+				op++
+			}
+		}
+	}
+	return seen >= n && op == seen
 }
 
 // effective is the parameters in force: the defaults for the zero value, else the configured ones if they can work.
@@ -330,7 +366,7 @@ func (g *Guard) dampObs(o Obs, now float64) (Obs, []string) {
 	// a role change is this node gaining or losing the active role as keepalived reports it
 	if cur := o.VRRP; cur != "" {
 		if g.prevVRRP != "" && (cur == "MASTER") != (g.prevVRRP == "MASTER") {
-			events = append(events, g.damp.RecordRoleChange(now)...)
+			events = append(events, g.damp.RecordRoleChange(now, g.operatorAt > 0 && now-g.operatorAt <= OperatorWindow)...)
 		}
 		g.prevVRRP = cur
 	}

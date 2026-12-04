@@ -404,8 +404,9 @@ func checkGuard(root string) []Finding {
 		Reason  string `json:"reason"`
 		Damping struct {
 			Alarms []struct {
-				ID      string `json:"id"`
-				Subject string `json:"subject"`
+				ID       string `json:"id"`
+				Subject  string `json:"subject"`
+				Operator bool   `json:"operator"`
 			} `json:"alarms"`
 		} `json:"damping"`
 		Clock struct {
@@ -426,7 +427,11 @@ func checkGuard(root string) []Finding {
 			alarms = append(alarms, Finding{Check: "ha.flap", Level: Warn, Alert: a.ID,
 				Text: "flapping: " + a.Subject + " goes down and up repeatedly and is held not-up for decisions (`dmzctl ha status` shows the penalty and the time to reuse)"})
 		case "AL-HA-30":
-			alarms = append(alarms, Finding{Check: "ha.rolerate", Level: Defect, Alert: a.ID,
+			lvl := Defect
+			if a.Operator { // Q-HA-41
+				lvl = Warn
+			}
+			alarms = append(alarms, Finding{Check: "ha.rolerate", Level: lvl, Alert: a.ID,
 				Text: "the role-change rate limit tripped: this node no longer initiates automatic takeback until the cool-down ends or `dmzctl ha rate-reset` (find the cause with `dmzctl ha history`)"})
 		}
 	}

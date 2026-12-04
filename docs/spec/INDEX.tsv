@@ -464,7 +464,7 @@ R-HA-26	HA	planned	Rotation of the pair's shared secrets. dmzctl ha rotate shall
 R-HA-27	HA	built, gap	Failover readiness. dmzctl ha status shall end its facts with a verdict, ...	Q-HA-21,Q-HA-28	5,TestReadiness_RHA27,TestParseConntrackd_RHA27,TestStatus_RCLI26	rig+unit
 R-HA-28	HA	planned	Replication lag. Status and the metrics shall show the lag of the ...	Q-HA-21,Q-LOG-1	0	none
 R-HA-29	HA	built, gap	Role history. notify.sh shall append one JSON line to /run/dmz/ha.history for every ...	Q-HA-21,Q-LOG-1	2,TestHA_RHA29_RoleHistory,TestHistory_RHA29	rig+golden+unit
-R-HA-30	HA	built, gap	Role-change rate limit. After N role changes in M minutes the node ...	Q-HA-16,Q-HA-18,Q-HA-25	9,TestRoleRate_RHA30_TripsAndCoolsDown,TestRoleRate_RHA30_PersistentFlapTrips,TestRoleRate_RHA30_Persists	rig+unit
+R-HA-30	HA	built, gap	Role-change rate limit. After N role changes in M minutes the node ...	Q-HA-16,Q-HA-18,Q-HA-25,Q-HA-41	11,TestRoleRate_RHA30_OperatorChangesTripAWarning,TestHAGuard_ALHA30_OperatorIsAWarning,TestRoleRate_RHA30_TripsAndCoolsDown	rig+unit
 R-HA-31	HA	built, gap	Version skew in a pair. Each node has a pair protocol version ...	Q-APPLY-5,Q-HA-15,Q-HA-19	8,TestCheckWindow_RHA31,TestVersionsDiffer_RHA31,TestPush_RHA31_WindowN_NMinus1	rig+unit
 R-HA-32	HA	built	HA is a schema 2 feature. A schema 1 document with ha.enabled: ...	Q-HA-22,Q-HA-23	2,TestHA_RHA32_QHA23_Schema1Refused,TestHA_RHA32_QHA23_ExamplesRenderSchema2	rig+golden+unit
 R-HA-33	HA	built, gap	The guard in every HA pair. The guard (dmz-ha-guard) shall be the ...	Q-HA-13,Q-HA-14,Q-HA-18,Q-HA-22,Q-HA-28	18,TestBuildConfig_QHA18_VipPairHasAGuard,TestGuard_QHA18_VipPairRunsTheMachine,TestRun_RCLI36_StartupErrors	rig+unit

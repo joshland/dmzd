@@ -292,3 +292,20 @@ func TestUplinkConds_RALERT14(t *testing.T) {
 		t.Errorf("all silent: %+v", c)
 	}
 }
+
+// Q-HA-41: AL-HA-30 raised only by role changes that followed an operator's action (the `operator` label of dmz_ha_guard_alarm) is a warning; without it, critical.
+func TestHAGuard_ALHA30_OperatorIsAWarning(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		s    metrics.Sample
+		sev  string
+	}{
+		{"automatic", smp("dmz_ha_guard_alarm", 1, "id", "AL-HA-30", "subject", "role changes"), "critical"},
+		{"operator", smp("dmz_ha_guard_alarm", 1, "id", "AL-HA-30", "subject", "role changes", "operator", "1"), "warning"},
+	} {
+		got := HAGuard(msnap(smp("dmz_ha_guard_up", 1), tc.s), msnap(smp("dmz_ha_guard_up", 1)))
+		if len(got) != 1 || got[0].ID != "AL-HA-30" || got[0].Severity != tc.sev {
+			t.Errorf("%s: %+v", tc.name, got)
+		}
+	}
+}

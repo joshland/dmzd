@@ -363,3 +363,43 @@ func TestFlapDamping_RHA25_LLPathsAreDampedPerPath(t *testing.T) {
 		t.Fatal("the raw state of the path must stay the truth in ll_paths")
 	}
 }
+
+// TestRoleRate_RHA30_OperatorChangesTripAWarning: Q-HA-41. Four role changes that all followed an operator's action still trip the limiter (the limit holds), but
+// the alarm says so (`operator`), so the alert is a warning; one automatic change among them keeps it a critical alarm.
+func TestRoleRate_RHA30_OperatorChangesTripAWarning(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		op   func(i int) bool
+		want bool
+	}{
+		{"all operator", func(int) bool { return true }, true},
+		{"one automatic", func(i int) bool { return i != 2 }, false},
+		{"none", func(int) bool { return false }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tg := newTestGuard(t, "primary", func(c *Config) { c.Witness = "" })
+			tg.setPaths(true, true)
+			tg.sys.setFile(paths.HAStateFile, "BACKUP\n")
+			tg.guard.prevVRRP = "BACKUP"
+			tg.tick()
+			for i := 0; i < 4; i++ {
+				v := []string{"MASTER", "BACKUP"}[i%2]
+				tg.guard.mu.Lock()
+				tg.guard.operatorAt = 0
+				if tc.op(i) {
+					tg.guard.operatorAt = tg.clock.Now()
+				}
+				tg.guard.mu.Unlock()
+				tg.sys.setFile(paths.HAStateFile, v+"\n")
+				tg.tick()
+			}
+			al := tg.alarms(t)
+			if !strings.Contains(al, `"id":"AL-HA-30"`) {
+				t.Fatalf("the limit must trip whoever caused the changes: %s", al)
+			}
+			if got := strings.Contains(al, `"operator":true`); got != tc.want {
+				t.Errorf("operator flag = %v, want %v: %s", got, tc.want, al)
+			}
+		})
+	}
+}

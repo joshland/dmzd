@@ -47,8 +47,9 @@ type guardStatus struct {
 			Tripped bool    `json:"tripped"`
 		} `json:"rolerate"`
 		Alarms []struct {
-			ID      string `json:"id"`
-			Subject string `json:"subject"`
+			ID       string `json:"id"`
+			Subject  string `json:"subject"`
+			Operator bool   `json:"operator"`
 		} `json:"alarms"`
 	} `json:"damping"`
 	Clock *struct {
@@ -114,7 +115,11 @@ func (s *Source) haGuard(now time.Time, add func(string, float64, ...string)) {
 		add("dmz_ha_rolerate_changes", g.Damping.Rolerate.Changes)
 		add("dmz_ha_rolerate_tripped", b2f(g.Damping.Rolerate.Tripped))
 		for _, a := range g.Damping.Alarms {
-			add("dmz_ha_guard_alarm", 1, "id", a.ID, "subject", a.Subject)
+			if a.Operator { // Q-HA-41: the alarm was raised only by role changes that followed an operator's action
+				add("dmz_ha_guard_alarm", 1, "id", a.ID, "subject", a.Subject, "operator", "1")
+			} else {
+				add("dmz_ha_guard_alarm", 1, "id", a.ID, "subject", a.Subject)
+			}
 		}
 	}
 	if g.Clock != nil {

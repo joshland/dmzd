@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-HA-42](../decision/Q-HA-42.md) | Open | Commit the conntrackd cache in parallel with the WAN pivot, not after it | Option B recommended after a `tcpflows.py` capture shows established TCP flows dropped in the gap, otherwise C |
-| [Q-HA-41](../decision/Q-HA-41.md) | Open | Should a role change the operator caused count toward the AL-HA-30 limiter? | Option B recommended: the limit stays, the alarm is a warning when every counted change was the operator's |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 
 ## Work lists that are not decisions
@@ -29,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-04 | [Q-HA-41](../decision/Q-HA-41.md) | Should a role change the operator caused count toward the AL-HA-30 limiter? | Option B (owner: "q-ha-41: B."): the limit holds; an AL-HA-30 raised only by changes within 60 s of an operator action (takeback, maintenance flag) is a warning |
 | 2026-12-03 | [Q-NET-9](../decision/Q-NET-9.md) | A management and services endpoint | `endpoint[]` (named: oob, mgmt, ...), per node, macvlan with a source policy route first (a namespace when needed), never forwarded, dual stack, address in node.yml and policy in dmzd.yml (`address: endpoint.<name>`), admitted by the hold, metrics may bind to it |
 | 2026-12-03 | [Q-HA-39](../decision/Q-HA-39.md) | An IPv6 control plane for a VIP pair (BGP-unnumbered style) and the all-VIP model | A now (keepalived stays); B the direction (the guard moves the IPv4 VIPs, keepalived eventually eliminated); unnumbered means ND/RFC 8950, not no IPv4; BGP unnumbered later; C a future state |
 | 2026-12-03 | [Q-FW-17](../decision/Q-FW-17.md) | One way to describe a port, bound to an address, in `firewall.ports`; one listing of what is open on an address | Option B: the interface's own address by default (the VIP only when named), the old keys as sugar, `dmzctl ports` configured-only, `--live` later; the meaning of `to: wg` is still open |
