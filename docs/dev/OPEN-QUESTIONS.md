@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-41](../decision/Q-HA-41.md) | Open | Should a role change the operator caused count toward the AL-HA-30 limiter? | Option B recommended: the limit stays, the alarm is a warning when every counted change was the operator's |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 
 ## Work lists that are not decisions
