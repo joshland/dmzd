@@ -414,7 +414,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .seg label:hover { background: var(--dz-panel); }
 .seg input { display: none; }
 .seg label:has(input:checked) { background: var(--dz-ink); color: var(--dz-on-ink); }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-4); align-items: stretch; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }   /* the two cards of a row line up; each row is as tall as its own content */
 details.plan { background: var(--dz-panel); border-top: var(--stroke-bold) solid var(--dz-ink); }
 details.plan > summary { padding: var(--space-3) var(--space-4); font-size: 13px; line-height: 16px; letter-spacing: 0.06em; color: var(--dz-ink); }
 details.plan > summary .mut { margin-left: var(--space-3); font-size: 11px; color: var(--dz-ink-2); }
@@ -450,7 +450,7 @@ label.inl { display: inline-flex; gap: var(--space-2); align-items: center; marg
 /* pair mode (R-WEB-22): this node and the peer told apart by shape, not by hue: this node's head is ink, the peer's is outlined */
 .nodes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .nodes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.nodes.two .grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }   /* a pair: each card its own height; the two nodes' rows hold the same fields */
+.nodes.two .grid { grid-template-columns: minmax(0, 1fr); }
 .nodehead { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-4); background: var(--dz-ink); color: var(--dz-on-ink); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .nodehead .mut { color: var(--dz-on-ink); font-weight: 500; letter-spacing: 0; text-transform: none; font-family: var(--font-mono); }
 .col.b .nodehead { background: var(--dz-panel-2); color: var(--dz-ink); border: var(--stroke-bold) solid var(--dz-ink); }
