@@ -20,6 +20,8 @@ import subprocess
 import sys
 import time
 
+import irttblocks as IB
+import irttflow as IF
 import suite_b as B
 import suite_m as MS
 import suitelib as L
@@ -51,6 +53,7 @@ def f_iperf_srv(ctx):
     t, n = ctx.t, ctx.node
     if n not in CLIENTS:
         return
+    IB.start_server(ctx, f"{ctx.phase}.irtt.server.{n}")      # the fixed-rate UDP probes of f_flows (irttflow.py), beside the iperf3 flows
     L.sh("pkill -x iperf3 2>/dev/null; sleep 1", timeout=30)
     ports = [PORT[s] for s in CLIENTS if s != n]
     for p in ports:
@@ -73,8 +76,13 @@ def f_flows(ctx):
             os.remove(path)
         cmd = ["iperf3", "-c", IP[dst], "-p", str(PORT[n]), "-t", str(FLOW_SECONDS), "-i", "1", "-J", "--logfile", path]
         started.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
+    if IF.binary():
+        # the failover's cost in packets: a voice and a game stream to each other client, for as long as the iperf3 flows, one record per pair at the end
+        for profile in IF.PROFILES:
+            started += IB.start_probes(ctx, CLIENTS, IP, os.path.join(FLOW_DIR, "irtt-" + profile), profile, FLOW_SECONDS)
     ctx.data["flows"] = started
-    t.rec(f"{ctx.phase}.flows.{n}", "PASS" if len(started) == 2 else "FAIL", f"{n} started {len(started)} flows ({FLOW_SECONDS} s each) to {[d for d in CLIENTS if d != n]}")
+    want = 2 + (2 * len(IF.PROFILES) if IF.binary() else 0)
+    t.rec(f"{ctx.phase}.flows.{n}", "PASS" if len(started) == want else "FAIL", f"{n} started {len(started)} flows ({FLOW_SECONDS} s each) to {[d for d in CLIENTS if d != n]}: iperf3 and {'irtt ' + '+'.join(IF.PROFILES) if IF.binary() else 'no irtt (no binary)'}")
 
 
 def f_settle(ctx):
@@ -170,6 +178,17 @@ def f_verify(ctx):
         t.rec(f"{ctx.phase}.flow.{n}-{dst}", "PASS" if ok else "FAIL", detail + (f"; iperf3 said: {err}" if err else ""))
 
 
+def f_irtt_verify(ctx):
+    """The packet-level cost of the failover, per pair and profile: the longest outage in milliseconds (the number keepalived's baseline and keepalive-dmzd
+    are compared on), loss by direction, duplicates, late packets, rtt and jitter. Judged against the same silence limit as the iperf3 flows; the figures are the finding."""
+    t, n = ctx.t, ctx.node
+    if n not in CLIENTS or not IF.binary():
+        return
+    limits = {"max_outage_ms": GAP_LIMIT[mode_of(ctx)] * 1000}
+    for profile in IF.PROFILES:
+        IB.verify(ctx, f"{ctx.phase}.irtt.{profile}", CLIENTS, IP, os.path.join(FLOW_DIR, "irtt-" + profile), profile, limits, FLOW_SECONDS + 240)
+
+
 def f_doctor(ctx):
     t, n = ctx.t, ctx.node
     if n not in MASTERS.values():
@@ -229,6 +248,7 @@ def blocks_for(phase):
         Block(f"{phase.lower()}-settle2", {n: f_settle for n in list(MS.DUTS) + CLIENTS}, timeout=SETTLE_SECONDS + 300),
         Block(f"{phase.lower()}-handshakes", {n: f_handshakes for n in MASTERS.values()}, timeout=300),
         Block(f"{phase.lower()}-verify", {n: f_verify for n in CLIENTS}, timeout=FLOW_SECONDS + 900),
+        Block(f"{phase.lower()}-irtt", {n: f_irtt_verify for n in CLIENTS}, timeout=FLOW_SECONDS + 900),
         Block(f"{phase.lower()}-acct1", {n: f_acct_after for n in list(MS.DUTS)}, timeout=180),
         Block(f"{phase.lower()}-doctor", {n: f_doctor for n in MASTERS.values()}, timeout=300),
         Block(f"{phase.lower()}-harness", {"cliw": MS.m_harness}, timeout=300),
@@ -244,5 +264,6 @@ def blocks():
 def cleanup(node, t):
     if node in CLIENTS:
         L.sh("pkill -x iperf3 2>/dev/null; rm -rf " + FLOW_DIR, timeout=30)
-        t.rec("cleanup.iperf", "PASS", "iperf3 stopped")
+        IB.stop()
+        t.rec("cleanup.iperf", "PASS", "iperf3 and irtt stopped")
     return MS.cleanup(node, t)

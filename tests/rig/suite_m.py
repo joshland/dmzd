@@ -39,6 +39,8 @@ import rigcfg
 import rigtime
 import suite_b as B
 import suite_x as X
+import irttblocks as IB
+import irttflow as IF
 import suitelib as L
 from suitelib import Block
 import mesh as M
@@ -653,8 +655,43 @@ def setup_blocks(v6=False):
                   Block("m-harness", {"cliw": m_harness}, timeout=300)]
 
 
+IRTT_DIR = "/var/tmp/m-irtt"
+IRTT_SECONDS = 60
+IRTT_IP = {n: v[0] for n, v in CLIENT_LAN.items()}
+
+
+def m_irtt_server(ctx):
+    """irtt servers on the three clients: the steady-state probes below run between every pair of sites, through the site-to-site tunnels."""
+    IB.start_server(ctx, f"M.irtt.server.{ctx.node}")
+
+
+def m_irtt(profile):
+    def run(ctx):
+        """Every client probes both others with a fixed-rate two-way UDP stream (voice 20 ms/172 B, game 16 ms/96 B) for 60 s; loss, outage, rtt and jitter
+        against the steady-state limits (irttflow.STEADY). The numbers are in every result's detail."""
+        if not IB.have_irtt(ctx, f"M.irtt.{profile}.{ctx.node}"):
+            return
+        procs = IB.start_probes(ctx, list(CLIENT_LAN), IRTT_IP, IRTT_DIR, profile, IRTT_SECONDS)
+        for p in procs:
+            try:
+                p.wait(timeout=IRTT_SECONDS + 60)
+            except Exception:  # noqa: BLE001
+                p.kill()
+        IB.verify(ctx, f"M.irtt.{profile}", list(CLIENT_LAN), IRTT_IP, IRTT_DIR, profile, IF.STEADY[profile], 30)
+    return run
+
+
+def irtt_blocks():
+    """The jitter and latency phase of the mesh: steady-state voice and game streams between all three sites."""
+    c = ("cli1", "cli2", "sa-cli")
+    return [Block("m-irtt-server", {n: m_irtt_server for n in c}, timeout=180),
+            Block("m-irtt-voice", {n: m_irtt("voice") for n in c}, timeout=IRTT_SECONDS + 300),
+            Block("m-irtt-game", {n: m_irtt("game") for n in c}, timeout=IRTT_SECONDS + 300)]
+
+
 def blocks():
-    return setup_blocks(v6=True)
+    b = setup_blocks(v6=True)
+    return b[:-1] + irtt_blocks() + b[-1:]       # the harness block stays last
 
 
 def cleanup(node, t):
@@ -664,6 +701,9 @@ def cleanup(node, t):
             L.DUT(node, t).rollback()
         else:
             t.skip("cleanup", "no rollback script: nothing was applied")
+    if node in CLIENT_LAN:
+        IB.stop()
+        L.sh("rm -rf " + IRTT_DIR, timeout=30)
     if node in V6_CLIENTS:
         L.sh(f"ip -6 addr del {M.V6_ROUTE_TARGET[SITE_OF_CLIENT[node]]}/128 dev lo")      # the static route's destination host (m-v6route-prep)
     if node == "sa-isp":

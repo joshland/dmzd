@@ -95,6 +95,15 @@ existing report reader works. Needs the owner's go per run (shared rig, RIG-ACCE
 - Rig smoke (tier 3) on every merge to master; full (tier 4) nightly; tier 5 weekly or on demand.
 - A failing tier stops the later ones; a flaky check is quarantined with a bug report, never retried silently.
 
+## irtt probes: jitter and latency through the pairs and the tunnels (`tests/rig/irttflow.py`, `irttblocks.py`)
+
+Steady-state, jitter- and latency-sensitive two-way UDP streams, the kind a game or a voice call is: [irtt](https://github.com/heistp/irtt) sends a fixed-rate stream and records every packet. Two profiles: **voice** (20 ms, 172 bytes, G.711) and **game** (16 ms, 96 bytes, a 60 Hz tick). irtt is built by `dmzd_build.py` into the rig tarball (pinned `IRTT_VERSION`, a build failure is a warning) and installed to `/usr/bin` on every node; a node without it SKIPs the probes.
+
+- **Phase M** (the mesh, `suite_m.py`): blocks `m-irtt-server`, `m-irtt-voice`, `m-irtt-game`. Every client probes both others for 60 s through the site-to-site tunnels, six directed pairs at once. Result ids `M.irtt.<profile>.<src>-<dst>`; the limits are `irttflow.STEADY` (loss at most 0.5%, no outage above 300 ms, rtt p99 60 ms, jitter p99 20 ms, no duplicates, at most 2 late packets). The numbers are in every result's detail and in the job log (`IRTT <id> ...`).
+- **Phases F and G** (`suite_f.py`): a voice and a game stream between every pair of clients run for the whole 240 s of the iperf3 flows, across the failover of both pairs. Result ids `F.irtt.<profile>.<src>-<dst>` (`G.` for the violent run). The finding is the **longest outage in milliseconds**, loss by direction (out and back), duplicates and late packets; the pass limit is the same silence limit as the iperf3 flows (45 s manual, 120 s violent) until the keepalived baseline is measured. The outage figures are the baseline keepalive-dmzd (R-ELECT, [../dev/ELECTOR-TORTURE.md](../dev/ELECTOR-TORTURE.md) layer 4) is compared against: **record them from every run**.
+- **Analysis**: `python3 tests/rig/irttflow.py analyze FILE.json [--profile voice] [--limit max_outage_ms=500]` reads one record; `irttflow.py selftest` runs a loopback stream when irtt is installed (`go install github.com/heistp/irtt/cmd/irtt@v0.9.2`). `tests/test_irttflow.py` covers the analysis on synthetic records.
+- **Not measured**: one-way delay (it needs synchronized clocks; the round trip and the jitter of each direction do not).
+
 ## Phase L: link-local HA (Q-HA-9, Q-HA-10)
 
 `tests/rig/suite_l.py`, on phase W's shared-ha fixture (SW0 to SW1 pair plus the client) with `rigcfg.ha_ll` (schema v2, `ha.link` with the kind and the heartbeat interfaces, the

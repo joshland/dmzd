@@ -30,6 +30,8 @@ GO_JSON = "https://go.dev/dl/?mode=json&include=all"
 GO_TGZ = "https://go.dev/dl/{name}"
 HOOK = "kea-leaselink"      # the Zig Kea hook (hook/kea-leaselink): installed to /usr/share/kea/scripts, not /usr/bin
 HOOK_DIR_REL = os.path.join("share", "kea", "scripts")   # Kea's run_script hook only runs scripts below /usr/share/kea/scripts (rig run 330: "invalid path specified")
+IRTT = "github.com/heistp/irtt/cmd/irtt"
+IRTT_VERSION = "v0.9.2"   # the fixed-rate UDP probe of the HA and mesh phases (tests/rig/irttflow.py); pinned, verified by the module checksum database
 CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmzd-witness", "dmzd-webbs", "dmz-mcp")
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 VER_RE = re.compile(r"^[0-9]+(\.[0-9]+){1,2}$")
@@ -317,6 +319,13 @@ def build(ref, out, repo=REPO, go_version=None, cache=None):
             names.append("terraform-provider-dmz")
         except Exception as e:  # noqa: BLE001
             print(f"dmzd_build: WARNING: the provider was not built: {e}", flush=True)
+    # irtt (tests/rig/irttflow.py): one static binary, built from its pinned version; a failure is a warning, the probes SKIP without it
+    try:
+        print(f"dmzd_build: go install irtt {IRTT_VERSION}", flush=True)
+        run([go, "install", "-trimpath", f"{IRTT}@{IRTT_VERSION}"], cwd=cache, env=dict(env, GOFLAGS="", GOBIN=binout))
+        names.append("irtt")
+    except Exception as e:  # noqa: BLE001
+        print(f"dmzd_build: WARNING: irtt was not built: {e}", flush=True)
     # the Kea hook (Zig, R-DNSN-13): Kea's run_script entry starts /usr/share/kea/scripts/kea-leaselink directly and nothing falls back, so a hook that does not build
     # FAILS the build (Q-DNS-10, owner 2026-11-14); a ref from before the hook existed has no hook/ directory and builds as before
     if os.path.isdir(os.path.join(src, "hook", "kea-leaselink")):

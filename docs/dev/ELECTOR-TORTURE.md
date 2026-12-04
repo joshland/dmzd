@@ -54,6 +54,8 @@ What layer 1 found before any network was involved (each is now a test):
 
 Real carrier events, real drivers, a real switch's MAC learning, a real upstream. The local bed first (a VIP pair on two guests), then rig 1b (the takeover proof nodes), then rig-1. The chaos scheduler extends phase S's `tests/rig/torture.py`: a seeded random schedule of the layer 2 faults, the seed in the job log, a replay switch, and minimization of a failing schedule by removing events until it still fails.
 
+The **referee on the rigs is irtt** ([../ci/TESTING.md](../ci/TESTING.md) "irtt probes"): fixed-rate voice and game streams between the clients through both pairs while they fail over, so a takeover is measured in packets, not in iperf3 seconds. Phases F and G already carry it; every run records the longest outage, the loss by direction, duplicates and late packets.
+
 Rig stages as in [../ci/RIG-CAMPAIGN-2026-11.md](../ci/RIG-CAMPAIGN-2026-11.md): suite B redone with every VIP block, failover under traffic (F and G with six iperf3 flows), the mesh, performance, then **torture, then the soak** (owner's order, no soak before the core stages pass).
 
 ## Layer 4: differential, against keepalived

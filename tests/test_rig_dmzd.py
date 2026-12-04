@@ -208,6 +208,14 @@ class Build(unittest.TestCase):
             self.assertEqual(B.main(["fetch", "--url", f"file://{out}", "--out", f"{tmp}/o2", "--bin-dir", f"{tmp}/usr"]), 0)
             self.assertTrue(os.path.exists(f"{tmp}/o2/COMMIT"))
 
+    def test_irtt_is_pinned_and_built_into_the_tarball_without_stopping_the_build(self):
+        import re
+        self.assertRegex(B.IRTT_VERSION, r"^v[0-9]+\.[0-9]+\.[0-9]+$")          # a pinned release, never @latest
+        src = open(os.path.join(RIG, "dmzd_build.py")).read()
+        self.assertIn('f"{IRTT}@{IRTT_VERSION}"', src)
+        self.assertRegex(src, r"WARNING: irtt was not built")                      # a failure is a warning: the probes SKIP, the dmzd binaries still ship
+        self.assertTrue(re.search(r'names\.append\("irtt"\)', src))
+
     def test_hook_goes_to_usr_lib_dmz_beside_bin(self):
         # R-DNSN-13: Kea's run_script starts /usr/share/kea/scripts/kea-leaselink directly, so the rig installs the Zig hook there, not in /usr/bin
         with tempfile.TemporaryDirectory() as tmp:
