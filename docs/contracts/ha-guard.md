@@ -130,7 +130,7 @@ failure logs `cannot save <file>: <errno text>` and is retried at the next chang
 
 Shell-free `KEY=value` lines (no quoting), written by the dhcpcd hook, copied by the standby from `/lease`'s `env` through a typed record (R-SW-41: only these keys, each of its shape, in this order, else the whole lease is refused; the dhcpcd lease blob is capped at 16 KiB and must be a DHCP message) and rewritten when different, with a trailing newline, mode 0644:
 `LEASE_IP`, `LEASE_PREFIX` (CIDR length, default 24), `LEASE_ROUTER` (first router), `LEASE_TIME` (seconds), `LEASE_SERVER` (the DHCP server identifier; the rig reads
-it to check which server answered), `LEASE_OBTAINED` (epoch seconds when the hook ran). Read key by key by `wan.sh` (never sourced, R-SW-41), parsed by the guard (`LEASE_IP` empty -> no lease; an unparsable
+it to check which server answered), `LEASE_OBTAINED` (epoch seconds when the hook ran), and, on the standby only, `LEASE_ROUTER_MAC` (the lease router's hardware address from the active node's neighbour table, R-SW-47; optional, written only when known). Read key by key by `wan.sh` (never sourced, R-SW-41), parsed by the guard (`LEASE_IP` empty -> no lease; an unparsable
 `LEASE_OBTAINED` or `LEASE_TIME` gives `expires` 0).
 
 ### 3.6 Runtime files

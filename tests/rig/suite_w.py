@@ -792,8 +792,8 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
     elif me == "cliw":
         st1 = fx_status()
         g, go = garp_of(st1) - garp_of(st0), other_garps(st1) - other_garps(st0)
-        t.rec(f"{label}.garp-isp", "PASS" if g == 4 * pivots and go == 0 else "FAIL",
-              f"gratuitous ARPs the ISP saw from {SHARED}: {g} (want exactly {4 * pivots}: 4 per pivot), from other MACs: {go}")
+        t.rec(f"{label}.garp-isp", "PASS" if g == 6 * pivots and go == 0 else "FAIL",
+              f"gratuitous ARPs the ISP saw from {SHARED}: {g} (want exactly {6 * pivots}: 6 per pivot, R-SW-11), from other MACs: {go}")
         new_d = dhcp_new(st0, st1)
         n, nak = exchanges(new_d)
         t.rec(f"{label}.dhcp", "PASS" if n >= 1 and nak == 0 else "FAIL",
@@ -1010,8 +1010,8 @@ def observer_end(ctx, label, pr, limit, pivots=None):
     elif pivots is not None:
         st0, st1 = ctx.data["st0"], fx_status()
         g = garp_of(st1) - garp_of(st0)
-        t.rec(f"{label}.garp-isp", "PASS" if g == 4 * pivots and other_garps(st1) - other_garps(st0) == 0 else "FAIL",
-              f"gratuitous ARPs the ISP saw from {SHARED}: {g} (want exactly {4 * pivots}: 4 per pivot), from other MACs: {other_garps(st1) - other_garps(st0)}")
+        t.rec(f"{label}.garp-isp", "PASS" if g == 6 * pivots and other_garps(st1) - other_garps(st0) == 0 else "FAIL",
+              f"gratuitous ARPs the ISP saw from {SHARED}: {g} (want exactly {6 * pivots}: 6 per pivot, R-SW-11), from other MACs: {other_garps(st1) - other_garps(st0)}")
         nm = node_macs(ctx)
         pa = phys_arp(st1, nm) - phys_arp(st0, nm)
         t.rec(f"{label}.physical-arp", "PASS" if pa == 0 and all(nm) else "FAIL", f"ARP frames from the nodes' physical MACs: {pa} (want 0)")

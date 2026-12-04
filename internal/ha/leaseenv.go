@@ -5,6 +5,7 @@ package ha
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -22,6 +23,9 @@ type LeaseEnv struct {
 	Time     int64      // LEASE_TIME, seconds, >= 0
 	Server   string     // LEASE_SERVER, an IPv4 address or empty
 	Obtained int64      // LEASE_OBTAINED, epoch seconds, >= 0
+	// RouterMAC is LEASE_ROUTER_MAC (R-SW-47): the lease router's hardware address as the active node's neighbour table has it, lower-case with colons, empty
+	// when unknown. The new active node seeds its neighbour table with it, so the first packet out needs no ARP round trip.
+	RouterMAC string
 }
 
 // ParseLeaseEnv parses the text of a lease env file. Any unknown key, a duplicate, a line that is not KEY=value or a value that is not of the
@@ -49,6 +53,8 @@ func ParseLeaseEnv(text string) (LeaseEnv, error) {
 			}
 		case "LEASE_ROUTER":
 			e.Router, err = optIPv4(v)
+		case "LEASE_ROUTER_MAC":
+			e.RouterMAC, err = optMAC(v)
 		case "LEASE_SERVER":
 			e.Server, err = optIPv4(v)
 		case "LEASE_TIME":
@@ -70,12 +76,49 @@ func ParseLeaseEnv(text string) (LeaseEnv, error) {
 
 // Text renders the record: one KEY=value per line in a fixed order, a trailing newline. Nothing of the peer's text survives.
 func (e LeaseEnv) Text() string {
-	return "LEASE_IP=" + e.IP.String() + "\n" +
+	t := "LEASE_IP=" + e.IP.String() + "\n" +
 		"LEASE_PREFIX=" + strconv.Itoa(e.Prefix) + "\n" +
 		"LEASE_ROUTER=" + e.Router + "\n" +
 		"LEASE_TIME=" + strconv.FormatInt(e.Time, 10) + "\n" +
 		"LEASE_SERVER=" + e.Server + "\n" +
 		"LEASE_OBTAINED=" + strconv.FormatInt(e.Obtained, 10) + "\n"
+	if e.RouterMAC != "" {
+		t += "LEASE_ROUTER_MAC=" + e.RouterMAC + "\n" // only when known: a pair of older nodes writes and reads the file as before
+	}
+	return t
+}
+
+// optMAC accepts an Ethernet unicast address (six octets, colons) or nothing, and returns it in lower case. A multicast or all-zero address is refused: a
+// seeded neighbour entry with one would send the default route's traffic to nobody (R-SW-47).
+func optMAC(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	hw, err := net.ParseMAC(s)
+	if err != nil || len(hw) != 6 || strings.ContainsAny(s, "-.") {
+		return "", errors.New("not a MAC address of six colon-separated octets")
+	}
+	if hw[0]&1 != 0 {
+		return "", errors.New("a multicast or broadcast address")
+	}
+	if hw.String() == "00:00:00:00:00:00" {
+		return "", errors.New("the zero address")
+	}
+	return hw.String(), nil
+}
+
+// ArpMAC is the hardware address /proc/net/arp holds for ip on dev, "" when there is no complete entry (flags 0x2) (R-SW-47).
+func ArpMAC(arp, ip, dev string) string {
+	for i, ln := range strings.Split(arp, "\n") {
+		f := strings.Fields(ln)
+		if i == 0 || len(f) < 6 || f[0] != ip || f[5] != dev || f[2] != "0x2" {
+			continue
+		}
+		if m, err := optMAC(strings.ToLower(f[3])); err == nil {
+			return m
+		}
+	}
+	return ""
 }
 
 // digits returns s when it is 1 to 18 ASCII digits and "x" otherwise (so Atoi/ParseInt refuse a sign, a space or a long number).

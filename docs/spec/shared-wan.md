@@ -445,14 +445,13 @@ otherwise.
    would otherwise use it); `ip link set <underlay> up`; `ip link set dev <wan> address <mac>`; `ip link set <wan> up`.
 3. If `/var/lib/dmz/wan-lease.env` is readable ([ha-guard](../contracts/ha-guard.md) 3.5): `left = LEASE_OBTAINED + LEASE_TIME - now`. If `LEASE_IP` is set and `left > 10`: `ip addr
    replace <LEASE_IP>/<LEASE_PREFIX or 24> dev <wan> valid_lft <left> preferred_lft <left>`, and when `LEASE_ROUTER` is set `ip route replace default
-   via <router> dev <wan> metric 10`; `leasekind=copied`; else `expired`. No file: `none`.
-4. Start dhcpcd: `/usr/bin/dhcpcd -b -f /etc/dmz/dhcpcd-wan.conf <wan>` (`-b`: do not wait; INIT-REBOOT with the copied lease file, else DISCOVER); failure only logs
-   `dhcpcd did not start on <wan>`. Write the pivot record (`dir=active`, final 0) and start the burst, detached (`setsid wan.sh _burst <t0> <leasekind>`,
-   fd 9 closed so the lock is not inherited). With `underlay_address`: `announce_underlay` (below).
-5. **Gratuitous ARP burst** (R-SW-11): for `at` in `0 1 2 30` seconds after `t0`: sleep until `t0 + at` (not negative), wait up to 120 s (240 x 0.5 s) for
+   via <router> dev <wan> metric 10`, and when `LEASE_ROUTER_MAC` is a valid unicast MAC `ip neigh replace <router> lladdr <mac> dev <wan> nud reachable` (R-SW-47); `leasekind=copied`; else `expired`. No file: `none`.
+4. Start the burst and the gateway pings, detached (`setsid wan.sh _burst <t0> <leasekind>` and `setsid wan.sh _probe <t0>`, fd 9 closed so the lock is not inherited; R-SW-11, R-SW-47), then start dhcpcd: `/usr/bin/dhcpcd -b -f /etc/dmz/dhcpcd-wan.conf <wan>` (`-b`: do not wait; INIT-REBOOT with the copied lease file, else DISCOVER); failure only logs
+   `dhcpcd did not start on <wan>`. Write the pivot record (`dir=active`, final 0). With `underlay_address`: `announce_underlay` (below).
+5. **Gratuitous ARP burst** (R-SW-11): for `at` in `0 0.2 0.5 1 2 30` seconds after `t0`: sleep until `t0 + at` (not negative), wait up to 120 s (240 x 0.5 s) for
    an IPv4 global address on `<wan>` (none after 120 s: log `no WAN address after 120 s: no gratuitous ARP at +<at>s`, skip that one), `arping -U -c 1 -I <wan>
    <address>` (failure only logged), increment `ha.garp`, rewrite the pivot record. After the last: rewrite the pivot record with final 1 (journal line,
-   [ha-guard](../contracts/ha-guard.md) 3.7), remove the pid file. Exactly 4 per pivot when an address exists. The MAC does not change, so the ISP gateway's ARP entry is already right; the
+   [ha-guard](../contracts/ha-guard.md) 3.7), remove the pid file. Exactly 6 per pivot when an address exists. The MAC does not change, so the ISP gateway's ARP entry is already right; the
    burst moves the MAC in any switch between the modem and the two nodes.
 6. The conntrack entries of an old address are flushed **by the dhcpcd hook**, not by `wan.sh`, and only when the lease brought a different address
    (11.6.1), because NAT'd flows to the old address cannot survive.
@@ -465,8 +464,10 @@ ack=- ms=<ms from t0 to now> addr=- gw=- lease=- garp=0` and log it (`pivot <lin
 created or removed; not counted in `ha.garp`): a neighbour that learned the underlay address with the shared MAC (ARP flux) is corrected. Without an
 underlay address nothing is sent.
 
-**R-SW-11** (built; goldens `gateway-ha-shared-wan*` `usr__lib__dmz__ha__wan.sh`; rig W.SW6.garp, W.SW7.garp, W.SW11.garp-isp) Exactly 4 gratuitous ARPs shall be sent per pivot to active
-(at 0, 1, 2 and 30 s after the notify, each once an address exists).
+**R-SW-11** (built; goldens `gateway-ha-shared-wan*` `usr__lib__dmz__ha__wan.sh`; TestWanSh_RSW47_LearningTrafficBeforeDhcpcd; rig W.SW6.garp, W.SW7.garp, W.SW11.garp-isp) Exactly 6 gratuitous ARPs shall be sent per pivot to active
+(at 0, 0.2, 0.5, 1, 2 and 30 s after the notify, each once an address exists). Four of them fall in the first 1.5 s so that a Proxmox bridge and a Cisco switch on the way learn the MAC from the first that gets through (owner, 2026-12-03; it was four at 0, 1, 2 and 30 s).
+
+**R-SW-47** (built, gap; TestWanSh_RSW47_LearningTrafficBeforeDhcpcd, TestArpMAC_RSW47, TestLeaseEnv_RSW47_RouterMAC, TestGuard_RSW47_TheRouterMACTravelsWithTheLease; goldens `gateway-ha-shared-wan*` `usr__lib__dmz__ha__wan.sh`; owner, 2026-12-03: "We may need more aggressive arps on address migration. We have proxmox + cisco to get through. proxmox bridge needs to learn and propagate and the switch does too. Maybe we need to have a better ping process for attempting a few pings on failover rapidly." and "It's also possible that we need to program the arp table during failover - we have the arp from the running machine, and if we're waiting to learn the router addresses, we're missing a clear golden timing opportunity.") **Learning traffic and a seeded neighbour entry on a pivot to active.** (a) The active node's guard adds `LEASE_ROUTER_MAC` to the lease env it serves: the hardware address of the lease router from a complete entry (flags 0x2) of its neighbour table on the WAN device (`/proc/net/arp`), lower case with colons, never a multicast or zero address; nothing when there is no such entry. The standby's guard accepts the key as an optional part of the typed record (R-SW-41: the file is written from the record; a bad value refuses the whole lease) and writes the line only when it is known, so a pair of older nodes reads the file as before. (b) `wan.sh MASTER`, once the copied lease has given the address and the route, runs `ip neigh replace <router> lladdr <mac> dev <wan> nud reachable` when the MAC is a valid six-octet unicast address (checked again in the shell): the first packet out needs no ARP round trip. (c) It then starts, before dhcpcd, the gratuitous ARP burst (R-SW-11) and `wan.sh _probe`: `ping -n -D -c 25 -i 0.2 -W 1 -I <wan> <gateway>`, five seconds of gateway pings 0.2 s apart from the shared MAC, which teach every bridge and switch on the way where the MAC is now and make the first answer measurable; one journal line (`dmz-ha`) says `gateway <ip> answered <ms> ms after the notify`, or `did not answer within 5 s of the pivot`. The standby sends nothing on the WAN (R-SW-2) and the pings start only on a pivot to active. Gap: no rig block yet times the first gateway answer on the rig; the capture of the field pair (docs/dev/FAILOVER-WHITEPAPER.md section 5) is what shows how much of the 0.1 to 1 s after the route is in this removes; a different upstream (a cable modem that filters on the lease) may not benefit.
 
 **R-SW-16** (built; goldens `gateway-ha-shared-wan*` `etc__sysctl.d__90-dmz.conf` and `wan.sh`; rig W.SW1.arp-sysctls, W.SW3.arp-sysctls, W.SW3.physical-arp) No ARP flux: the underlay shall
 answer ARP only for its own address and the shared device only for the shared address (`arp_ignore 1`, `arp_announce 2`, `arp_filter 1` on both, 11.3.4 at boot and `quiet_arp` in every
@@ -591,7 +592,7 @@ compared).
 | takeback defaults | mode delay, delay 300 (>= 30), max 3 (>= 1), period 3600 (>= 60) | config | backoff cap 86400 s |
 | VRRP | priority 150 / 100, `advert_int 1`, `nopreempt`, `state BACKUP` | keepalived | wan check: interval 2, timeout 3, fall 3, rise 2, weight -60 |
 | shared default route metric | 10 | wan.sh, dhcpcd | underlay default route: 1000 |
-| GARP schedule | 0, 1, 2, 30 s after the pivot's notify | wan.sh | 4 per pivot; wait for an address up to 120 s each |
+| GARP schedule | 0, 0.2, 0.5, 1, 2, 30 s after the pivot's notify | wan.sh | 6 per pivot (R-SW-11); wait for an address up to 120 s each |
 | copied lease usable | `left > 10 s` | wan.sh | |
 | default shared MAC | `02:dd:7a:00:<vrid:02x>:01` | model | |
 | default underlay name | `<wan.name>p` | model | |

@@ -46,7 +46,7 @@ const (
 	SharedWanWanSh = sharedwanWanSh
 )
 
-var sharedwanGarpAt = []int{0, 1, 2, 30} // R-SW-11: exactly four per pivot
+var sharedwanGarpAt = []string{"0", "0.2", "0.5", "1", "2", "30"} // R-SW-11: six per pivot, four of them in the first second and a half (a bridge and a switch learn the MAC on the first that gets through)
 
 func init() { Register("sharedwan", renderSharedwan) }
 
@@ -97,9 +97,7 @@ func sharedwanWanScript(m *model.Model) string {
 	routeUp += timeRoleCall(m, "MASTER") // R-TIME-11: the active node takes the configured time servers, the standby follows the active node
 	routeDown += timeRoleCall(m, "$STATE")
 	var at []string
-	for _, t := range sharedwanGarpAt {
-		at = append(at, strconv.Itoa(t))
-	}
+	at = append(at, sharedwanGarpAt...)
 	return sharedwanFill(sharedwan_wan_script, append(sharedwanCommon(m),
 		"@@sh_underlay@@", sh.Underlay, "@@sh_mac@@", sh.Mac, "@@at@@", strings.Join(at, " "),
 		"@@announce@@", announce, "@@call@@", call, "@@route_up@@", routeUp, "@@route_down@@", routeDown)...)

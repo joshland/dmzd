@@ -660,7 +660,7 @@ R-SW-7	SW	built	A lone survivor shall become active even when the witness is sil
 R-SW-8	SW	built	A dead peer shall override the sync gate (the sync rule above).		1,TestSync_RSW8_ADeadPeerOverridesTheGate	rig+unit
 R-SW-9	SW	built	Runtime guard: a non-holder shall never become active beside a live peer. ...		3,TestRuntime_RSW9_AStandbyNeverBecomesActiveBesideALivePeer,TestRuntime_TheHolderKeepsTheWAN,TestRuntime_QHA9_RSW24_AStandbyNeverBecomesActiveBesideALiveLLPath	rig+unit
 R-SW-10	SW	built	Takeback shall work by delay, manual or window, with the flap limit ...		12,TestTakebackDelay_RSW10_NotBeforeTheDelayThenOnce,TestTakebackLimit_RSW10_StopsAutomaticTakebackUntilReset,TestGuard_RSW10_CoordinatedHandover	unit
-R-SW-11	SW	built	Exactly 4 gratuitous ARPs shall be sent per pivot to active (at ...		0	rig+golden
+R-SW-11	SW	built	Exactly 6 gratuitous ARPs shall be sent per pivot to active (at ...		1,TestWanSh_RSW47_LearningTrafficBeforeDhcpcd	rig+golden+unit
 R-SW-12	SW	built	Single-node and static-VIP HA configs shall render byte-for-byte as before (goldens), and ...		1,TestGoldenRender	golden
 R-SW-13	SW	built	dmzctl ha status shall show the measurements above.		6,TestStatusShared_RCLI26,TestStatusShared_RSW13_HoldOffSaysTheHoldEnded,TestStatusSharedStates_RCLI26	unit
 R-SW-14	SW	built	An apply shall never drop the active node's WAN: keepalived.conf changes are ...		2,TestResume_RSW14,TestGuard_RSW14_ResumesOnlyAsMasterWithTheSharedDevice	rig+unit
@@ -696,6 +696,7 @@ R-SW-43	SW	built, gap	The overlay in every HA pair. Every HA pair shall be paire
 R-SW-44	SW	built, gap	Every pair is link-local. The v4 link mode is gone: a schema ...	Q-CFG-4,Q-HA-17,Q-HA-22,Q-HA-26	4,TestHALink_RSW44_V4IsGone,TestHALink_RSW44_EveryPairIsLinkLocal,TestHALink_QHA9	unit
 R-SW-45	SW	built	A shared-WAN pair shall reach network-online at boot. systemd-networkd-wait-online succeeds only when ...	Q-NET-6	1,TestOnline_RSW45_EveryPlanHasALinkThatCountsForOnline	rig+golden+unit
 R-SW-46	SW	built	A changed pin acts at once on the node that holds the ...	Q-HA-35	6,TestSharedWan_RSW46_DhcpcdConfNotifiesItsRestart,TestDhcpcdWan_RSW46_RestartOnlyWhereTheSharedWanIs,TestDhcpcdWan_RSW46_RollbackRestartsWithoutAnInput	rig+unit
+R-SW-47	SW	built, gap	Learning traffic and a seeded neighbour entry on a pivot to active. ...		4,TestWanSh_RSW47_LearningTrafficBeforeDhcpcd,TestArpMAC_RSW47,TestLeaseEnv_RSW47_RouterMAC	golden+unit
 R-TIME-1	TIME	built, gap	The time service shall be a schema 2 feature. A schema 2 ...	Q-TIME-1	2,TestTime_RTIME1_SchemaOneRendersNothing,TestTime_RTIME1_Keys	rig+golden+unit
 R-TIME-2	TIME	built	time.servers shall be the host's upstream list, the only thing the admin ...	Q-TIME-1	2,TestTime_RTIME2_RTIME3_ServersAndFile,TestTime_RTIME1_Keys	rig+golden+unit
 R-TIME-3	TIME	built	With a schema 2 document the plan shall install /etc/chrony.conf (root:root 0644, ...		1,TestTime_RTIME2_RTIME3_ServersAndFile	rig+unit

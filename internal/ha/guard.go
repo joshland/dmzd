@@ -492,7 +492,29 @@ func (g *Guard) leaseDoc(_ []byte) (int, []byte, error) {
 		return 404, []byte(pyEncode(obj{{"error", "no lease"}})), nil
 	}
 	env, _ := g.readStripped(paths.HALeaseEnv)
+	env = g.withRouterMAC(env)
 	return 200, []byte(pyEncode(obj{{"lease_b64", base64.StdEncoding.EncodeToString(data)}, {"mtime", mt}, {"env", env}})), nil
+}
+
+// withRouterMAC adds the lease router's hardware address from this node's neighbour table to the env the standby pulls (R-SW-47): the standby cannot ask the ISP
+// for it (it sends nothing on the WAN) and the router's address is the same for both nodes. Anything unusual (no router, no complete entry, an env that does
+// not parse) leaves the env as it was.
+func (g *Guard) withRouterMAC(env string) string {
+	e, err := ParseLeaseEnv(env)
+	if err != nil || e.Router == "" {
+		return env
+	}
+	arp, err := g.Sys.ReadFile("/proc/net/arp")
+	if err != nil {
+		return env
+	}
+	name, _ := g.wanName.Load().(string)
+	mac := ArpMAC(string(arp), e.Router, name)
+	if mac == "" {
+		return env
+	}
+	e.RouterMAC = mac
+	return e.Text()
 }
 
 func (g *Guard) releaseDoc(_ []byte) (int, []byte, error) {

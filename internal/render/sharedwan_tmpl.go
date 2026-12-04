@@ -63,7 +63,7 @@ exec /usr/bin/ping -c 1 -W 1 -I @@w@@ "$gw" >/dev/null 2>&1
 const sharedwan_wan_script = `#!/bin/sh
 # dmzd (SPEC 9.9.6). The WAN pivot: wan.sh MASTER|BACKUP|FAULT|STOP, called by notify.sh and by keepalived's
 # ExecStopPost. Safe to run again in any state.
-#   MASTER  macvlan @@w@@ on @@sh_underlay@@ with the shared MAC, the copied lease at once, dhcpcd, exactly four gratuitous ARPs
+#   MASTER  macvlan @@w@@ on @@sh_underlay@@ with the shared MAC, the copied lease at once, the router's neighbour entry, six gratuitous ARPs (R-SW-11), five seconds of gateway pings (R-SW-47), dhcpcd
 #   others  dhcpcd is stopped WITHOUT a release (dhcpcd -x), @@w@@ is deleted: the standby sends nothing on the WAN
 WAN=@@w@@
 UNDER=@@sh_underlay@@
@@ -142,6 +142,17 @@ pivot() {
     [ "$final" = 1 ] && log "pivot $line"
 }
 
+# R-SW-47: five seconds of gateway pings, 0.2 s apart, from the shared MAC. The first frames out teach every bridge and switch on the way where the MAC is now
+# (a Proxmox bridge, a Cisco switch), and the first answer is the moment the WAN carries traffic again: one journal line says how long after the notify.
+probe() {
+    t0=$1
+    i=0; g=$(gw)
+    while [ -z "$g" ] && [ $i -lt 20 ]; do sleep 0.25; i=$((i + 1)); g=$(gw); done
+    [ -n "$g" ] || return 0
+    ms=$(ping -n -D -c 25 -i 0.2 -W 1 -I $WAN "$g" 2>/dev/null | awk -v t="$t0" '/bytes from/ { gsub(/[][]/, "", $1); printf "%d", ($1 - t) * 1000; exit }')
+    if [ -n "$ms" ]; then log "gateway $g answered $ms ms after the notify"; else log "gateway $g did not answer within 5 s of the pivot"; fi
+}
+
 stop_burst() {
     [ -r $BURSTPID ] || return 0
     p=$(cat $BURSTPID)
@@ -199,15 +210,23 @@ up() {
         if [ -n "$LEASE_IP" ] && [ "$left" -gt 10 ]; then
             ip addr replace "$LEASE_IP/${LEASE_PREFIX:-24}" dev $WAN valid_lft $left preferred_lft $left
             [ -n "$LEASE_ROUTER" ] && ip route replace default via "$LEASE_ROUTER" dev $WAN metric @@WAN_METRIC@@
+            # R-SW-47: the router's hardware address as the old active node had it, so the first packet out needs no ARP round trip
+            LEASE_ROUTER_MAC=$(lease_get LEASE_ROUTER_MAC)
+            case $LEASE_ROUTER_MAC in
+            [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f])
+                [ -n "$LEASE_ROUTER" ] && ip neigh replace "$LEASE_ROUTER" lladdr "$LEASE_ROUTER_MAC" dev $WAN nud reachable ;;
+            esac
             leasekind=copied
         else
             leasekind=expired
         fi
     fi
+    # R-SW-47: the traffic that teaches the bridges and switches on the way where the shared MAC is now starts here, not after dhcpcd has started
+    ( exec 9>&-; setsid @@WAN_SH@@ _burst "$t0" "$leasekind" >/dev/null 2>&1 & )
+    ( exec 9>&-; setsid @@WAN_SH@@ _probe "$t0" >/dev/null 2>&1 & )
     # -b: do not wait for the answer (the first ACK can take as long as the ISP wants)
     $DHCPCD -b $WAN || log "dhcpcd did not start on $WAN"
     pivot active "$t0" "$leasekind" 0
-    ( exec 9>&-; setsid @@WAN_SH@@ _burst "$t0" "$leasekind" >/dev/null 2>&1 & )
 @@call@@}
 
 down() {
@@ -229,6 +248,7 @@ down() {
 mkdir -p $RUN @@paths_STATE_DIR@@
 quiet_arp $UNDER                             # every state: the standby's underlay must not answer for any address either
 if [ "$STATE" = _burst ]; then burst "$2" "$3"; exit 0; fi
+if [ "$STATE" = _probe ]; then probe "$2"; exit 0; fi
 echo $$ > $LATEST
 exec 9>$RUN/wan.lock
 flock 9
