@@ -237,7 +237,7 @@ const pageHTML = `
 <label>VLAN id on the LAN trunk (0 = untagged) <input name="{{$.Pfx}}lan_vlan" value="{{.F.LANVLAN}}" size="4"></label></details>
 </section>
 
-<section class="card haonly"><h2>HA link</h2>
+<section class="card haonly wide"><h2>HA link</h2>
 <p class="mut">The two nodes need a link of their own for the heartbeat. A third NIC is best. A box with only two NICs (WAN and LAN) can carry the link as a VLAN on the LAN NIC instead.</p>
 <label><input type="radio" name="{{$.Pfx}}ha_kind" value="nic"{{if not .F.HAVLAN}} checked{{end}}> a dedicated NIC</label>
 <label><input type="radio" name="{{$.Pfx}}ha_kind" value="vlan"{{if .F.HAVLAN}} checked{{end}}> a VLAN on the LAN NIC</label>
@@ -401,6 +401,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .card details { margin: var(--space-2) 0 0; }
 .card .mut { font-size: 13px; line-height: 18px; }
 .card ul { margin: 0; padding-left: var(--space-5); }
+.card.wide { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 var(--space-4); align-items: start; }   /* a card with many fields: the whole row, its fields side by side */
+.card.wide > h2, .card.wide > p { grid-column: 1 / -1; }
+.card.wide > p + p, .card.wide > label + p { order: 1; margin: var(--space-1) 0 0; }   /* a second note goes under the fields */
+.card.wide > label:has(> input[type=radio], > input[type=checkbox]) { min-height: 32px; margin-top: calc(14px + var(--space-1)); }   /* level with the fields beside it: a label line, then the field */
+.nodes.two .card.wide > label:has(> input[type=radio], > input[type=checkbox]) { min-height: 0; margin-top: 0; }   /* one column in a pair: nothing beside it to level with */
 .row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-1) var(--space-4); }
 
 /* the wide form page (R-WEB-17) */
