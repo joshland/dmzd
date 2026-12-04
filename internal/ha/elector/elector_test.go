@@ -548,3 +548,65 @@ func dPartitionHeal(mut mutation) bool {
 	h := w.holder()
 	return h == nil || h.id != "n1" || len(w.viol) > 0
 }
+
+// R-ELECT-27. TestElect_RELECT27_TakeoverBurst: a node that takes MASTER sends four more adverts at a tenth of the advert interval, then returns to the normal
+// rate; a node that does not take MASTER sends none.
+func TestElect_RELECT27_TakeoverBurst(t *testing.T) {
+	cfg := Config{ID: "n2", Peers: []string{"n1"}, Priority: 100, StartupGrace: time.Millisecond}
+	m := New(cfg, 2)
+	m.Start(0, Inputs{})
+	step := 100 * time.Millisecond
+	now := time.Duration(0)
+	sends := func(a []Action) int {
+		n := 0
+		for _, x := range a {
+			if x.Kind == ActSend {
+				n++
+			}
+		}
+		return n
+	}
+	// the peer is master and heard for a while
+	for ; now < 3*time.Second; now += step {
+		if now%time.Second == 0 {
+			m.Recv(now, "ha0", Advert{From: "n1", State: Master, Priority: 150, Epoch: 1, Boot: 1, Seq: uint64(now/time.Second) + 1, Hears: []string{"n2"}})
+		}
+		m.Tick(now)
+	}
+	if m.State() != Backup {
+		t.Fatalf("state %v, want BACKUP", m.State())
+	}
+	// the peer goes silent: count the adverts of every 100 ms step from the takeover until two seconds later
+	var tookAt time.Duration
+	var per []int
+	for ; now < 10*time.Second; now += step {
+		before := m.State()
+		a := m.Tick(now)
+		if before != Master && m.State() == Master {
+			tookAt = now
+		}
+		if tookAt != 0 {
+			per = append(per, sends(a))
+		}
+		if tookAt != 0 && now-tookAt >= 2*time.Second {
+			break
+		}
+	}
+	if tookAt == 0 {
+		t.Fatal("never took MASTER")
+	}
+	total := 0
+	for _, n := range per[:5] {
+		total += n
+	}
+	if total != 5 {
+		t.Errorf("sends in the first 500 ms after the takeover = %d (%v), want %d", total, per, 5)
+	}
+	rest := 0
+	for _, n := range per[6:] {
+		rest += n
+	}
+	if rest > 2 {
+		t.Errorf("after the burst the rate must be normal, got %d sends in the next 1.4 s (%v)", rest, per)
+	}
+}

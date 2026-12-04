@@ -128,6 +128,7 @@ type Machine struct {
 	lastStep time.Duration
 	lastSend time.Duration
 	sent     bool
+	burst    int // extra adverts still to send after taking MASTER (R-ELECT-27)
 	seq      uint64
 	boot     uint64
 	in       Inputs
@@ -232,8 +233,12 @@ func (m *Machine) Tick(now time.Duration) []Action {
 	a := m.stall(now, nil)
 	st, pr := m.state, m.Priority()
 	a = m.evaluate(now, a)
+	m.armBurst(st)
 	if !m.sent || now-m.lastSend >= m.cfg.AdvertInterval || m.state != st || m.Priority() != pr {
 		a = append(a, m.send(now)) // a change of state or priority is told at once, not at the next interval
+	} else if m.burst > 0 && now-m.lastSend >= m.cfg.AdvertInterval/takeoverBurstDiv {
+		a = append(a, m.send(now))
+		m.burst--
 	}
 	m.lastStep = now
 	return a
@@ -280,11 +285,27 @@ func (m *Machine) Recv(now time.Duration, path string, adv Advert) []Action {
 	}
 	st, pr := m.state, m.Priority()
 	a = m.evaluate(now, a)
+	m.armBurst(st)
 	if m.state != st || m.Priority() != pr {
 		a = append(a, m.send(now))
 	}
 	m.lastStep = now
 	return a
+}
+
+// A node that has just taken MASTER sends takeoverBurstCount more adverts, one tenth of an advert interval apart (R-ELECT-27): the old master may be behind a lossy
+// path (half the adverts lost, the lab's loss50) and yields only when it hears the new epoch; one advert a second makes that a coin toss per second.
+const (
+	takeoverBurstCount = 4
+	takeoverBurstDiv   = 10
+)
+
+func (m *Machine) armBurst(before State) {
+	if m.state == Master && before != Master {
+		m.burst = takeoverBurstCount
+	} else if m.state != Master {
+		m.burst = 0
+	}
 }
 
 func (m *Machine) isPeer(id string) bool {
