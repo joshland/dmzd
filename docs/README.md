@@ -84,6 +84,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 17a | [dev/SPLIT-HA.md](dev/SPLIT-HA.md) | split-ha: two dedicated nodes each carrying its own VIP slice, each able to carry both (architecture, not built) |
 | 17b | [dev/ELECTOR-TORTURE.md](dev/ELECTOR-TORTURE.md) | How keepalive-dmzd (the native HA elector, R-ELECT) is tortured: the properties, the simulator (built), the lab, the rigs, the keepalived baseline, the catalogue of cases |
 | 17c | [dev/ELECTOR-LAB.md](dev/ELECTOR-LAB.md) | The no-root failover lab: keepalived against keepalive-dmzd on real packets, the failover gaps and dual-holder times per failure mode, and the design questions it raised |
+| 17d | [dev/FAILOVER-WHITEPAPER.md](dev/FAILOVER-WHITEPAPER.md) | How a pair fails over and where the time goes: four takeovers on a field pair (election, wan0, dhcpcd, flows), the lab figures beside them, and what changes (report-96) |
 | 17a | [dev/INDEXES.md](dev/INDEXES.md) | The generated indexes of decisions and requirements ([decision/INDEX.tsv](decision/INDEX.tsv), [spec/INDEX.tsv](spec/INDEX.tsv)), `make index`, the rig-coverage gaps |
 | 18 | [dev/CLI-REVIEW.md](dev/CLI-REVIEW.md) | For review (Q-CLI-19): every command today, the proposed task-shaped CLI, ten scenarios before and after |
 
