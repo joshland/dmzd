@@ -414,7 +414,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .seg label:hover { background: var(--dz-panel); }
 .seg input { display: none; }
 .seg label:has(input:checked) { background: var(--dz-ink); color: var(--dz-on-ink); }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: stretch; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-5); align-items: stretch; }
 details.plan { background: var(--dz-panel); border-top: var(--stroke-bold) solid var(--dz-ink); }
 details.plan > summary { padding: var(--space-4) var(--space-5); font-size: 13px; line-height: 16px; letter-spacing: 0.06em; color: var(--dz-ink); }
 details.plan > summary .mut { margin-left: var(--space-3); font-size: 11px; color: var(--dz-ink-2); }
