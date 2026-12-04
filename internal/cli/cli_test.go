@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -109,6 +110,10 @@ func TestExec_RCLI5(t *testing.T) {
 	run.On(`^missing`, apply.Result{Err: os.ErrNotExist, Code: 127})
 	if _, err := c.Exec(0, "missing", "x"); err == nil || err.Error() != "missing: command not found (is the package installed?)" {
 		t.Errorf("not found: %v", err)
+	}
+	run.On(`^nofork`, apply.Result{Err: syscall.EAGAIN, Code: 127})
+	if _, err := c.Exec(0, "nofork"); err == nil || !strings.Contains(err.Error(), "nofork: could not start:") || strings.Contains(err.Error(), "command not found") {
+		t.Errorf("a start failure is not a missing package: %v", err) // report the real cause (2026-12-04: a node's diag said every tool was not found)
 	}
 	run.On(`^bad`, apply.Result{Code: 2, Stderr: "boom\n"})
 	if _, err := c.Exec(0, "bad"); err == nil || err.Error() != "bad: boom" {

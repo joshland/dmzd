@@ -4,10 +4,13 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
@@ -132,7 +135,13 @@ func (c *Ctx) ExecRaw(timeout time.Duration, cmd apply.Cmd) Result {
 		if len(cmd.Argv) > 0 {
 			first = cmd.Argv[0]
 		}
-		res.Err = Errorf("%s: command not found (is the package installed?)", first)
+		var errno syscall.Errno
+		if errors.As(r.Err, &errno) && !errors.Is(r.Err, os.ErrNotExist) && !errors.Is(r.Err, exec.ErrNotFound) {
+			// fork or exec failed for a system reason (no processes, no memory, too many open files, permission): say so, it is not a missing package (R-CLI-5)
+			res.Err = Errorf("%s: could not start: %v", first, r.Err)
+		} else {
+			res.Err = Errorf("%s: command not found (is the package installed?)", first)
+		}
 	case r.Code != 0:
 		res.Err = &ExitError{Cmd: name, Code: r.Code, Stderr: r.Stderr}
 	}

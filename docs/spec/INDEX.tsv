@@ -283,7 +283,7 @@ R-CLI-96	CLI	built	dmzctl change --stage: the draft. dmzctl change FILE --stage 
 R-CLI-97	CLI	built, gap	The shared-ha login message. On a node whose model has ha.wan.shared, with ...	Q-LEASE-8	1,TestHABlock_RCLI97_RoleFailoverAndEmergencyCommands	unit
 R-CLI-98	CLI	built	dmzctl fmt [FILE] [--write|-w] [--check] (root need: config, R-CLI-89): see R-CFG-56 for ...	Q-CFG-10	1,TestFmtCmd_RCFG56_ShowsAndDoesNotWrite	unit
 R-CLI-99	CLI	built	dmzctl ports [--address A] [--interface I] [--json] (root need: config, R-CLI-89) prints ...	Q-FW-17	1,TestList_RFW44_PerAddress	unit
-R-CLI-100	CLI	built, gap	A diagnostic window for tests. dmzctl diag --since TIME [--until TIME] adds ...		4,TestDiag_RCLI100_WindowCollectsTheJournal,TestDiag_RCLI100_StartStop,TestDiag_RCLI100_StopWithoutStart	unit
+R-CLI-100	CLI	built, gap	A diagnostic window for tests. dmzctl diag --since TIME [--until TIME] adds ...		5,TestPath_RCLI100_StandardDirectoriesAreAppended,TestDiag_RCLI100_WindowCollectsTheJournal,TestDiag_RCLI100_StartStop	unit
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit
