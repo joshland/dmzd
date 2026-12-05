@@ -427,3 +427,20 @@ func TestSuppress_RCLI68_TimeWaitSyncGoesWithTimesyncd(t *testing.T) {
 		t.Errorf("time off: %s must stay: %v", tws, got)
 	}
 }
+
+// R-CLI-68, Q-CLI-21: the other sources of network configuration on Arch are suppressed with the rest.
+func TestSuppress_RCLI68_ArchNetworkConfigSources(t *testing.T) {
+	e := adopted(t)
+	m := modelOf(t, readDraft(t, e))
+	want := []string{"dhcpcd.service", "iwd.service", "wpa_supplicant.service", "connman.service", "wicd.service"}
+	activeUnits(e, want...)
+	got := planned(t, e, m, Competitors)
+	for _, w := range want {
+		if !contains(got, w) {
+			t.Errorf("%s is not suppressed: %v", w, got)
+		}
+	}
+	if kept := planned(t, e, m, Competitors, "iwd.service"); contains(kept, "iwd.service") {
+		t.Errorf("--keep exempts a unit: %v", kept)
+	}
+}

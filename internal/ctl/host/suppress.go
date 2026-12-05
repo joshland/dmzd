@@ -26,10 +26,15 @@ type Competitor struct {
 	Feature string // network, firewall (always), dns, dhcp, time, routing (when the configuration turns it on)
 }
 
-// Competitors is the one table of units the takeover stops, disables and (on confirm) masks. NetworkManager has its own steps (R-CLI-52); netctl stays a FIX row.
+// Competitors is the one table of units the takeover stops, disables and (on confirm) masks. NetworkManager has its own steps (R-CLI-52); netctl stays a FIX row (its profiles are instances, stopped with `netctl stop-all`).
 var Competitors = []Competitor{
 	{"connman.service", "it manages the network interfaces", "network"},
 	{"wicd.service", "it manages the network interfaces", "network"},
+	// Arch's own ways of configuring an interface (Q-CLI-21 option 3, owner 2026-12-05: "comprehensively disable other sources of network configuration"):
+	// the DHCP client of a stock install, and the wireless daemons that bring links up and take addresses
+	{"dhcpcd.service", "it takes addresses and routes on the interfaces", "network"},
+	{"iwd.service", "it manages wireless links and can run its own DHCP client", "network"},
+	{"wpa_supplicant.service", "it manages wireless links", "network"},
 	{"firewalld.service", "it manages the firewall rules", "firewall"},
 	{"ufw.service", "it manages the firewall rules", "firewall"},
 	{"iptables.service", "it loads iptables rules next to dmzd's nftables", "firewall"},
