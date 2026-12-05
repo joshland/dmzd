@@ -125,3 +125,7 @@ Still open: the boot item below (why `nftables.service` was inactive on the fiel
 ## Related decisions
 
 None.
+
+## Addendum 2026-12-04: the window that creates the entry (Q-HA-44)
+
+The status line said the window that first creates the entry was not identified. It is, on a shared-WAN pair: at a takeover the standby default route of R-SW-35 (`default via <VIP> dev lan0 metric 2000`) forwards the client packets the old master had queued between the two nodes. They pass each other until the TTL runs out (failover8: 15 packets per TTL value, 62 down to 1, both directions, about 3 ms), leave through `lan0` and so get no NAT, and both nodes confirm an entry without NAT. The decision is [Q-HA-44](../docs/decision/Q-HA-44.md): the route serves only the node's own traffic, plus a silent transit drop. The same symptom is in the rig logs of a VIP-HA pair (no standby route), so the loop is not the only source; R-NAT-8, R-NAT-9 and the heal stay.

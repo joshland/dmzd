@@ -1,9 +1,9 @@
 ---
 id: Q-HA-44
 title: "The standby default route forwards client traffic between the two nodes at a takeover: a loop that leaves NAT-less conntrack entries"
-status: open
+status: decided
 raised: 2026-12-04
-decided:
+decided: 2026-12-04
 decider: owner
 blocks: []
 spec: [spec/shared-wan.md, spec/ha.md, spec/firewall.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-HA-44: The standby default route loops client traffic between the nodes
 
-Decision: Not decided. Recommended: the standby route serves only the node's own traffic (a policy rule on locally originated packets) and transit traffic with no WAN is dropped silently.
+Decision: Option A (the standby route only for the node's own traffic), built and tested together with B (a silent transit drop while the node is not the WAN holder).
 
 ## Question
 
@@ -39,10 +39,12 @@ C. A is the root cause fix and is a kernel rule set once (no tool at takeover ti
 
 ## Decision
 
-Not decided.
+Owner (2026-12-04), verbatim: "q-ha-44: A might actually fix everything. We should test A & B together."
+
+A is built, B is built beside it and the two are tested together, so the rig shows whether A alone is enough (the check is zero frames between the nodes and a UDP flow that keeps its source port); C's heal before the commit stays a candidate until that run says it is still needed. The same rig evidence: the VRRP-MASTER heal fired on rig-1 (VIP-HA, which has no standby route) as well as on rig-sa, 96 hours of Loki, so the loop is not the only way an entry without NAT is made.
 
 ## Actions
 
-- [ ] Owner answers (A, B, C or other).
+- [x] Owner answers: A, tested with B (2026-12-04).
 - [ ] Spec: amend R-SW-35 (the route is for locally originated traffic), add the requirement for the drop and the heal order; goldens `wan.sh` and `notify.sh` through `make golden-update` (scratch worktree, the owner cherry-picks); GOLDEN-CHANGES and DEVIATIONS rows.
 - [ ] Test first, named by requirement; rig suite check for the UDP flow across a takeover.
