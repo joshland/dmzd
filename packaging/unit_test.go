@@ -31,3 +31,26 @@ func TestUnit_RALERT11_DmzdMayProbeARP(t *testing.T) {
 		}
 	}
 }
+
+// R-CFG-58 (bed V1 found it): dmzd.service must start on a box with the two files (dmzd.yml) as well as on a legacy one-file gateway.yml. The "|" prefix makes the
+// path conditions an OR; a plain ConditionPathExists on gateway.yml alone kept the daemon down after a takeover that writes node.yml and dmzd.yml.
+func TestUnit_RCFG58_DmzdStartsWithTheTwoFilesOrTheOldOne(t *testing.T) {
+	b, err := os.ReadFile("arch/dmzd.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, ln := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(ln, "ConditionPathExists="); ok {
+			if !strings.HasPrefix(v, "|") {
+				t.Errorf("%q: a path condition of dmzd.service is an OR (a | prefix), else one layout can never start it", ln)
+			}
+			have[strings.TrimPrefix(v, "|")] = true
+		}
+	}
+	for _, p := range []string{"/etc/dmz/dmzd.yml", "/etc/dmz/gateway.yml"} {
+		if !have[p] {
+			t.Errorf("dmzd.service has no condition for %s: %v", p, have)
+		}
+	}
+}

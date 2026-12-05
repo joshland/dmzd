@@ -20,12 +20,12 @@ post_install() {
 dmzd is installed. To let it manage this box's interfaces:
 
   dmzctl host check                what stands in the way (NetworkManager, ...)
-  dmzctl host adopt --write        a draft /etc/dmz/gateway.yml from the current network; review it
+  dmzctl host adopt --write        a draft /etc/dmz/node.yml and dmzd.yml from the current network; review them
   dmzctl host takeover             stop NetworkManager, start systemd-networkd, apply the config (rolls back by itself)
   dmzctl host confirm              keep it
   systemctl enable --now dmzd      the management API on /run/dmz/dmzd.sock
 
-No gateway.yml yet, and you would rather answer questions at the console than write one:
+No configuration yet, and you would rather answer questions at the console than write one:
 
   dmzctl installer enable          creates the console-only `installer` login (root, bare box only): it asks the network setup
 

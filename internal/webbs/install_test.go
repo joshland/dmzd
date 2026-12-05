@@ -85,3 +85,44 @@ func TestInstall_RWEB8_NextStepsSayHowToDeployAndChange(t *testing.T) {
 		}
 	}
 }
+
+// R-CLI-101 (bed V5): after the takeover a box has node.yml and dmzd.yml; installing the full one-file draft with --replace replaces the pair (split), keeps both
+// old files, and without --replace changes nothing.
+func TestInstall_RCLI101_ReplacesTheTwoFileConfiguration(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("DMZ_ROOT", root)
+	b, _, err := Draft(standalone())
+	if err != nil || b == nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(root, "draft.yml")
+	_ = os.WriteFile(src, b, 0o600)
+	dir := filepath.Join(root, "etc", "dmz")
+	_ = os.MkdirAll(dir, 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "node.yml"), []byte("schema_version: 2\nhostname: old\n"), 0o640)
+	_ = os.WriteFile(filepath.Join(dir, "dmzd.yml"), []byte("schema_version: 2\nfirewall: {}\n"), 0o640)
+	target := filepath.Join(dir, "gateway.yml")
+	backup := filepath.Join(root, "backup")
+	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	if err := Install(src, target, backup, false, now); err == nil || !strings.Contains(err.Error(), "--replace") {
+		t.Fatalf("without --replace: %v", err)
+	}
+	if n, _ := os.ReadFile(filepath.Join(dir, "node.yml")); !strings.Contains(string(n), "hostname: old") {
+		t.Error("a refusal changes nothing")
+	}
+	if err := Install(src, target, backup, true, now); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := os.ReadFile(filepath.Join(dir, "node.yml"))
+	m, _ := os.ReadFile(filepath.Join(dir, "dmzd.yml"))
+	if !strings.Contains(string(n), "wan:") || strings.Contains(string(n), "hostname: old") || !strings.Contains(string(m), "firewall:") {
+		t.Errorf("the draft is split into the pair:\nnode.yml\n%s\ndmzd.yml\n%s", n, m)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Error("no gateway.yml is written beside the pair")
+	}
+	baks, _ := filepath.Glob(filepath.Join(backup, "*"))
+	if len(baks) != 2 {
+		t.Errorf("both old files are kept: %v", baks)
+	}
+}

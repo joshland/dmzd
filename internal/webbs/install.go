@@ -34,12 +34,31 @@ func Install(src, target, backupDir string, replace bool, now time.Time) error {
 	if msgs := Validate(b); len(msgs) > 0 {
 		return fmt.Errorf("%s is not valid: %v", src, msgs)
 	}
+	// R-CFG-58, R-CLI-101: on a box that has the two files the one-file draft replaces the pair (split into node.yml and dmzd.yml); gateway.yml is not read there
+	pairDir := ""
 	if _, err := os.Stat(filepath.Join(filepath.Dir(target), config.NodeFile)); err == nil && filepath.Base(target) == config.LegacyFile {
-		// R-CFG-58: with the split layout in force gateway.yml is not read; a whole draft would sit there unused
-		return fmt.Errorf("%s: this box uses the two-file configuration (%s beside it), which a one-file draft does not replace: change it with dmzctl edit node and dmzctl change", target, config.NodeFile)
+		pairDir = filepath.Dir(target)
+		if !replace {
+			return fmt.Errorf("%s and %s exist: run again with --replace to replace them with this draft (the old files are kept in %s)",
+				filepath.Join(pairDir, config.NodeFile), filepath.Join(pairDir, config.MainFile), backupDir)
+		}
 	}
 	if root := os.Getenv("DMZ_ROOT"); target == paths.Config || target == paths.RP(root, paths.Config) { // R-CLI-55: the point before an install of the node's own gateway.yml
 		restorepoint.Safe(root, "install", now, os.Stderr, restorepoint.Options{})
+	}
+	if pairDir != "" {
+		if err := os.MkdirAll(backupDir, 0o700); err != nil {
+			return err
+		}
+		for _, f := range []string{config.NodeFile, config.MainFile} {
+			if old, err := os.ReadFile(filepath.Join(pairDir, f)); err == nil {
+				if err := os.WriteFile(filepath.Join(backupDir, f+"."+now.UTC().Format("20060102T150405Z")), old, 0o600); err != nil {
+					return err
+				}
+			}
+		}
+		_, _, err := config.WritePair(pairDir, b, 0o640)
+		return err
 	}
 	if old, err := os.ReadFile(target); err == nil {
 		if !replace {

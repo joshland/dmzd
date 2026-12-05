@@ -2,7 +2,9 @@
 Description=dmzd management API (plan, apply, confirm, metrics, alerts)
 Documentation=https://git.ashbyte.com/Firewallers/dmzd
 # nothing runs before a configuration exists (docs/dev/PLAN.md, distribution): dmzctl host adopt --write creates it
-ConditionPathExists=/etc/dmz/gateway.yml
+# R-CFG-58: the daemon starts on a box with the two files or with a legacy one-file gateway.yml (the "|" conditions are an OR)
+ConditionPathExists=|/etc/dmz/dmzd.yml
+ConditionPathExists=|/etc/dmz/gateway.yml
 After=network.target systemd-networkd.service
 
 [Service]
