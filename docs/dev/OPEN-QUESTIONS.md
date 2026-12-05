@@ -13,6 +13,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 | [Q-WEB-12](../decision/Q-WEB-12.md) | Open | webbs as feature boxes: a status box per feature (grey, green, yellow, red) as the navigation; zones on the workstation, NICs on the device; secrets stored from the device; `dmzctl config import` and `export` | The owner's direction is quoted in the record; eight points need an answer: boxes versus the enforced flow (Q-WEB-6), how a secret is stored from the device (Q-WEB-4), what yellow means, how far DynDNS and Let's Encrypt go, and for `dmzctl config import`/`export`: what the export carries, zone binding, the empty-secret rule, the relation to backup and migrate |
+| [Q-HA-44](../decision/Q-HA-44.md) | Open | The standby default route (R-SW-35) forwards client traffic between the two nodes at a takeover, a loop of 62 hops that leaves NAT-less conntrack entries | Choose A (route only for the node's own traffic), B (silent transit drop), C (both plus the heal before the commit, recommended) or other |
 
 ## Work lists that are not decisions
 
