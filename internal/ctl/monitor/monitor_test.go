@@ -164,7 +164,7 @@ func TestStatus_RCLI19(t *testing.T) {
 	if code := e.do(); code != 0 {
 		t.Fatal(code)
 	}
-	want := "monitor mode   off\n  conntrack accounting   off\n  conntrack timestamps   off\n  gateway.yml monitor.detail   false\n  rule counters          n/a (need root?)\n"
+	want := "monitor mode   off\n  conntrack accounting   off\n  conntrack timestamps   off\n  dmzd.yml monitor.detail   false\n  rule counters          n/a (need root?)\n"
 	if e.out.String() != want {
 		t.Errorf("got %q", e.out)
 	}

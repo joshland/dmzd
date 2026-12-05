@@ -20,7 +20,7 @@ func Spec() *cli.Spec {
 		Name: "features", Root: cli.RootConfig, Help: "features the config uses and does not use yet",
 		Desc: "dmzctl features [FILE] [--json]: lists what the validated config uses (configured), what it does not (not_configured) and what\n" +
 			"it switched off on purpose (declined), with a suggestion for each unused high or medium weight feature. Advice only: nothing\n" +
-			"is changed. FILE defaults to the configured gateway.yml.\n",
+			"is changed. FILE defaults to the configured configuration.\n",
 		Args: []*cli.Arg{{Name: "file", N: cli.Optional, Help: "the config to read (default: the configured one)"}},
 		Flags: []*cli.Flag{
 			{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print the report as JSON"},

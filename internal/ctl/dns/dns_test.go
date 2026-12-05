@@ -449,7 +449,7 @@ func TestZoneRmAndList_RCLI22(t *testing.T) {
 
 func TestListEmpty_RCLI22(t *testing.T) {
 	e := setup(t, "gateway-standalone.yml")
-	if rc := e.do("dns", "override", "list"); rc != 0 || e.out.String() != "no overrides (dns.overrides in gateway.yml)\n" {
+	if rc := e.do("dns", "override", "list"); rc != 0 || e.out.String() != "no overrides (dns.overrides in dmzd.yml)\n" {
 		t.Errorf("%d %q", rc, e.out)
 	}
 }
@@ -509,7 +509,7 @@ func TestHAHint_RCLI22(t *testing.T) {
 	if rc := e.do("dns", "override", "host", "add", "z.example.net", "10.1.1.1"); rc != 0 {
 		t.Skipf("example has no DNS or fails validation: %d %s", rc, e.err)
 	}
-	if !strings.Contains(e.out.String(), "HA: copy gateway.yml to the other node and run `dmzctl dns reload` there") && !strings.Contains(e.out.String(), "no LAN zone has DNS on") {
+	if !strings.Contains(e.out.String(), "HA: copy dmzd.yml to the other node and run `dmzctl dns reload` there") && !strings.Contains(e.out.String(), "no LAN zone has DNS on") {
 		t.Errorf("%q", e.out)
 	}
 }

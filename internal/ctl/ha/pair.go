@@ -42,7 +42,7 @@ func pairSpec() *cli.Spec {
 	return &cli.Spec{
 		Name: "pair", Help: "link-local HA: find the peer, compare a code on both consoles, pin its key",
 		Desc: "Run it on both nodes at about the same time. Each prints the peer's key fingerprint and a six-digit code; the codes must be equal on both consoles. " +
-			"Answer y only then. The pin is stored in " + paths.HAPeerPin + " (ha.peer_key in gateway.yml pins without the compare step and wins). Until a " +
+			"Answer y only then. The pin is stored in " + paths.HAPeerPin + " (ha.peer_key in node.yml pins without the compare step and wins). Until a " +
 			"peer is pinned the heartbeat works but no key-bearing state is accepted. Running it again re-pairs, and the change is logged to " + paths.HAPairLog + ". " +
 			"The pair socket is the heartbeat's: stop dmz-ha-guard while pairing if it holds the port.",
 		Flags: []*cli.Flag{
@@ -145,11 +145,11 @@ func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, own pairing.Share, peer
 	switch {
 	case m.Ha.PeerKey != "" && m.Ha.PeerKey != peer.Key:
 		pairLog(c, "REFUSED: the peer on "+m.Ha.Link.Name+" advertises "+pairing.Fingerprint(peer.Key)+" but ha.peer_key pins "+pairing.Fingerprint(m.Ha.PeerKey))
-		return c.Failf("REFUSED: the peer advertises %s but ha.peer_key in gateway.yml pins %s. Either this is not your peer (a wrong host on the link), or "+
+		return c.Failf("REFUSED: the peer advertises %s but ha.peer_key in node.yml pins %s. Either this is not your peer (a wrong host on the link), or "+
 			"the peer's key changed: fix ha.peer_key (the peer prints its key with `dmzctl ha pair --show-key`)", pairing.Fingerprint(peer.Key), pairing.Fingerprint(m.Ha.PeerKey))
 	case m.Ha.PeerKey != "":
 		pin.Source, action = pairing.SourceConfig, "pin (ha.peer_key)"
-		c.Println("the peer's key equals ha.peer_key of gateway.yml: nothing to compare")
+		c.Println("the peer's key equals ha.peer_key of node.yml: nothing to compare")
 	case stored != nil && stored.Peer == peer.Key && stored.LL != pin.LL:
 		pin = *stored
 		pin.LL = strings.SplitN(peer.LL, "%", 2)[0]

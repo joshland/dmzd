@@ -29,11 +29,11 @@ func init() { cli.Register(Spec()) }
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "ddns", Root: cli.RootYes, Help: "dynamic DNS: names kept at the WAN address",
-		Desc: "dmzctl ddns status | update: the `ddns:` names of gateway.yml (Route53, Cloudflare), kept at the WAN's IPv4 address.\n\n" +
+		Desc: "dmzctl ddns status | update: the `ddns:` names of dmzd.yml (Route53, Cloudflare), kept at the WAN's IPv4 address.\n\n" +
 			"  dmzctl ddns status                 each name: what DNS answers, the last update and its result\n" +
 			"  dmzctl ddns update                 set every name to the WAN address now\n" +
 			"  dmzctl ddns update --if-changed    only names whose last good update had another address (the timer's mode, every 5 minutes)\n" +
-			"  dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]   add a name (edits gateway.yml)\n" +
+			"  dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]   add a name (edits dmzd.yml)\n" +
 			"  dmzctl ddns remove NAME            take a name out (its DNS record is left as it is)\n" +
 			"  dmzctl ddns disable | enable       turn dynamic DNS off (names kept, nothing sent) or on again\n\n" +
 			"The credentials: dmzctl secret set /etc/dmz/ddns/route53.secret, then paste ACCESS_KEY_ID:SECRET_ACCESS_KEY;\n" +
@@ -117,11 +117,11 @@ func readSecret(c *cli.Ctx, path string) (string, error) {
 // Update sets each entry (only name, when given) to the public WAN address (R-DNS-27); the exit code is 1 when any entry failed.
 func Update(c *cli.Ctx, m *model.Model, ifChanged bool, only string) int {
 	if len(m.DDNS) == 0 {
-		c.Println("no ddns names in gateway.yml: nothing to do")
+		c.Println("no ddns names in dmzd.yml: nothing to do")
 		return 0
 	}
 	if m.DDNSOff {
-		c.Println("dynamic DNS is off in gateway.yml (ddns.enabled: false): nothing sent; dmzctl ddns enable turns it on")
+		c.Println("dynamic DNS is off in dmzd.yml (ddns.enabled: false): nothing sent; dmzctl ddns enable turns it on")
 		return 0
 	}
 	if m.Ha != nil { // a standby would point the names at itself, or at nothing (Q-DNS-11: the active node updates)
@@ -163,7 +163,7 @@ func Update(c *cli.Ctx, m *model.Model, ifChanged bool, only string) int {
 		st[e.Name] = ent
 	}
 	if only != "" && !found {
-		fmt.Fprintf(c.Stderr, "%s is not a ddns name of gateway.yml\n", only)
+		fmt.Fprintf(c.Stderr, "%s is not a ddns name of dmzd.yml\n", only)
 		return 1
 	}
 	if err := writeState(c, st); err != nil {
@@ -252,11 +252,11 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	if len(m.DDNS) == 0 {
-		c.Println("no ddns names in gateway.yml")
+		c.Println("no ddns names in dmzd.yml")
 		return 0
 	}
 	if m.DDNSOff {
-		c.Println("dynamic DNS: off (ddns.enabled: false): these names are kept in gateway.yml but not updated; dmzctl ddns enable turns it on")
+		c.Println("dynamic DNS: off (ddns.enabled: false): these names are kept in dmzd.yml but not updated; dmzctl ddns enable turns it on")
 	} else {
 		timer := "unknown"
 		if r := c.ExecRaw(5*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "dmz-ddns-update.timer"}}); strings.TrimSpace(r.Stdout) != "" {

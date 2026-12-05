@@ -42,7 +42,7 @@ type ipAddrLink struct {
 // later without dmz_rename_links (R-APPLY-21; KVM bed V14, 2.0.22).
 func UnusedNICFile(nic string) string {
 	return "# dmzd (R-NET-13, Q-NET-7): " + nic + " is not in the configuration. This file comes before any catch-all .network file:\n" +
-		"# networkd leaves the NIC as it is, and systemd-networkd-wait-online does not wait for it at boot. Name it in gateway.yml to use it.\n" +
+		"# networkd leaves the NIC as it is, and systemd-networkd-wait-online does not wait for it at boot. Name it in node.yml to use it.\n" +
 		"[Match]\nName=" + nic + "\n\n[Link]\nUnmanaged=yes\nRequiredForOnline=no\n"
 }
 
@@ -112,7 +112,7 @@ func ClassifyNICs(ipJSON string, x Extras, owned map[string]bool) (unused, relea
 // should produce non-fatal errors and a persistent alert").
 func OutsideNICError(nic string, addrs []string) string {
 	return "ERROR (non-fatal): " + nic + " is not in the configuration but holds " + strings.Join(addrs, ", ") +
-		": it is outside dmzd's control (something else configures it), so dmzd leaves it alone. Name it in gateway.yml, or remove its other configuration (AL-NET-8)"
+		": it is outside dmzd's control (something else configures it), so dmzd leaves it alone. Name it in node.yml, or remove its other configuration (AL-NET-8)"
 }
 
 // unusedNICs is R-NET-13 in the apply: before the stale files are computed it adds to the plan the file of every unused NIC (ClassifyNICs) and reports

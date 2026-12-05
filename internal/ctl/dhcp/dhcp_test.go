@@ -276,7 +276,7 @@ func TestStatusDisabled_RCLI23(t *testing.T) {
 	b, _ := os.ReadFile(e.cfg)
 	b = bytes.Replace(b, []byte("    enabled: true\n    range"), []byte("    enabled: false\n    range"), 1)
 	os.WriteFile(e.cfg, b, 0o644)
-	if rc := e.do("dhcp", "status"); rc != 0 || e.out.String() != "DHCP is disabled in gateway.yml (lan.dhcp.enabled: false)\n" {
+	if rc := e.do("dhcp", "status"); rc != 0 || e.out.String() != "DHCP is disabled in dmzd.yml (lan.dhcp.enabled: false)\n" {
 		t.Errorf("rc %d out %q err %q", rc, e.out, e.err)
 	}
 }

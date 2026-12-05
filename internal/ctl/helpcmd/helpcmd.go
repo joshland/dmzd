@@ -46,7 +46,7 @@ func init() {
 	})
 	cli.Register(&cli.Spec{
 		Name: "motd", Help: "the console login message (R-CLI-60)", Root: cli.RootNone,
-		Desc: "Prints the short message shown at a console login: how to bootstrap, how to open an emergency listener, the webbs and pairing codes while webbs mode is on, and a warning when gateway.yml changed since the last confirmed apply (R-CLI-61).",
+		Desc: "Prints the short message shown at a console login: how to bootstrap, how to open an emergency listener, the webbs and pairing codes while webbs mode is on, and a warning when the configuration changed since the last confirmed apply (R-CLI-61).",
 		Run:  runMotd,
 	})
 }

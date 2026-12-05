@@ -164,7 +164,7 @@ func TestStatusInferredBackupPeerDown_RCLI26(t *testing.T) {
 
 func TestStatusWithoutHA_RCLI26(t *testing.T) {
 	e := newEnv(t, "gateway-standalone.yml")
-	if rc := e.ctl("status"); rc != 0 || e.out.String() != "HA is not configured on this node (gateway.yml has no enabled ha: block)\n" {
+	if rc := e.ctl("status"); rc != 0 || e.out.String() != "HA is not configured on this node (node.yml has no enabled ha: block)\n" {
 		t.Errorf("rc %d %q", rc, e.out)
 	}
 	for _, args := range [][]string{{"maintenance", "on"}, {"failover"}} {
@@ -362,7 +362,7 @@ func TestStatusSharedStates_RCLI26(t *testing.T) {
 			d["blocked"] = "automatic takeback stopped: 3 takebacks within 3600 s"
 		}, []string{"  hold       ON: syncing\n", "  syncing    conntrack, lease\n", "  ready      no\n", "  wan holder peer\n", "  takeback   automatic takeback stopped: 3 takebacks within 3600 s\n"}, nil},
 		{"stale file", func(d map[string]any) { d["time"] = float64(now.Unix()) - 60 }, []string{"  guard      ready  (status file 60 s old: guard not running?)\n"}, nil},
-		{"guard not reloaded", func(d map[string]any) { d["mode"], d["delay_base"] = "manual", nil }, []string{"  STALE      gateway.yml says takeback delay 300 s, the running guard uses manual: `systemctl reload dmz-ha-guard`\n"}, nil},
+		{"guard not reloaded", func(d map[string]any) { d["mode"], d["delay_base"] = "manual", nil }, []string{"  STALE      the configuration says takeback delay 300 s, the running guard uses manual: `systemctl reload dmz-ha-guard`\n"}, nil},
 		{"backoff is not stale", func(d map[string]any) { d["delay"], d["failed"] = 600, 1 },
 			[]string{"mode delay, delay 600 s (doubled 1x after failed takebacks)\n"}, []string{"STALE"}},
 		{"lease expired", func(d map[string]any) {

@@ -23,13 +23,13 @@ func init() { cli.Register(Spec()) }
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "change", Root: cli.RootYes,
-		Help: "validate, show, apply and keep or roll back a change to gateway.yml",
+		Help: "validate, show, apply and keep or roll back a change to the configuration",
 		Desc: "dmzctl change [FILE] [--check] [--window MIN] [--yes]: the change cycle.\n\n" +
 			"It validates the configuration (FILE, or the one in use), applies it under the rollback window (R-APPLY-52) and, at a terminal, asks\n" +
 			"\"Keep this change?\": y keeps it, n rolls it back now, no answer rolls it back at the deadline. Without a terminal it behaves like\n" +
 			"`dmzctl apply`: it arms the window and says to run `dmzctl change keep` (--yes keeps it at once, for scripts).\n" +
-			"A FILE other than the one in use is validated first and becomes gateway.yml when the change is kept; a rolled-back change leaves\n" +
-			"gateway.yml as it was. --check stops before applying and prints the plan.\n" +
+			"A FILE other than the one in use is validated first and becomes the configuration when the change is kept; a rolled-back change leaves\n" +
+			"dmzd.yml as it was. --check stops before applying and prints the plan.\n" +
 			"--stage validates the configuration and keeps it as a draft, applying nothing; `dmzctl change` with no FILE then applies the draft as\n" +
 			"one plan (R-CLI-96); --discard drops it.\n" +
 			"`dmzctl change keep` keeps the change that waits, from this or another session. Go back with `dmzctl undo`.\n",

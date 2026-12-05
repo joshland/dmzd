@@ -381,7 +381,7 @@ func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 		names[tn.Name] = true
 		pk, ok := have[tn.Name]
 		if !ok {
-			return nil, nil, fmt.Errorf("tunnel %s is in this node's config but not on the primary: the two gateway.yml files differ", tn.Name)
+			return nil, nil, fmt.Errorf("tunnel %s is in this node's config but not on the primary: the two configurations differ", tn.Name)
 		}
 		kd := c.RP(tn.KeyDir())
 		ts = append(ts, target{key: "tunnel/" + tn.Name + "/private", label: "key of tunnel " + tn.Name, path: filepath.Join(kd, "private.key"), mode: 0o600, data: []byte(pk.Private + "\n"), flag: "replace-keys"},
@@ -389,7 +389,7 @@ func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 	}
 	for n := range have {
 		if !names[n] {
-			return nil, nil, fmt.Errorf("tunnel %s is on the primary but not in this node's config: the two gateway.yml files differ", n)
+			return nil, nil, fmt.Errorf("tunnel %s is on the primary but not in this node's config: the two configurations differ", n)
 		}
 	}
 	// R-SEC-47: the common secrets, each in the directory of its kind (R-SEC-41)

@@ -59,7 +59,7 @@ func ParseFor(s string) (time.Duration, error) {
 		return 0, fmt.Errorf("--for %q: the unit is m, h or d (30m, 2h, 1d)", s)
 	}
 	if time.Duration(n) > MaxFor/unit {
-		return 0, fmt.Errorf("--for %q: at most 30d; a switch that stays longer belongs in gateway.yml", s)
+		return 0, fmt.Errorf("--for %q: at most 30d; a switch that stays longer belongs in dmzd.yml", s)
 	}
 	return time.Duration(n) * unit, nil
 }

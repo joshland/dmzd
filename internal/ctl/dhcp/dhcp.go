@@ -38,7 +38,7 @@ func Spec() *cli.Spec {
 			{Names: []string{"-n"}, Dest: "n", Kind: cli.Int, Default: "50"},
 		}, Run: runHistory},
 		{Name: "release", Help: "delete a lease", Args: []*cli.Arg{{Name: "ip", N: cli.One}}, Run: runRelease},
-		{Name: "reserve", Help: "add a static reservation (edits gateway.yml, then applies)",
+		{Name: "reserve", Help: "add a static reservation (edits dmzd.yml, then applies)",
 			Flags: append([]*cli.Flag{
 				{Names: []string{"--host"}, Dest: "host", Kind: cli.String, Required: true},
 				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.String, Required: true},
@@ -51,7 +51,7 @@ func client(c *cli.Ctx) *kea.Client { return &kea.Client{Path: c.RP(paths.KeaSoc
 
 // ---- status ----
 
-// loadModel is the validated model of the configured gateway.yml (the formula's common.model).
+// loadModel is the validated model of the configured dmzd.yml (the formula's common.model).
 func loadModel(c *cli.Ctx, a *cli.Args) (*model.Model, error) {
 	path := c.ConfigPath(a)
 	cfg, err := cli.LoadConfig(path)
@@ -141,7 +141,7 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 	if m, err := loadModel(c, a); err == nil {
 		served := m.DhcpLans()
 		if len(served) == 0 {
-			c.Println("DHCP is disabled in gateway.yml (lan.dhcp.enabled: false)")
+			c.Println("DHCP is disabled in dmzd.yml (lan.dhcp.enabled: false)")
 			return 0
 		}
 		rng = served[0].Dhcp.Range

@@ -11,12 +11,12 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
-// `dmzctl ddns add NAME`, `dmzctl ddns remove NAME`, `dmzctl ddns enable` and `dmzctl ddns disable` (R-DNS-29, Q-DNS-13): edit `ddns` in gateway.yml
+// `dmzctl ddns add NAME`, `dmzctl ddns remove NAME`, `dmzctl ddns enable` and `dmzctl ddns disable` (R-DNS-29, Q-DNS-13): edit `ddns` in dmzd.yml
 // through the shared edit path (validate, write, apply; --dry-run, --no-apply), as `dhcp reserve` edits the reservations. They write the map form
 // {enabled, names}; the list form a document may still have is read as enabled.
 
 func addSpec() *cli.Spec {
-	return &cli.Spec{Name: "add", Help: "add a name to the ddns list (edits gateway.yml, then applies)",
+	return &cli.Spec{Name: "add", Help: "add a name to the ddns list (edits dmzd.yml, then applies)",
 		Args: []*cli.Arg{{Name: "name", N: cli.One}},
 		Flags: append([]*cli.Flag{
 			{Names: []string{"--provider"}, Dest: "provider", Kind: cli.String, Required: true, Choices: []string{"route53", "cloudflare"}, Help: "the DNS provider"},
@@ -27,9 +27,9 @@ func addSpec() *cli.Spec {
 }
 
 func switchSpec(name string, on bool) *cli.Spec {
-	help := "turn dynamic DNS on: the names are kept at the WAN address again (edits gateway.yml, then applies)"
+	help := "turn dynamic DNS on: the names are kept at the WAN address again (edits dmzd.yml, then applies)"
 	if !on {
-		help = "turn dynamic DNS off: the names stay in gateway.yml, nothing is sent, the timer is removed (edits gateway.yml, then applies)"
+		help = "turn dynamic DNS off: the names stay in dmzd.yml, nothing is sent, the timer is removed (edits dmzd.yml, then applies)"
 	}
 	return &cli.Spec{Name: name, Help: help, Flags: cli.EditFlags(), Run: func(c *cli.Ctx, a *cli.Args) int { return runSwitch(c, a, on) }}
 }
@@ -42,7 +42,7 @@ func runSwitch(c *cli.Ctx, a *cli.Args, on bool) int {
 			return "", err
 		}
 		if len(l) == 0 {
-			return "", cli.Errorf("no ddns names in gateway.yml: add one first (dmzctl ddns add NAME --provider route53|cloudflare)")
+			return "", cli.Errorf("no ddns names in dmzd.yml: add one first (dmzctl ddns add NAME --provider route53|cloudflare)")
 		}
 		if was == on { // already so: "no change" (a list form that means on is left as it is)
 			return "", nil
@@ -56,7 +56,7 @@ func runSwitch(c *cli.Ctx, a *cli.Args, on bool) int {
 }
 
 func removeSpec() *cli.Spec {
-	return &cli.Spec{Name: "remove", Help: "remove a name from the ddns list (edits gateway.yml, then applies; the DNS record stays)",
+	return &cli.Spec{Name: "remove", Help: "remove a name from the ddns list (edits dmzd.yml, then applies; the DNS record stays)",
 		Args: []*cli.Arg{{Name: "name", N: cli.One}}, Flags: cli.EditFlags(), Run: runRemove}
 }
 

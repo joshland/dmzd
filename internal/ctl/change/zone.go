@@ -26,7 +26,7 @@ func zoneSpec() *cli.Spec {
 		Name: "add", Root: cli.RootYes, Help: "add a LAN zone on a NIC or a VLAN",
 		Desc: "dmzctl change zone add NAME --address CIDR (--nic MAC-or-IFNAME | --vlan ID --on LINK) [--domain D] [--no-dhcp] [--no-dns] [--range A-B]\n\n" +
 			"Adds a LAN zone. --nic takes an interface name (its MAC is read from the system) or a MAC; a name that does not exist lists the NICs\n" +
-			"gateway.yml does not use yet. --vlan ID --on LINK puts the zone on a VLAN of the declared link LINK (the vlan link is added to links:).\n" +
+			"dmzd.yml does not use yet. --vlan ID --on LINK puts the zone on a VLAN of the declared link LINK (the vlan link is added to links:).\n" +
 			"DHCP serves .100 to .199 of the zone's /24 unless --range or --no-dhcp; DNS is on unless --no-dns.\n",
 		Args: []*cli.Arg{{Name: "name", Help: "the zone's name"}},
 		Flags: append([]*cli.Flag{
@@ -70,7 +70,7 @@ func runZoneAdd(c *cli.Ctx, a *cli.Args) int {
 	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
 		if ha := ctlnet.MapAt(cfg, "ha"); ha != nil {
 			return "", cli.Errorf("HA is configured: a zone after the first needs its own virtual address (ha.vip.zones.%s, schema_version 2, R-HA-19). "+
-				"Edit gateway.yml for the pair and apply it with `dmzctl change FILE`", name)
+				"Edit dmzd.yml for the pair and apply it with `dmzctl change FILE`", name)
 		}
 		zones, err := zonesOf(cfg)
 		if err != nil {
@@ -154,7 +154,7 @@ func zonesOf(cfg *config.Map) ([]*config.Map, error) {
 		}
 		return out, nil
 	}
-	return nil, cli.Errorf("gateway.yml has no lan: section to add a zone to (run dmzctl setup first)")
+	return nil, cli.Errorf("dmzd.yml has no lan: section to add a zone to (run dmzctl setup first)")
 }
 
 // dhcpRange is the range "A - B" of the new zone: the one asked for, else .100 to .199 of the address's /24, only for a prefix of /24 or shorter.
@@ -192,7 +192,7 @@ func ensureVlan(cfg *config.Map, parent string, id int64) (string, error) {
 		}
 	}
 	if !found {
-		return "", cli.Errorf("--on %s: no such link in gateway.yml (links: has %s)", parent, orNone(have))
+		return "", cli.Errorf("--on %s: no such link in dmzd.yml (links: has %s)", parent, orNone(have))
 	}
 	vn := fmt.Sprintf("v%d", id)
 	for _, e := range links {
@@ -222,7 +222,7 @@ func orNone(s []string) string {
 }
 
 // resolveNIC is the MAC of --nic: a MAC as given, or the address of the interface of that name under the scratch root. A name that does not
-// exist lists the NICs gateway.yml does not use yet with their MACs, so no MAC is typed by hand.
+// exist lists the NICs dmzd.yml does not use yet with their MACs, so no MAC is typed by hand.
 func resolveNIC(c *cli.Ctx, cfg *config.Map, nic string) (string, error) {
 	if macRE.MatchString(nic) {
 		return strings.ToLower(nic), nil
@@ -235,12 +235,12 @@ func resolveNIC(c *cli.Ctx, cfg *config.Map, nic string) (string, error) {
 	}
 	free := freeNICs(c, cfg)
 	if len(free) == 0 {
-		return "", cli.Errorf("--nic %s: no such interface, and no NIC is left that gateway.yml does not use", nic)
+		return "", cli.Errorf("--nic %s: no such interface, and no NIC is left that dmzd.yml does not use", nic)
 	}
-	return "", cli.Errorf("--nic %s: no such interface. NICs gateway.yml does not use yet:\n  %s", nic, strings.Join(free, "\n  "))
+	return "", cli.Errorf("--nic %s: no such interface. NICs dmzd.yml does not use yet:\n  %s", nic, strings.Join(free, "\n  "))
 }
 
-// freeNICs are "NAME  MAC" of the interfaces under /sys/class/net that are not loopback and whose MAC no match: in gateway.yml names.
+// freeNICs are "NAME  MAC" of the interfaces under /sys/class/net that are not loopback and whose MAC no match: in dmzd.yml names.
 func freeNICs(c *cli.Ctx, cfg *config.Map) []string {
 	used := map[string]bool{}
 	var walk func(v any)

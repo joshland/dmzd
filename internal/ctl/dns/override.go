@@ -362,7 +362,7 @@ func runOverrideList(c *cli.Ctx, a *cli.Args) int {
 		rows = append(rows, row)
 	}
 	if len(rows) == 1 {
-		c.Println("no overrides (dns.overrides in gateway.yml)")
+		c.Println("no overrides (dns.overrides in dmzd.yml)")
 		return 0
 	}
 	fmt.Fprint(c.Stdout, cli.Table(rows))
@@ -380,7 +380,7 @@ func liveApply(c *cli.Ctx, path string, next *config.Map) int {
 	}
 	f := render.Render(m).File(dataPlanPath)
 	if f == nil {
-		c.Println("no LAN zone has DNS on: the override is saved in gateway.yml, there is no dnsdist table to reload")
+		c.Println("no LAN zone has DNS on: the override is saved in dmzd.yml, there is no dnsdist table to reload")
 		return 0
 	}
 	old, rerr := os.ReadFile(DataFile)
@@ -396,7 +396,7 @@ func liveApply(c *cli.Ctx, path string, next *config.Map) int {
 	}
 	c.Println(out)
 	if m.Ha != nil {
-		c.Println("HA: copy gateway.yml to the other node and run `dmzctl dns reload` there after `dmzctl apply --tags dns` " +
+		c.Println("HA: copy dmzd.yml to the other node and run `dmzctl dns reload` there after `dmzctl apply --tags dns` " +
 			"(the two nodes do not sync overrides at run time)")
 	}
 	return 0

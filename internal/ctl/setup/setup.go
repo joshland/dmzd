@@ -1042,7 +1042,7 @@ func Main(e *Env, o Options) (code int) {
 func Command(prog string, mk func(*cli.Ctx) *Env) *cli.Spec {
 	return &cli.Spec{
 		Name: prog,
-		Help: "build and validate gateway.yml interactively",
+		Help: "build and validate the configuration interactively",
 		Desc: "dmz-setup: interactively build and validate /etc/dmz/gateway.yml. An A/B pair is either the vip shape (static WAN and LAN addresses) or the shared shape (one WAN address held by the active node, WAN on DHCP; setup offers to switch a static WAN to DHCP).",
 		Flags: []*cli.Flag{
 			{Names: []string{"--output"}, Dest: "output", Kind: cli.String, Help: "default " + DefaultOutput},
@@ -1061,7 +1061,7 @@ func init() {
 	// R-CLI-17: `dmzctl setup -- ARGS` runs dmz-setup in-process; its options must follow `--`.
 	cli.Register(&cli.Spec{
 		Name: "setup",
-		Help: "build gateway.yml interactively (dmz-setup)",
+		Help: "build the configuration interactively (dmz-setup)",
 		Desc: "Run dmz-setup in-process. Its options go after `--`: dmzctl setup -- --edit",
 		Args: []*cli.Arg{{Name: "args", N: cli.Star, Help: "arguments for dmz-setup (after --)"}},
 		Root: cli.RootYes, RootFn: setupRoot,

@@ -162,7 +162,7 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	if m.Ha == nil {
-		c.Println("HA is not configured on this node (gateway.yml has no enabled ha: block)")
+		c.Println("HA is not configured on this node (node.yml has no enabled ha: block)")
 		return 0
 	}
 	if err := status(c, m); err != nil {
@@ -602,7 +602,7 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 			if sh.TakebackMode == "window" {
 				want = " " + wantWin
 			}
-			c.Printf("  STALE      gateway.yml says takeback %s%s, the running guard uses %s: `systemctl reload dmz-ha-guard`\n", sh.TakebackMode, want, g.Mode)
+			c.Printf("  STALE      the configuration says takeback %s%s, the running guard uses %s: `systemctl reload dmz-ha-guard`\n", sh.TakebackMode, want, g.Mode)
 		}
 		if g.Blocked != nil && *g.Blocked != "" {
 			c.Printf("  takeback   %s\n", *g.Blocked)

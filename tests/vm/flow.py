@@ -176,7 +176,7 @@ def happy(name, sid, reboot_too=True):
     rec(f"{sid}.installer", sh(name, "id installer")[0] == 0, "the installer account exists (R-SEC-46)")
     _, jr = sh(name, "dmzctl journal show")
     rec(f"{sid}.journal", "takeover" in jr and "verify" in jr, "the journal holds the takeover and its checks (R-LOG-12)")
-    rc, out = sh(name, "sed -i 's/wan_to_local: \\[icmp\\]/wan_to_local: [icmp, ssh]/' /etc/dmz/gateway.yml && dmzctl apply 2>&1 && dmzctl confirm 2>&1")
+    rc, out = sh(name, "sed -i 's/wan_to_local: \\[icmp\\]/wan_to_local: [icmp, ssh]/' /etc/dmz/dmzd.yml && dmzctl apply 2>&1 && dmzctl confirm 2>&1")
     _, n = sh(name, "nft list chain inet dmz input | grep -c dmzd-provision")
     rec(f"{sid}.apply", rc == 0 and n.strip() == "1", "an apply through dmzd keeps the opening and is confirmed (R-WEB-65)" if rc == 0 else out[-300:])
     if not reboot_too:
@@ -347,7 +347,7 @@ def v7():
               "chmod 600 /home/op/.config/dmz/mcp.json; chown -R op:op /home/op")
     rc, out = sh("v7c", "su op -c 'dmzctl --host root@192.168.177.1 --identity ~/.ssh/id_dmz status' 2>&1")
     rec("V7.dmzctl-host", rc == 0 and out.strip() != "", "dmzctl --host over the scoped key: " + out.strip().splitlines()[0][:120] if rc == 0 and out.strip() else out[-300:])
-    _, cfg = sh("v7", "cat /etc/dmz/gateway.yml")
+    _, cfg = sh("v7", "cat /etc/dmz/node.yml; grep -v '^schema_version' /etc/dmz/dmzd.yml")  # R-CLI-101: the pair, as one document for the change
     change = cfg.replace("wan_to_local: [icmp]", "wan_to_local: [icmp, ssh]")
     sh("v7c", "cat > /home/op/change.yml <<'X'\n" + change + "X\nchown op /home/op/change.yml")
     _, res = sh("v7c", "cd /home/op && su op -c 'python3 mcp_drive.py change.yml' 2>&1", 300)
@@ -383,8 +383,10 @@ def v8():
     if not rec("V8.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}"):
         return
     # the change, as an operator makes it: edit gateway.yml, validate, apply --check, apply, confirm
-    edit = ("python3 - <<'X'\nimport re\np='/etc/dmz/gateway.yml'\ns=open(p).read()\n"
-            "s=s.replace('  gateway: 10.0.2.2\\n','  gateway: 10.0.2.2\\n  secondary: [10.0.2.16/24]\\n',1)\n"
+    # R-CLI-101: the WAN is in node.yml, the firewall in dmzd.yml
+    edit = ("python3 - <<'X'\nimport re\np='/etc/dmz/node.yml'\ns=open(p).read()\n"
+            "s=s.replace('  gateway: 10.0.2.2\\n','  gateway: 10.0.2.2\\n  secondary: [10.0.2.16/24]\\n',1)\nopen(p,'w').write(s)\n"
+            "p='/etc/dmz/dmzd.yml'\ns=open(p).read()\n"
             "s=s.replace('  lan_to_local: [ssh, icmp, api]\\n','  lan_to_local: [ssh, icmp, api]\\n  port_forwards:\\n    - {proto: tcp, port: 8080, to: 192.168.177.20, to_port: 80}\\n"
             "  snat:\\n    - {from: 192.168.177.20/32, wan_ip: 10.0.2.16}\\n',1)\nopen(p,'w').write(s)\nX\n")
     rc, out = sh("v8", edit + "dmzctl validate 2>&1 && dmzctl apply --check 2>&1 | tail -3 && dmzctl apply 2>&1 | tail -3 && dmzctl confirm 2>&1", 600)

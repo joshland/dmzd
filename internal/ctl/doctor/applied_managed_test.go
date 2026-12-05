@@ -37,7 +37,7 @@ func TestDoctor_RCLI61_ManagedBoxDriftWording(t *testing.T) {
 		}
 		txt := fs[0].Text
 		if marker {
-			if !strings.Contains(txt, "gateway.yml was changed by hand on ") || !strings.Contains(txt, "this box is Terraform-managed, so the next apply will overwrite it: change it in Terraform, or release the box with dmzctl unmanage") || strings.Contains(txt, "dmzctl apply") {
+			if !strings.Contains(txt, "the configuration was changed by hand on ") || !strings.Contains(txt, "this box is Terraform-managed, so the next apply will overwrite it: change it in Terraform, or release the box with dmzctl unmanage") || strings.Contains(txt, "dmzctl apply") {
 				t.Errorf("managed wording: %s", txt)
 			}
 		} else if !strings.Contains(txt, "dmzctl apply --check") || strings.Contains(txt, "Terraform") {

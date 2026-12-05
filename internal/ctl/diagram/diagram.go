@@ -20,7 +20,7 @@ func Spec() *cli.Spec {
 		Name: "diagram", Root: cli.RootConfig, Help: "architecture diagram of the config (Archify JSON)",
 		Desc: "dmzctl diagram [FILE] [--format archify] [--out F]: the architecture of the validated config as Archify JSON\n" +
 			"(render it with the Archify tool, https://github.com/tt-a1i/archify). The output never holds a secret: no *_file path,\n" +
-			"no password, no key. FILE defaults to the configured gateway.yml.\n",
+			"no password, no key. FILE defaults to the configured configuration.\n",
 		Args: []*cli.Arg{{Name: "file", N: cli.Optional, Help: "the config to draw (default: the configured one)"}},
 		Flags: []*cli.Flag{
 			{Names: []string{"--format"}, Dest: "format", Kind: cli.String, Default: "archify", Choices: []string{"archify"},

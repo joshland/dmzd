@@ -115,7 +115,7 @@ func Wording(s State, managed bool) string {
 	case s.NoConfig:
 		return ""
 	case s.Never:
-		return "gateway.yml exists but no apply has been confirmed yet (the configuration was never applied): run dmzctl validate, then dmzctl apply --check, then dmzctl apply"
+		return "the configuration exists but no apply has been confirmed yet (the configuration was never applied): run dmzctl validate, then dmzctl apply --check, then dmzctl apply"
 	case s.Drifted:
 		return driftWording(managed, s)
 	}
@@ -126,9 +126,9 @@ func Wording(s State, managed bool) string {
 // dmzctl has no `diff` command yet, so the first step is dmzctl validate.
 func driftWording(managed bool, s State) string {
 	if managed {
-		return fmt.Sprintf("gateway.yml was changed by hand on %s; this box is Terraform-managed, so the next apply will overwrite it: change it in Terraform, or release the box with dmzctl unmanage",
+		return fmt.Sprintf("the configuration was changed by hand on %s; this box is Terraform-managed, so the next apply will overwrite it: change it in Terraform, or release the box with dmzctl unmanage",
 			s.Changed.UTC().Format("2006-01-02"))
 	}
-	return fmt.Sprintf("gateway.yml changed %s, after the last confirmed apply (%s): run dmzctl validate, then dmzctl apply --check, then dmzctl apply",
+	return fmt.Sprintf("the configuration changed %s, after the last confirmed apply (%s): run dmzctl validate, then dmzctl apply --check, then dmzctl apply",
 		s.Changed.UTC().Format("2006-01-02 15:04 UTC"), s.Applied.UTC().Format("2006-01-02 15:04 UTC"))
 }

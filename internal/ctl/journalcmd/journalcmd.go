@@ -24,7 +24,7 @@ func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "journal", Root: cli.RootYes, Help: "the operations journal: every dmzd command and what it ran, for field debugging (off by default)",
 		Desc: "dmzctl journal: when on, every run of dmzctl, dmz-setup, dmz-client and the takeover, and every command the daemon's applies run, is one JSON line in " +
-			journal.Dir + " (mode 0600, " + strconv.Itoa(journal.KeepDays) + " days). It works before a gateway.yml exists. DMZ_JOURNAL=1 switches it on for one command.\n" +
+			journal.Dir + " (mode 0600, " + strconv.Itoa(journal.KeepDays) + " days). It works before a configuration exists. DMZ_JOURNAL=1 switches it on for one command.\n" +
 			"It never holds a secret: stdin and the output of key-printing commands are not recorded, and secret-named arguments are blanked (R-LOG-12).\n",
 		Run: status,
 		Subs: []*cli.Spec{

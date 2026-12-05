@@ -13,7 +13,7 @@ type helpLine struct{ Task, Name, Text string }
 // shortHelpLines are the commands of the short top-level help, grouped by the admin's task (R-CLI-90, Q-CLI-19, CLI-REVIEW.md 3.4). They are
 // the names of the verb map as they are built (change and undo, R-CLI-91, R-CLI-92); apply, confirm, validate and restore keep working beside them. A test fails when a name is not a top-level command.
 var shortHelpLines = []helpLine{
-	{"Bring up", "setup", "the dialog that writes gateway.yml"},
+	{"Bring up", "setup", "the dialog that writes the configuration"},
 	{"", "takeover", "hand this box's network to dmzd (help bootstrap)"},
 	{"Look", "status", "one screen: links, services, HA, VPN"},
 	{"", "doctor", "check everything and say what is wrong"},

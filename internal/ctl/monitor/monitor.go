@@ -32,7 +32,7 @@ func init() {
 // Spec is the `monitor` group; without a subcommand it shows the status.
 func Spec() *cli.Spec {
 	sw := func(name string, on bool, help string) *cli.Spec {
-		fl := []*cli.Flag{{Names: []string{"--persist"}, Dest: "persist", Kind: cli.Bool, Help: "also write monitor.detail to gateway.yml and apply"}}
+		fl := []*cli.Flag{{Names: []string{"--persist"}, Dest: "persist", Kind: cli.Bool, Help: "also write monitor.detail to dmzd.yml and apply"}}
 		if on {
 			fl = append(fl, &cli.Flag{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "switch it off again after this long (30m, 2h, 1d); not with --persist"})
 		}
@@ -162,9 +162,9 @@ func Status(c *cli.Ctx, a *cli.Args) int {
 	c.Println("  conntrack accounting   " + flag(st.Accounting))
 	c.Println("  conntrack timestamps   " + flag(st.Timestamps))
 	if m != nil {
-		line := "  gateway.yml monitor.detail   false"
+		line := "  dmzd.yml monitor.detail   false"
 		if m.MonitorDetail {
-			line = "  gateway.yml monitor.detail   true"
+			line = "  dmzd.yml monitor.detail   true"
 		}
 		if runtime != nil && *runtime != m.MonitorDetail {
 			line += "   <-- differs from the running state (reboot/apply will reset it)"

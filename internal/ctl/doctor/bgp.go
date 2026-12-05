@@ -50,7 +50,7 @@ func checkBGPAdmit(env Env, m *model.Model) []Finding {
 			continue
 		}
 		out = append(out, Finding{Check: check, Level: Defect, Alert: "AL-RTG-2",
-			Text: fmt.Sprintf("the loaded firewall has no rule admitting tcp 179 from BGP neighbor %s (%s) on %s: the session can only be opened from this side and a neighbor that waits for us never connects (a one-legged session). gateway.yml was edited, or the ruleset changed by hand, since the last apply: run dmzctl apply", n.Name, n.Address, dev)})
+			Text: fmt.Sprintf("the loaded firewall has no rule admitting tcp 179 from BGP neighbor %s (%s) on %s: the session can only be opened from this side and a neighbor that waits for us never connects (a one-legged session). the configuration was edited, or the ruleset changed by hand, since the last apply: run dmzctl apply", n.Name, n.Address, dev)})
 	}
 	return out
 }

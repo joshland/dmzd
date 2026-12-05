@@ -696,7 +696,7 @@ func checkAPILan(e *Env, m *model.Model, _ *shared) Result {
 	addr := net.JoinHostPort(m.Lans[0].Addr.Addr.String(), "8443")
 	conn, err := e.Dial("tcp", addr, 3*time.Second)
 	if err != nil {
-		return fail("nothing accepts a connection on %s: set api.listen: %s in gateway.yml (schema 2; R-API-14), then apply", addr, addr)
+		return fail("nothing accepts a connection on %s: set api.listen: %s in dmzd.yml (schema 2; R-API-14), then apply", addr, addr)
 	}
 	_ = conn.Close()
 	return pass("%s accepts a connection", addr)

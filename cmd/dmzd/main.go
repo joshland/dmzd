@@ -91,7 +91,7 @@ func serveOptions(noResolvConf bool) apply.Options {
 func cmdRender(args []string, stderr *os.File) int {
 	fs := flag.NewFlagSet("render", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	cfgPath := fs.String("config", "", "the gateway.yml to render (default: the configured path)")
+	cfgPath := fs.String("config", "", "the configuration file to render (default: the configured path)")
 	out := fs.String("out", "", "the directory to write the golden layout to")
 	if clicomplete.Stop(fs) {
 		return 0
@@ -142,7 +142,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	sock := fs.String("socket", "/run/dmz/dmzd.sock", "the unix socket to listen on (mode 0600)")
-	cfgPath := fs.String("config", "", "the gateway.yml (default: the configured path)")
+	cfgPath := fs.String("config", "", "the configuration file (default: the configured path)")
 	listen := fs.String("listen", "", "also serve TLS with bearer tokens on this address (an interface address of the LAN, management or overlay network, never a wildcard)")
 	tokenFile := fs.String("tokens", "/etc/dmz/api-tokens.json", "the token file (see dmzd token)")
 	certFile := fs.String("cert", "/etc/dmz/api.crt", "the TLS certificate of the network listener (a self-signed one is made when missing)")

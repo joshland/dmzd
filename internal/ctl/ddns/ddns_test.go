@@ -319,7 +319,7 @@ func TestSwitch_QDNS13_OffOnAndTheMapForm(t *testing.T) {
 	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), "enabled: false") || !strings.Contains(string(b), "names:") {
 		t.Errorf("not the map form:\n%s", b)
 	}
-	if rc := e.ctl("update"); rc != 0 || len(e.reqs) != 0 || !strings.Contains(e.out.String(), "dynamic DNS is off in gateway.yml (ddns.enabled: false)") {
+	if rc := e.ctl("update"); rc != 0 || len(e.reqs) != 0 || !strings.Contains(e.out.String(), "dynamic DNS is off in dmzd.yml (ddns.enabled: false)") {
 		t.Errorf("update while off: rc %d, %d requests, %s", rc, len(e.reqs), e.out)
 	}
 	if rc := e.ctl("disable", "--no-apply"); rc != 0 || !strings.Contains(e.out.String(), "no change") {
