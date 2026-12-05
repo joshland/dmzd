@@ -53,6 +53,7 @@ func Spec() *cli.Spec {
 			"takes the interfaces over under the dead-man timer, verifies the box and confirms by itself, starts dmzd and then provisioning.\n" +
 			"Run it at the console: every NIC is renamed and each link drops briefly.\n",
 		Flags: []*cli.Flag{
+			{Names: []string{"--wan"}, Dest: "wan", Kind: cli.String, Metavar: "NIC", Help: "the WAN NIC (name or MAC); prompted at a terminal; the default-route NIC is only a hint (R-CLI-70, Q-CLI-21)"},
 			{Names: []string{"--lan"}, Dest: "lan", Kind: cli.String, Metavar: "NIC", Help: "the management NIC (name or MAC); prompted at a terminal when missing"},
 			{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "CIDR", Help: "the management address on that NIC, e.g. 192.168.10.1/24"},
 			{Names: []string{"--hostname"}, Dest: "hostname", Kind: cli.String, Metavar: "NAME", Help: "the hostname (default: the cleaned machine name)"},
@@ -97,12 +98,13 @@ func MinimalYAML(p Params) string {
 	b.WriteString("schema_version: 2\n")
 	fmt.Fprintf(&b, "hostname: %s\n", p.Hostname)
 	fmt.Fprintf(&b, "wan:\n  match: {mac: \"%s\"}\n  name: wan0\n  mode: gateway\n", wan.MAC)
+	isDefault := wan.Name == n.Default // the default route's learning (DHCP) and next hop belong to its NIC only (Q-CLI-21)
 	switch {
-	case wan.Dynamic || n.DHCPDef || !wan.Addr.IsValid():
+	case wan.Dynamic || (isDefault && n.DHCPDef) || !wan.Addr.IsValid():
 		b.WriteString("  address: dhcp\n")
 	default:
 		fmt.Fprintf(&b, "  address: %s\n", wan.Addr)
-		if n.Gateway.IsValid() {
+		if n.Gateway.IsValid() && (isDefault || wan.Addr.Masked().Contains(n.Gateway)) {
 			fmt.Fprintf(&b, "  gateway: %s\n", n.Gateway)
 		}
 	}
@@ -125,6 +127,7 @@ func MinimalYAML(p Params) string {
 	return b.String()
 }
 
+// nicList lists the NICs other than the WAN (the choices for the management LAN) with their MACs.
 func nicList(n *host.Net, wan host.NIC) (list []host.NIC, text string) {
 	var b strings.Builder
 	for _, nic := range n.NICs {
@@ -135,6 +138,23 @@ func nicList(n *host.Net, wan host.NIC) (list []host.NIC, text string) {
 		fmt.Fprintf(&b, "  %s  %s\n", nic.Name, nic.MAC)
 	}
 	return list, b.String()
+}
+
+// allNICs lists every NIC for the choice of the WAN: MAC, current IPv4 address, and a mark on the one that holds the default route.
+func allNICs(n *host.Net) string {
+	var b strings.Builder
+	for _, nic := range n.NICs {
+		addr := "no address"
+		if nic.Addr.IsValid() {
+			addr = nic.Addr.String()
+		}
+		mark := ""
+		if nic.Name == n.Default {
+			mark = "  <- default route"
+		}
+		fmt.Fprintf(&b, "  %s  %s  %s%s\n", nic.Name, nic.MAC, addr, mark)
+	}
+	return b.String()
 }
 
 func findNIC(list []host.NIC, s string) (host.NIC, bool) {
@@ -193,24 +213,51 @@ func run(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	wan, ok := pickWAN(n)
-	if !ok {
+	hint, hintOK := pickWAN(n)
+	if !hintOK {
 		return c.Failf("no ethernet interface was found")
 	}
-	lans, listing := nicList(n, wan)
-	if len(lans) == 0 {
-		return c.Failf("this box has one ethernet interface (%s): dmzd needs a second one for the management LAN", wan.Name)
-	}
+	tty := isTerminal(c.Stdin)
 	in := bufio.NewReader(c.Stdin)
 	ask := func(q string) string {
 		fmt.Fprint(c.Stdout, q)
 		s, _ := in.ReadString('\n')
 		return strings.TrimSpace(s)
 	}
-	tty := isTerminal(c.Stdin)
 	lanArg, addrArg := a.Str("lan"), a.Str("address")
+	// R-CLI-70, Q-CLI-21: the admin names the WAN. The NIC of the default route is a hint: it is where this box reaches the internet now, which need not be the
+	// WAN of the finished firewall (a staged unit whose upstream is on its future LAN side).
+	var wan host.NIC
+	switch wanArg := a.Str("wan"); {
+	case wanArg != "":
+		w, found := findNIC(n.NICs, wanArg)
+		if !found {
+			return c.Failf("%q is not a NIC of this box. The NICs:\n%s", wanArg, allNICs(n))
+		}
+		wan = w
+	case tty:
+		c.Printf("The NICs of this box:\n%s", allNICs(n))
+		ans := ask("WAN NIC (name or MAC) [" + hint.Name + "]: ")
+		if ans == "" {
+			ans = hint.Name
+		}
+		w, found := findNIC(n.NICs, ans)
+		if !found {
+			return c.Failf("%q is not a NIC of this box", ans)
+		}
+		wan = w
+	default:
+		wan = hint
+		if l, found := findNIC(n.NICs, lanArg); lanArg != "" && found && l.Name == hint.Name && len(n.NICs) > 1 {
+			return c.Failf("%s is not a NIC that can be the management LAN: it holds the default route, which takes it for the WAN. If it is the LAN, name the WAN with --wan NIC. The NICs:\n%s", lanArg, allNICs(n))
+		}
+	}
+	lans, listing := nicList(n, wan)
+	if len(lans) == 0 {
+		return c.Failf("this box has one ethernet interface (%s): dmzd needs a second one for the management LAN", wan.Name)
+	}
 	if (lanArg == "" || addrArg == "") && !tty {
-		return c.Failf("no terminal and no --lan/--address. The NICs other than the WAN (%s):\n%sRun:  dmzctl takeover --lan %s --address CIDR   (CIDR: the management address, for example 192.168.10.1/24)", wan.Name, listing, lans[0].Name)
+		return c.Failf("no terminal and no --lan/--address. The NICs other than the WAN (%s):\n%sRun:  dmzctl takeover --wan %s --lan %s --address CIDR   (CIDR: the management address, for example 192.168.10.1/24)", wan.Name, listing, wan.Name, lans[0].Name)
 	}
 	if lanArg == "" {
 		c.Printf("The WAN is %s (%s). The NICs for the management LAN:\n%s", wan.Name, wan.MAC, listing)
@@ -234,6 +281,9 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		}
 		fmt.Fprintf(c.Stderr, "%v\n", err)
 		addrArg = ""
+	}
+	if n.Mgmt != "" && n.Mgmt == lan.Name {
+		fmt.Fprintf(c.Stderr, "Note: your ssh session arrives on %s, which becomes the management LAN with the address %s. The link drops when it is renamed and renumbered: reconnect to %s. The dead-man timer rolls the box back if the takeover is not confirmed.\n", lan.Name, addr, addr.Addr())
 	}
 	host_ := a.Str("hostname")
 	if host_ == "" {

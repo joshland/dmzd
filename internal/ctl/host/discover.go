@@ -112,12 +112,34 @@ type Draft struct {
 
 // MakeDraft turns the discovered network into a standalone configuration (schema v1): the interface with the default route becomes the WAN and keeps its address
 // (DHCP stays DHCP), the next ethernet interface becomes the LAN. A second interface with no address gets 192.168.1.1/24 and a DHCP range, as a starting point.
-func MakeDraft(n *Net, now string) Draft {
+func MakeDraft(n *Net, now string) Draft { return MakeDraftFor(n, now, "", "") }
+
+// NICByNameOrMAC finds a discovered NIC by its name or MAC.
+func NICByNameOrMAC(n *Net, s string) (*NIC, bool) {
+	for i := range n.NICs {
+		if n.NICs[i].Name == s || strings.EqualFold(n.NICs[i].MAC, s) {
+			return &n.NICs[i], true
+		}
+	}
+	return nil, false
+}
+
+// MakeDraftFor is MakeDraft with the roles named by the admin (R-CLI-70, Q-CLI-21): a non-empty wanName or lanName (name or MAC, already checked to exist by
+// the caller) replaces the guess; the default route's NIC is only the guess for the WAN, and its gateway belongs to that NIC.
+func MakeDraftFor(n *Net, now, wanName, lanName string) Draft {
 	var d Draft
 	var wan, lan *NIC
+	if wanName != "" {
+		wan, _ = NICByNameOrMAC(n, wanName)
+	}
 	for i := range n.NICs {
-		if n.NICs[i].Name == n.Default {
+		if wan == nil && n.NICs[i].Name == n.Default {
 			wan = &n.NICs[i]
+		}
+	}
+	if lanName != "" {
+		if l, ok := NICByNameOrMAC(n, lanName); ok && (wan == nil || l.Name != wan.Name) {
+			lan = l
 		}
 	}
 	if wan == nil && len(n.NICs) > 0 { // no default route: the first interface with an address, else the first
@@ -150,19 +172,20 @@ func MakeDraft(n *Net, now string) Draft {
 		return d
 	}
 	fmt.Fprintf(&b, "wan:\n  match: {mac: \"%s\"}\n  name: wan0              # the interface %s is renamed to this\n  mode: gateway\n", wan.MAC, wan.Name)
+	isDefault := wan.Name == n.Default
 	switch {
-	case wan.Dynamic || n.DHCPDef:
+	case wan.Dynamic || (isDefault && n.DHCPDef):
 		b.WriteString("  address: dhcp\n")
 	case wan.Addr.IsValid():
 		fmt.Fprintf(&b, "  address: %s\n", wan.Addr)
-		if n.Gateway.IsValid() {
+		if n.Gateway.IsValid() && (isDefault || wan.Addr.Masked().Contains(n.Gateway)) {
 			fmt.Fprintf(&b, "  gateway: %s\n", n.Gateway)
 		}
 	default:
 		b.WriteString("  address: dhcp           # the interface had no IPv4 address\n")
 		d.Notes = append(d.Notes, wan.Name+" has no IPv4 address: the WAN is set to DHCP")
 	}
-	if len(n.DNS) > 0 && !(wan.Dynamic || n.DHCPDef) {
+	if len(n.DNS) > 0 && !(wan.Dynamic || (isDefault && n.DHCPDef)) {
 		var s []string
 		for _, ip := range n.DNS {
 			s = append(s, ip.String())

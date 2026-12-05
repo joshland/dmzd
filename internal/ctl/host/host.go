@@ -55,6 +55,8 @@ func Spec() *cli.Spec {
 					{Names: []string{"--from"}, Dest: "from", Kind: cli.String, Metavar: "CIDR|ADDR", Help: "with --tf-ready: the workstation's address or network"}}, Run: runCheck},
 			{Name: "adopt", Help: "a draft gateway.yml from the running network",
 				Flags: []*cli.Flag{
+					{Names: []string{"--wan"}, Dest: "wan", Kind: cli.String, Metavar: "NIC", Help: "the WAN NIC (name or MAC); the default-route NIC is only the guess"},
+					{Names: []string{"--lan"}, Dest: "lan", Kind: cli.String, Metavar: "NIC", Help: "the LAN NIC (name or MAC); the next ethernet NIC is only the guess"},
 					{Names: []string{"--write"}, Dest: "write", Kind: cli.Bool, Help: "write it to the config path (refuses to replace a file)"},
 					{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --write: replace an existing file"},
 				}, Run: runAdopt},
@@ -276,7 +278,21 @@ func runAdopt(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	d := MakeDraft(n, c.Now().UTC().Format("2006-01-02"))
+	for _, f := range []string{"wan", "lan"} { // R-CLI-70, Q-CLI-21: a role the admin names must be a NIC of this box
+		if v := a.Str(f); v != "" {
+			if _, ok := NICByNameOrMAC(n, v); !ok {
+				return c.Failf("--%s %q is not a NIC of this box", f, v)
+			}
+		}
+	}
+	if w, l := a.Str("wan"), a.Str("lan"); w != "" && l != "" {
+		x, _ := NICByNameOrMAC(n, w)
+		y, _ := NICByNameOrMAC(n, l)
+		if x.Name == y.Name {
+			return c.Failf("--wan and --lan name the same NIC (%s)", x.Name)
+		}
+	}
+	d := MakeDraftFor(n, c.Now().UTC().Format("2006-01-02"), a.Str("wan"), a.Str("lan"))
 	path := c.ConfigPath(a)
 	if a.Bool("write") {
 		if _, err := os.Stat(path); err == nil && !a.Bool("force") {

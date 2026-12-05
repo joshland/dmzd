@@ -262,3 +262,20 @@ func TestSysctlRows_QCFG4(t *testing.T) {
 		t.Errorf("no section: %+v", got)
 	}
 }
+
+// R-CLI-70, Q-CLI-21: the roles named by the admin replace the guess; the default route's gateway stays with its own NIC.
+func TestDraft_RCLI70_NamedRolesReplaceTheDefaultRouteGuess(t *testing.T) {
+	n, _ := ParseNet("fw", twoNics, routeStatic, resolv, "203.0.113.2") // enp1s0 holds the default route and the session
+	d := MakeDraftFor(n, "2026-12-05", "aa:bb:cc:00:00:02", "enp1s0")
+	for _, want := range []string{"wan:\n  match: {mac: \"aa:bb:cc:00:00:02\"}", "lan:\n  match: {mac: \"aa:bb:cc:00:00:01\"}", "address: 203.0.113.2/29"} {
+		if !strings.Contains(d.YAML, want) {
+			t.Errorf("draft lacks %q:\n%s", want, d.YAML)
+		}
+	}
+	if strings.Contains(d.YAML, "gateway: 203.0.113.1") {
+		t.Errorf("the gateway of the default route belongs to its own NIC, which is the LAN here:\n%s", d.YAML)
+	}
+	if def := MakeDraft(n, "2026-12-05"); !strings.Contains(def.YAML, "wan:\n  match: {mac: \"aa:bb:cc:00:00:01\"}") {
+		t.Errorf("without names the default-route NIC is still the guess:\n%s", def.YAML)
+	}
+}

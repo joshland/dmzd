@@ -206,7 +206,7 @@ func TestFastTakeover_RCLI70_Refusals(t *testing.T) {
 			_ = os.MkdirAll(filepath.Dir(e.cfgPath()), 0o755)
 			_ = os.WriteFile(e.cfgPath(), []byte("keep me\n"), 0o640)
 		}, "--replace"},
-		{"no terminal and no flags: the exact command", nicsStatic, nil, nil, "dmzctl takeover --lan enp2s0 --address CIDR"},
+		{"no terminal and no flags: the exact command", nicsStatic, nil, nil, "dmzctl takeover --wan enp1s0 --lan enp2s0 --address CIDR"},
 		{"not root", nicsStatic, []string{"--lan", "enp2s0", "--address", "192.168.10.1/24"}, func(e *env) {
 			delete(e.vars, "DMZ_ROOT")
 			geteuid = func() int { return 1000 }
@@ -270,7 +270,7 @@ func TestFastTakeover_RCLI70_DryRunChangesNothing(t *testing.T) {
 func TestFastTakeover_RCLI70_PromptsAtATerminal(t *testing.T) {
 	e := newEnv(t, nicsStatic, routeStatic)
 	isTerminal = func(io.Reader) bool { return true }
-	e.stdin = "aa:bb:cc:00:00:02\n203.0.113.4/29\n192.168.10.1/24\n"
+	e.stdin = "\naa:bb:cc:00:00:02\n203.0.113.4/29\n192.168.10.1/24\n"
 	if rc := e.ctl("--dry-run"); rc != 0 {
 		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
 	}
@@ -440,5 +440,71 @@ func TestFastTakeover_RCLI70_StaticWANKeepsTheDNSBehindTheResolvedStub(t *testin
 	}
 	if !strings.Contains(e.out.String(), "dns: [10.77.0.53, 10.77.0.54]") {
 		t.Errorf("the static WAN must keep resolved's upstream servers:\n%s", e.out)
+	}
+}
+
+// R-CLI-70, Q-CLI-21: the admin names the WAN; the default route only suggests it.
+func TestFastTakeover_RCLI70_ExplicitWANWhenTheDefaultRouteIsOnTheLANSide(t *testing.T) {
+	e := newEnv(t, nicsStatic, routeStatic) // enp1s0 holds the default route and the session; enp2s0 has no address
+	e.vars["SSH_CONNECTION"] = "10.0.0.9 5555 203.0.113.2 22"
+	if rc := e.ctl("--wan", "enp2s0", "--lan", "enp1s0", "--address", "192.168.10.1/24", "--dry-run"); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, e.err)
+	}
+	yml := e.out.String()
+	m := resolve(t, yml)
+	if m.Wan.Name != "wan0" || !strings.Contains(yml, `wan:
+  match: {mac: "aa:bb:cc:00:00:02"}`) {
+		t.Errorf("the WAN is the NIC that was named, matched by its MAC:\n%s", yml)
+	}
+	if !strings.Contains(yml, `lan:
+  match: {mac: "aa:bb:cc:00:00:01"}`) || !strings.Contains(yml, "address: 192.168.10.1/24") {
+		t.Errorf("the LAN is the NIC that held the default route:\n%s", yml)
+	}
+	if strings.Contains(yml, "gateway: 203.0.113.1") || strings.Contains(yml, "hold_ssh") {
+		t.Errorf("the default route's gateway belongs to its own NIC, and the session is not on the WAN:\n%s", yml)
+	}
+	if !strings.Contains(e.err.String(), "ssh session arrives on enp1s0") {
+		t.Errorf("a session on the NIC that becomes the LAN is warned about:\n%s", e.err)
+	}
+}
+
+func TestFastTakeover_RCLI70_ExplicitWANRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"the default-route NIC as the LAN needs the WAN named", []string{"--lan", "enp1s0", "--address", "192.168.10.1/24"}, "--wan NIC"},
+		{"an unknown WAN", []string{"--wan", "eth9", "--lan", "enp2s0", "--address", "192.168.10.1/24"}, `"eth9" is not a NIC of this box`},
+		{"the same NIC as WAN and LAN", []string{"--wan", "enp2s0", "--lan", "enp2s0", "--address", "192.168.10.1/24"}, "not a NIC that can be the management LAN"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, nicsStatic, routeStatic)
+			if rc := e.ctl(tc.args...); rc == 0 || !strings.Contains(e.err.String(), tc.want) {
+				t.Fatalf("rc %d, want a refusal mentioning %q:\n%s", rc, tc.want, e.err)
+			}
+		})
+	}
+}
+
+func TestFastTakeover_RCLI70_PromptsForTheWAN(t *testing.T) {
+	for _, tc := range []struct{ name, stdin, wanMAC string }{
+		{"Enter takes the default-route NIC", "\nenp2s0\n192.168.10.1/24\n", "aa:bb:cc:00:00:01"},
+		{"naming the other NIC", "enp2s0\nenp1s0\n192.168.10.1/24\n", "aa:bb:cc:00:00:02"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, nicsStatic, routeStatic)
+			isTerminal = func(io.Reader) bool { return true }
+			e.stdin = tc.stdin
+			if rc := e.ctl("--dry-run"); rc != 0 {
+				t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
+			}
+			if !strings.Contains(e.out.String(), "enp1s0  aa:bb:cc:00:00:01  203.0.113.2/29  <- default route") {
+				t.Errorf("the prompt lists each NIC with its address and marks the default route:\n%s", e.out)
+			}
+			if !strings.Contains(strings.ToLower(e.out.String()), "wan:\n  match: {mac: \""+tc.wanMAC) {
+				t.Errorf("the WAN is %s:\n%s", tc.wanMAC, e.out)
+			}
+		})
 	}
 }
