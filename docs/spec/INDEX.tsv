@@ -457,7 +457,7 @@ R-HA-19	HA	built, gap	HA with several LAN zones: every zone after the first name
 R-HA-20	HA	built	In a schema v2 document with HA, a site-to-site peer that has ...	Q-HA-6	2,TestHA_RHA9_QHA6_SiteGate,TestHAGate_RHA9_QHA6	unit
 R-HA-21	HA	built, gap	The site-to-site and road-warrior tunnel keys shall be kept equal between the ...	Q-HA-3,Q-HA-8,Q-HA-13	9,TestTunnelKeys_RHA21_ServedByAnHANodeOnly,TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites,TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope	unit
 R-HA-22	HA	built	With HA, preempt: false keeps the maintenance weight at -80 (Q-HA-1; R-HA-6). ...	Q-HA-1,Q-HA-2,Q-HA-24,Q-SCOPE-1	1,TestHA_RHA22_QHA24_BirdWanAcceptedInV2	unit
-R-HA-23	HA	built, gap	The shared-WAN pivots, the guard and its control socket, the link-local transport ...	Q-HA-4,Q-HA-5,Q-HA-9,Q-HA-10	0	none
+R-HA-23	HA	built, gap	The shared-WAN pivots, the guard and its control socket, the link-local transport ...	Q-HA-4,Q-HA-5,Q-HA-9,Q-HA-10,Q-HA-44	0	none
 R-HA-24	HA	built, gap	Secrets the two nodes share shall be sealed to the node they ...	Q-HA-13	3,TestSeal_QHA13_RoundTrip,TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt,TestSeal_QHA13_TamperingAndContext	rig+unit
 R-HA-25	HA	built, gap	Flapping. An interface, a heartbeat path, the HA overlay or a WAN ...	Q-HA-16,Q-HA-34	33,TestFlapDamping_RHA25_SuppressionPoint,TestPivot_RHA25_Rule8_OnlyTheNewestCallActs,TestFlapDamping_RHA25_SteadyState	rig+golden+unit
 R-HA-26	HA	planned	Rotation of the pair's shared secrets. dmzctl ha rotate shall rotate the ...	Q-HA-13,Q-HA-15	0	none
@@ -564,7 +564,7 @@ R-NAT-5	NAT	built	NAT and the VPN internet match are IPv4 only and use <wan> ...
 R-NAT-6	NAT	not built	A firewall.snat entry shall be able to ask for static ports, so ...	Q-FW-12	0	none
 R-NAT-7	NAT	built	The clients behind a router on a zone are the zone's clients. ...	Q-FW-13	2,TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed,TestRemoteNetworks_RNAT7_ForwardsAndSNATsMayNameHostsBehindTheRouter	rig+unit
 R-NAT-8	NAT	built, gap	A LAN source never leaves the WAN untranslated. Netfilter decides NAT once, ...		5,TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated,TestNatGuard_RNAT8_NotInTheHold,TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed	rig+bed+golden+unit
-R-NAT-9	NAT	built, gap	An entry without NAT is replaced, not kept. The self-heal (internal/natleak) shall ...		12,TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal,TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN,TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing	rig+bed+golden+unit
+R-NAT-9	NAT	built, gap	An entry without NAT is replaced, not kept. The self-heal (internal/natleak) shall ...		13,TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal,TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN,TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing	rig+bed+golden+unit
 R-NAT-10	NAT	built	rig I1.doctor-defect I1.doctor-after (written 2026-12-01, not yet run: no status change); TestNatLoaded_RNAT10_LooksAtTheLiveTable, ...		2,TestNatLoaded_RNAT10_LooksAtTheLiveTable,TestDiagnose_RNAT10_EntriesWithoutNATAreADefect	rig+unit
 R-NAT-11	NAT	built, gap	The NAT table. firewall.nat (schema 2) is a list of {from, to, ...	Q-FW-15	2,TestNatTable_RNAT11_FirstMatchWins,TestNatTable_RNAT11_Validation	unit
 R-NET-1	NET	built	All networkd files shall be written under /etc/systemd/network/, mode 0644 root:root, component ...		0	none
@@ -687,7 +687,7 @@ R-SW-31	SW	planned	Status: the status JSON (ha-guard 3.3) and dmzctl ha status s
 R-SW-32	SW	planned	Tests: the injected-clock unit tests of 11.4 extended with the lease (no ...		0	unit
 R-SW-33	SW	built, gap	Admin override: dmzctl ha takeover --force on the standby (and its API ...	Q-LEASE-6	6,TestLease_RSW29_ForceTakeoverClearsTheStandbyOverlay,TestLease_RSW29_FenceHoldsTheHolderAndEndsInAFreshListen,TestTakeover_RSW33_Cli	unit
 R-SW-34	SW	built, gap	A reload that moves the sync listener's address, port or key shall ...	Q-HA-5	1,TestGuard_ReloadDuringListenerCall	unit
-R-SW-35	SW	built	In a schema 2 document a node with a shared WAN shall ...	Q-HA-4,Q-LEASE-6	1,TestSharedWAN_RSW35_StandbyDefaultRouteViaTheVIP	rig+golden+unit
+R-SW-35	SW	built	In a schema 2 document a node with a shared WAN shall ...	Q-HA-4,Q-HA-44,Q-LEASE-6	1,TestSharedWAN_RSW35_QHA44_StandbyRouteIsForTheNodesOwnTraffic	rig+golden+unit
 R-SW-36	SW	built, gap	The link-local heartbeat. With ha.link.mode: linklocal the guard shall run one heartbeat ...	Q-HA-9	15,TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive,TestObs_QHA9_RSW24_LLPathCountsAsAlivePeer,TestRuntime_QHA9_RSW24_AStandbyNeverBecomesActiveBesideALiveLLPath	unit
 R-SW-37	SW	built, gap	Config (schema 2 only): ha.link: {kind: dedicated | vlan, vlan, heartbeat_interfaces: [...]} ...	Q-CFG-4,Q-HA-9,Q-HA-10,Q-HA-14,Q-HA-26	6,TestHALink_QHA9,TestHALink_QHA9_Overlay,TestHAPeerKey_QHA10	unit
 R-SW-38	SW	built	Pairing: compare and confirm. Each node has a pair key (X25519, the ...	Q-HA-10,Q-HA-20	26,TestPair_QHA10_ConfirmStoresThePinAndBothSidesShowTheSameCode,TestPair_QHA10_DeclineStoresNothing,TestPair_QHA10_RePairReplacesAndIsLogged	unit
@@ -700,6 +700,7 @@ R-SW-44	SW	built, gap	Every pair is link-local. The v4 link mode is gone: a sche
 R-SW-45	SW	built	A shared-WAN pair shall reach network-online at boot. systemd-networkd-wait-online succeeds only when ...	Q-NET-6	1,TestOnline_RSW45_EveryPlanHasALinkThatCountsForOnline	rig+golden+unit
 R-SW-46	SW	built	A changed pin acts at once on the node that holds the ...	Q-HA-35	6,TestSharedWan_RSW46_DhcpcdConfNotifiesItsRestart,TestDhcpcdWan_RSW46_RestartOnlyWhereTheSharedWanIs,TestDhcpcdWan_RSW46_RollbackRestartsWithoutAnInput	rig+unit
 R-SW-47	SW	built, gap	Learning traffic and a seeded neighbour entry on a pivot to active. ...		4,TestWanSh_RSW47_LearningTrafficBeforeDhcpcd,TestArpMAC_RSW47,TestLeaseEnv_RSW47_RouterMAC	golden+unit
+R-SW-48	SW	built	Transit with no WAN is dropped silently. A shared-WAN node that has ...	Q-HA-44	1,TestSharedWAN_RSW48_QHA44_TransitWithoutAWANIsBlackholed	rig+golden+unit
 R-TIME-1	TIME	built, gap	The time service shall be a schema 2 feature. A schema 2 ...	Q-TIME-1	2,TestTime_RTIME1_SchemaOneRendersNothing,TestTime_RTIME1_Keys	rig+golden+unit
 R-TIME-2	TIME	built	time.servers shall be the host's upstream list, the only thing the admin ...	Q-TIME-1	2,TestTime_RTIME2_RTIME3_ServersAndFile,TestTime_RTIME1_Keys	rig+golden+unit
 R-TIME-3	TIME	built	With a schema 2 document the plan shall install /etc/chrony.conf (root:root 0644, ...		1,TestTime_RTIME2_RTIME3_ServersAndFile	rig+unit

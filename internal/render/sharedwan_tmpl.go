@@ -266,7 +266,7 @@ down() {
     stop_burst
     had=0
     ip link show $WAN >/dev/null 2>&1 && had=1
-    $DHCPCD -x $WAN >/dev/null 2>&1       # exit, no release: the ISP keeps the lease for the next holder
+@@standby_net@@    $DHCPCD -x $WAN >/dev/null 2>&1       # exit, no release: the ISP keeps the lease for the next holder
     ip link del $WAN 2>/dev/null
     rm -f $ACK
 @@route_down@@@@call@@    if [ $had = 1 ]; then

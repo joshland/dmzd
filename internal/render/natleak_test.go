@@ -79,7 +79,7 @@ func TestNatGuard_RNAT8_NotInTheHold(t *testing.T) {
 	}
 }
 
-const natHealNotify = `    /usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" >/dev/null 2>&1 || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9)"` + "\n"
+const natHealNotify = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n"
 
 // R-NAT-9, R-HA-9. TestNotify_RNAT9_MasterHealsRightAfterTheCommit: on every HA example (VIP and shared WAN) the MASTER step of notify.sh runs the self-heal
 // right after `conntrackd -c` commits the external cache (report-84: the commit carried an entry without NAT across every failover) and before the caches
@@ -153,5 +153,21 @@ func TestHook_RNAT9_HealsOnceTheSharedWANHasItsLease(t *testing.T) {
 		if tc.want == "" && strings.Contains(calls, "nat-heal") {
 			t.Errorf("%s %s healed: %q", tc.iface, tc.reason, calls)
 		}
+	}
+}
+
+// R-NAT-9, R-HA-9 (the nat-heal failures of rig1-hostb, 2026-12-04): the notify script keeps what a failing heal printed and puts it in the journal line, so the
+// cause is in the log; it no longer sends the output to /dev/null.
+func TestNotify_RNAT9_AFailingHealLogsItsOutput(t *testing.T) {
+	for _, ex := range []string{"gateway-ha-vpn", "gateway-ha-shared-wan", "gateway-ha-shared-wan-secondary"} {
+		t.Run(ex, func(t *testing.T) {
+			sh := rqFile(t, rqPlan(t, ex, ""), kaNotify)
+			if strings.Contains(sh, `after the commit" >/dev/null 2>&1`) {
+				t.Errorf("the heal's output is thrown away:\n%s", sh)
+			}
+			if !strings.Contains(sh, `2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $`) {
+				t.Errorf("the failure line does not carry the output:\n%s", sh)
+			}
+		})
 	}
 }

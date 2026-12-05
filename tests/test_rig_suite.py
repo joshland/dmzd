@@ -777,11 +777,25 @@ class PhaseN(unittest.TestCase):
 
     def test_standby_route_judge_RSW35(self):
         import suite_n
-        ok = "default via 192.168.17.1 dev ens19 metric 2000\ndefault via 10.77.2.1 dev ens18 proto dhcp metric 100\n"
+        ok = "default via 192.168.17.1 dev ens19 \n"
         self.assertTrue(suite_n.standby_route(ok, "192.168.17.1")[0])
         self.assertFalse(suite_n.standby_route("default via 10.77.2.1 dev ens18 metric 100\n", "192.168.17.1")[0])
-        self.assertFalse(suite_n.standby_route("default via 192.168.17.10 dev ens19 metric 2000\n", "192.168.17.1")[0])  # another address that merely starts like the VIP
+        self.assertFalse(suite_n.standby_route("default via 192.168.17.10 dev ens19\n", "192.168.17.1")[0])  # another address that merely starts like the VIP
         self.assertIn("n10", [b.name for b in suite_n.blocks(True)])
+
+    def test_standby_route_is_never_in_main_QHA44(self):
+        import suite_n
+        # the standby route moved out of the main table (it forwarded a client's packets between the nodes, Q-HA-44): any default via the VIP there is a failure
+        self.assertTrue(suite_n.default_via("default via 192.168.17.1 dev ens19 metric 2000\n", "192.168.17.1"))
+        self.assertFalse(suite_n.default_via("default via 10.77.2.1 dev ens18 proto dhcp metric 100\n10.77.0.0/20 dev ens18\n", "192.168.17.1"))
+        self.assertFalse(suite_n.default_via("default via 192.168.17.10 dev ens19\n", "192.168.17.1"))
+
+    def test_transit_probe_RSW48(self):
+        import suite_n
+        self.assertEqual(suite_n.transit_source("192.168.17.1"), "192.168.17.200")
+        self.assertTrue(suite_n.blackholed(2, "RTNETLINK answers: Invalid argument\n"))
+        self.assertFalse(suite_n.blackholed(0, "1.1.1.1 from 192.168.17.200 via 10.77.2.1 dev ens18\n"))
+        self.assertFalse(suite_n.blackholed(2, "RTNETLINK answers: Network is unreachable\n"))  # an ordinary unreachable is not the silent drop
 
     @staticmethod
     def sa_workflow():

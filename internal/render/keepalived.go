@@ -286,7 +286,8 @@ func kaNotifyScript(m *model.Model) string {
 	}
 	heal := ""
 	if len(m.LanNatNets()) > 0 { // R-NAT-9: the commit carries the peer's entries as they were, an entry without NAT included (report-84): it goes now
-		heal = `    /usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" >/dev/null 2>&1 || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9)"` + "\n"
+		// the output is kept: a failing heal said nothing in the journal and the rig1-hostb failures of 2026-12-04 had no cause (R-NAT-9)
+		heal = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n"
 	}
 	if m.Wan.Shaping != nil { // R-HA-40: only the active node shapes the WAN; the standby's qdiscs and IFB device go
 		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || logger -t dmz-ha \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)

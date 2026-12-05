@@ -31,7 +31,7 @@ case "$STATE" in
 MASTER)
     wait "$CTPID" || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
     tm commit
-    /usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" >/dev/null 2>&1 || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9)"
+    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"
     $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
     $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
     $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"

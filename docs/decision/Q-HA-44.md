@@ -46,5 +46,5 @@ A is built, B is built beside it and the two are tested together, so the rig sho
 ## Actions
 
 - [x] Owner answers: A, tested with B (2026-12-04).
-- [ ] Spec: amend R-SW-35 (the route is for locally originated traffic), add the requirement for the drop and the heal order; goldens `wan.sh` and `notify.sh` through `make golden-update` (scratch worktree, the owner cherry-picks); GOLDEN-CHANGES and DEVIATIONS rows.
+- [x] Spec: R-SW-35 amended and R-SW-48 added (the route for the node's own traffic in table 2000, a silent blackhole in table 2001 for transit); goldens `wan.sh` and `notify.sh` through `make golden-update` in a scratch worktree (the owner cherry-picks); GOLDEN-CHANGES and DEVIATIONS rows. Built as A with B, see the commit.
 - [ ] Test first, named by requirement; rig suite check for the UDP flow across a takeover.

@@ -148,7 +148,7 @@ up() {
     tm start
     t0=$(now)
     stop_burst
-    ip route del default via 10.20.0.1 dev lan0 metric 2000 2>/dev/null    # leaving standby (R-SW-35)
+    ip route del default via 10.20.0.1 dev lan0 table 2000 2>/dev/null    # leaving standby (R-SW-35)
     ( /usr/lib/dmz/time/role.sh MASTER pivot >/dev/null 2>&1 & )    # time sources by role (R-TIME-11)
     echo 0 > $GARP
     rm -f $ACK
@@ -212,10 +212,19 @@ down() {
     stop_burst
     had=0
     ip link show $WAN >/dev/null 2>&1 && had=1
+    case "$STATE" in BACKUP|FAULT)    # before the WAN goes: no window in which a forwarded packet has no route; one ip call, idempotent (Q-HA-44, R-SW-48)
+        ip -force -batch - 2>/dev/null <<EOF
+rule del pref 32770
+rule add iif lo lookup 2000 pref 32770
+rule del pref 32771
+rule add lookup 2001 pref 32771
+route replace default via 10.20.0.1 dev lan0 table 2000
+route replace blackhole default table 2001
+EOF
+        ;; esac
     $DHCPCD -x $WAN >/dev/null 2>&1       # exit, no release: the ISP keeps the lease for the next holder
     ip link del $WAN 2>/dev/null
     rm -f $ACK
-    case "$STATE" in BACKUP|FAULT) ip route replace default via 10.20.0.1 dev lan0 metric 2000 ;; esac    # standby: out through the active node (R-SW-35)
     ( /usr/lib/dmz/time/role.sh $STATE pivot >/dev/null 2>&1 & )    # time sources by role (R-TIME-11)
     announce_underlay
     if [ $had = 1 ]; then

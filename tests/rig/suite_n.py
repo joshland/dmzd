@@ -50,6 +50,7 @@ PARTNERS = {"hosta": "cli1", "hostb": "cli1", "cli1": "hosta", "hostc": "cli2", 
 NS = L.NETNS
 DOM = "iso1.test"
 LAN = "192.168.17.1"                                   # the LAN VIP
+LAN_IF = "ens19"                                       # the LAN NIC of the shared-ha rig (the standby route and the transit probes of N10 use it)
 REAL = {"hosta": "192.168.17.2", "hostb": "192.168.17.3"}
 RES = "192.168.17.50"
 WEB = L.COORD_HOST
@@ -964,11 +965,26 @@ def n9(ctx):
         L.sh("pacman -R --noconfirm dmzd-tools", timeout=120)
 
 
-# ------------------------------------------------------------------ N10: the standby's default route (R-SW-35, Q-HA-4; shared-ha only)
+# ------------------------------------------------------------------ N10: the standby's default route (R-SW-35, R-SW-48, Q-HA-4, Q-HA-44; shared-ha only)
 def standby_route(text, vip):
-    """(has the standby route, the default routes seen): `default via <vip> ... metric 2000`."""
+    """(has the standby route, the default routes seen): `default via <vip> ...` in table 2000 (`ip -4 route show table 2000`); never a metric-2000 route in main."""
     rows = [l.strip() for l in text.splitlines() if l.strip().startswith("default")]
-    return any(f"via {vip} " in r + " " and "metric 2000" in r for r in rows), rows
+    return any(f"via {vip} " in r + " " for r in rows), rows
+
+
+def default_via(text, vip):
+    """True when a default route of `ip -4 route show` goes via the VIP (the standby route must never be in the main table, Q-HA-44)."""
+    return any(l.strip().startswith("default") and f"via {vip} " in l + " " for l in text.splitlines())
+
+
+def transit_source(vip):
+    """A LAN address no host owns, for `ip route get ... from S iif <lan>`: the route back to it is the connected LAN route, so the reverse-path check passes."""
+    return ".".join(vip.split(".")[:3] + ["200"])
+
+
+def blackholed(rc, out):
+    """`ip route get` of a blackhole route fails with 'Invalid argument' (EINVAL): a forwarded packet to it is dropped silently."""
+    return rc != 0 and "Invalid argument" in out
 
 
 def n10(ctx):
@@ -977,12 +993,26 @@ def n10(ctx):
         return
     want = "MASTER" if ctx.node == "hosta" else "BACKUP"
     st = B.wait_state(ctx.dut, want, 90)
-    rc, out = L.sh("ip -4 route show default")
-    has, rows = standby_route(out, LAN)
+    src = transit_source(LAN)
+    lan_if = LAN_IF
     if st == "BACKUP":
-        t.rec("N10.standby-route", "PASS" if has else "FAIL", f"R-SW-35: {ctx.node} is BACKUP and has default via {LAN} metric 2000: {rows}")
+        rc, t2000 = L.sh("ip -4 route show table 2000")
+        has, rows = standby_route(t2000, LAN)
+        t.rec("N10.standby-route", "PASS" if has else "FAIL", f"R-SW-35: {ctx.node} is BACKUP and has default via {LAN} in table 2000: {rows}")
+        rc, main = L.sh("ip -4 route show table main")
+        t.rec("N10.standby-not-in-main", "PASS" if not default_via(main, LAN) else "FAIL", f"R-SW-35, Q-HA-44: the main table has no default via {LAN} (it would forward a client's packets between the nodes): {main!r}")
+        rc, own = L.sh("ip -4 route get 1.1.1.1")
+        t.rec("N10.standby-own-traffic", "PASS" if rc == 0 and f"via {LAN} " in own + " " else "FAIL", f"R-SW-35: the node's own packet to 1.1.1.1 goes via {LAN}: {own.splitlines()[:1]}")
+        rc, fwd = L.sh(f"ip -4 route get 1.1.1.1 from {src} iif {lan_if}")
+        t.rec("N10.transit-blackholed", "PASS" if blackholed(rc, fwd) else "FAIL", f"R-SW-48, Q-HA-44: a packet from {src} to 1.1.1.1 arriving on {lan_if} has no route out of a node without a WAN (silent drop): rc={rc} {fwd.strip()[:120]!r}")
+        rc, ctl = L.sh(f"ip -4 route get {LAN} from {src} iif {lan_if}")
+        t.rec("N10.transit-control", "PASS" if rc == 0 else "FAIL", f"R-SW-48: the control, a packet from {src} to a LAN address, still routes (the blackhole is a default only): rc={rc} {ctl.strip()[:120]!r}")
     elif st == "MASTER":
-        t.rec("N10.master-no-standby-route", "PASS" if not has else "FAIL", f"R-SW-35: {ctx.node} is MASTER and has no default via the VIP: {rows}")
+        rc, t2000 = L.sh("ip -4 route show table 2000")
+        has, rows = standby_route(t2000, LAN)
+        t.rec("N10.master-no-standby-route", "PASS" if not has else "FAIL", f"R-SW-35: {ctx.node} is MASTER and has no default via the VIP in table 2000: {rows}")
+        rc, fwd = L.sh(f"ip -4 route get 1.1.1.1 from {src} iif {lan_if}")
+        t.rec("N10.master-forwards", "PASS" if rc == 0 and "wan0" in fwd else "FAIL", f"R-SW-48: {ctx.node} is MASTER and a packet from {src} to 1.1.1.1 leaves by the WAN, not the blackhole: rc={rc} {fwd.strip()[:120]!r}")
     else:
         t.rec("N10.state", "FAIL", f"{ctx.node} is {st}, want {want}")
 

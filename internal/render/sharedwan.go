@@ -23,6 +23,14 @@ const (
 	sharedwanWanMetric    = 10
 	// SharedWanStandbyMetric is the metric of the standby's default route through the LAN VIP (R-SW-35, Q-HA-4): above the WAN's, so it never competes with it.
 	SharedWanStandbyMetric = 2000
+	SharedWanStandbyTable  = 2000
+	// SharedWanBlackholeTable holds a blackhole default and is consulted last, by every packet: a packet a shared-WAN node would forward without a WAN is dropped
+	// silently there, with no ICMP to the client and no conntrack entry (R-SW-48, Q-HA-44). Not the main table: a blackhole in main cannot be suppressed for the
+	// node's own packets (the kernel does not apply suppress_prefixlength to an error route; checked in a network namespace, 2026-12-04).
+	SharedWanBlackholeTable = 2001
+	// The policy rules sit after the main table (32766): the node's own packets (iif lo) take the standby route, everything else the blackhole.
+	SharedWanOwnRulePref       = 32770
+	SharedWanBlackholeRulePref = 32771
 )
 
 // GuardAliveScript is the dead-man check of the guard (R-HA-43): keepalived runs it as a track_script of a pair with a lease witness.
@@ -88,11 +96,26 @@ func sharedwanWanScript(m *model.Model) string {
 	}
 	// R-SW-35 (Q-HA-4, schema 2 only: a v1 document keeps the formula's script byte for byte): while standby the node has a default route through the LAN VIP, so its own
 	// DNS, NTP, package and alert traffic leaves through the active node; the MASTER pivot removes it before the shared WAN comes up.
-	routeUp, routeDown := "", ""
+	routeUp, routeDown, standbyNet := "", "", ""
 	if m.V2 && m.Ha.VipLan.Addr.IsValid() {
-		via := "default via " + m.Ha.VipLan.Addr.String() + " dev " + m.Lan0().Name + " metric " + strconv.Itoa(SharedWanStandbyMetric)
+		// Q-HA-44 (failover8): in the main table the route forwarded a client's packets between the two nodes at a takeover (a 62-hop loop, 3 ms), out of the
+		// LAN with no NAT. It now lives in its own table that only the node's OWN packets consult (rule `iif lo`, after the main table's specific routes), and
+		// the main table gets a silent blackhole default instead, so what the node would forward without a WAN is dropped before conntrack confirms it.
+		tbl := strconv.Itoa(SharedWanStandbyTable)
+		via := "default via " + m.Ha.VipLan.Addr.String() + " dev " + m.Lan0().Name + " table " + tbl
 		routeUp = "    ip route del " + via + " 2>/dev/null    # leaving standby (R-SW-35)\n"
-		routeDown = "    case \"$STATE\" in BACKUP|FAULT) ip route replace " + via + " ;; esac    # standby: out through the active node (R-SW-35)\n"
+		bh := strconv.Itoa(SharedWanBlackholeTable)
+		own, blk := strconv.Itoa(SharedWanOwnRulePref), strconv.Itoa(SharedWanBlackholeRulePref)
+		standbyNet = "    case \"$STATE\" in BACKUP|FAULT)    # before the WAN goes: no window in which a forwarded packet has no route; one ip call, idempotent (Q-HA-44, R-SW-48)\n" +
+			"        ip -force -batch - 2>/dev/null <<EOF\n" +
+			"rule del pref " + own + "\n" +
+			"rule add iif lo lookup " + tbl + " pref " + own + "\n" +
+			"rule del pref " + blk + "\n" +
+			"rule add lookup " + bh + " pref " + blk + "\n" +
+			"route replace " + via + "\n" +
+			"route replace blackhole default table " + bh + "\n" +
+			"EOF\n" +
+			"        ;; esac\n"
 	}
 	routeUp += timeRoleCall(m, "MASTER") // R-TIME-11: the active node takes the configured time servers, the standby follows the active node
 	routeDown += timeRoleCall(m, "$STATE")
@@ -100,7 +123,7 @@ func sharedwanWanScript(m *model.Model) string {
 	at = append(at, sharedwanGarpAt...)
 	return sharedwanFill(sharedwan_wan_script, append(sharedwanCommon(m),
 		"@@sh_underlay@@", sh.Underlay, "@@sh_mac@@", sh.Mac, "@@at@@", strings.Join(at, " "),
-		"@@announce@@", announce, "@@call@@", call, "@@route_up@@", routeUp, "@@route_down@@", routeDown)...)
+		"@@announce@@", announce, "@@call@@", call, "@@route_up@@", routeUp, "@@route_down@@", routeDown, "@@standby_net@@", standbyNet)...)
 }
 
 // sharedwanGuardSettings is json.dumps(d, indent=2, sort_keys=True) of the guard's view of gateway.yml.
