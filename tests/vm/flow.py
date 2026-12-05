@@ -864,7 +864,7 @@ def v13():
     secrets = ("install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; "
                "chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
     sh("v13a", secrets)
-    rc, out = sh("v13a", "cp /etc/dmz/gateway.yml /etc/dmz/gateway.yml.standalone && cp /root/conv/gateway.primary.yml /etc/dmz/gateway.yml && "
+    rc, out = sh("v13a", "mkdir -p /root/standalone-pair && cp /etc/dmz/node.yml /etc/dmz/dmzd.yml /root/standalone-pair/ && rm -f /etc/dmz/node.yml /etc/dmz/dmzd.yml && cp /root/conv/gateway.primary.yml /etc/dmz/gateway.yml && "
                          "dmzctl validate 2>&1 | tail -1 && dmzctl apply -e dmz_rename_links=true > /root/apply.log 2>&1 || "
                          "{ grep -vE '^(installed|enabled|removed|handler|warning)' /root/apply.log | tail -8; false; }", 900)
     rec("V13.primary-apply", rc == 0, "the primary applied its pair file (NICs renamed, HA-CONVERT.md step 8)" if rc == 0 else out[-500:])
@@ -948,7 +948,7 @@ def ha_add_bed(p):
     if not rec(p.upper() + ".takeover", "rc=0" in out, " ".join(out.split())[-400:]):
         return None
     sh(a, "cat > /root/standalone.yml <<'X'\n" + STANDALONE + "X\n")
-    rc, out = sh(a, "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1", 900)
+    rc, out = sh(a, "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1 && sha256sum /etc/dmz/node.yml /etc/dmz/dmzd.yml > /root/standalone.sum", 900)
     if not rec(p.upper() + ".standalone", rc == 0, "the standalone box runs its full config" if rc == 0 else out[-400:]):
         return None
     boot(cl, idx=4, push=False, wan=False, lans=(12345,))
@@ -959,7 +959,7 @@ def ha_add_bed(p):
     # a fresh Arch box: DHCP on its first NIC (the base image's file matches guest 1's MAC only), sshd, a sudo login
     sh(b, "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n\\n[DHCPv4]\\nClientIdentifier=mac\\n' > /etc/systemd/network/30-up.network; "
           "systemctl restart systemd-networkd; useradd -m admin 2>/dev/null; printf 'admin ALL=(ALL) NOPASSWD: ALL\\n' > /etc/sudoers.d/admin; "
-          "chmod 440 /etc/sudoers.d/admin; systemctl enable sshd; systemctl start --no-block sshd; rm -f /etc/dmz/gateway.yml")
+          "chmod 440 /etc/sudoers.d/admin; systemctl enable sshd; systemctl start --no-block sshd; rm -f /etc/dmz/gateway.yml /etc/dmz/node.yml /etc/dmz/dmzd.yml")
     _, pub = sh(a, "test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub")
     sh(b, "install -d -m 700 -o admin -g admin /home/admin/.ssh; printf '%s\\n' '" + pub.strip() + "' > /home/admin/.ssh/authorized_keys; "
           "chown admin:admin /home/admin/.ssh/authorized_keys; chmod 600 /home/admin/.ssh/authorized_keys")
@@ -1032,10 +1032,10 @@ def v15():
 
 def peer_state(n):
     """One line per fact of the pair's API link on node n (R-CLI-84 to R-CLI-86)."""
-    _, out = sh(n, "echo admin=$(grep -c '^admin:' /etc/dmz/gateway.yml); echo peer=$(grep -c '^  peer:$' /etc/dmz/gateway.yml); "
+    _, out = sh(n, "echo admin=$(grep -c '^admin:' /etc/dmz/dmzd.yml); echo peer=$(grep -c '^  peer:$' /etc/dmz/dmzd.yml); "
                    "echo hs=$(wg show wgadm-lan latest-handshakes 2>/dev/null | awk '{print $2}'); echo dev=$(ip -br link show wgadm-lan 2>/dev/null | wc -l); "
                    "echo tok=$(stat -c %a /etc/dmz/peer/api.token 2>/dev/null); echo peertokens=$(dmzd token list 2>/dev/null | grep -c ' peer-'); "
-                   "echo sum=$(sha256sum /etc/dmz/gateway.yml | cut -c1-12); echo state=$(cat /run/dmz/ha.state)")
+                   "echo sum=$(sha256sum /etc/dmz/dmzd.yml | cut -c1-12); echo state=$(cat /run/dmz/ha.state)")
     return dict(l.split("=", 1) for l in out.split() if "=" in l)
 
 
@@ -1074,7 +1074,7 @@ def v20():
     rec("V20.undo", "rc=0" in out and all(unlinked(s) for s in st.values()), " ".join(out.split())[-400:] + f" {st}")
     # R-OVL-3 then R-OVL-5: an overlay without a peer on both nodes (the device exists), then setup must put the peer on the live device (networkd must update an existing wireguard netdev)
     for n in (a, b):
-        sh(n, "printf 'admin:\\n  enabled: true\\n  prefix: fd5a:1c2d:3e4f::/64\\n' >> /etc/dmz/gateway.yml && dmzctl apply >/root/nopeer.log 2>&1 && dmzctl confirm >>/root/nopeer.log 2>&1", 900)
+        sh(n, "printf 'admin:\\n  enabled: true\\n  prefix: fd5a:1c2d:3e4f::/64\\n' >> /etc/dmz/dmzd.yml && dmzctl apply >/root/nopeer.log 2>&1 && dmzctl confirm >>/root/nopeer.log 2>&1", 900)
     st = {n: peer_state(n) for n in (a, b)}
     rec("V20.no-peer-device", all(s.get("dev") == "1" and s.get("peer") == "0" for s in st.values()), f"{st}")
     rc, out = sh(a, "dmzctl ha peer setup --yes admin@ > /root/peer-setup.log 2>&1; echo rc=$?; tail -30 /root/peer-setup.log", 1800)
@@ -1370,7 +1370,7 @@ def v16():
           "exec /usr/bin/dmzctl.real \"$@\"\\n' > /usr/bin/dmzctl; chmod 755 /usr/bin/dmzctl")
     rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; grep -E '^STOPPED|standalone again' /root/ha-add.log", 2400)
     rec("V16.ha-add-stops", "rc=1" in out and "STOPPED" in out and "standalone again" in out, " ".join(out.split())[-700:])
-    _, cfg = sh(a, "cmp -s /etc/dmz/gateway.yml /root/standalone.yml && echo same; ip -br link show ha0 2>&1 | head -1; systemctl is-active dmz-ha-add-revert.timer")
+    _, cfg = sh(a, "sha256sum -c --quiet /root/standalone.sum && echo same; ip -br link show ha0 2>&1 | head -1; systemctl is-active dmz-ha-add-revert.timer")
     rec("V16.primary-standalone", cfg.startswith("same"), " ".join(cfg.split()))
     _, lan = sh(a, "ip -4 -br addr show lan0")
     rec("V16.lan-address", "10.20.0.1/24" in lan, " ".join(lan.split()))
@@ -1402,7 +1402,7 @@ def v18():
         time.sleep(5)
     rec("V18.second-box-holds-nothing", not bad, "the second box never held the LAN address, a WAN lease or MASTER" if not bad else bad[0][:400])
     rec("V18.primary-holds-both", good >= 10, f"the primary held 10.20.0.1 and its WAN lease in {good}/12 samples")
-    _, cfg = sh(a, "cmp -s /etc/dmz/gateway.yml /root/standalone.yml && echo same")
+    _, cfg = sh(a, "sha256sum -c --quiet /root/standalone.sum && echo same")
     rec("V18.primary-standalone", cfg.startswith("same"), " ".join(cfg.split()))
     rec("V18.client-after", client_ok(cl, 15), "the LAN client works through the standalone box")
     _, ja = sh(a, "dmzctl journal status")
@@ -1560,7 +1560,7 @@ def v23(p="V23", witness=True):
         return
     sh(a, "dmzctl takeover --lan eth1 --address 10.20.0.1/24 > /root/takeover.log 2>&1", 900)
     sh(a, "cat > /root/standalone.yml <<'X'\n" + STANDALONE + "X\n")
-    rc, out = sh(a, "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1", 900)
+    rc, out = sh(a, "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1 && sha256sum /etc/dmz/node.yml /etc/dmz/dmzd.yml > /root/standalone.sum", 900)
     if not rec(p + ".standalone", rc == 0, out[-300:] if rc else "the standalone box runs its full config"):
         return
     boot(c, idx=4, push=False, wan=False, lans=(V23_PORTS[1],))
@@ -1591,7 +1591,7 @@ def v23(p="V23", witness=True):
             sh(n, f"mv /usr/bin/{bn}.new /usr/bin/{bn} && chmod 755 /usr/bin/{bn}")
     push_guard(a)
     sh(a, secrets)
-    sh(a, "cp /etc/dmz/gateway.yml /etc/dmz/gateway.yml.standalone; cat > /etc/dmz/gateway.yml <<'X'\n" + prim + "X\nchmod 600 /etc/dmz/gateway.yml")
+    sh(a, "mkdir -p /root/standalone-pair && cp /etc/dmz/node.yml /etc/dmz/dmzd.yml /root/standalone-pair/; rm -f /etc/dmz/node.yml /etc/dmz/dmzd.yml; cat > /etc/dmz/gateway.yml <<'X'\n" + prim + "X\nchmod 600 /etc/dmz/gateway.yml")
     if witness:
         wit_start(c)  # the witness is up before the pair: nodes find it at once
     rc, out = sh(a, "dmzctl validate 2>&1 | tail -2 && dmzctl apply -e dmz_rename_links=true > /root/apply.log 2>&1 || "

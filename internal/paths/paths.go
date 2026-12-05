@@ -4,6 +4,7 @@
 package paths
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -83,6 +84,10 @@ func RP(root, path string) string {
 func ConfigPath(root, config string) string {
 	if config != "" {
 		return config
+	}
+	// R-CFG-58: with the split layout in force (a node.yml beside it) the configuration is the dmzd.yml of the same directory; config.Load merges the pair
+	if _, err := os.Stat(RP(root, "/etc/dmz/node.yml")); err == nil {
+		return RP(root, "/etc/dmz/dmzd.yml")
 	}
 	return RP(root, Config)
 }
