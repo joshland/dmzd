@@ -194,3 +194,21 @@ func TestApply_RCFG61_TheFirstApplySplitsAOneFileBox(t *testing.T) {
 		})
 	}
 }
+
+// R-CFG-58, R-APPLY-52: an apply of the configuration of a split box goes through the daemon (its rollback timer), as that of a one-file box.
+func TestViaDaemon_RCFG58_TheDaemonServesTheMainFileOfTheSplitLayout(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"/etc/dmz/gateway.yml", true},
+		{"/etc/dmz/dmzd.yml", true},
+		{"/etc/dmz/node.yml", false},
+		{"/tmp/other.yml", false},
+		{"/etc/other/dmzd.yml", false},
+	} {
+		if got := daemonServes(tc.path); got != tc.want {
+			t.Errorf("daemonServes(%s) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}

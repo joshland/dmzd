@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -101,10 +102,17 @@ func viaDaemon(c *Ctx, path string, o ApplyOpts) *daemon {
 	if c.Root() != "" || o.Check || len(o.Tags) > 0 || o.ForceNetwork || len(o.Vars) > 0 || c.Env("DMZ_APPLY_VARS") != "" {
 		return nil
 	}
-	if path != daemonConfig {
+	if !daemonServes(path) {
 		return nil
 	}
 	return dialDaemon(c)
+}
+
+// daemonServes is whether the daemon serves the configuration at path: the one it was started with, or (R-CFG-58) the dmzd.yml of the same directory, which
+// is the configuration of a box with the two files. A bed run (V8) found that comparing only with the legacy gateway.yml sent every apply of a split box
+// in-process, with no rollback timer.
+func daemonServes(path string) bool {
+	return path == daemonConfig || path == filepath.Join(filepath.Dir(daemonConfig), config.MainFile)
 }
 
 // ApplyThroughDaemon sends the document to the daemon's apply, which snapshots, arms the rollback timer and waits for the confirm (R-APPLY-52). save asks
