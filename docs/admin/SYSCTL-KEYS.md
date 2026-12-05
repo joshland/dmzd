@@ -2,7 +2,7 @@
 
 # sysctl keys (schema v2, Q-CFG-4)
 
-Keys of the `sysctl` section of `gateway.yml`. Tunable keys go under `sysctl.tuning` (or, per interface, `sysctl.interfaces.<name>.ipv6`); critical keys are fixed by a requirement and only `sysctl.dangerous` overrides them, which raises a critical finding. See [the design](../dev/design/sysctl-schema.md).
+Keys of the `sysctl` section of `dmzd.yml`. Tunable keys go under `sysctl.tuning` (or, per interface, `sysctl.interfaces.<name>.ipv6`); critical keys are fixed by a requirement and only `sysctl.dangerous` overrides them, which raises a critical finding. See [the design](../dev/design/sysctl-schema.md).
 
 | Key | Group | Type | Range | Default | Description | Requirement |
 |---|---|---|---|---|---|---|

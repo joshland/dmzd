@@ -35,10 +35,10 @@ Every dmzd command and what it ran is now written to `/var/log/dmz/journal/` (no
 
     sudo dmzctl takeover
 
-It asks for the management NIC (every NIC but the WAN, with its MAC) and the management address on it (CIDR, e.g. `192.168.10.1/24`), or take them
-as flags: `sudo dmzctl takeover --lan enp2s0 --address 192.168.10.1/24`. `--dry-run` prints the configuration and changes nothing.
+It asks for the WAN NIC (at a terminal), the management NIC (every NIC but the WAN, with its MAC) and the management address on it (CIDR, e.g. `192.168.10.1/24`), or take them
+as flags: `sudo dmzctl takeover --wan enp1s0 --lan enp2s0 --address 192.168.10.1/24`. `--dry-run` prints the configuration and changes nothing.
 
-What it does, in one go: runs the checks of `host check` (a FIX row stops it before anything changes); writes a minimal `/etc/dmz/gateway.yml` (the WAN as it
+What it does, in one go: runs the checks of `host check` (a FIX row stops it before anything changes); writes `/etc/dmz/node.yml` (the WAN and the LAN you named, see below) and a minimal `/etc/dmz/dmzd.yml` (the WAN as it
 is now, with the DNS servers the box uses now, the management address on `lan0`, ssh and the API open from that LAN, **no DHCP or DNS yet**, so an old firewall can keep serving the LAN); stops what
 competes (NetworkManager, systemd-resolved, other DNS/DHCP/firewall services; `--keep UNIT` exempts one); renames the NICs (`wan0`, `lan0`) under a
 10-minute dead-man timer; then checks the box for up to 90 s (addresses, default route, gateway, sshd) and **confirms by itself**. A failed check rolls back to the
@@ -48,6 +48,18 @@ old network at once and names the check. After the confirm it starts `dmzd` and 
 
 Cautious: `--no-auto-confirm` leaves the confirm to you (`sudo dmzctl host confirm` from a second session, inside the window). If the output says
 `THE NETWORK WAS NOT RESTORED`, run at the console the commands it lists.
+
+### Naming the WAN and the LAN
+
+dmzd does not assume the NIC that holds the default route is the WAN: a box can reach its upstream through the NIC you mean as the LAN (a management network, a lab), and a wrong guess
+would put the firewall's outside on the inside. The default-route NIC is only the **suggestion** offered at the prompt; `--wan NIC` and `--lan NIC` take a name or a MAC address. The takeover writes
+the answer to `node.yml` (the two files are described in [TWO-FILES.md](TWO-FILES.md)); the WAN keeps its address, and its gateway stays with its NIC.
+
+    sudo dmzctl takeover --wan ens18 --lan ens19 --address 192.168.10.1/24
+
+If you are connected through the NIC that becomes the LAN (ssh to its old address), the session drops when the network changes. Reconnect to the management address you gave
+(`192.168.10.1` above) from the LAN side. If you cannot confirm, the dead-man timer rolls the box back to its old network by itself; nothing needs doing unless the output says
+`THE NETWORK WAS NOT RESTORED`. The takeover also suppresses `dhcpcd`, `iwd` and `wpa_supplicant` with the other network managers (R-CLI-68).
 
 ## 4. Provisioning mode: get the codes
 
@@ -63,14 +75,14 @@ Open the URL from a machine on the management LAN, log in with the code, and bui
 `config.xml`). The last step saves the file on the box (webbs runs without privilege and never writes `/etc`; the page shows where it saved it). Then, on the
 box:
 
-    sudo dmzd-webbs install FILE --replace   # validates it and puts it at /etc/dmz/gateway.yml (the minimal one is kept in the backup)
+    sudo dmzd-webbs install FILE --replace   # validates it and puts it at /etc/dmz/dmzd.yml, the part that is the same on both nodes (the minimal one is kept in the backup)
     sudo dmzctl apply --check                # what changes
     sudo dmzctl apply                        # through dmzd: arms a rollback timer
     sudo dmzctl confirm                      # within the window, or it rolls back by itself
 
 Secrets are never typed in the browser: the page names each `sudo dmzctl secret set PATH` (run them before the apply).
 
-From the CLI instead: edit `/etc/dmz/gateway.yml`, then `dmzctl validate`, `sudo dmzctl apply --check`, `sudo dmzctl apply`, `sudo dmzctl confirm` (within
+From the CLI instead: edit `/etc/dmz/dmzd.yml`, then `dmzctl validate`, `sudo dmzctl apply --check`, `sudo dmzctl apply`, `sudo dmzctl confirm` (within
 the window: **an apply rolls back by itself unless confirmed**).
 
 Terraform instead: `sudo dmzctl provision terraform` writes an apply token (mode 0600) and prints the bootstrap document (endpoint, certificate pin, token file).
@@ -87,7 +99,7 @@ Then `sudo reboot` and run them again. Success: all pass after the reboot, and t
 
 ## 7. Change the box later
 
-    sudoedit /etc/dmz/gateway.yml
+    sudoedit /etc/dmz/dmzd.yml
     dmzctl validate
     sudo dmzctl apply --check        # what would change; changes nothing
     sudo dmzctl apply                # applies through dmzd, arms a rollback timer (default 5 minutes, `--window MIN`)

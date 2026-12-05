@@ -32,7 +32,7 @@ Packages are not signed yet. Follow [INSTALL.md](INSTALL.md) "Until the packages
 
 ## 3. Configuration
 
-Starter `gateway.yml` for the primary (the secondary has `role: secondary`, its own `lan.address` 10.20.0.3/24, `ha.interface.address` 192.168.255.2/30, `ha.peer` 192.168.255.1, `ha.peer_lan` 10.20.0.2, its own `router_id`, and the same `ha.wan.mac`).
+Starter `node.yml` (and `dmzd.yml`) for the primary (the secondary has `role: secondary`, its own `lan.address` 10.20.0.3/24, `ha.interface.address` 192.168.255.2/30, `ha.peer` 192.168.255.1, `ha.peer_lan` 10.20.0.2, its own `router_id`, and the same `ha.wan.mac`).
 It validates with `dmzctl validate`; replace the MACs, addresses, ASNs and networks with yours:
 
 ```yaml

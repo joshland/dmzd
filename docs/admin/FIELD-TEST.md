@@ -55,7 +55,7 @@ the box had, and the services it stopped (not a process it had to kill).
 | the units' journal | `journalctl -b -u dmz-takeover-run -u dmz-takeover-rollback -u systemd-networkd -u dnsdist -u kea-dhcp4 --no-pager` |
 | who holds port 53 now | `ss -H -lunpt 'sport = :53'` and `systemctl status systemd-resolved dnsdist --no-pager` |
 | the network as it is | `ip -br addr; ip route; networkctl status --no-pager` |
-| your config | `/etc/dmz/gateway.yml` (it holds no secret; paths only) |
+| your config | `/etc/dmz/node.yml` (this node) and `/etc/dmz/dmzd.yml` (the rest; they hold no secret; paths only) |
 | the operations journal | `dmzctl journal show --since 2h` (or copy `/var/log/dmz/journal/`) |
 
 Then one archive of the box: `dmzctl diag --anonymize --out /root/diag.tar.gz` (hardware, counters, sysctl, dmzd state; `--anonymize` strips addresses, MACs and host names; `--keep-map FILE` keeps what was replaced,
@@ -64,7 +64,7 @@ mode 0600, for you only).
 ## 3. After the takeover
 
 ```
-dmzctl doctor                          # defects and warnings (installer login still there, an emergency listener open, a changed gateway.yml, a Terraform release, systemd-resolved still running)
+dmzctl doctor                          # defects and warnings (installer login still there, an emergency listener open, a changed dmzd.yml, a Terraform release, systemd-resolved still running)
 dmzctl converged                       # exit 0 when nothing waits and the plan is empty (HA: the pair is up)
 dmzctl status                          # links, services, HA, VPN in one screen
 dmzctl test                            # the box does what the config says (read-only)
@@ -76,12 +76,12 @@ On a terminal the doctor colours its `ok`, `warn` and `DEFECT` labels (R-DOC-11)
 
 An HA pair: `dmzctl ha status` on both nodes (`failover ready` or `NOT ready` with the reasons), `dmzctl doctor` on both, and the conversion procedure is [HA-CONVERT.md](../install/HA-CONVERT.md).
 
-## 4. If a hand edit of gateway.yml does not take effect
+## 4. If a hand edit of dmzd.yml does not take effect
 
 This one is not understood yet (it is open until a second fact arrives), so capture the facts **before and after** the edit, on the box, in one go. Do not fix anything in between:
 
 ```
-ls -l --time=full-iso /etc/dmz/gateway.yml ; sha256sum /etc/dmz/gateway.yml
+ls -l --time=full-iso /etc/dmz/dmzd.yml ; sha256sum /etc/dmz/dmzd.yml
 cat /var/lib/dmz/applied.json 2>/dev/null          # when and with which hash the last confirmed apply was made
 cat /var/lib/dmz/managed 2>/dev/null               # present: the box is Terraform-managed and refuses hand edits
 dmzctl validate ; dmzctl apply --check             # what dmzd thinks the change is

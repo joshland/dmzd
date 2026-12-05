@@ -1,7 +1,7 @@
 # Rotating secrets and keys
 
 Every secret or key dmzd uses, where it lives, how to replace it, and what that costs. "Both nodes" means an HA pair ([HA-SETUP.md](../install/HA-SETUP.md)). Commands that change the config keep the usual backup
-(`gateway.yml` copies, R-CLI-6); files bootstrap replaces are copied to `/var/lib/dmz/backup/` first ([BOOTSTRAP.md](../install/BOOTSTRAP.md)).
+(`dmzd.yml` copies, R-CLI-6); files bootstrap replaces are copied to `/var/lib/dmz/backup/` first ([BOOTSTRAP.md](../install/BOOTSTRAP.md)).
 
 | Secret or key | Where | Rotate with | Outage |
 |---|---|---|---|

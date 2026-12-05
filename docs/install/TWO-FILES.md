@@ -1,0 +1,45 @@
+# The two configuration files: node.yml and dmzd.yml
+
+Requirements: R-CFG-58 to R-CFG-61 ([config](../spec/config.md)), R-CLI-101 ([cli](../spec/cli.md)); decisions Q-CFG-11 and Q-CLI-21.
+
+A box's configuration is two files in `/etc/dmz/`, both starting with `schema_version: 2`:
+
+| File | Holds | Same on both nodes of a pair? |
+|---|---|---|
+| `node.yml` | what is true of **this node only**: the top-level keys `hostname`, `wan`, `lan` and `ha` | no: each node has its own |
+| `dmzd.yml` | everything else: `firewall`, `vpn`, `dns`, `monitor`, `performance`, `time`, `api`, `routing`, ... | yes: the same text |
+
+A key in the wrong file, or in both, is refused (`node.yml has the key firewall: it belongs in dmzd.yml`). A `lan` entry keeps its shared keys (`dhcp`, `dns`,
+`domain`, `to_local`, `to_wan`, `ipv6.ra`) inside `lan` in `node.yml`; a change confined to them is written without `dmzctl edit node`.
+`dmzctl validate`, `plan`, `apply` and every other tool read the pair **merged**, as one document.
+
+## Who writes them
+
+| Writer | File |
+|---|---|
+| `dmzctl takeover` (once; the admin names the WAN and the LAN, see [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md)) | `node.yml`, and a minimal `dmzd.yml` |
+| `dmzctl host adopt --write`, `dmzctl bootstrap` | the same pair |
+| `dmzctl edit node` | `node.yml` (the only way to change a node key afterwards) |
+| `dmzctl edit`, `dmzctl change`, Terraform, the API | `dmzd.yml`; a change to a node key is refused, with a pointer to `dmzctl edit node` |
+
+## An old box with one gateway.yml
+
+`gateway.yml` is the legacy one-file form. It keeps working for one more release. `dmzctl migrate split` splits it into `node.yml` and `dmzd.yml`
+(comments kept, each top-level key to its file): it takes a restore point, keeps the old file as `gateway.yml.bak-DATE`, checks that the merged result equals the
+original, and `--dry-run` shows what it would do and writes nothing. The first `dmzctl apply` on a box that still has only `gateway.yml` does the split by itself, once.
+
+## A pair
+
+Both nodes carry the **same** `dmzd.yml` and each its **own** `node.yml` (its host name, addresses and `ha` block: `ha.role`, the HA link address, the peer;
+the shared HA values such as `vrid` and the VIPs are typed alike in both). Change `dmzd.yml` on one node and bring the other to the same text
+([HA-SETUP.md](HA-SETUP.md), `dmzctl ha sync push`); `dmzctl validate --peer` checks the pair's shared keys. A node's `node.yml` is never copied to the other.
+
+## Terraform and disaster recovery
+
+Terraform manages `dmzd.yml` only (the `dmz_config`). To rebuild a node: install dmzd, run `dmzctl takeover` (or `dmzctl edit node` on a box that has the package
+and a restore point) so that `node.yml` exists, then apply `dmzd.yml` from Terraform or from the other node. `node.yml` comes from the takeover or from `dmzctl edit node`,
+never from Terraform.
+
+## Snippets and examples
+
+Complete one-file examples (`docs/snippets/`, `reference/examples/`) still work as they are: `dmzctl -c FILE validate FILE` reads a file that is not named `dmzd.yml` as one document.

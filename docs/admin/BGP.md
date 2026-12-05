@@ -1,6 +1,6 @@
 # Internal BGP with dmzd
 
-For the box that peers with its own routers (a core switch, another firewall, a lab) over BGP. dmzd renders BIRD's BGP protocols from `routing.bgp` in `gateway.yml` (schema 2), opens the firewall for the sessions, and exports what it learns to Prometheus. The WAN-side BGP of an ISP is not this (R-BGP-9, open). The requirements are R-RTG-5 to R-RTG-10 in [spec/routing.md](../spec/routing.md); the decisions are Q-RTG-1 and Q-RTG-2.
+For the box that peers with its own routers (a core switch, another firewall, a lab) over BGP. dmzd renders BIRD's BGP protocols from `routing.bgp` in `dmzd.yml` (schema 2), opens the firewall for the sessions, and exports what it learns to Prometheus. The WAN-side BGP of an ISP is not this (R-BGP-9, open). The requirements are R-RTG-5 to R-RTG-10 in [spec/routing.md](../spec/routing.md); the decisions are Q-RTG-1 and Q-RTG-2.
 
 ## A neighbor on the LAN
 

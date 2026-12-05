@@ -3,14 +3,14 @@
 How to add an interface, add a zone, add static routes and open more of the box to its LAN. Every YAML example here was run through `dmzctl validate` (1.40.70); the key
 names and limits come from the validator, [spec/network.md](../spec/network.md), [spec/firewall.md](../spec/firewall.md) and [spec/routing.md](../spec/routing.md).
 
-There is **no `dmzctl` command that adds an interface, a zone or a route**: these are edits of `gateway.yml`. What `dmzctl` edits for you are addresses
+There is **no `dmzctl` command that adds an interface, a zone or a route**: these are edits of `node.yml` (interfaces, addresses, the HA role: `dmzctl edit node`) or `dmzd.yml` (zones, routes, policy: `dmzctl edit`). What `dmzctl` edits for you are addresses
 (`dmzctl addr add`), DHCP reservations (`dhcp reserve`), DNS overrides (`dns override`) and port forwards (`fw forward`).
 
 ## 0. The way every change goes
 
 On a box that is not managed by Terraform (a Terraform box takes the same edit in its `dmz_config`; `dmzctl` refuses there, R-CLI-57):
 
-1. Edit `/etc/dmz/gateway.yml` (a restore point is taken before every apply: `dmzctl backup list`).
+1. Edit `/etc/dmz/dmzd.yml`, or `/etc/dmz/node.yml` for an interface (a restore point is taken before every apply: `dmzctl backup list`).
 2. `dmzctl validate`. It prints the **zone matrix** (who may start connections to whom) and warnings. Fix every warning you did not intend.
 3. `dmzctl apply --check` shows what would change and changes nothing.
 4. `dmzctl apply`, then `dmzctl confirm` within the rollback window (default 5 minutes, `--window MIN`; without a confirm the box returns to the previous state).

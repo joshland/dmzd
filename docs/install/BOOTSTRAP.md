@@ -17,17 +17,17 @@ Three promises:
 | Step | What it checks or does | Refuses when |
 |---|---|---|
 | `preflight` | the read-only checks of `dmzctl host check` | not Arch, a missing tool (`nft ip wg conntrack ethtool`), netctl active |
-| `config` | `gateway.yml` exists. If not, writes a draft from the running network (`host adopt`) and **stops** so you can review it | never overwrites an existing file |
+| `config` | `node.yml` and `dmzd.yml` exist (a box with only the legacy one-file `gateway.yml` is split first, `dmzctl migrate split`). If not, writes a draft from the running network (`host adopt`) and **stops** so you can review it | never overwrites an existing file |
 | `validate` | the config validates; `--role` agrees with it; this node's own HA address is not `ha.peer` | an invalid config, a role mismatch |
 | `secrets` | primary: creates the HA secret (and, with a shared WAN, the HA sync key) if missing. Secondary: needs `--join` (below) or a secret already in place | a secret file readable by others or not owned by root, a secret that is not 1 to 8 characters (sync key: at least 32) |
 | `takeover` | `dmzctl host takeover` (NetworkManager off, systemd-networkd on, config applied, a dead-man timer) unless a takeover was confirmed on this box (`/var/lib/dmz/takeover-status.json` says `confirmed`; systemd-networkd running without NetworkManager is not enough, report-51) or `--no-takeover` | the takeover fails (it rolls back by itself) |
 | `pairing` | HA primary: issues a pairing token | no ed25519 SSH host key |
-| `linkpair` | every HA pair is link-local (R-SW-44): runs `dmzctl ha pair` (below) unless the peer is pinned already; skipped, with the reason, when gateway.yml names no `ha.sync_key_file` (Q-HA-26) | the HA link (`ha0`) does not exist (the NICs were not renamed), the code is not confirmed, no peer answers |
+| `linkpair` | every HA pair is link-local (R-SW-44): runs `dmzctl ha pair` (below) unless the peer is pinned already; skipped, with the reason, when `node.yml` names no `ha.sync_key_file` (Q-HA-26) | the HA link (`ha0`) does not exist (the NICs were not renamed), the code is not confirmed, no peer answers |
 
 The tunnel keys (`/etc/dmz/wg/<tunnel>/`) are made by the first apply on the primary (R-APPLY-35), which the takeover runs. Bootstrap does not make them; it carries them to the
 secondary before the secondary's own first apply, so that both nodes hold the same key.
 
-The join (and `dmzctl ha add`) also carries every other common secret the secondary's gateway.yml names: the dynamic DNS credentials, the HE update
+The join (and `dmzctl ha add`) also carries every other common secret the secondary's configuration names: the dynamic DNS credentials, the HE update
 password, OSPF keys (R-SEC-47). Per-node secrets stay on their node: the API certificate and key, the admin overlay keys, the HA pair and overlay keys and
 `admin.peer.api_token_file`. A secret the primary does not have is named in the output; set it with `dmzctl secret set` on both nodes.
 
@@ -45,7 +45,7 @@ What bootstrap made (the config, the secrets) stays, so `dmzctl bootstrap` resum
     dmzctl backup list                 # the points: name, time, reason
     dmzctl restore --last-good         # the newest confirmed state; or: dmzctl restore POINT
 
-A restore shows what changes, asks, takes a `pre-restore` point and applies the point's `gateway.yml` under the rollback window (`dmzctl confirm` keeps it). Secret files are never in a point: it lists
+A restore shows what changes, asks, takes a `pre-restore` point and applies the point's configuration (`node.yml` and `dmzd.yml`) under the rollback window (`dmzctl confirm` keeps it). Secret files are never in a point: it lists
 the ones to supply again (`dmzctl secret check`). On a box Terraform manages a restore is refused; Terraform state is the recovery there. `dmzctl help dr` has the short version.
 
 ## One node
@@ -54,11 +54,11 @@ the ones to supply again (`dmzctl secret check`). On a box Terraform manages a r
     dmzctl bootstrap                   # shows the plan, asks, does it
     dmzctl host confirm                # within 10 minutes, once you can still reach the box
 
-With no `/etc/dmz/gateway.yml` the first run writes a draft and stops. Edit it, then run the same command again. Run it a third time and it says `nothing to do`.
+With no `/etc/dmz/node.yml` and `dmzd.yml` the first run writes a draft pair and stops. Edit it, then run the same command again. Run it a third time and it says `nothing to do`.
 
 ## An HA pair
 
-Prepare both `gateway.yml` files first ([HA-SETUP.md](HA-SETUP.md)): the same `vrid`, `vip` and `peer`/`interface` addresses mirrored, `role: primary` on one and `role: secondary` on the other.
+Prepare both `node.yml` files (and the shared `dmzd.yml`) first ([HA-SETUP.md](HA-SETUP.md)): the same `vrid`, `vip` and `peer`/`interface` addresses mirrored, `role: primary` on one and `role: secondary` on the other.
 
 On the primary:
 
@@ -107,7 +107,7 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 |---|---|
 | `--dry-run` | the plan only; nothing is written or run (not even the lock file) |
 | `--yes`, `-y` | do not ask before applying the plan |
-| `--role standalone\|primary\|secondary` | checked against `gateway.yml`; default is what it says |
+| `--role standalone\|primary\|secondary` | checked against `node.yml`; default is what it says |
 | `--no-takeover` | leave NetworkManager and the interfaces alone (the apply will refuse until `host takeover`) |
 | `--window MIN` | minutes the takeover waits for `host confirm` (1 to 60, default 10) |
 | `--keep UNIT` | repeatable: the takeover does not stop this unit; if it holds a port dmzd needs, the takeover refuses (R-CLI-68) |
@@ -118,7 +118,7 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 | `--rotate-ha-secret` | replace the HA secret (on the primary, a new one; with `--join`, the secondary takes the primary's); the old file is backed up. On the primary it also voids the old token. [KEY-ROTATION.md](../admin/KEY-ROTATION.md) |
 | `--replace-keys` | with `--join`: replace tunnel keys and common secret files (R-SEC-47: ddns, HE, OSPF) here that differ from the primary's; the old files are backed up |
 | `--new-token`, `--ttl MIN` | primary: issue another token (after one was used, or to pair another node); how long it lives (1 to 1440 minutes, default 30) |
-| `-c FILE` | the `gateway.yml` (before `bootstrap`: `dmzctl -c FILE bootstrap`) |
+| `-c FILE` | the configuration, read merged (before `bootstrap`: `dmzctl -c FILE bootstrap`) |
 
 ## Re-running and recovering
 
@@ -133,10 +133,10 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 
 ## What it never does
 
-- Overwrite `gateway.yml`, an existing HA secret or an existing tunnel key without the flag that says so.
+- Overwrite `node.yml`, `dmzd.yml`, an existing HA secret or an existing tunnel key without the flag that says so.
 - Print a secret or key: not in the output, not in the token, not on a command line, not in an error.
 - Confirm the takeover, enable the daemon, open the API listener or create API tokens ([INSTALL.md](INSTALL.md) steps 4 and after).
-- Change addresses, roles or the shared parts of either `gateway.yml`.
+- Change addresses or roles (`node.yml`), or the shared parts of either `dmzd.yml`.
 - Apply a pairing whose files differ from the primary's: a hash mismatch is a refusal ("do not apply").
 - Guess: a contradiction (peer address equals this node's, `--join` on a primary, `vrid` or `vip.lan` different between the nodes, different tunnels on the two nodes) is a refusal.
 

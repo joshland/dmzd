@@ -22,6 +22,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 5 | [install/WEBBS-IMPORT.md](install/WEBBS-IMPORT.md) | Cutting over from OPNsense or pfSense (the browser import) |
 | 6 | [install/BOOTSTRAP.md](install/BOOTSTRAP.md) | `dmzctl bootstrap`: drafting the config from the box, `--join` for the second node |
 | 7 | [install/INSTALL.md](install/INSTALL.md) | Background: packages, what the install puts where |
+| 7 | [install/TWO-FILES.md](install/TWO-FILES.md) | The two configuration files: `node.yml` (this node) and `dmzd.yml` (the rest), who writes them, splitting an old `gateway.yml` |
 | 8 | [install/INSTALL-ARCH.md](install/INSTALL-ARCH.md) | Trusting the package signatures on Arch (`SigLevel = Required`) |
 | 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf |
 | 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
@@ -47,7 +48,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 12 | [admin/config-defects/](admin/config-defects/README.md) | Host configuration defects dmzd detects (CD-n) and their fixes |
 | 13 | [admin/SYSCTL-KEYS.md](admin/SYSCTL-KEYS.md) | Reference: every sysctl key dmzd manages (generated) |
 | 14 | [admin/credentials-format.md](admin/credentials-format.md) | Reference: the credentials file format |
-| 15 | [admin/MIGRATE-CHECK.md](admin/MIGRATE-CHECK.md) | `dmzctl migrate check`: the difference report of an OPNsense/pfSense migration (export, gateway.yml, running node), beside the old box or after the cutover |
+| 15 | [admin/MIGRATE-CHECK.md](admin/MIGRATE-CHECK.md) | `dmzctl migrate check`: the difference report of an OPNsense/pfSense migration (export, configuration, running node), beside the old box or after the cutover |
 
 ## Development guides
 

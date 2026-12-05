@@ -59,7 +59,7 @@ that has not been taken over: the apply refuses, or renders for NIC names the bo
 | The box is | Run | Guide |
 |---|---|---|
 | one firewall (no pair) | `sudo dmzctl takeover`, then configure in the browser | [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md) section 3 |
-| one firewall, with a `gateway.yml` you wrote | `sudo dmzctl bootstrap` | below |
+| one firewall, with your own configuration (`node.yml` and `dmzd.yml`) | `sudo dmzctl bootstrap` | below |
 | a node of an HA pair | `sudo dmzctl bootstrap` on the primary, then `sudo dmzctl bootstrap --join TOKEN` on the secondary | below, [BOOTSTRAP.md](BOOTSTRAP.md) |
 
 **Run it at the console** (physical, or the VM console), not only over ssh. The takeover renames the NICs (`ens18` becomes `wan0`, `lan0`, `ha0`) and changes
@@ -69,8 +69,8 @@ so that a failure can be read back from `/var/log/dmz/journal/`.
 ### `dmzctl bootstrap`, one box
 
     sudo dmzctl bootstrap --dry-run       # the plan; nothing is written
-    sudo dmzctl bootstrap                 # no gateway.yml: writes a draft from the running network and stops
-    sudo $EDITOR /etc/dmz/gateway.yml     # review the draft: MACs, addresses, what is open
+    sudo dmzctl bootstrap                 # no dmzd.yml: writes a draft from the running network and stops
+    sudo $EDITOR /etc/dmz/dmzd.yml     # review the draft: MACs, addresses, what is open
     sudo dmzctl bootstrap                 # the plan, asks, takes over, applies
     sudo dmzctl host confirm              # within 10 minutes, once you can still reach the box
     sudo dmzctl bootstrap                 # says `nothing to do`: the box is done
@@ -79,7 +79,7 @@ Without the `host confirm` the box rolls back to its old network by itself when 
 
 ### `dmzctl bootstrap`, an HA pair
 
-Write both `gateway.yml` files first ([HA-SETUP.md](HA-SETUP.md)): the same `vrid` and VIPs, the HA addresses mirrored, `ha.role: primary` on one node and
+Write both `node.yml` files (and the one `dmzd.yml`) first ([HA-SETUP.md](HA-SETUP.md)): the same `vrid` and VIPs, the HA addresses mirrored, `ha.role: primary` on one node and
 `secondary` on the other. Both nodes need their console, and the secondary's root needs an ssh key the primary's root accepts.
 
 1. **Primary**, at its console:
@@ -139,8 +139,8 @@ To go back while a takeover waits for its confirm: `sudo dmzctl bootstrap rollba
 Only when you want to run each step yourself on a single box. For a pair, use `dmzctl bootstrap`: it also makes and copies the HA secrets and pairs the nodes, which these commands do not.
 
     dmzctl host check                what stands in the way
-    dmzctl host adopt --write        a draft /etc/dmz/gateway.yml from the network the box has now
-    $EDITOR /etc/dmz/gateway.yml     review it: the WAN keeps its address (DHCP stays DHCP), the next NIC becomes the LAN
+    dmzctl host adopt --write        a draft /etc/dmz/node.yml and dmzd.yml from the network the box has now
+    $EDITOR /etc/dmz/node.yml     review it (dmzctl edit node): the WAN keeps its address (DHCP stays DHCP), the next NIC becomes the LAN
     dmzctl validate
     dmzctl host takeover             stops NetworkManager and what competes with dmzd, starts systemd-networkd, applies the config
     dmzctl host confirm              within 10 minutes (`--window` changes it): keeps it and masks NetworkManager
@@ -152,7 +152,7 @@ Only when you want to run each step yourself on a single box. For a pair, use `d
 
 ### What the takeover stops
 
-The takeover is meant to be commanding: it suppresses every service that competes with what your `gateway.yml` turns on, says so one line each (`suppressed dnsmasq.service: it would hold port 53 (dns is on)`) and records it in `/var/lib/dmz/takeover-suppressed.json`.
+The takeover is meant to be commanding: it suppresses every service that competes with what your `dmzd.yml` turns on, says so one line each (`suppressed dnsmasq.service: it would hold port 53 (dns is on)`) and records it in `/var/lib/dmz/takeover-suppressed.json`.
 
 - Always: other network managers (NetworkManager, connman, wicd) and other firewall managers (firewalld, ufw, iptables.service, ip6tables.service, shorewall).
 - With `dns` on: systemd-resolved (and its sockets, `systemd-resolved-varlink.socket`, `systemd-resolved-monitor.socket`, `systemd-resolved.socket`: it is socket-activated, so stopping only the service would let a client start it again), dnsmasq, unbound, named, bind9, pdns, stubby and anything else that holds port 53. On a stock Arch box this is the normal case: systemd-resolved with its stub on 127.0.0.53 is stopped, and `host check` says `ok` for it. A different DNS server on port 53 shows as `warn` ("the takeover will stop it"). If a process is not a unit it gets SIGTERM, then SIGKILL after 5 seconds, and the rollback does not restart it.
@@ -163,10 +163,10 @@ Until you confirm, the rollback (the timer, a failed step, `dmzctl host rollback
 
 ## 4. Run the daemon
 
-    systemctl enable --now dmzd          # /run/dmz/dmzd.sock, root only; starts only when /etc/dmz/gateway.yml exists
+    systemctl enable --now dmzd          # /run/dmz/dmzd.sock, root only; starts only when /etc/dmz/dmzd.yml exists
     dmzd token create admin apply        # for the WebUI and Terraform on a network listener (docs/admin/OBSERVABILITY.md for metrics)
 
-The WebUI is at `/ui/` on the listener: `api: {listen: <LAN address>:8443}` in gateway.yml (schema 2), then apply (R-API-14). Prometheus, Alertmanager and Grafana files are in `/usr/share/dmzd/observability/`.
+The WebUI is at `/ui/` on the listener: `api: {listen: <LAN address>:8443}` in dmzd.yml (schema 2), then apply (R-API-14). Prometheus, Alertmanager and Grafana files are in `/usr/share/dmzd/observability/`.
 
 ## Running dmzd in a virtual machine
 

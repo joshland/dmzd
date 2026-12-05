@@ -11,7 +11,7 @@ Requirement ids are in [spec/](../spec/); the first-time path is [ADMIN-SETUP.md
 dmzctl [-c FILE] [--host [USER@]HOST[:PORT]] [--identity FILE] <command> ...
 ```
 
-`-c` is the `gateway.yml` (default `$DMZ_CONFIG` or `/etc/dmz/gateway.yml`). `--host` runs the command against the dmzd on another machine over ssh
+`-c` is the `dmzd.yml` (default `$DMZ_CONFIG` or `/etc/dmz/dmzd.yml`). `--host` runs the command against the dmzd on another machine over ssh
 ([REMOTE.md](REMOTE.md)). Only `validate`, `plan`, `apply`, `confirm`, `rollback`, `status`, `converged`, `doctor`, `config` and `secret set` have a remote form; every other
 command works on the machine's own files or system and is run on the box (`--host` refuses it). The installer, probe, emergency, host and unmanage commands are root, on the console. `--help` works at every level.
 
@@ -23,12 +23,12 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
-| `validate [--peer PEER]` | validate `gateway.yml` (and the pair's shared keys against the peer's) |
+| `validate [--peer PEER]` | validate `dmzd.yml` (and the pair's shared keys against the peer's) |
 | `apply [--check] [--tags ...] [--window MIN] [--confirm-now]` | render and apply; arms a rollback timer, `--check` changes nothing |
 | `confirm` / `rollback` | keep, or undo, the apply that waits (`rollback` needs `--host`) |
 | `converged` | has the node settled: nothing waits, the plan is empty, HA is up (exit 0 or 1 with reasons) |
 | `plan` / `config` | the change plan against a remote host / print the remote config (both need `--host`) |
-| `setup` | build a `gateway.yml` interactively (`dmz-setup`) |
+| `setup` | build a `dmzd.yml` interactively (`dmz-setup`) |
 | `diagram` | architecture diagram of the config |
 | `features` | features the config uses and does not use yet |
 | `addr list\|add\|rm` | secondary and shared addresses by zone |
@@ -40,7 +40,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 |---|---|
 | `status` | one-screen overview: links, services, HA, VPN |
 | `status lldp` | the switch and port each link is connected to, as networkd hears them by LLDP (read only; needs `LLDP=` on the link) |
-| `doctor` | baseline checks of the node and its pair; alerts on defects; also warns on the installer/probe accounts, an open emergency listener, a released box and a changed `gateway.yml` |
+| `doctor` | baseline checks of the node and its pair; alerts on defects; also warns on the installer/probe accounts, an open emergency listener, a released box and a changed `dmzd.yml` |
 | `test` | check that the box does what the config says (read-only, no third-party traffic) |
 | `diag [--anonymize]` | hardware and runtime detail in one archive |
 | `conn list\|top\|watch\|stats\|kill\|drops` | connection tracking: entries, busiest talkers, live events, table fill, delete, recent denied connections |
@@ -64,9 +64,9 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
-| `takeover` | the first command on a new box (R-CLI-70 to R-CLI-72): `--lan NIC --address CIDR` (or prompted), writes a minimal `gateway.yml`, takes over, verifies and confirms by itself, starts dmzd and provisioning; `--dry-run`, `--replace`, `--no-auto-confirm`, `--window`, `--keep` |
+| `takeover` | the first command on a new box (R-CLI-70 to R-CLI-72): `--wan NIC --lan NIC --address CIDR` (the WAN is asked at a terminal; the default-route NIC is only the suggestion), writes `node.yml` and a minimal `dmzd.yml`, takes over, verifies and confirms by itself, starts dmzd and provisioning; `--dry-run`, `--replace`, `--no-auto-confirm`, `--window`, `--keep` |
 | `host check [--tf-ready]` | what stands in the way of dmzd; `--tf-ready` (experimental): is the box ready for Terraform |
-| `host adopt` | draft a `gateway.yml` from the running network |
+| `host adopt` | draft a `dmzd.yml` from the running network |
 | `host takeover` / `status` / `confirm` / `rollback` | hand the interfaces to dmzd under a dead-man timer (a detached run), stopping the services that compete (DNS, DHCP, NTP, firewall, routing; `--keep UNIT`); read its state; keep it; undo it now |
 | `host probe` | (experimental) this box's hardware and NIC facts as JSON (the forced command of the probe login) |
 | `bootstrap [rollback]` | prepare one node, or a pair, for the first apply (idempotent); `bootstrap rollback` undoes a waiting takeover |
@@ -74,7 +74,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | `probe enable\|disable\|status` | (experimental) the read-only ssh login that returns the box's facts |
 | `provision start\|status\|off\|terraform` | (experimental) bootstrap provisioning after the takeover: sshd, webbs on the management address with its firewall opening, the installer account, for a window; `status` prints the URL, codes, ssh fingerprints and API pin; `terraform` makes the apply token and the bootstrap document |
 | `webbs on\|off\|status` | (experimental) webbs mode: the browser bootstrap on this box, with its login and pairing codes in the MOTD |
-| `migrate opnsense\|upgrade` | OPNsense/pfSense `config.xml` to `gateway.yml` and a report; rewrite schema v1 as v2 |
+| `migrate opnsense\|upgrade` | OPNsense/pfSense `config.xml` to `dmzd.yml` and a report; rewrite schema v1 as v2 |
 | `unmanage` | (experimental) release the box from Terraform (root, on the node) |
 
 ### Recovery and emergency
@@ -117,7 +117,7 @@ A dmzd box is the daemon plus the services it renders and supervises. `dmzd` its
 | Port | Who | Purpose | Reachable from |
 |---|---|---|---|
 | unix `/run/dmz/dmzd.sock` (0600) | `dmzd serve` | the local API for `dmzctl`, `dmz-mcp`, the web UI; also the emergency routes | root on the box (also inside the ssh channel of `--host`) |
-| tcp **8443** (TLS, bearer tokens) | `api.listen` in gateway.yml (R-API-14), or `dmzd serve --listen ADDR` | the network API (Prometheus, the WebUI, Terraform) | `api.listen` admits its own port on its LAN; otherwise service `api` in `lan_to_local`; never the WAN, never a wildcard |
+| tcp **8443** (TLS, bearer tokens) | `api.listen` in dmzd.yml (R-API-14), or `dmzd serve --listen ADDR` | the network API (Prometheus, the WebUI, Terraform) | `api.listen` admits its own port on its LAN; otherwise service `api` in `lan_to_local`; never the WAN, never a wildcard |
 | tcp **8443** (temporary) | `dmzctl emergency listen-on` | the emergency listener | only the `--from` network, until it expires |
 | tcp **22** | sshd | administration, `dmzctl --host`, the `probe` forced command | per zone (`ssh` in `wan_to_local` / `lan_to_local`; WAN is rate-limited); `installer` is denied on ssh |
 | udp **67** / **68** | Kea / the WAN client | DHCP server on the LAN zones; DHCP client on a DHCP WAN | LAN zones / WAN |

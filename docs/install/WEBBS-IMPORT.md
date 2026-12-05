@@ -1,5 +1,7 @@
 # Importing an OPNsense or pfSense config with dmzd-webbs
 
+> `gateway.yml` below is the legacy one-file form, read for one more release; `dmzctl migrate split` splits it into `node.yml` and `dmzd.yml` ([TWO-FILES.md](TWO-FILES.md)).
+
 What the import does, what the owner described, and the gap between them. The decision on closing the gap is [Q-WEB-2](../decision/Q-WEB-2.md): **option C**, webbs edits the whole converted file (owner, 2026-11-18); slice 1 is built (R-WEB-32), the rest is the plan below.
 
 ## The workflow today
@@ -9,7 +11,7 @@ What the import does, what the owner described, and the gap between them. The de
 3. **Choose the `config.xml`** (OPNsense: System > Configuration > Backups > Download; pfSense: Diagnostics > Backup & Restore). It is read and converted **in your browser** (WebAssembly); it is not uploaded, and the server never sees it or the passwords in it (R-WEB-16).
 4. **Read the result**: counts (mapped, to review, not migrated), the converted `gateway.yml`, and the migration report. A backup has no MAC addresses, so every device (`vtnet0`, `vtnet1`, `ha0`) is a placeholder.
 5. **Say which interface is which**: for each device, choose the interface of this machine (and of its pair) that takes its place from the list of what the kernel shows (name, MAC, link, IPv4). *Suggest by order* is a starting point. **Convert again.** For a pair, node `a` gets this machine's MACs and node `b` the peer's, and there are two files (R-WEB-30).
-6. **Download** `gateway.yml` (and `gateway-<peer>.yml`).
+6. **Download** `gateway.yml` (and `gateway-<peer>.yml`); these are one-file documents.
 7. **Outside webbs**: put the file at `/etc/dmz/gateway.yml`, `dmzctl validate`, then `dmzctl host takeover` (or `dmzctl bootstrap` for a pair).
 
 Step 6 has an alternative: **Review and edit in webbs** (R-WEB-32) opens the whole converted file in an editor in webbs, with the migration report, Check and Save, and the install then offers the takeover (R-WEB-33).

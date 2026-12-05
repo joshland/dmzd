@@ -26,7 +26,7 @@ It did the same thing on Tuesday that it did on Monday, and when it changed, it 
 
 dmzd is my attempt to build that kind of firewall on Arch Linux, and then keep building it until the boring part is the part you can rely on.
 
-You write one file, `gateway.yml`. dmzd reads it, checks it, and renders every config the box needs: nftables, networkd, Kea, DNS, WireGuard, keepalived. Then it shows you the plan.
+You write two small files, `node.yml` (this node: host name, interfaces, HA role) and `dmzd.yml` (everything else, the same on both nodes of a pair). dmzd reads them, checks them, and renders every config the box needs: nftables, networkd, Kea, DNS, WireGuard, keepalived. Then it shows you the plan.
 Nothing is applied until you say so. When you do say so, it applies exactly what it showed you. The rendered files are produced from typed models and compared byte for byte against a pinned reference, so "it does what the plan says" is a test that runs, not a promise I make.
 
 I believe a tool should make the right thing easy and the wrong thing loud. That is the whole design:

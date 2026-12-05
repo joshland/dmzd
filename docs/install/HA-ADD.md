@@ -45,7 +45,7 @@ What it does, and asks:
         pass HA link  this node ens20    <-> second box ens20    (52:54:00:cc:00:02)
 
 6. Checks that the second box's planned LAN address is free and the HA cable carries traffic.
-7. Shows the change to this box's `gateway.yml` and the second box's whole file, the notes, and **what you must change elsewhere**:
+7. Shows the change to this box's `node.yml` and `dmzd.yml` and the second box's whole configuration, the notes, and **what you must change elsewhere**:
    - **DHCP relays**: point each relay at **both** nodes' own LAN addresses, not the shared one (Q-DHCP-4). Until you do, relayed clients get no lease.
    - **BGP/OSPF peers** (`routing.bgp` or a `bird:` block): add **both** nodes' own addresses as neighbors; the address they peer with today becomes
      the shared VIP. A router id or neighbor `source` on that address moves to each node's own address (the notes say so, R-CLI-83).
@@ -75,7 +75,7 @@ If only the API link fails, the pair stays as it is and the run says so (exit 1)
 | `--takeback-delay S` | seconds before the primary takes the WAN back after it returns |
 | `--secondary-hostname NAME` | default: this box's name with `-b` |
 | `--window MIN` | how long an unfinished change may take before it undoes itself (5 to 120, default 20) |
-| `--force` | the second box has a gateway.yml from an earlier try: replace it |
+| `--force` | the second box has a configuration from an earlier try: replace it |
 | `--no-journal` | leave dmzctl's command journal as it is on both boxes (by default it is switched on on both and stays on) |
 
 ## When it stops

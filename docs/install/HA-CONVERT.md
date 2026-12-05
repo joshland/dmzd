@@ -1,5 +1,7 @@
 # Converting a standalone box to an A/B pair
 
+> `gateway.yml` below is the legacy one-file form, read for one more release; `dmzctl migrate split` splits it into `node.yml` and `dmzd.yml` ([TWO-FILES.md](TWO-FILES.md)).
+
 **For the shared-WAN shape with a free NIC for the HA cable, use [HA-ADD.md](HA-ADD.md) instead** (`dmzctl ha add`, one command: NICs matched by the
 wire, secrets and pairing done for you, both boxes undo it by themselves if it fails). This page stays the manual path, and the only one for the VIP
 shape and an HA VLAN.

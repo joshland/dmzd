@@ -12,7 +12,7 @@ what the session can *do* at the end. That is its **target**. The page and the c
 
 | Target | What it is | What it can do | What it never does |
 |---|---|---|---|
-| **node** | webbs running on a dmzd box (`dmzd-webbs`, or started by `dmzctl webbs on`) | place the reviewed `gateway.yml` with `sudo dmzd-webbs install`, then offer the takeover | write a Terraform plan on its own; reach another box |
+| **node** | webbs running on a dmzd box (`dmzd-webbs`, or started by `dmzctl webbs on`) | place the reviewed `dmzd.yml` with `sudo dmzd-webbs install`, then offer the takeover | write a Terraform plan on its own; reach another box |
 | **device** | a box read from the workstation through its `probe` login | read CPU, memory, storage and the NICs (name, MAC, link, speed, driver, addresses) of a bare box, to fill step 1's NIC lists | change anything on it (the login is read only; it cannot even ping) |
 | **terraform** | a plan folder on the workstation | write `main.tf`, `nodes/<name>.yml`, `secrets.tf`, `variables.tf`, `terraform.tfvars.example`, `README.md` | run Terraform, show a token, or write a secret value |
 
@@ -39,8 +39,8 @@ From the workstation, `ssh probe@BOX` returns the hardware and NIC facts as one 
 
 Both end in the same bootstrap document and the same check.
 
-- **Installer dialog at the console.** **Nothing creates the `installer` account by itself** (not the package, not the first boot): as root at the console, on a box with no `gateway.yml`, run `dmzctl installer enable` (default password `dmzd`, console only, it expires by itself; `--for` sets the window). Then log in as `installer` on the console: its shell starts the dialog (`dmzctl installer dialog [--out FILE]`). The package's post-install message, `dmzctl help bootstrap` and the console login message name the command.
-  It asks for the NICs, addresses, host name and, for a pair, the HA link, then writes the bootstrap `gateway.yml`.
+- **Installer dialog at the console.** **Nothing creates the `installer` account by itself** (not the package, not the first boot): as root at the console, on a box with no `dmzd.yml`, run `dmzctl installer enable` (default password `dmzd`, console only, it expires by itself; `--for` sets the window). Then log in as `installer` on the console: its shell starts the dialog (`dmzctl installer dialog [--out FILE]`). The package's post-install message, `dmzctl help bootstrap` and the console login message name the command.
+  It asks for the NICs, addresses, host name and, for a pair, the HA link, then writes the bootstrap pair, `node.yml` (host name, NICs, HA role) and a minimal `dmzd.yml`.
   `dmzctl installer disable` removes the account.
 - **webbs mode with a browser.** On the node, `dmzctl webbs on --listen ADDR[:PORT] [--for DURATION]`, then open `https://ADDR:PORT` from the
   workstation; the login code is on the console MOTD. `dmzctl webbs status` and `dmzctl webbs off` end it. On a workstation, `dmzd-webbs` runs the
@@ -48,7 +48,7 @@ Both end in the same bootstrap document and the same check.
 
 ## 3. The bootstrap document
 
-The minimal `gateway.yml`: links, addresses, host name, the HA block of a pair, and the `api` service in `lan_to_local`. It carries none of the migrated
+The minimal pair: `node.yml` holds the links, addresses, host name and the HA block of a pair; `dmzd.yml` holds the `api` service in `lan_to_local`. It carries none of the migrated
 policy (no DHCP, DNS, rules, VPN); Terraform carries that afterwards. The review page (step 4) offers it as a download under *Bootstrap document for
 the box*; the installer dialog writes it directly. Place it on the box with `sudo dmzd-webbs install`.
 
@@ -74,18 +74,18 @@ On the review page, *Write a Terraform plan* (or `dmzd-webbs terraform [--dir DI
 
 ## 7. The local-managed route
 
-A box that never adopts Terraform stays local-managed: edit `gateway.yml`, `dmzctl validate`, `dmzctl apply --check`, `dmzctl apply`, `dmzctl confirm`. Adding an interface, a zone or a static route, and opening more of the box to its LAN, are in [HOWTO-NETWORK.md](../admin/HOWTO-NETWORK.md).
+A box that never adopts Terraform stays local-managed: edit `dmzd.yml`, `dmzctl validate`, `dmzctl apply --check`, `dmzctl apply`, `dmzctl confirm`. Adding an interface, a zone or a static route, and opening more of the box to its LAN, are in [HOWTO-NETWORK.md](../admin/HOWTO-NETWORK.md).
 
 ## 8. Recovery
 
 - `dmzctl backup create|list|show|prune` and `dmzctl restore [POINT]` (restore points, applied under the rollback window).
 - `dmzctl host rollback` undoes a waiting takeover.
-- `dmzctl ha convert --shape vip|shared` writes the two files of an A/B pair from a standalone `gateway.yml`; the procedure is [HA-CONVERT.md](HA-CONVERT.md) (R-CLI-66).
+- `dmzctl ha convert --shape vip|shared` writes the two files of an A/B pair from a standalone configuration; the procedure is [HA-CONVERT.md](HA-CONVERT.md) (R-CLI-66).
 - `dmzctl emergency listen-on INTERFACE` opens a bounded API listener on the interface's private address for all of RFC1918 when the management path is
   gone (`--address` and `--from` for a public address or a WAN-side interface); `dmzctl emergency off` closes it.
 
 ## 9. The login message
 
-`dmzctl motd` renders the console login message: the state of the box, the applied configuration time, a drift warning when `gateway.yml` changed since
+`dmzctl motd` renders the console login message: the state of the box, the applied configuration time, a drift warning when `dmzd.yml` changed since
 the last apply (or, on a Terraform-managed box, that the node is not the place to edit), and, while webbs mode is on, the webbs code and the pairing
 code on separate lines. `dmzctl doctor` carries the same check as a warning.

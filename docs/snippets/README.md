@@ -7,7 +7,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 - One file per snippet in this folder, named for the shape (`port-forward-ha-vip.yml`), schema 2 only, with a first comment line saying what it shows.
 - Every snippet is validated by a test (`dmzctl validate`'s own function) so it cannot rot; a snippet that fails the validator is not committed.
 - A snippet carries no field data: documentation addresses only (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 10.x examples).
-- Once the local config is split (Q-CFG-11) a snippet is a `node.yml` part or a `dmzd.yml` part and says which.
+- Until the snippets exist, an example is a complete one-file document (the legacy `gateway.yml` form, read for one more release) and is named as such: `dmzctl -c FILE validate FILE` works on one file. A configuration is now two files, `node.yml` (hostname, `wan`, `lan`, `ha`) and `dmzd.yml` (everything else); `dmzctl migrate split` splits a one-file document ([TWO-FILES.md](../install/TWO-FILES.md)). A new snippet is a `node.yml` part or a `dmzd.yml` part and says which.
 - Every snippet has a row below.
 
 ## Snippets
@@ -16,7 +16,7 @@ None yet. The first ones follow the open questions: a port entry bound to an add
 
 ## Whole-document examples that exist today
 
-These are `reference/examples/` (the owner's golden inputs; not edited here). They are the only complete documents until the snippets exist.
+These are `reference/examples/` (the owner's golden inputs; not edited here), each a complete one-file document. They are the only complete documents until the snippets exist.
 
 | Example | schema_version |
 |---|---|

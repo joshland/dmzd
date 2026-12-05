@@ -13,7 +13,7 @@ This page is how the two nodes find each other and what must agree between them.
 
 ## The two configs
 
-Each node has its **own** `gateway.yml`. The own parts differ; the shared parts are equal. A pair from `examples/vip-ha/`:
+Each node has its **own** `node.yml` (the `ha` block, the addresses, the host name) and the same `dmzd.yml` ([TWO-FILES.md](TWO-FILES.md)). The own parts differ; the shared parts are equal. A pair from `examples/vip-ha/`:
 
 | Key | Primary | Secondary | |
 |---|---|---|---|
@@ -73,7 +73,7 @@ Priorities: primary 150, secondary 100; maintenance subtracts 80, a failing gate
 
 Run it on each node (primary first; copy the secret it prints to the secondary). Re-running with `--edit` offers the file's values as defaults.
 
-To turn a box that runs standalone into a pair, `dmzctl ha convert` writes both files from its `gateway.yml`; the written procedure, with the rollback of each step and what happens while the second box is not there, is [HA-CONVERT.md](HA-CONVERT.md).
+To turn a box that runs standalone into a pair, `dmzctl ha convert` writes both files from its `dmzd.yml`; the written procedure, with the rollback of each step and what happens while the second box is not there, is [HA-CONVERT.md](HA-CONVERT.md).
 
 ## Differences with a shared WAN (`ha.wan.shared: true`)
 

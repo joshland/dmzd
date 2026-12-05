@@ -1,12 +1,12 @@
 # Field operations: the changes a running box needs, each one tested
 
-What to change in `/etc/dmz/gateway.yml` for the everyday operations of a field unit, and how. Every recipe here was run end to end on the local KVM
+What to change in `/etc/dmz/dmzd.yml` for the everyday operations of a field unit, and how. Every recipe here was run end to end on the local KVM
 bed ([../tests/vm/README.md](../../tests/vm/README.md)); the scenario that proves it is named under each heading (`V8` = `python3 tests/vm/flow.py V8`).
 Bring-up is [FIELD-RUNBOOK.md](../install/FIELD-RUNBOOK.md); the background and every option are in the guides linked from each section.
 
 ## 0. The way every change goes
 
-    sudoedit /etc/dmz/gateway.yml
+    sudoedit /etc/dmz/dmzd.yml
     dmzctl validate                  # the file on its own
     sudo dmzctl apply --check        # what would change; changes nothing
     sudo dmzctl apply                # through dmzd: armed with a rollback timer (default 5 minutes)
@@ -202,7 +202,7 @@ dynamic DNS and every plugin.
 
 The command writes two files and prints their addresses side by side with the export's (R-MIG-19):
 
-- `gateway.yml` takes the *Sense addresses: it **replaces** the box (the cutover itself).
+- the migrator's `gateway.yml` (the legacy one-file form, read for one more release; `dmzctl migrate split` splits it into `node.yml` and `dmzd.yml`) takes the *Sense addresses: it **replaces** the box (the cutover itself).
 - `gateway-parallel.yml` runs **beside** the box while it is still in service (Q-MIG-5): each zone and a static WAN on a proposed free address
   of its own, DHCP off, the CARP addresses left out, the HE tunnel off (`wan.ipv6.tunnel.enabled: false`), SNAT on its own WAN address; BGP
   neighbours stay, and each peer must also accept the node's address. Check the proposed WAN address is really free before you use it.
@@ -254,7 +254,7 @@ the link keeps working and nothing has to be exchanged again. The old file can b
 - `dmzctl ha status`: one MASTER, one BACKUP, the peer reachable, maintenance off;
 - `/var/lib/dmz/ha/peer.json` exists and pins the other node's `dmzctl ha pair --show-key` (else `dmzctl ha pair` on both consoles first);
 - `pacman -Q wireguard-tools` (no package is installed during the change);
-- `grep -n '^admin:' /etc/dmz/gateway.yml`: a hand-written `admin` block is replaced; its prefix is kept when it has one, two different prefixes are refused;
+- `grep -n '^admin:' /etc/dmz/dmzd.yml`: a hand-written `admin` block is replaced; its prefix is kept when it has one, two different prefixes are refused;
 - ssh from the primary to the secondary's HA address as your login works, with sudo.
 
 **After** (on both nodes):

@@ -29,7 +29,7 @@ The second statement is needed only if you leave `zone` out of the entry (dmzd t
 and paste `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (one line, a colon between). An AWS credentials file (`aws_access_key_id = ...`,
 `aws_secret_access_key = ...`) copied to that path with mode 0600 works too. The file must be root's, mode 0600.
 
-### 3. The entry in gateway.yml
+### 3. The entry in dmzd.yml
 
 The document needs `schema_version: 2`. Then:
 

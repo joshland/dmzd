@@ -1,9 +1,11 @@
 # dmzctl migrate check: check a migration from OPNsense or pfSense
 
+> `gateway.yml` below is the legacy one-file form, read for one more release; `dmzctl migrate split` splits it into `node.yml` and `dmzd.yml` ([TWO-FILES.md](../install/TWO-FILES.md)).
+
 `dmzctl migrate check` (R-MIG-17) compares three things and lists every difference:
 
 1. **the export**: the OPNsense or pfSense backup (`config.xml`) of the box being replaced;
-2. **gateway.yml**: the configuration of the dmzd node;
+2. **gateway.yml**: the configuration of the dmzd node (the legacy one-file form; the merged `node.yml` and `dmzd.yml` work too);
 3. **the running node**: addresses, routes, the nft ruleset, the Kea configuration, the resolver's answers, BGP sessions, services.
 
 It is read-only: it writes nothing, restarts nothing and sends nothing anywhere. Run it before the cutover (with `--no-live`, against the
