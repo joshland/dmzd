@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-21
 title: "dmzctl takeover: the admin names the WAN and the LAN, and the takeover writes node.yml and disables every other source of network configuration"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-05
 decider: owner
 blocks: [R-CLI-70]
 spec: [spec/cli.md, spec/config.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-CLI-21: dmzctl takeover: the admin names the WAN and the LAN, and the takeover writes node.yml and disables every other source of network configuration
 
-Decision: Not decided.
+Decision: Options 1, 2 and 3 accepted: WAN and LAN named, never inferred; the takeover writes node.yml and a minimal dmzd.yml; every other network configuration source is disabled.
 
 ## Question
 
@@ -41,4 +41,13 @@ Option 1, 2 and 3 as written, or changes; and Q-CFG-11 questions 2 to 5, which g
 
 ## Decision
 
-Not decided.
+Owner (2026-12-05), verbatim, on the three options: "1. lan and wan can be explicit.  2. yes.  3. yes."
+
+- **1.** `--wan` and `--lan` are explicit (name or MAC) and prompted for at a terminal; the default route is a hint, not the answer.
+- **2.** The takeover writes `node.yml` and a minimal `dmzd.yml`; guides and help name them. The file paths and the fate of `gateway.yml` are Q-CFG-11 questions 2 to 5, still open (the owner asked on 2026-12-05 for them to be explained).
+- **3.** Every other source of network configuration is disabled from one table.
+
+## Actions
+
+- [ ] Spec: R-CLI-70 (explicit `--wan` and `--lan`, no inference), R-CLI-52 and the suppression table (netctl, dhcpcd, iwd/wpa_supplicant), config.md (node.yml written at the takeover once Q-CFG-11 settles the paths).
+- [ ] Build option 1 first; options 2 and 3 follow Q-CFG-11 and the table.
