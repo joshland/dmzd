@@ -236,8 +236,10 @@ func WriteFile(path string, data []byte, mode os.FileMode, opts WriteOpts) error
 		oldDoc, e1 := Parse(old)
 		newDoc, e2 := Parse(node)
 		if e1 != nil || e2 != nil || Canonical(oldDoc) != Canonical(newDoc) {
-			if !opts.NodeWritable {
-				return fmt.Errorf("this write changes %s, which only the takeover, `dmzctl edit node` and `dmzctl upgrade` write", NodeFile)
+			// the shared keys of a lan entry (dhcp, domain, dns, ...) live inside lan, so a change confined to them rewrites node.yml without the node permission
+			onlyShared := e1 == nil && e2 == nil && Canonical(withoutSharedZoneKeys(oldDoc)) == Canonical(withoutSharedZoneKeys(newDoc))
+			if !opts.NodeWritable && !onlyShared {
+				return fmt.Errorf("this write changes %s (the node's own keys), which only the takeover, `dmzctl edit node` and `dmzctl upgrade` write", NodeFile)
 			}
 			if err := AtomicWrite(np, node, mode); err != nil {
 				return err
@@ -341,4 +343,44 @@ func WritePair(dir string, doc []byte, mode os.FileMode) (nodePath, mainPath str
 		return "", "", err
 	}
 	return nodePath, mainPath, nil
+}
+
+// SharedZoneKeys are the keys of a lan entry that are the same on both nodes of a pair (the same list as internal/api ZoneKeys; "ipv6.ra" is the ra key
+// inside ipv6). They are written with the rest of the shared document, though they sit inside `lan` in node.yml.
+var SharedZoneKeys = []string{"dhcp", "domain", "dns", "to_local", "to_wan"}
+
+// withoutSharedZoneKeys is doc with the shared keys of each lan entry removed (a copy), to tell a change of the node's own keys from one of the shared ones.
+func withoutSharedZoneKeys(doc any) any {
+	c := Clone(doc)
+	m, ok := c.(*Map)
+	if !ok {
+		return c
+	}
+	lan, ok := m.Get("lan")
+	if !ok {
+		return c
+	}
+	strip := func(z any) {
+		zm, ok := z.(*Map)
+		if !ok {
+			return
+		}
+		for _, k := range SharedZoneKeys {
+			zm.Delete(k)
+		}
+		if v6, ok := zm.Get("ipv6"); ok {
+			if v6m, ok := v6.(*Map); ok {
+				v6m.Delete("ra")
+			}
+		}
+	}
+	switch l := lan.(type) {
+	case *Map:
+		strip(l)
+	case []any:
+		for _, z := range l {
+			strip(z)
+		}
+	}
+	return c
 }

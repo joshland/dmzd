@@ -155,3 +155,42 @@ func TestApplyDocument_RCFG60_NodeWritableWritesBothFiles(t *testing.T) {
 		t.Errorf("the merged document is not the one given:\n%s", got)
 	}
 }
+
+// R-CFG-61: the first apply on a box that has only gateway.yml splits it (the hook is set by the migrate package); not with -c, not with --check.
+func TestApply_RCFG61_TheFirstApplySplitsAOneFileBox(t *testing.T) {
+	old := AutoSplit
+	defer func() { AutoSplit = old }()
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		withRoot  bool
+		wantCalls int
+	}{
+		{"default path, only gateway.yml", []string{"apply"}, true, 1},
+		{"--check changes nothing", []string{"apply", "--check"}, true, 0},
+		{"an explicit -c file is applied as it is", []string{"-c", "{root}/etc/dmz/gateway.yml", "apply"}, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			_ = os.MkdirAll(filepath.Join(root, "etc/dmz"), 0o755)
+			_ = os.WriteFile(filepath.Join(root, "etc/dmz/gateway.yml"), []byte("schema_version: 2\n"), 0o640)
+			calls := 0
+			AutoSplit = func(*Ctx, string) error { calls++; return nil }
+			c, _, _, _ := testCtx()
+			c.Env = func(k string) string {
+				if k == "DMZ_ROOT" {
+					return root
+				}
+				return ""
+			}
+			args := make([]string, len(tc.args))
+			for i, a := range tc.args {
+				args[i] = strings.ReplaceAll(a, "{root}", root)
+			}
+			Execute(c, Root(c.Prog), args) // the apply itself fails on the stub document; only the hook is looked at
+			if calls != tc.wantCalls {
+				t.Errorf("AutoSplit called %d times, want %d", calls, tc.wantCalls)
+			}
+		})
+	}
+}

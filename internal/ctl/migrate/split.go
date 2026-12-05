@@ -14,6 +14,10 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
+func init() {
+	cli.AutoSplit = func(c *cli.Ctx, dir string) error { return SplitLegacy(c, dir, false) }
+}
+
 // splitSpec is `dmzctl migrate split` (R-CFG-61, Q-CFG-11).
 func splitSpec() *cli.Spec {
 	return &cli.Spec{Name: "split", Root: cli.RootConfig, Help: "split a one-file gateway.yml into node.yml and dmzd.yml",

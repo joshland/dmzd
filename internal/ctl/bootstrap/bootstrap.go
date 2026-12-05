@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	hactl "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -46,7 +47,7 @@ func Spec() *cli.Spec {
 			"on the secondary: dmzctl bootstrap --join TOKEN. See docs/install/BOOTSTRAP.md.\n",
 		Flags: []*cli.Flag{
 			{Names: []string{"--status"}, Dest: "status", Kind: cli.Bool, Help: "print the status of the last takeover (R-CLI-54) and stop"},
-			{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Metavar: "ROLE", Help: "standalone, primary or secondary: checked against gateway.yml, default what it says"},
+			{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Metavar: "ROLE", Help: "standalone, primary or secondary: checked against the configuration, default what it says"},
 			{Names: []string{"--dry-run"}, Dest: "dry-run", Kind: cli.Bool, Help: "show the plan; write and run nothing"},
 			{Names: []string{"--yes", "-y"}, Dest: "yes", Kind: cli.Bool, Help: "do not ask before applying the plan"},
 			{Names: []string{"--no-takeover"}, Dest: "no-takeover", Kind: cli.Bool, Help: "leave NetworkManager and the interfaces alone"},
@@ -257,6 +258,18 @@ func (b *boot) config(do bool) result {
 	if err := ensureDir(filepath.Dir(b.path), 0o755); err != nil {
 		return result{state: stRefused, detail: err.Error()}
 	}
+	if b.a.Str("config") == "" && b.c.Env("DMZ_CONFIG") == "" && filepath.Base(b.path) == config.LegacyFile {
+		// R-CLI-101: the draft is the two files of the split layout; the review is of both
+		np, mp, werr := config.WritePair(filepath.Dir(b.path), []byte(yml), 0o640)
+		if werr != nil {
+			return result{state: stRefused, detail: werr.Error()}
+		}
+		for _, n := range notes {
+			fmt.Fprintf(b.c.Stderr, "note: %s\n", n)
+		}
+		return result{state: stChanged, detail: "wrote the draft " + np + " and " + mp, stop: true,
+			stopMsg: "Review " + np + " and " + mp + " (the WAN, the LAN, and for an HA pair the ha: block), then run `dmzctl bootstrap` again."}
+	}
 	if err := atomicWrite(b.path, []byte(yml), 0o640); err != nil {
 		return result{state: stRefused, detail: err.Error()}
 	}
@@ -295,10 +308,10 @@ func (b *boot) validate(do bool) result {
 		want = cfgRole
 	}
 	if want != cfgRole {
-		return result{state: stRefused, detail: fmt.Sprintf("gateway.yml says this node is %s, --role says %s", cfgRole, want)}
+		return result{state: stRefused, detail: fmt.Sprintf("the configuration says this node is %s, --role says %s", cfgRole, want)}
 	}
 	if b.a.Str("join") != "" && cfgRole != "secondary" {
-		return result{state: stRefused, detail: fmt.Sprintf("--join is for the secondary; gateway.yml says this node is %s", cfgRole)}
+		return result{state: stRefused, detail: fmt.Sprintf("--join is for the secondary; the configuration says this node is %s", cfgRole)}
 	}
 	if b.a.Bool("rotate") && cfgRole == "standalone" {
 		return result{state: stRefused, detail: "--rotate-ha-secret: this node has no HA"}
@@ -550,7 +563,7 @@ func (b *boot) linkpair(do bool) result {
 		return result{state: stOK, detail: "no HA: nothing to pair"}
 	}
 	if m.Ha.SyncKeyFile == "" { // the hello is signed with the sync key (Q-HA-9); a pair that names none cannot pair yet (decision Q-HA-26)
-		return result{state: stOK, detail: "skipped: gateway.yml names no ha.sync_key_file, which signs the pairing hello (Q-HA-26); add it, bootstrap again, then run dmzctl ha pair"}
+		return result{state: stOK, detail: "skipped: node.yml names no ha.sync_key_file, which signs the pairing hello (Q-HA-26); add it, bootstrap again, then run dmzctl ha pair"}
 	}
 	if pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(b.c.RP(paths.HAPeerPin))) != "" {
 		return result{state: stOK, detail: "the peer's key is pinned"}
@@ -596,7 +609,7 @@ func (b *boot) summary() {
 		return
 	}
 	if p, ok := b.loadPairing(); ok && b.role == "primary" && p.valid(c.Now()) {
-		c.Printf("\nPairing token (valid until %s):\n\n  %s\n\nOn the secondary, with its own gateway.yml in place:\n\n  dmzctl bootstrap --join %s\n", stamp(time.Unix(p.Expiry, 0)), p.Token, p.Token)
+		c.Printf("\nPairing token (valid until %s):\n\n  %s\n\nOn the secondary, with its own node.yml in place:\n\n  dmzctl bootstrap --join %s\n", stamp(time.Unix(p.Expiry, 0)), p.Token, p.Token)
 	}
 	if _, pending := host.Managed(c); pending {
 		c.Println("\nThe takeover waits for you. Check that you can still reach this box, then: dmzctl host confirm")

@@ -9,6 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -225,7 +226,7 @@ func CoreCommands() []*Spec {
 	return []*Spec{
 		{Name: "confirm", Root: RootYes, Help: "confirm the apply that waits for it (cancels the rollback timer)", Run: runConfirm},
 		{Name: "converged", Root: RootYes, Help: "has the node settled: nothing waits, the plan is empty, HA is up (exit 0 yes, 1 no with reasons; never waits)", Run: runConverged},
-		{Name: "validate", Root: RootConfig, Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
+		{Name: "validate", Root: RootConfig, Help: "validate the configuration", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
 			Flags: []*Flag{{Names: []string{"--peer"}, Dest: "peer", Kind: String, Help: "the HA peer's config: refuse when the shared zone keys differ (Q-HA-11)"}},
 			Run:   runValidate},
 		{Name: "apply", Root: RootYes, Help: "render and apply the config",
@@ -243,10 +244,24 @@ func CoreCommands() []*Spec {
 				if t := a.Str("tags"); t != "" {
 					o.Tags = strings.Split(t, ",")
 				}
-				return ApplyConfig(c, c.ConfigPath(a), o)
+				path := c.ConfigPath(a)
+				if !o.Check && a.Str("config") == "" && c.Env("DMZ_CONFIG") == "" && filepath.Base(path) == config.LegacyFile && AutoSplit != nil {
+					// R-CFG-61: a box that still has only gateway.yml is split once, with a backup, by the first apply of a build that knows the two files
+					if _, err := os.Stat(path); err == nil {
+						if err := AutoSplit(c, filepath.Dir(path)); err != nil {
+							fmt.Fprintf(c.Stderr, "note: %s was not split into node.yml and dmzd.yml (%v); applying it as it is\n", path, err)
+						} else {
+							path = c.ConfigPath(a)
+						}
+					}
+				}
+				return ApplyConfig(c, path, o)
 			}},
 	}
 }
+
+// AutoSplit is `dmzctl migrate split` for the first apply on a box with a one-file gateway.yml (R-CFG-61); the migrate package sets it (it imports this one).
+var AutoSplit func(c *Ctx, dir string) error
 
 func runValidate(c *Ctx, a *Args) int {
 	path := c.ConfigPath(a)

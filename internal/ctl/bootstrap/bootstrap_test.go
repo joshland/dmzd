@@ -315,14 +315,16 @@ func TestBootstrap_QCLI12_MissingConfigWritesADraftAndStops(t *testing.T) {
 	if rc := n.ctl("", "--yes"); rc != 0 {
 		t.Fatalf("rc %d\n%s", rc, n.err.String())
 	}
-	if !n.exists("etc/dmz/gateway.yml") || !strings.Contains(n.out.String(), "Review") || strings.Contains(n.out.String(), "takeover") {
-		t.Errorf("a missing config gets a draft and the run stops for review:\n%s", n.out.String())
+	// R-CLI-101: the draft is the two files of the split layout
+	if !n.exists("etc/dmz/node.yml") || !n.exists("etc/dmz/dmzd.yml") || n.exists("etc/dmz/gateway.yml") ||
+		!strings.Contains(n.out.String(), "Review") || strings.Contains(n.out.String(), "takeover") {
+		t.Errorf("a missing config gets a draft (node.yml and dmzd.yml) and the run stops for review:\n%s", n.out.String())
 	}
-	draft := n.read("etc/dmz/gateway.yml")
+	node, shared := n.read("etc/dmz/node.yml"), n.read("etc/dmz/dmzd.yml")
 	n.out.Reset()
 	n.ctl("", "--yes", "--no-takeover")
-	if n.read("etc/dmz/gateway.yml") != draft {
-		t.Error("an existing gateway.yml is never overwritten")
+	if n.read("etc/dmz/node.yml") != node || n.read("etc/dmz/dmzd.yml") != shared {
+		t.Error("an existing configuration is never overwritten")
 	}
 }
 

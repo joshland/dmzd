@@ -153,6 +153,15 @@ func TestWriteFile_RCFG60_NodeYmlOnlyWhenTheCallerMay(t *testing.T) {
 	if s, _ := os.ReadFile(path); !strings.Contains(string(s), "lan_to_wan: deny") {
 		t.Errorf("dmzd.yml has the change:\n%s", s)
 	}
+	// a change confined to the shared keys of a lan entry (dhcp, dns, ...) rewrites node.yml without the node permission
+	dhcp := strings.Replace(edited, "address: 10.20.0.2/24", "address: 10.20.0.2/24\n  dhcp: {enabled: true}", 1)
+	if err := WriteFile(path, []byte(dhcp), 0o640, WriteOpts{}); err != nil {
+		t.Fatalf("a shared zone key needs no node permission: %v", err)
+	}
+	if n, _ := os.ReadFile(filepath.Join(dir, NodeFile)); !strings.Contains(string(n), "dhcp:") {
+		t.Errorf("the shared zone key sits in lan, in node.yml:\n%s", n)
+	}
+	edited = dhcp
 	// a change to a node key is refused without the permission, and nothing is written
 	node := strings.Replace(edited, "10.20.0.2/24", "10.20.0.9/24", 1)
 	sharedBefore, _ := os.ReadFile(path)

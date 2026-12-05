@@ -295,19 +295,43 @@ func runAdopt(c *cli.Ctx, a *cli.Args) int {
 	d := MakeDraftFor(n, c.Now().UTC().Format("2006-01-02"), a.Str("wan"), a.Str("lan"))
 	path := c.ConfigPath(a)
 	if a.Bool("write") {
-		if _, err := os.Stat(path); err == nil && !a.Bool("force") {
-			return c.Failf("%s exists: use --force to replace it, or omit --write to print the draft", path)
+		// R-CLI-101: on the default path the draft is written as the two files of the split layout; a path given with -c is one file as before
+		split := a.Str("config") == "" && c.Env("DMZ_CONFIG") == ""
+		dir := filepath.Dir(path)
+		targets := []string{path}
+		if split {
+			targets = []string{filepath.Join(dir, config.LegacyFile), filepath.Join(dir, config.NodeFile), filepath.Join(dir, config.MainFile)}
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		exists := false
+		for _, t := range targets {
+			if _, err := os.Stat(t); err == nil {
+				exists = true
+			}
+		}
+		if exists && !a.Bool("force") {
+			return c.Failf("%s exists: use --force to replace it, or omit --write to print the draft", strings.Join(targets, " or "))
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return c.Fail(err)
 		}
-		if _, err := os.Stat(path); err == nil { // R-CLI-55: the point before a replacing install
+		if exists { // R-CLI-55: the point before a replacing install
 			restorepoint.Safe(c.Root(), "install", c.Now(), c.Stderr, restorepoint.Options{})
 		}
-		if err := os.WriteFile(path, []byte(d.YAML), 0o640); err != nil {
-			return c.Fail(err)
+		if split {
+			np, mp, err := config.WritePair(dir, []byte(d.YAML), 0o640)
+			if err != nil {
+				return c.Fail(err)
+			}
+			if _, err := os.Stat(targets[0]); err == nil { // a replaced one-file configuration is kept beside the pair
+				_ = os.Rename(targets[0], targets[0]+".bak-"+c.Now().Format("20060102"))
+			}
+			c.Printf("wrote %s and %s\n", np, mp)
+		} else {
+			if err := os.WriteFile(path, []byte(d.YAML), 0o640); err != nil {
+				return c.Fail(err)
+			}
+			c.Printf("wrote %s\n", path)
 		}
-		c.Printf("wrote %s\n", path)
 	} else {
 		c.Printf("%s", d.YAML)
 	}

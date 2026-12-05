@@ -97,7 +97,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	killWait, dnsRetryWait, restoreWait = 0, 0, 0 // the pauses of the port 53 check and of the TERM wait
 	root := t.TempDir()
-	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
+	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": filepath.Join(root, "etc/dmz/gateway.yml"), InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
 	e.run.On(`^ip -j addr show`, apply.Result{Stdout: twoNics})
 	e.run.On(`^ip -j route show default`, apply.Result{Stdout: routeStatic})
 	e.run.On(`^hostname$`, apply.Result{Stdout: "fw\n"})
@@ -277,5 +277,33 @@ func TestDraft_RCLI70_NamedRolesReplaceTheDefaultRouteGuess(t *testing.T) {
 	}
 	if def := MakeDraft(n, "2026-12-05"); !strings.Contains(def.YAML, "wan:\n  match: {mac: \"aa:bb:cc:00:00:01\"}") {
 		t.Errorf("without names the default-route NIC is still the guess:\n%s", def.YAML)
+	}
+}
+
+// R-CLI-101: on the default path `host adopt --write` writes node.yml and dmzd.yml; a replaced one-file configuration is kept beside them.
+func TestAdopt_RCLI101_WritesThePair(t *testing.T) {
+	e := newEnv(t)
+	delete(e.vars, "DMZ_CONFIG") // the default path: the split layout
+	dir := filepath.Join(e.root, "etc/dmz")
+	if rc := e.ctl("adopt", "--write"); rc != 0 {
+		t.Fatalf("adopt: %s", e.err)
+	}
+	n, _ := os.ReadFile(filepath.Join(dir, "node.yml"))
+	m, _ := os.ReadFile(filepath.Join(dir, "dmzd.yml"))
+	if !strings.Contains(string(n), "wan:") || !strings.Contains(string(n), "hostname:") || !strings.Contains(string(m), "firewall:") {
+		t.Errorf("node.yml has the box, dmzd.yml the policy:\nnode.yml\n%s\ndmzd.yml\n%s", n, m)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "gateway.yml")); err == nil {
+		t.Error("no gateway.yml is written")
+	}
+	merged, err := config.ReadFile(filepath.Join(dir, "dmzd.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validates(t, string(merged)); err != nil {
+		t.Errorf("the pair, merged, is the validated draft: %v", err)
+	}
+	if rc := e.ctl("adopt", "--write"); rc == 0 || !strings.Contains(e.err.String(), "--force") {
+		t.Errorf("a second write without --force is refused: %s", e.err)
 	}
 }
