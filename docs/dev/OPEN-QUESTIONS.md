@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CLI-21](../decision/Q-CLI-21.md) | Open | dmzctl takeover: the admin names the WAN and the LAN (no default-route inference), the takeover writes node.yml, and every other network configuration source is disabled | Options 1-3 and Q-CFG-11 questions 2-5 (paths, who writes node.yml) |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 
 ## Work lists that are not decisions
