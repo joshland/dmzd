@@ -120,18 +120,36 @@ func Take(root, reason string, now time.Time, o Options) (*Point, error) {
 		return nil
 	}
 	needed := map[string]bool{}
-	if b, err := os.ReadFile(paths.RP(root, paths.Config)); err == nil {
-		if doc, perr := config.Parse(b); perr == nil {
-			for _, r := range secretfiles.Needed(doc) {
-				needed[r.Path] = true
-				secrets[r.Path] = true
-			}
+	// R-CFG-58: with the split layout (node.yml beside dmzd.yml) the point holds both files; the secrets it needs come from the merged document.
+	cfgFiles := []string{paths.Config}
+	if config.SplitLayout(paths.RP(root, SplitMain)) {
+		cfgFiles = append(cfgFiles, SplitMain, SplitNode)
+	}
+	for _, f := range cfgFiles {
+		b, err := os.ReadFile(paths.RP(root, f))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
 		}
-		if err := put(rel(paths.Config), b); err != nil {
+		if err != nil {
 			return fail(err)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fail(err)
+		if f == paths.Config || f == SplitMain {
+			mb := b
+			if f == SplitMain {
+				if mb, err = config.ReadFile(paths.RP(root, f)); err != nil {
+					mb = nil
+				}
+			}
+			if doc, perr := config.Parse(mb); perr == nil {
+				for _, r := range secretfiles.Needed(doc) {
+					needed[r.Path] = true
+					secrets[r.Path] = true
+				}
+			}
+		}
+		if err := put(rel(f), b); err != nil {
+			return fail(err)
+		}
 	}
 	// the state directories, except the restore directory itself; secrets are listed, not copied
 	skipDir := paths.RP(root, Dir)
@@ -272,8 +290,32 @@ func LastGood(root string) (*Point, error) {
 	return nil, errors.New("there is no last good point yet: none has been taken at a confirm (see `dmzctl backup list`)")
 }
 
-// GatewayYML is the configuration the point holds.
+// The two files of the split configuration (R-CFG-58), beside paths.Config.
+const (
+	SplitMain = "/etc/dmz/" + config.MainFile
+	SplitNode = "/etc/dmz/" + config.NodeFile
+)
+
+// HasNodeFile is whether the point was taken with the split layout in force (it holds node.yml and dmzd.yml).
+func (p *Point) HasNodeFile() bool {
+	_, ok := p.Files[rel(SplitNode)]
+	return ok
+}
+
+// GatewayYML is the configuration the point holds: its node.yml and dmzd.yml merged when it was taken with the split layout (R-CFG-59), else its gateway.yml.
 func (p *Point) GatewayYML(root string) ([]byte, error) {
+	dir := filepath.Join(paths.RP(root, Dir), p.Name, "files")
+	if p.HasNodeFile() {
+		nb, err := os.ReadFile(filepath.Join(dir, rel(SplitNode)))
+		if err != nil {
+			return nil, err
+		}
+		sb, err := os.ReadFile(filepath.Join(dir, rel(SplitMain)))
+		if err != nil {
+			return nil, err
+		}
+		return config.Merge(nb, sb)
+	}
 	b, err := os.ReadFile(filepath.Join(paths.RP(root, Dir), p.Name, "files", rel(paths.Config)))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("restore point %s holds no gateway.yml", p.Name)

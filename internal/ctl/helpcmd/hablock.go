@@ -58,7 +58,7 @@ func HABlock(g *GuardStatus) string {
 
 // haBlock builds the block for this box: only a node of a shared-WAN pair gets one, whatever its witness; a box that cannot be read gets none (a login never fails).
 func haBlock(c *cli.Ctx) string {
-	doc, err := config.Load(c.RP(paths.Config))
+	doc, err := config.Load(configPath(c))
 	if err != nil {
 		return ""
 	}

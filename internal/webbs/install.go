@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
@@ -32,6 +33,10 @@ func Install(src, target, backupDir string, replace bool, now time.Time) error {
 	}
 	if msgs := Validate(b); len(msgs) > 0 {
 		return fmt.Errorf("%s is not valid: %v", src, msgs)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(target), config.NodeFile)); err == nil && filepath.Base(target) == config.LegacyFile {
+		// R-CFG-58: with the split layout in force gateway.yml is not read; a whole draft would sit there unused
+		return fmt.Errorf("%s: this box uses the two-file configuration (%s beside it), which a one-file draft does not replace: change it with dmzctl edit node and dmzctl change", target, config.NodeFile)
 	}
 	if root := os.Getenv("DMZ_ROOT"); target == paths.Config || target == paths.RP(root, paths.Config) { // R-CLI-55: the point before an install of the node's own gateway.yml
 		restorepoint.Safe(root, "install", now, os.Stderr, restorepoint.Options{})

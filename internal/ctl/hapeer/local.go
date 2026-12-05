@@ -55,7 +55,7 @@ type Local struct{ C *cli.Ctx }
 func sha256hex(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 
 func (l *Local) model() (*model.Model, []byte, error) {
-	b, err := os.ReadFile(l.C.ConfigPath(nil))
+	b, err := config.ReadFile(l.C.ConfigPath(nil))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,7 +122,7 @@ func (l *Local) daemon(ctx context.Context, method, path string, body []byte, ou
 func (l *Local) Facts(ctx context.Context) (*Facts, error) {
 	c := l.C
 	f := &Facts{Version: version.Version}
-	b, err := os.ReadFile(c.ConfigPath(nil))
+	b, err := config.ReadFile(c.ConfigPath(nil))
 	if err != nil {
 		return nil, err
 	}

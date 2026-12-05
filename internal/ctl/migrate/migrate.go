@@ -53,7 +53,7 @@ func Spec() *cli.Spec {
 				{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --import-secrets: replace a secret file that exists (default: leave it and say so)"},
 				{Names: []string{"--node"}, Dest: "node", Kind: cli.String, Choices: []string{"a", "b"}, Help: "HA pair: this export is node a (primary) or b (secondary); default from the CARP advskew"},
 			},
-			Run: runOPNsense}, checkSpec(), upgradeSpec()},
+			Run: runOPNsense}, checkSpec(), upgradeSpec(), splitSpec()},
 	}
 }
 

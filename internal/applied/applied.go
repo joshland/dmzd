@@ -41,7 +41,7 @@ func hashOf(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(
 
 // Write records the confirmed apply of the document at configPath into recordPath (R-CLI-61). Errors are returned for the caller to ignore.
 func Write(configPath, recordPath string, now time.Time) error {
-	b, err := os.ReadFile(configPath)
+	b, err := config.ReadFile(configPath)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,13 @@ func Check(configPath, recordPath string) State {
 	if err != nil {
 		return State{NoConfig: true}
 	}
-	s := State{Changed: st.ModTime()}
+	mtime := st.ModTime()
+	if config.SplitLayout(configPath) { // R-CFG-58: node.yml is part of the document too
+		if ns, err := os.Stat(filepath.Join(filepath.Dir(configPath), config.NodeFile)); err == nil && ns.ModTime().After(mtime) {
+			mtime = ns.ModTime()
+		}
+	}
+	s := State{Changed: mtime}
 	var r Record
 	raw, err := os.ReadFile(recordPath)
 	if err == nil {
@@ -92,10 +98,10 @@ func Check(configPath, recordPath string) State {
 		return s
 	}
 	s.Applied = at
-	if !st.ModTime().After(at) {
+	if !mtime.After(at) {
 		return s
 	}
-	b, err := os.ReadFile(configPath)
+	b, err := config.ReadFile(configPath)
 	if err != nil {
 		return s
 	}

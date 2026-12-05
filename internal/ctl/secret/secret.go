@@ -316,7 +316,7 @@ func runCheck(c *cli.Ctx, a *cli.Args) int {
 	if f := a.Str("file"); f != "" {
 		path = f
 	}
-	b, err := os.ReadFile(path)
+	b, err := config.ReadFile(path)
 	if err != nil {
 		return c.Failf("cannot read %s: %v", path, err)
 	}

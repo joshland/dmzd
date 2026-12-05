@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -81,7 +80,7 @@ func (s *Service) Observe(run apply.Runner, root, node string) {
 }
 
 func (s *Service) currentModel() (*model.Model, error) {
-	b, err := os.ReadFile(s.ConfigPath)
+	b, err := config.ReadFile(s.ConfigPath)
 	if err != nil {
 		return nil, err
 	}

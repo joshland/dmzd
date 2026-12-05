@@ -120,3 +120,22 @@ func TestLexicalCheck_RAI3_OnlyYAMLAndNoCredentialDirs(t *testing.T) {
 		}
 	}
 }
+
+// TestReadConfigPath_RCFG59_SplitConfigIsTheMergedDocument: a dmzd.yml with its node.yml beside it reads as the one document; /etc/dmz/dmzd.yml is the
+// second file under /etc/dmz that a tool may name, node.yml is not.
+func TestReadConfigPath_RCFG59_SplitConfigIsTheMergedDocument(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeFile(t, home, "node.yml", "hostname: fw-a\n", 0o600)
+	p := writeFile(t, home, "dmzd.yml", "firewall: {lan_to_wan: allow}\n", 0o600)
+	b, _, err := readConfigPath(p)
+	if err != nil || !strings.Contains(string(b), "hostname: fw-a") || !strings.Contains(string(b), "lan_to_wan") {
+		t.Errorf("not the merged document: %v\n%s", err, b)
+	}
+	if err := lexicalCheck(SplitConfig); err != nil {
+		t.Errorf("%s refused: %v", SplitConfig, err)
+	}
+	if err := lexicalCheck("/etc/dmz/node.yml"); err == nil {
+		t.Error("/etc/dmz/node.yml is readable by a tool")
+	}
+}

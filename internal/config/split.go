@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// The two-file configuration (R-CFG-58 to R-CFG-61, Q-CFG-11): node.yml holds what is true of this node only, dmzd.yml everything else.
+const (
+	NodeFile = "node.yml"
+	MainFile = "dmzd.yml"
+	// LegacyFile is the one-file configuration, read for one more release and split by `dmzctl upgrade`.
+	LegacyFile = "gateway.yml"
+)
+
+// NodeKeys are the top-level keys that belong to node.yml (R-CFG-58). Everything else belongs to dmzd.yml. schema_version is in both.
+var NodeKeys = []string{"hostname", "wan", "lan", "ha"}
+
+func isNodeKey(k string) bool {
+	for _, n := range NodeKeys {
+		if n == k {
+			return true
+		}
+	}
+	return false
+}
+
+// SplitLayout is whether the directory of path holds a node.yml and path is the dmzd.yml beside it: the split layout is in force.
+func SplitLayout(path string) bool {
+	if filepath.Base(path) != MainFile {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(filepath.Dir(path), NodeFile))
+	return err == nil
+}
+
+func rootOf(doc []byte) (*yaml.Node, *yaml.Node, error) {
+	var d yaml.Node
+	if err := yaml.Unmarshal(doc, &d); err != nil {
+		return nil, nil, err
+	}
+	if d.Kind == 0 { // an empty document
+		m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{m}}, m, nil
+	}
+	if d.Kind != yaml.DocumentNode || len(d.Content) != 1 || d.Content[0].Kind != yaml.MappingNode {
+		return nil, nil, errors.New("config must be a YAML mapping")
+	}
+	return &d, d.Content[0], nil
+}
+
+func encode(n *yaml.Node) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(n); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// Split cuts one document into the text of node.yml and of dmzd.yml (R-CFG-58): each top-level key goes to the file that owns it, comments kept, and
+// schema_version (when present) heads both.
+func Split(doc []byte) (node, shared []byte, err error) {
+	_, root, err := rootOf(doc)
+	if err != nil {
+		return nil, nil, err
+	}
+	mk := func() (*yaml.Node, *yaml.Node) {
+		m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{m}}, m
+	}
+	nd, nm := mk()
+	sd, sm := mk()
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, v := root.Content[i], root.Content[i+1]
+		switch {
+		case k.Value == "schema_version":
+			nm.Content = append(nm.Content, k, v)
+			sm.Content = append(sm.Content, k, v)
+		case isNodeKey(k.Value):
+			nm.Content = append(nm.Content, k, v)
+		default:
+			sm.Content = append(sm.Content, k, v)
+		}
+	}
+	if node, err = encode(nd); err != nil {
+		return nil, nil, err
+	}
+	if shared, err = encode(sd); err != nil {
+		return nil, nil, err
+	}
+	return node, shared, nil
+}
+
+func keyValue(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// Merge joins node.yml and dmzd.yml into one document (R-CFG-59): schema_version once (it must agree), then the node keys, then the shared ones. A key that the
+// other file owns, or a key in both, is refused.
+func Merge(node, shared []byte) ([]byte, error) {
+	_, nr, err := rootOf(node)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", NodeFile, err)
+	}
+	_, sr, err := rootOf(shared)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", MainFile, err)
+	}
+	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	nv, sv := keyValue(nr, "schema_version"), keyValue(sr, "schema_version")
+	switch {
+	case nv != nil && sv != nil && nv.Value != sv.Value:
+		return nil, fmt.Errorf("schema_version is %s in %s and %s in %s: both files carry the same one", nv.Value, NodeFile, sv.Value, MainFile)
+	case nv != nil:
+		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "schema_version"}, nv)
+	case sv != nil:
+		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "schema_version"}, sv)
+	}
+	seen := map[string]string{}
+	add := func(r *yaml.Node, file string, wantNode bool) error {
+		for i := 0; i+1 < len(r.Content); i += 2 {
+			k, v := r.Content[i], r.Content[i+1]
+			if k.Value == "schema_version" {
+				continue
+			}
+			if isNodeKey(k.Value) != wantNode {
+				other := MainFile
+				if !wantNode {
+					other = NodeFile
+				}
+				return fmt.Errorf("%s has the key %s: it belongs in %s", file, k.Value, other)
+			}
+			if f, dup := seen[k.Value]; dup {
+				return fmt.Errorf("the key %s is in both %s and %s", k.Value, f, file)
+			}
+			seen[k.Value] = file
+			out.Content = append(out.Content, k, v)
+		}
+		return nil
+	}
+	if err := add(nr, NodeFile, true); err != nil {
+		return nil, err
+	}
+	if err := add(sr, MainFile, false); err != nil {
+		return nil, err
+	}
+	return encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}})
+}
+
+// ReadFile reads the configuration at path (R-CFG-57): with the split layout (path is a dmzd.yml and a node.yml lies beside it) the two files merged into
+// one document, otherwise the one file as it is.
+func ReadFile(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if !SplitLayout(path) {
+		return b, nil
+	}
+	nb, err := os.ReadFile(filepath.Join(filepath.Dir(path), NodeFile))
+	if err != nil {
+		return nil, err
+	}
+	return Merge(nb, b)
+}
+
+// WriteOpts says what WriteFile may change.
+type WriteOpts struct {
+	NodeWritable bool // node.yml may be rewritten (the takeover, edit node, upgrade, ha convert/add/peer setup); an apply, a sync or a plain edit leaves it
+}
+
+// AtomicWrite writes through a temporary file of the same directory and renames it into place: a reader sees the old file or the new one.
+func AtomicWrite(path string, data []byte, mode os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
+}
+
+// WriteFile writes a whole document to the configuration at path (R-CFG-58). With the split layout in force the document is cut: dmzd.yml is always
+// written, node.yml only when opts.NodeWritable is set and its part changed; with a node key changed and NodeWritable not set the write is refused and
+// nothing is written. Any other path (a legacy gateway.yml) is written as one file.
+func WriteFile(path string, data []byte, mode os.FileMode, opts WriteOpts) error {
+	if !SplitLayout(path) {
+		return AtomicWrite(path, data, mode)
+	}
+	node, shared, err := Split(data)
+	if err != nil {
+		return err
+	}
+	np := filepath.Join(filepath.Dir(path), NodeFile)
+	old, err := os.ReadFile(np)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(old, node) {
+		// compare as documents too: a re-encoding that changed only layout is not a change of the node
+		oldDoc, e1 := Parse(old)
+		newDoc, e2 := Parse(node)
+		if e1 != nil || e2 != nil || Canonical(oldDoc) != Canonical(newDoc) {
+			if !opts.NodeWritable {
+				return fmt.Errorf("this write changes %s, which only the takeover, `dmzctl edit node` and `dmzctl upgrade` write", NodeFile)
+			}
+			if err := AtomicWrite(np, node, mode); err != nil {
+				return err
+			}
+		}
+	}
+	return AtomicWrite(path, shared, mode)
+}
+
+// Upgrade splits a legacy one-file configuration into the two files (R-CFG-61). It writes node.yml and dmzd.yml beside gateway.yml, checks that merging them
+// gives the original document, and only then returns; the caller removes or renames the legacy file. dir is the directory of gateway.yml.
+func Upgrade(dir string) (nodePath, mainPath string, err error) {
+	legacy := filepath.Join(dir, LegacyFile)
+	b, err := os.ReadFile(legacy)
+	if err != nil {
+		return "", "", err
+	}
+	node, shared, err := Split(b)
+	if err != nil {
+		return "", "", err
+	}
+	merged, err := Merge(node, shared)
+	if err != nil {
+		return "", "", err
+	}
+	want, e1 := Parse(b)
+	got, e2 := Parse(merged)
+	if e1 != nil || e2 != nil || Canonical(want) != Canonical(got) {
+		return "", "", errors.New("the split does not merge back to the original document: nothing was written")
+	}
+	nodePath, mainPath = filepath.Join(dir, NodeFile), filepath.Join(dir, MainFile)
+	if _, err := os.Stat(nodePath); err == nil {
+		return "", "", fmt.Errorf("%s already exists", nodePath)
+	}
+	if err := AtomicWrite(nodePath, node, 0o640); err != nil {
+		return "", "", err
+	}
+	if err := AtomicWrite(mainPath, shared, 0o640); err != nil {
+		_ = os.Remove(nodePath)
+		return "", "", err
+	}
+	return nodePath, mainPath, nil
+}
+
+// Canonical is a stable text of a loaded document: keys sorted, scalars typed.
+func Canonical(v any) string {
+	var b strings.Builder
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case *Map:
+			keys := x.Keys()
+			names := make([]string, len(keys))
+			byName := map[string]any{}
+			for i, k := range keys {
+				names[i] = fmt.Sprintf("%T:%v", k, k)
+				byName[names[i]] = k
+			}
+			sort.Strings(names)
+			b.WriteByte('{')
+			for _, n := range names {
+				b.WriteString(strconv.Quote(n) + ":")
+				val, _ := x.Get(byName[n])
+				walk(val)
+				b.WriteByte(',')
+			}
+			b.WriteByte('}')
+		case []any:
+			b.WriteByte('[')
+			for _, e := range x {
+				walk(e)
+				b.WriteByte(',')
+			}
+			b.WriteByte(']')
+		default:
+			fmt.Fprintf(&b, "%T:%v", x, x)
+		}
+	}
+	walk(v)
+	return b.String()
+}
+
+// WritePair writes a whole document as the two files of the split layout in dir (R-CLI-101: the takeover and `host adopt --write`). It returns the paths of
+// node.yml and dmzd.yml; when the second write fails the first is removed again.
+func WritePair(dir string, doc []byte, mode os.FileMode) (nodePath, mainPath string, err error) {
+	node, shared, err := Split(doc)
+	if err != nil {
+		return "", "", err
+	}
+	nodePath, mainPath = filepath.Join(dir, NodeFile), filepath.Join(dir, MainFile)
+	oldNode, hadNode := os.ReadFile(nodePath)
+	if err := AtomicWrite(nodePath, node, mode); err != nil {
+		return "", "", err
+	}
+	if err := AtomicWrite(mainPath, shared, mode); err != nil {
+		if hadNode == nil {
+			_ = AtomicWrite(nodePath, oldNode, mode)
+		} else {
+			_ = os.Remove(nodePath)
+		}
+		return "", "", err
+	}
+	return nodePath, mainPath, nil
+}

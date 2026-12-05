@@ -187,3 +187,62 @@ func TestGet_RCLI55_Resolves(t *testing.T) {
 		t.Errorf("gateway.yml of the point: %v", err)
 	}
 }
+
+// R-CFG-60: with the split layout in force a point holds node.yml and dmzd.yml (and the secrets the merged document needs are listed); GatewayYML is the
+// merge of the two; on a one-file box the point is as before.
+func TestRestorePoint_RCFG60_SavesBothFiles(t *testing.T) {
+	const node = "hostname: fw-a\nha:\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\n"
+	const shared = "firewall:\n  lan_to_wan: allow\n"
+	tests := []struct {
+		name     string
+		files    map[string]string
+		wantKeys []string
+		noKeys   []string
+		split    bool
+	}{
+		{"split", map[string]string{SplitNode: node, SplitMain: shared}, []string{"etc/dmz/node.yml", "etc/dmz/dmzd.yml"}, []string{"etc/dmz/gateway.yml"}, true},
+		{"legacy", map[string]string{paths.Config: node + shared}, []string{"etc/dmz/gateway.yml"}, []string{"etc/dmz/node.yml", "etc/dmz/dmzd.yml"}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for p, c := range tc.files {
+				write(t, root, p, c, 0o644)
+			}
+			write(t, root, "/etc/dmz/ha/vrrp.secret", planted, 0o600)
+			p, err := Take(root, "apply", t0, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range tc.wantKeys {
+				if _, ok := p.Files[k]; !ok {
+					t.Errorf("the point lacks %s: %v", k, p.Files)
+				}
+			}
+			for _, k := range tc.noKeys {
+				if _, ok := p.Files[k]; ok {
+					t.Errorf("the point holds %s", k)
+				}
+			}
+			if p.HasNodeFile() != tc.split {
+				t.Errorf("HasNodeFile = %v", p.HasNodeFile())
+			}
+			found := false
+			for _, s := range p.SecretsNeeded {
+				found = found || s == "/etc/dmz/ha/vrrp.secret"
+			}
+			if !found {
+				t.Errorf("the secret named in node.yml is not listed: %v", p.SecretsNeeded)
+			}
+			doc, err := p.GatewayYML(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range []string{"hostname: fw-a", "lan_to_wan: allow"} {
+				if !strings.Contains(string(doc), w) {
+					t.Errorf("the restored document lacks %q:\n%s", w, doc)
+				}
+			}
+		})
+	}
+}

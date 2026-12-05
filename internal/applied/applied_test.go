@@ -93,3 +93,32 @@ func TestWrite_RCFG57_DerivedJSONBesideTheRecord(t *testing.T) {
 		t.Fatalf("a document that does not load must still get its record: %v", err)
 	}
 }
+
+// R-CFG-59. TestCheck_RCFG59_SplitLayoutHashesTheMergedDocument: the record of a split box is the hash of node.yml and dmzd.yml merged; a change in either is drift.
+func TestCheck_RCFG59_SplitLayoutHashesTheMergedDocument(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("node.yml", "hostname: fw-a\n")
+	put("dmzd.yml", "firewall: {lan_to_wan: allow}\n")
+	cfg, rec := filepath.Join(dir, "dmzd.yml"), filepath.Join(dir, "applied.json")
+	if err := Write(cfg, rec, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if s := Check(cfg, rec); s.Drifted || s.Never {
+		t.Fatalf("a fresh record drifts: %+v", s)
+	}
+	for _, name := range []string{"node.yml", "dmzd.yml"} {
+		t.Run(name, func(t *testing.T) {
+			old, _ := os.ReadFile(filepath.Join(dir, name))
+			defer put(name, string(old))
+			put(name, string(old)+"# a comment is not drift\n"+map[string]string{"node.yml": "wan: {name: wan0, mode: dhcp}\n", "dmzd.yml": "monitor: {detail: true}\n"}[name])
+			if s := Check(cfg, rec); !s.Drifted {
+				t.Errorf("a change in %s is not seen: %+v", name, s)
+			}
+		})
+	}
+}

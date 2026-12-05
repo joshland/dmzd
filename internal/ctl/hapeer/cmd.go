@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hassh"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
@@ -82,7 +83,7 @@ func runSetup(c *cli.Ctx, a *cli.Args) int {
 	if !isRoot() {
 		return c.Failf("ha peer setup changes both nodes: run it with sudo (sudo dmzctl ha peer setup)")
 	}
-	b, err := os.ReadFile(c.ConfigPath(a))
+	b, err := config.ReadFile(c.ConfigPath(a))
 	if err != nil {
 		return c.Fail(err)
 	}

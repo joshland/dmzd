@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"io"
 	"path"
 	"sort"
@@ -271,7 +272,7 @@ func (m *Manager) Confirm(_ context.Context, id string) error {
 	_ = m.FS.Remove(m.pendingPath())
 	_ = m.FS.Remove(m.snapshotPath())
 	// R-CLI-61: the confirmed apply is recorded (time and the hash of gateway.yml); a failure here never fails the confirm
-	if b, err := m.FS.ReadFile("/etc/dmz/gateway.yml"); err == nil {
+	if b, err := m.configDocument(); err == nil {
 		_ = m.FS.MkdirAll("/var/lib/dmz")
 		_ = m.FS.WriteFile(applied.File, applied.Encode(b, m.Clock.Now()), 0o644)
 		if j, err := applied.EncodeJSON(b); err == nil { // R-CFG-57
@@ -775,4 +776,16 @@ func (e *Engine) restoreUnit(ctx context.Context, u unitSnap) error {
 		}
 	}
 	return nil
+}
+
+// configDocument is the configuration in force as one document (R-CFG-59): node.yml and dmzd.yml merged when node.yml exists, else gateway.yml.
+func (m *Manager) configDocument() ([]byte, error) {
+	if nb, err := m.FS.ReadFile("/etc/dmz/" + config.NodeFile); err == nil {
+		sb, err := m.FS.ReadFile("/etc/dmz/" + config.MainFile)
+		if err != nil {
+			return nil, err
+		}
+		return config.Merge(nb, sb)
+	}
+	return m.FS.ReadFile("/etc/dmz/" + config.LegacyFile)
 }

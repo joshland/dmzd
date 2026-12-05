@@ -108,7 +108,7 @@ func (s *Service) peer() (*PeerClient, error) {
 	if s.PeerOverride != nil {
 		return s.PeerOverride, nil
 	}
-	b, err := os.ReadFile(s.ConfigPath)
+	b, err := config.ReadFile(s.ConfigPath)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func sharedDigest(sections map[string]string, zones ZoneSet) (string, error) {
 
 // SharedNow reads the shared sections of the document on disk.
 func (s *Service) SharedNow() (*Shared, error) {
-	b, err := os.ReadFile(s.ConfigPath)
+	b, err := config.ReadFile(s.ConfigPath)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
 			return nil, fmt.Errorf("section %q is not shared between the nodes", n)
 		}
 	}
-	b, err := os.ReadFile(s.ConfigPath)
+	b, err := config.ReadFile(s.ConfigPath)
 	if err != nil {
 		return nil, err
 	}

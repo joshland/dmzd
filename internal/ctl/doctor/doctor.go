@@ -252,7 +252,7 @@ func checkDuplicates(env Env, m *model.Model) []Finding {
 // GET /v1/secrets (set, never content), and the text names the way in: dmzctl secret set (or PUT /v1/secrets/KEY, the dmz_secret resource). A warning, not a defect:
 // the secret may be supplied before the apply that needs it.
 func checkSecretsUnset(root, cfgPath string) []Finding {
-	b, err := os.ReadFile(cfgPath)
+	b, err := config.ReadFile(cfgPath)
 	if err != nil {
 		return nil
 	}
@@ -273,7 +273,7 @@ func checkSecretsUnset(root, cfgPath string) []Finding {
 // checkSecretLayout is the R-SEC-41 row for an install from before Q-SEC-3: a config that names one of the old flat secret files (/etc/dmz/ha.secret, ...)
 // is refused by the validator, and this says why and what to run. Nothing is moved here (the doctor is read-only).
 func checkSecretLayout(cfgPath string) []Finding {
-	b, err := os.ReadFile(cfgPath)
+	b, err := config.ReadFile(cfgPath)
 	if err != nil {
 		return nil
 	}
@@ -603,7 +603,7 @@ func checkPeerZones(env Env) []Finding {
 	if err != nil {
 		return []Finding{{Check: "ha.zones", Level: Warn, Text: "cannot compare the zone keys with the peer: " + err.Error()}}
 	}
-	b, err := os.ReadFile(env.ConfigPath)
+	b, err := config.ReadFile(env.ConfigPath)
 	if err != nil {
 		return []Finding{{Check: "ha.zones", Level: Warn, Text: "cannot read the local config: " + err.Error()}}
 	}
@@ -738,7 +738,7 @@ func checkPeerDrift(env Env) []Finding {
 			}
 			return peer.DmzdVersion
 		}() + "), an upgrade is in progress; the shared sections are compared again when both run the same version"})
-	} else if b, rerr := os.ReadFile(env.ConfigPath); rerr != nil {
+	} else if b, rerr := config.ReadFile(env.ConfigPath); rerr != nil {
 		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot read the local config: " + rerr.Error()})
 	} else if sec, serr := api.SharedSectionsOf(b); serr != nil {
 		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot read the local shared sections: " + serr.Error()})

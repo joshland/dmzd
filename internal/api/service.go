@@ -15,9 +15,6 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
-	"os"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -94,7 +91,7 @@ func (e *InvalidError) Error() string {
 // digest of the normalised document (Q-APPLY-5).
 func (s *Service) prepare(doc []byte) (apply.Input, string, []byte, error) {
 	if len(doc) == 0 {
-		b, err := os.ReadFile(s.ConfigPath)
+		b, err := config.ReadFile(s.ConfigPath)
 		if err != nil {
 			return apply.Input{}, "", nil, fmt.Errorf("no document given and %s cannot be read: %w", s.ConfigPath, err)
 		}
@@ -189,12 +186,9 @@ func (s *Service) Confirm(ctx context.Context, id string) error {
 	s.pending = nil
 	s.mu.Unlock()
 	if doc != nil {
-		tmp := s.ConfigPath + ".tmp"
-		if err := os.WriteFile(tmp, doc, 0o640); err != nil {
+		// R-CFG-58: with the split layout the document is cut; an apply never writes node.yml.
+		if err := config.WriteFile(s.ConfigPath, doc, 0o640, config.WriteOpts{}); err != nil {
 			return fmt.Errorf("confirmed, but the document could not be saved: %w", err)
-		}
-		if err := os.Rename(tmp, s.ConfigPath); err != nil {
-			return err
 		}
 	}
 	go s.NotifyPeerKeys(context.Background()) // Q-HA-8: the primary tells the backup to pull; a no-op on every other node
@@ -210,7 +204,7 @@ func (s *Service) LiveDocument() ([]byte, error) {
 	if doc != nil && s.Mgr != nil && s.Mgr.Status() != nil {
 		return append([]byte(nil), doc...), nil
 	}
-	return os.ReadFile(s.ConfigPath)
+	return config.ReadFile(s.ConfigPath)
 }
 
 // Rollback restores the state before the pending apply.
@@ -222,39 +216,4 @@ func (s *Service) Rollback(ctx context.Context, reason string) error {
 }
 
 // canonical is a stable text of a loaded document: keys sorted, scalars typed.
-func canonical(v any) string {
-	var b strings.Builder
-	var walk func(any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case *config.Map:
-			keys := x.Keys()
-			names := make([]string, len(keys))
-			byName := map[string]any{}
-			for i, k := range keys {
-				names[i] = fmt.Sprintf("%T:%v", k, k)
-				byName[names[i]] = k
-			}
-			sort.Strings(names)
-			b.WriteByte('{')
-			for _, n := range names {
-				b.WriteString(strconv.Quote(n) + ":")
-				val, _ := x.Get(byName[n])
-				walk(val)
-				b.WriteByte(',')
-			}
-			b.WriteByte('}')
-		case []any:
-			b.WriteByte('[')
-			for _, e := range x {
-				walk(e)
-				b.WriteByte(',')
-			}
-			b.WriteByte(']')
-		default:
-			fmt.Fprintf(&b, "%T:%v", x, x)
-		}
-	}
-	walk(v)
-	return b.String()
-}
+func canonical(v any) string { return config.Canonical(v) }

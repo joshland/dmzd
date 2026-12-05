@@ -132,7 +132,10 @@ func (e *env) ctl(args ...string) int {
 	return cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}, append([]string{"takeover"}, args...))
 }
 
-func (e *env) cfgPath() string { return filepath.Join(e.root, "etc/dmz/gateway.yml") }
+func (e *env) cfgPath() string { return filepath.Join(e.root, "etc/dmz/dmzd.yml") } // R-CLI-101: the main file of the pair
+
+func (e *env) nodePath() string   { return filepath.Join(e.root, "etc/dmz/node.yml") }
+func (e *env) legacyPath() string { return filepath.Join(e.root, "etc/dmz/gateway.yml") }
 
 func (e *env) log() string { return strings.Join(e.run.Log, "\n") }
 
@@ -232,17 +235,64 @@ func TestFastTakeover_RCLI70_Refusals(t *testing.T) {
 
 func TestFastTakeover_RCLI70_ReplaceTakesARestorePoint(t *testing.T) {
 	e := newEnv(t, nicsStatic, routeStatic)
-	_ = os.MkdirAll(filepath.Dir(e.cfgPath()), 0o755)
-	_ = os.WriteFile(e.cfgPath(), []byte("old\n"), 0o640)
+	_ = os.MkdirAll(filepath.Dir(e.legacyPath()), 0o755)
+	_ = os.WriteFile(e.legacyPath(), []byte("old\n"), 0o640)
 	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24", "--replace"); rc != 0 {
 		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
 	}
 	if b, _ := os.ReadFile(e.cfgPath()); !strings.Contains(string(b), "schema_version: 2") {
 		t.Errorf("the config was not replaced:\n%s", b)
 	}
+	if baks, _ := filepath.Glob(e.legacyPath() + ".bak-*"); len(baks) != 1 {
+		t.Errorf("the replaced one-file configuration is kept beside the pair: %v", baks)
+	}
 	pts, _ := filepath.Glob(filepath.Join(e.root, "var/lib/dmz/restore/*"))
 	if len(pts) == 0 {
 		t.Errorf("a restore point must be taken before the replace (looked in var/lib/dmz/restore)")
+	}
+}
+
+// R-CLI-101: the takeover writes node.yml (this node) and dmzd.yml (the rest), not a gateway.yml.
+func TestFastTakeover_RCLI101_WritesTheTwoFiles(t *testing.T) {
+	e := newEnv(t, nicsStatic, routeStatic)
+	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24"); rc != 0 {
+		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
+	}
+	n, _ := os.ReadFile(e.nodePath())
+	m, _ := os.ReadFile(e.cfgPath())
+	for _, w := range []string{"schema_version: 2", "hostname: fw", "wan:", "lan:", "address: 192.168.10.1/24"} {
+		if !strings.Contains(string(n), w) {
+			t.Errorf("node.yml lacks %q:\n%s", w, n)
+		}
+	}
+	for _, w := range []string{"schema_version: 2", "firewall:", "lan_to_local"} {
+		if !strings.Contains(string(m), w) {
+			t.Errorf("dmzd.yml lacks %q:\n%s", w, m)
+		}
+	}
+	if strings.Contains("\n"+string(m), "\nwan:") || strings.Contains("\n"+string(n), "\nfirewall:") {
+		t.Errorf("each key in its own file:\nnode.yml\n%s\ndmzd.yml\n%s", n, m)
+	}
+	if _, err := os.Stat(e.legacyPath()); err == nil {
+		t.Error("no gateway.yml is written")
+	}
+	merged, err := config.ReadFile(e.cfgPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve(t, string(merged)) // the pair, merged, is a valid configuration
+}
+
+func TestFastTakeover_RCLI101_AFailedTakeoverRemovesThePair(t *testing.T) {
+	e := newEnv(t, nicsStatic, routeStatic)
+	e.run.On(`^systemctl enable --now systemd-networkd`, apply.Result{Stderr: "boom", Code: 1})
+	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24"); rc == 0 {
+		t.Skip("the fake did not fail the takeover; the failure path is covered by TestFastTakeover_RCLI71_FailedCheckRollsBackAndNamesIt")
+	}
+	for _, p := range []string{e.nodePath(), e.cfgPath()} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s must be removed again after a takeover that did not complete", p)
+		}
 	}
 }
 

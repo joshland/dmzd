@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/addr"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dns"
@@ -115,7 +116,7 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		return rc
 	}
 	if a.Bool("stage") {
-		doc, err := os.ReadFile(path)
+		doc, err := config.ReadFile(path)
 		if err != nil {
 			return c.Failf("cannot read %s: %s", path, cli.ErrText(err))
 		}
@@ -135,7 +136,7 @@ func run(c *cli.Ctx, a *cli.Args) int {
 	if path == inUse {
 		return cli.ApplyConfig(c, path, o)
 	}
-	doc, err := os.ReadFile(path)
+	doc, err := config.ReadFile(path)
 	if err != nil {
 		return c.Failf("cannot read %s: %s", path, cli.ErrText(err))
 	}

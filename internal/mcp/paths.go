@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
 // The `path` argument (R-AI-3): the model can point a tool at a config file, never at a secret. A path is refused when its name is
@@ -17,6 +19,11 @@ import (
 
 // MainConfig is the one file under /etc/dmz that a tool may read.
 const MainConfig = "/etc/dmz/gateway.yml"
+
+// SplitConfig is the shared part of the two-file configuration (R-CFG-58); reading it gives the merged document (R-CFG-59), so a tool sees the whole.
+const SplitConfig = "/etc/dmz/dmzd.yml"
+
+func isMainConfig(abs string) bool { return abs == MainConfig || abs == SplitConfig }
 
 const maxConfigBytes = 1 << 20
 
@@ -43,15 +50,15 @@ func lexicalCheck(abs string) error {
 			return fmt.Errorf("%s is in a credentials directory (%s): the tools never read those", abs, d)
 		}
 	}
-	if strings.HasPrefix(abs, "/etc/dmz/") && abs != MainConfig {
-		return fmt.Errorf("%s is under /etc/dmz/: only %s can be read", abs, MainConfig)
+	if strings.HasPrefix(abs, "/etc/dmz/") && !isMainConfig(abs) {
+		return fmt.Errorf("%s is under /etc/dmz/: only %s (or %s) can be read", abs, MainConfig, SplitConfig)
 	}
 	return nil
 }
 
 // allowedRoot reports whether abs is under the user's home or the current directory, or is the main config.
 func allowedRoot(abs string) bool {
-	if abs == MainConfig {
+	if isMainConfig(abs) {
 		return true
 	}
 	var roots []string
@@ -114,7 +121,7 @@ func readConfigPath(p string) ([]byte, string, error) {
 	if fi.Size() > maxConfigBytes {
 		return nil, "", fmt.Errorf("%s is larger than 1 MiB", abs)
 	}
-	b, err := os.ReadFile(abs)
+	b, err := config.ReadFile(abs) // R-CFG-59
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot read %s", abs)
 	}

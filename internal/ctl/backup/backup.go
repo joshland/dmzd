@@ -8,7 +8,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -161,7 +160,7 @@ func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep b
 	if err != nil {
 		return c.Failf("restore point %s holds a gateway.yml that is not valid, nothing was changed: %v", p.Name, err)
 	}
-	cur, _ := os.ReadFile(c.ConfigPath(nil))
+	cur, _ := config.ReadFile(c.ConfigPath(nil))
 	c.Printf("restore point %s (%s, %s)\n", p.Name, p.Time.Format("2006-01-02 15:04:05 MST"), p.Reason)
 	if d := cli.UnifiedDiff(string(cur), string(doc), "current gateway.yml", "restore point gateway.yml", 3); d != "" {
 		c.Printf("gateway.yml changes:\n%s", d)
@@ -188,7 +187,8 @@ func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep b
 	}
 	restorepoint.Safe(c.Root(), "pre-restore", c.Now(), c.Stderr, restorepoint.Options{})
 	release()
-	if rc := cli.ApplyDocument(c, doc, cli.ApplyOpts{Daemon: true, NoPoint: true, Keep: keep}); rc != 0 {
+	// R-CFG-60: a restore puts back the node part too (ApplyOpts.NodeWritable), once the pre-restore point holds the state before.
+	if rc := cli.ApplyDocument(c, doc, cli.ApplyOpts{Daemon: true, NoPoint: true, Keep: keep, NodeWritable: true}); rc != 0 {
 		fmt.Fprintf(c.Stderr, "%s: the restore did not apply; the state before it is the point named pre-restore (dmzctl backup list)\n", c.Prog)
 		return rc
 	}

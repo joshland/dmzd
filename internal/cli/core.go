@@ -41,6 +41,8 @@ type ApplyOpts struct {
 	// NoPoint: the caller took its own restore point (takeover, restore), so the apply takes none (R-CLI-55). Unconfirmed: the change is not
 	// confirmed by this apply (a takeover waits for its own confirm), so no last-good point is taken after it.
 	NoPoint, Unconfirmed bool
+	// NodeWritable lets ApplyDocument change node.yml when the split layout is in force (R-CFG-60: ha add, restore); an apply otherwise never writes it.
+	NodeWritable bool
 }
 
 // applyVars sets the switches named by `dmz_...=value` entries on the engine options.
@@ -88,7 +90,7 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 			return c.Fail(err)
 		}
 	}
-	b, err := os.ReadFile(path)
+	b, err := config.ReadFile(path) // R-CFG-59
 	if err != nil {
 		return c.Failf("cannot read %s: %s (run dmz-setup first)", path, strerrorOf(err))
 	}
@@ -261,7 +263,7 @@ func ValidateFile(c *Ctx, path string) int { return validateFile(c, path, "") }
 func ErrText(err error) string { return strerrorOf(err) }
 
 func validateFile(c *Ctx, path, peer string) int {
-	b, err := os.ReadFile(path)
+	b, err := config.ReadFile(path) // R-CFG-59
 	if err != nil {
 		return c.Failf("cannot read %s: %s", path, strerrorOf(err))
 	}

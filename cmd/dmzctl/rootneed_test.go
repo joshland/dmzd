@@ -26,6 +26,7 @@ import (
 var rootNeeds = map[string]cli.RootNeed{
 	"validate":              cli.RootConfig,
 	"fmt":                   cli.RootConfig,
+	"edit node":             cli.RootYes,
 	"ports":                 cli.RootConfig,
 	"apply":                 cli.RootYes,
 	"setup":                 cli.RootYes,
@@ -184,6 +185,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"migrate opnsense":      cli.RootYes,
 	"migrate check":         cli.RootConfig,
 	"migrate upgrade":       cli.RootConfig,
+	"migrate split":         cli.RootConfig,
 	"routing status":        cli.RootYes,
 	"secret generate":       cli.RootNone,
 	"secret set":            cli.RootNone,

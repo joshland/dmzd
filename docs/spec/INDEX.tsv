@@ -186,10 +186,10 @@ R-CFG-54	CFG	built	ha.vip.zones (schema 2): a mapping from the name of a LAN zon
 R-CFG-55	CFG	built	Every tool that writes a new gateway.yml shall write schema_version: 2, for ...		2,TestSetup_RCFG55_EveryFileIsSchema2,TestAdopt_RCFG55_DraftIsSchema2	unit
 R-CFG-56	CFG	built, gap	dmzctl fmt [FILE] [--write] [--check]. It rewrites a gateway.yml into the standard ...	Q-CFG-10	8,TestFormat_RCFG56_Cases,TestFormat_RCFG56_RefusesWhatItCannotRead,TestFormat_RCFG56_ExamplesKeepTheirMeaning	unit
 R-CFG-57	CFG	built, gap	The derived JSON document. Every confirmed apply (the in-process apply and the ...	Q-CFG-10	3,TestToJSON_RCFG57_Cases,TestToJSON_RCFG57_ExamplesRoundTrip,TestWrite_RCFG57_DerivedJSONBesideTheRecord	unit
-R-CFG-58	CFG	planned	Two files. A box's configuration is /etc/dmz/node.yml (what is true of this ...	Q-CFG-11	0	none
-R-CFG-59	CFG	planned	Reading. Reading the configuration through config.ReadFile(path) (the daemon, dmzctl and every tool) ...	Q-CFG-11	0	none
-R-CFG-60	CFG	planned	Writing. config.WriteFile(path, data, mode) writes a whole document back to the files ...	Q-CFG-11	0	none
-R-CFG-61	CFG	planned	dmzctl upgrade splits. dmzctl upgrade (the tool that raises schema 1 to ...	Q-CFG-11	0	none
+R-CFG-58	CFG	built	Two files. A box's configuration is /etc/dmz/node.yml (what is true of this ...	Q-CFG-11	2,TestPath_RCFG58_IsDmzdYmlWhenNodeYmlExists,TestSplit_RCFG58_EachKeyGoesToItsFileWithItsComments	unit
+R-CFG-59	CFG	built	Reading. Reading the configuration through config.ReadFile(path) (the daemon, dmzctl and every tool) ...	Q-CFG-11	3,TestMerge_RCFG59_RefusesTheWrongFileAndDuplicates,TestRoundTrip_RCFG59_SplitThenMergeIsTheSameDocument,TestReadFile_RCFG59_MergesWhenTheSplitLayoutIsInForce	unit
+R-CFG-60	CFG	built, gap	Writing. config.WriteFile(path, data, mode) writes a whole document back to the files ...	Q-CFG-11	1,TestWriteFile_RCFG60_NodeYmlOnlyWhenTheCallerMay	unit
+R-CFG-61	CFG	built, gap	dmzctl upgrade splits. dmzctl migrate split (migrate upgrade raises schema 1 to ...	Q-CFG-11	3,TestSplit_RCFG61_SplitsKeepsABackupAndTheMergeIsTheOriginal,TestSplit_RCFG61_DryRunAndRefusalsChangeNothing,TestUpgrade_RCFG61_SplitsAndChecksTheMerge	unit
 R-CLI-1	CLI	built	Installation: the programs are installed to /usr/bin (apply.md).		0	none
 R-CLI-2	CLI	built	Environment:		0	none
 R-CLI-3	CLI	built	dmzctl exit status:		0	unit
@@ -288,7 +288,7 @@ R-CLI-97	CLI	built, gap	The shared-ha login message. On a node whose model has h
 R-CLI-98	CLI	built	dmzctl fmt [FILE] [--write|-w] [--check] (root need: config, R-CLI-89): see R-CFG-56 for ...	Q-CFG-10	1,TestFmtCmd_RCFG56_ShowsAndDoesNotWrite	unit
 R-CLI-99	CLI	built	dmzctl ports [--address A] [--interface I] [--json] (root need: config, R-CLI-89) prints ...	Q-FW-17	1,TestList_RFW44_PerAddress	unit
 R-CLI-100	CLI	built, gap	A diagnostic window for tests. dmzctl diag --since TIME [--until TIME] adds ...		5,TestPath_RCLI100_StandardDirectoriesAreAppended,TestDiag_RCLI100_WindowCollectsTheJournal,TestDiag_RCLI100_StartStop	unit
-R-CLI-101	CLI	planned	The takeover writes the two files. dmzctl takeover writes node.yml (hostname, wan, ...	Q-CFG-11,Q-CLI-21	0	none
+R-CLI-101	CLI	built, gap	The takeover writes the two files. dmzctl takeover writes node.yml (hostname, wan, ...	Q-CFG-11,Q-CLI-21	2,TestFastTakeover_RCLI101_WritesTheTwoFiles,TestFastTakeover_RCLI101_AFailedTakeoverRemovesThePair	unit
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit

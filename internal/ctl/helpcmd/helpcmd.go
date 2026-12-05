@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -162,7 +164,7 @@ func readWebbs(path string) *webbsMode {
 }
 
 func runMotd(c *cli.Ctx, a *cli.Args) int {
-	cfg := c.RP(paths.Config)
+	cfg := configPath(c)
 	_, err := os.Stat(cfg)
 	st := applied.Check(cfg, c.RP(applied.File))
 	m, _ := managed.Read(c.Root())
@@ -180,4 +182,13 @@ func runMotd(c *cli.Ctx, a *cli.Args) int {
 		c.Printf("%s", haBlock(c)) // R-CLI-97: a shared-WAN pair's role, failover and emergency commands
 	}
 	return 0 // a login never fails (R-CLI-61)
+}
+
+// configPath is the configuration of this box: /etc/dmz/dmzd.yml when node.yml lies beside it (R-CFG-58), else gateway.yml.
+func configPath(c *cli.Ctx) string {
+	p := c.RP(paths.Config)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(p), config.NodeFile)); err == nil {
+		return filepath.Join(filepath.Dir(p), config.MainFile)
+	}
+	return p
 }

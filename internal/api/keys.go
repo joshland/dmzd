@@ -198,7 +198,7 @@ func PeerFromConfig(root, configPath string) (*PeerClient, error) {
 }
 
 func loadModel(configPath string) (*model.Model, error) {
-	b, err := os.ReadFile(configPath)
+	b, err := config.ReadFile(configPath)
 	if err != nil {
 		return nil, err
 	}

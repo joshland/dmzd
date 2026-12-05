@@ -16,6 +16,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/diagram"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dns"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/editcmd"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/emergency"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/expire"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/fasttakeover"

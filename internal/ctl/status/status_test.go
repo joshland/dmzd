@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
@@ -320,5 +322,27 @@ func TestConfiguredUnits_RDNS31_NoKnotOnFedora(t *testing.T) {
 		if !dnsdist || knot != tc.wantKnot {
 			t.Errorf("distro %q: dnsdist %v knot %v, want knot %v", tc.distro, dnsdist, knot, tc.wantKnot)
 		}
+	}
+}
+
+// TestLoadModel_RCFG59_SplitLayout: the model of a dmzd.yml with its node.yml beside it is the model of the merged document.
+func TestLoadModel_RCFG59_SplitLayout(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, shared, err := config.Split(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for n, d := range map[string][]byte{config.NodeFile: node, config.MainFile: shared} {
+		if err := os.WriteFile(filepath.Join(dir, n), d, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := LoadModel(filepath.Join(dir, config.MainFile))
+	if err != nil || m.Wan == nil {
+		t.Fatalf("model: %v", err)
 	}
 }

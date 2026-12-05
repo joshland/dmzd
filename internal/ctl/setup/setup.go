@@ -77,9 +77,18 @@ func NewEnv(c *cli.Ctx) *Env {
 		Token:     osToken,
 		UID:       os.Geteuid,
 		Exists:    func(p string) bool { _, err := os.Stat(p); return err == nil },
-		ReadFile:  os.ReadFile,
-		WriteFile: osWriteFile,
+		ReadFile:  config.ReadFile, // R-CFG-59: the merged document when node.yml lies beside a dmzd.yml
+		WriteFile: splitWriteFile,
 	}
+}
+
+// splitWriteFile is osWriteFile, except that a dmzd.yml with a node.yml beside it is written through config.WriteFile (R-CFG-58): setup is a place where the
+// interfaces and the ha block change, so node.yml may be rewritten (R-CFG-60).
+func splitWriteFile(path string, data []byte, mode os.FileMode) error {
+	if config.SplitLayout(path) {
+		return config.WriteFile(path, data, mode, config.WriteOpts{NodeWritable: true})
+	}
+	return osWriteFile(path, data, mode)
 }
 
 func osLinks() []Link {
@@ -925,6 +934,9 @@ func Main(e *Env, o Options) (code int) {
 	output := o.Output
 	if output == "" {
 		output = DefaultOutput
+		if e.Exists(filepath.Join(filepath.Dir(DefaultOutput), config.NodeFile)) { // R-CFG-58: the split layout is in force: the shared part is dmzd.yml
+			output = filepath.Join(filepath.Dir(DefaultOutput), config.MainFile)
+		}
 	}
 
 	if o.Validate != "" {

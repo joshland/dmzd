@@ -103,6 +103,9 @@ func Enable(c *cli.Ctx, d time.Duration, force bool) int {
 	if _, err := os.Stat(c.RP(configPath)); err == nil && !force {
 		return c.Failf("%s exists: this box is configured and the installer account is for a bare box (use --force to override)", configPath)
 	}
+	if _, err := os.Stat(c.RP(nodeConfigPath)); err == nil && !force { // R-CFG-58: the split layout has no gateway.yml
+		return c.Failf("%s exists: this box is configured and the installer account is for a bare box (use --force to override)", nodeConfigPath)
+	}
 	if AccountExists(c.Root(), InstallerUser) {
 		c.Println("the installer account exists already; refreshing its limits")
 	} else if err := userAdd(c, "-m", "-s", InstallerShell, InstallerUser); err != nil {

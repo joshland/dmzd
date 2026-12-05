@@ -35,7 +35,7 @@ const Recent = 180
 // LoadModel reads and validates the config and resolves the model. The errors read as the formula's: `cannot read <path>: <strerror>`,
 // `<path>: invalid YAML: <error>`, and `<path> is invalid:` followed by `\n  - <error>` lines.
 func LoadModel(path string) (*model.Model, error) {
-	b, err := os.ReadFile(path)
+	b, err := config.ReadFile(path)
 	if err != nil {
 		var pe *fs.PathError
 		msg := err.Error()

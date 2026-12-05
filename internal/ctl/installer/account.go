@@ -54,12 +54,13 @@ const (
 	MaxFor     = 7 * 24 * time.Hour
 	MinFor     = time.Minute
 
-	dmzctlPath  = "/usr/bin/dmzctl"
-	passwdPath  = "/etc/passwd"
-	configPath  = "/etc/dmz/gateway.yml"
-	shellsPath  = "/etc/shells"
-	cmdTimeout  = 20 * time.Second
-	sudoersMode = 0o440
+	dmzctlPath     = "/usr/bin/dmzctl"
+	passwdPath     = "/etc/passwd"
+	configPath     = "/etc/dmz/gateway.yml"
+	nodeConfigPath = "/etc/dmz/node.yml"
+	shellsPath     = "/etc/shells"
+	cmdTimeout     = 20 * time.Second
+	sudoersMode    = 0o440
 )
 
 var geteuid = os.Geteuid

@@ -15,6 +15,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
@@ -41,7 +42,30 @@ type pathRef struct {
 
 // Migrate moves the old flat secret files that the config at cfgPath names and rewrites those paths in it. fsys is the file system (OSFS under DMZ_ROOT, MemFS in
 // tests); cfgPath is a path in fsys.
+//
+// With the split layout (cfgPath is a dmzd.yml and a node.yml lies beside it, R-CFG-58) both files are migrated, each in place: ha.sync_key_file is in node.yml.
 func Migrate(fsys apply.FS, cfgPath string) (Result, error) {
+	dir := cfgPath[:strings.LastIndex(cfgPath, "/")+1]
+	if cfgPath == dir+config.MainFile {
+		if _, err := fsys.Lstat(dir + config.NodeFile); err == nil {
+			var all Result
+			for _, f := range []string{dir + config.NodeFile, cfgPath} {
+				r, err := migrateFile(fsys, f)
+				all.Moved = append(all.Moved, r.Moved...)
+				all.Rewrote = append(all.Rewrote, r.Rewrote...)
+				all.Notes = append(all.Notes, r.Notes...)
+				all.Problems = append(all.Problems, r.Problems...)
+				if err != nil {
+					return all, err
+				}
+			}
+			return all, nil
+		}
+	}
+	return migrateFile(fsys, cfgPath)
+}
+
+func migrateFile(fsys apply.FS, cfgPath string) (Result, error) {
 	var res Result
 	text, err := fsys.ReadFile(cfgPath)
 	if err != nil {

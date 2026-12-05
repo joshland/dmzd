@@ -488,7 +488,7 @@ func (x *adder) interactive() (func(), error) {
 	if x.stext, err = ha.DumpPair(x.conv.Secondary, "SECONDARY", x.path); err != nil {
 		return cleanup, err
 	}
-	cur, _ := os.ReadFile(x.path)
+	cur, _ := config.ReadFile(x.path)
 	x.say("\nthis node's gateway.yml becomes (diff):\n%s", cli.UnifiedDiff(string(cur), x.ptext, "standalone", "primary", 3))
 	x.say("the second box's /etc/dmz/gateway.yml:\n%s", x.stext)
 	for _, n := range x.conv.Notes {
@@ -782,7 +782,7 @@ func (x *adder) bringUp() int {
 	if err := os.MkdirAll(c.RP(StateDir), 0o700); err != nil {
 		return c.Fail(err)
 	}
-	cur, err := os.ReadFile(x.path)
+	cur, err := config.ReadFile(x.path)
 	if err != nil {
 		return c.Fail(err)
 	}
@@ -809,7 +809,7 @@ func (x *adder) bringUp() int {
 	}
 	x.say("armed %s: in %d minutes this node goes back to its standalone config unless this run finishes", DeadMan, w+10)
 	x.say("\napplying the pair config on this node (the NICs are renamed now)")
-	if rc := applyDoc(c, []byte(x.ptext), cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true}); rc != 0 {
+	if rc := applyDoc(c, []byte(x.ptext), cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true, NodeWritable: true}); rc != 0 {
 		return x.fail("the pair config did not apply on this node")
 	}
 	if err := x.waitPrimary(); err != nil {
@@ -1049,7 +1049,7 @@ func (x *adder) pair() error {
 // overlay applies both documents again once both pins exist: the HA overlay is rendered from the pin (Q-HA-9), so the first applies could not have it.
 // Both run in-process with the NICs' names unchanged; the second box's daemon starts only at its confirm (R-CLI-72).
 func (x *adder) overlay() error {
-	if rc := applyDoc(x.c, []byte(x.ptext), cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true}); rc != 0 {
+	if rc := applyDoc(x.c, []byte(x.ptext), cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true, NodeWritable: true}); rc != 0 {
 		return fmt.Errorf("the apply after the pairing failed on this node")
 	}
 	if _, err := x.remote(10*time.Minute, "dmzctl apply -e dmz_rename_links=true", nil, true); err != nil {
@@ -1175,7 +1175,7 @@ func runReceive(c *cli.Ctx, a *cli.Args) int {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return c.Fail(err)
 	}
-	if err := os.WriteFile(path, []byte(rv.Doc), 0o640); err != nil {
+	if err := config.WriteFile(path, []byte(rv.Doc), 0o640, config.WriteOpts{NodeWritable: true}); err != nil { // R-CFG-60: ha add writes node.yml
 		return c.Fail(err)
 	}
 	done, err := bootstrap.ReceiveBundle(c, m, doc, rv.Bundle, rv.Hashes, rv.From)
@@ -1221,7 +1221,7 @@ func revert(c *cli.Ctx) error {
 	// the pair's VIP is the standalone LAN address: keepalived must be gone before networkd puts the address back, or keepalived's exit deletes it
 	// (V16). The apply then removes the HA units' files.
 	c.ExecRaw(60*time.Second, apply.Cmd{Argv: []string{"systemctl", "stop", "dmz-ha-guard.service", "keepalived.service", "conntrackd.service"}})
-	if rc := applyDoc(c, doc, cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true}); rc != 0 {
+	if rc := applyDoc(c, doc, cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true, NodeWritable: true}); rc != 0 {
 		return fmt.Errorf("the standalone config did not apply")
 	}
 	if parsed, err := config.Parse(doc); err == nil {

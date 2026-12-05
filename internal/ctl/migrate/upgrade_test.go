@@ -3,11 +3,16 @@
 package migrate
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 )
 
 // A minimal valid v1 document (R-UPG-1): the upgrade must touch only the schema_version line.
@@ -195,4 +200,87 @@ func firstDiff(want, got string) string {
 		}
 	}
 	return "identical"
+}
+
+// R-CFG-61: dmzctl migrate split.
+func TestSplit_RCFG61_SplitsKeepsABackupAndTheMergeIsTheOriginal(t *testing.T) {
+	for _, tc := range []struct {
+		name, doc string
+	}{
+		{"schema 2", strings.Replace(v1Doc, "schema_version: 1", "schema_version: 2", 1) + "firewall:\n  lan_to_wan: allow\n"},
+		{"schema 1 is raised first", v1Doc + "firewall:\n  lan_to_wan: allow\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			legacy := filepath.Join(dir, "gateway.yml")
+			_ = os.WriteFile(legacy, []byte(tc.doc), 0o640)
+			c, out, errb := testCtx(t)
+			if err := SplitLegacy(c, dir, false); err != nil {
+				t.Fatalf("%v\n%s%s", err, out, errb)
+			}
+			if _, err := os.Stat(legacy); err == nil {
+				t.Error("the live gateway.yml must be gone after the split")
+			}
+			baks, _ := filepath.Glob(legacy + ".bak-*")
+			if len(baks) != 1 {
+				t.Fatalf("one backup of the old file, got %v", baks)
+			}
+			if b, _ := os.ReadFile(baks[0]); string(b) != tc.doc {
+				t.Error("the backup is the old file byte for byte")
+			}
+			n, _ := os.ReadFile(filepath.Join(dir, "node.yml"))
+			s, _ := os.ReadFile(filepath.Join(dir, "dmzd.yml"))
+			if !strings.Contains(string(n), "hostname: fw") || !strings.Contains(string(s), "firewall:") || strings.Contains(string(s), "hostname") {
+				t.Errorf("each key in its file:\nnode.yml\n%s\ndmzd.yml\n%s", n, s)
+			}
+			if !strings.Contains(string(n), "schema_version: 2") || !strings.Contains(string(s), "schema_version: 2") {
+				t.Error("both files carry schema_version: 2")
+			}
+			// a second split refuses and changes nothing
+			if err := SplitLegacy(c, dir, false); err == nil {
+				t.Error("a split box is not split again")
+			}
+		})
+	}
+}
+
+func TestSplit_RCFG61_DryRunAndRefusalsChangeNothing(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "gateway.yml")
+	doc := strings.Replace(v1Doc, "schema_version: 1", "schema_version: 2", 1)
+	_ = os.WriteFile(legacy, []byte(doc), 0o640)
+	c, out, _ := testCtx(t)
+	if err := SplitLegacy(c, dir, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "# node.yml") || !strings.Contains(out.String(), "# dmzd.yml") {
+		t.Errorf("--dry-run prints both files:\n%s", out)
+	}
+	if b, _ := os.ReadFile(legacy); string(b) != doc {
+		t.Error("--dry-run changes nothing")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "node.yml")); err == nil {
+		t.Error("--dry-run writes no node.yml")
+	}
+	bad := t.TempDir()
+	_ = os.WriteFile(filepath.Join(bad, "gateway.yml"), []byte("schema_version: 2\nhostname: fw\n"), 0o640) // does not validate: no wan, no lan
+	if err := SplitLegacy(c, bad, false); err == nil {
+		t.Error("a file that does not validate is refused")
+	}
+	if _, err := os.Stat(filepath.Join(bad, "gateway.yml")); err != nil {
+		t.Error("a refusal leaves gateway.yml as it was")
+	}
+}
+
+func testCtx(t *testing.T) (*cli.Ctx, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
+	root := t.TempDir()
+	out, errb := &bytes.Buffer{}, &bytes.Buffer{}
+	return &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: errb, Stdin: strings.NewReader(""), Ctx: context.Background(),
+		Env: func(k string) string {
+			if k == "DMZ_ROOT" {
+				return root
+			}
+			return ""
+		}, Now: func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) }}, out, errb
 }

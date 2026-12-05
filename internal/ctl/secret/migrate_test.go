@@ -147,3 +147,25 @@ func TestMigrate_RSEC41_NoConfigNothingToDo(t *testing.T) {
 		t.Errorf("%v %+v", err, res)
 	}
 }
+
+// TestMigrate_RCFG58_SplitLayoutMigratesBothFiles: with node.yml beside dmzd.yml both are migrated, each in place: ha.auth_pass_file is in node.yml.
+func TestMigrate_RCFG58_SplitLayoutMigratesBothFiles(t *testing.T) {
+	fsys := apply.NewMemFS()
+	_ = fsys.MkdirAll("/etc/dmz")
+	put := func(p, c string) {
+		if err := fsys.WriteFile(p, []byte(c), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("/etc/dmz/node.yml", "ha:\n  auth_pass_file: /etc/dmz/ha.secret\n")
+	put("/etc/dmz/dmzd.yml", "hostname: fw-a\n")
+	put("/etc/dmz/ha.secret", "x\n")
+	res, err := Migrate(fsys, "/etc/dmz/dmzd.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, _ := fsys.ReadFile("/etc/dmz/node.yml")
+	if !res.Changed() || strings.Contains(string(node), "/etc/dmz/ha.secret") || !strings.Contains(string(node), "/etc/dmz/ha/") {
+		t.Errorf("node.yml was not migrated: %+v\n%s", res, node)
+	}
+}

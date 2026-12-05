@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,17 +18,23 @@ import (
 // DefaultPath is the configuration path when neither DMZ_CONFIG nor DMZ_ROOT is set.
 const DefaultPath = "/etc/dmz/gateway.yml"
 
-// Path is the configuration file path (R-CFG-1): DMZ_CONFIG replaces the whole path, otherwise DMZ_ROOT is prefixed to DefaultPath.
+// Path is the configuration file path (R-CFG-1): DMZ_CONFIG replaces the whole path, otherwise DMZ_ROOT is prefixed to DefaultPath. With the split layout
+// in force (a node.yml beside it, R-CFG-58) the path is the dmzd.yml of the same directory.
 func Path(getenv func(string) string) string {
 	if p := getenv("DMZ_CONFIG"); p != "" {
 		return p
 	}
-	return getenv("DMZ_ROOT") + DefaultPath
+	root := getenv("DMZ_ROOT")
+	dir := filepath.Dir(root + DefaultPath)
+	if _, err := os.Stat(filepath.Join(dir, NodeFile)); err == nil {
+		return filepath.Join(dir, MainFile)
+	}
+	return root + DefaultPath
 }
 
-// Load reads and parses the file at path.
+// Load reads and parses the file at path (the two files merged when the split layout is in force, R-CFG-59).
 func Load(path string) (any, error) {
-	b, err := os.ReadFile(path)
+	b, err := ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

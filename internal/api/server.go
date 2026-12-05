@@ -7,9 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +114,7 @@ func build(s *Service) (http.Handler, []string) {
 		reply(w, 200, map[string]string{"version": s.Version})
 	})
 	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) {
-		b, err := os.ReadFile(s.ConfigPath)
+		b, err := config.ReadFile(s.ConfigPath)
 		if err != nil {
 			reply(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package fasttakeover is `dmzctl takeover` (R-CLI-70 to R-CLI-72, Q-CLI-18): the first command on a base-installed box. It names the NICs, numbers the
-// management address, writes a minimal validated gateway.yml and runs the takeover with its auto-confirm; provisioning follows.
+// management address, writes a minimal validated node.yml and dmzd.yml (R-CLI-101) and runs the takeover with its auto-confirm; provisioning follows.
 package fasttakeover
 
 import (
@@ -49,7 +49,7 @@ func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "takeover", Root: cli.RootYes, Help: "the first command on a new box: name the NICs, number the management address, take over, start provisioning",
 		Desc: "dmzctl takeover: from a base-installed Arch box to dmzd managing it, in one command (R-CLI-70 to R-CLI-72).\n\n" +
-			"It writes a minimal gateway.yml (the WAN as it is now, one management address on the LAN NIC, ssh and the API open from that LAN, no DHCP or DNS),\n" +
+			"It writes a minimal node.yml (hostname, the WAN as it is now, the management address on the LAN NIC; no DHCP or DNS) and dmzd.yml (the firewall: ssh and the API open from that LAN),\n" +
 			"takes the interfaces over under the dead-man timer, verifies the box and confirms by itself, starts dmzd and then provisioning.\n" +
 			"Run it at the console: every NIC is renamed and each link drops briefly.\n",
 		Flags: []*cli.Flag{
@@ -204,10 +204,22 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		return c.Failf("--window must be 1 to 60 minutes")
 	}
 	path := c.ConfigPath(a)
-	_, statErr := os.Stat(path)
-	exists := statErr == nil
+	// R-CLI-101: on the default path the takeover writes the two files of the split layout, node.yml and dmzd.yml; a path given with -c is one file as before
+	split := a.Str("config") == "" && c.Env("DMZ_CONFIG") == ""
+	dir := filepath.Dir(path)
+	existing := []string{path}
+	if split {
+		existing = []string{filepath.Join(dir, config.LegacyFile), filepath.Join(dir, config.NodeFile), filepath.Join(dir, config.MainFile)}
+		path = filepath.Join(dir, config.MainFile)
+	}
+	exists := false
+	for _, p := range existing {
+		if _, err := os.Stat(p); err == nil {
+			exists = true
+		}
+	}
 	if exists && !a.Bool("replace") {
-		return c.Failf("%s exists: this command is for a box with no configuration yet. Use --replace to replace it (a restore point is taken first), or `dmzctl host takeover` to take over with it", path)
+		return c.Failf("%s exists: this command is for a box with no configuration yet. Use --replace to replace it (a restore point is taken first), or `dmzctl host takeover` to take over with it", strings.Join(existing, " or "))
 	}
 	n, err := host.Discover(c)
 	if err != nil {
@@ -305,19 +317,34 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		return 0
 	}
 	journalOn(c, []string{"takeover"})
-	var old []byte
+	olds := map[string][]byte{} // what each file held before, to put it back (or remove it) when the takeover does not complete
+	for _, p := range existing {
+		if b, err := os.ReadFile(p); err == nil {
+			olds[p] = b
+		}
+	}
 	if exists {
-		old, _ = os.ReadFile(path)
 		restorepoint.Safe(c.Root(), "install", c.Now(), c.Stderr, restorepoint.Options{}) // R-CLI-55
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return c.Fail(err)
 	}
-	if err := os.WriteFile(path, []byte(yml), 0o640); err != nil {
+	written := []string{path}
+	if split {
+		np, mp, err := config.WritePair(dir, []byte(yml), 0o640)
+		if err != nil {
+			return c.Fail(err)
+		}
+		written = []string{np, mp}
+		path = mp
+		if _, ok := olds[existing[0]]; ok { // a replaced one-file configuration: the pair is the configuration now, the old file is kept beside it
+			_ = os.Rename(existing[0], existing[0]+".bak-"+c.Now().Format("20060102"))
+		}
+	} else if err := os.WriteFile(path, []byte(yml), 0o640); err != nil {
 		return c.Fail(err)
 	}
-	c.Journal.Event("step", "takeover: wrote the minimal configuration "+path)
-	c.Printf("wrote %s (WAN %s, management %s on %s)\n", path, wan.Name, addr, lan.Name)
+	c.Journal.Event("step", "takeover: wrote the minimal configuration "+strings.Join(written, ", "))
+	c.Printf("wrote %s (WAN %s, management %s on %s)\n", strings.Join(written, " and "), wan.Name, addr, lan.Name)
 
 	args := []string{"-c", path, "host", "takeover", "--rename-links", "--window", strconv.Itoa(window)}
 	for _, k := range a.List("keep") {
@@ -329,10 +356,19 @@ func run(c *cli.Ctx, a *cli.Args) int {
 	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{host.Spec()}}
 	if rc := cli.Execute(c, root, args); rc != 0 {
 		// nothing stays half done: the box was rolled back (or never changed), so the configuration goes too and a second run needs no --replace
-		if exists {
-			_ = os.WriteFile(path, old, 0o640)
-		} else {
-			_ = os.Remove(path)
+		for _, p := range written {
+			if b, ok := olds[p]; ok {
+				_ = os.WriteFile(p, b, 0o640)
+			} else {
+				_ = os.Remove(p)
+			}
+		}
+		if split { // the one-file configuration that was moved aside comes back
+			legacy := existing[0]
+			if b, ok := olds[legacy]; ok {
+				_ = os.Remove(legacy + ".bak-" + c.Now().Format("20060102"))
+				_ = os.WriteFile(legacy, b, 0o640)
+			}
 		}
 		fmt.Fprintln(c.Stderr, "the takeover did not complete; the configuration this command wrote was removed again. Fix the cause above and run `dmzctl takeover` again.")
 		return rc

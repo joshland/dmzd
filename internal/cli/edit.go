@@ -83,7 +83,7 @@ type Mutation func(cfg *config.Map) (summary string, err error)
 
 // LoadConfig reads gateway.yml for editing (R-CLI-6 step 1): an empty file is {}.
 func LoadConfig(path string) (*config.Map, error) {
-	b, err := os.ReadFile(path)
+	b, err := config.ReadFile(path) // R-CFG-59: the merged document when node.yml lies beside a dmzd.yml
 	if err != nil {
 		var pe *fs.PathError
 		if errors.As(err, &pe) {
@@ -225,12 +225,18 @@ func (c *Ctx) rulesetCheck(cfg *config.Map) string {
 
 // writeConfig writes <path>.bak (the previous file, mode 0600) and then <path> (mode 0644), each atomically (R-CLI-6 step 7).
 func writeConfig(path, text string, previous []byte) error {
+	return writeConfigOpts(path, text, previous, false)
+}
+
+// writeConfigOpts is writeConfig with the say of whether node.yml may change (R-CFG-58: `dmzctl edit node` only).
+func writeConfigOpts(path, text string, previous []byte, nodeWritable bool) error {
 	if previous != nil {
 		if err := atomicWrite(path+".bak", previous, 0o600); err != nil {
 			return Errorf("cannot write %s: %s", path+".bak", strerrorOf(err))
 		}
 	}
-	if err := atomicWrite(path, []byte(text), 0o644); err != nil {
+	// R-CFG-58: with the split layout the document is cut into dmzd.yml and node.yml; a plain edit never writes node.yml.
+	if err := config.WriteFile(path, []byte(text), 0o644, config.WriteOpts{NodeWritable: nodeWritable}); err != nil {
 		return Errorf("cannot write %s: %s", path, strerrorOf(err))
 	}
 	return nil
