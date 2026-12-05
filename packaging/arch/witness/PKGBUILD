@@ -6,7 +6,7 @@
 # The version is taken from internal/version/version.go and must equal pkgver of packaging/arch/PKGBUILD (a test keeps them in step).
 
 pkgname=dmzd-witness
-pkgver=2.1.11
+pkgver=2.1.12
 pkgrel=1
 pkgdesc='dmzd lease witness: grants the shared-WAN lease to one node of an HA pair at a time'
 arch=(x86_64 aarch64 armv7h)

@@ -389,7 +389,7 @@ func TestBootstrap_QCLI12_RefusesUnsafeOrContradictoryStates(t *testing.T) {
 	}{
 		{"secret readable by others", func(n *node) { n.put("etc/dmz/ha/vrrp.secret", "abc\n", 0o644) }, nil, "must be 0600"},
 		{"secret too long", func(n *node) { n.put("etc/dmz/ha/vrrp.secret", "123456789\n", 0o600) }, nil, "1 to 8 characters"},
-		{"role does not match the config", func(n *node) {}, []string{"--role", "secondary"}, "gateway.yml says this node is primary"},
+		{"role does not match the config", func(n *node) {}, []string{"--role", "secondary"}, "the configuration says this node is primary"},
 		{"--join on a primary", func(n *node) {}, []string{"--join", "x.y.z"}, "--join is for the secondary"},
 		{"rotate on a standalone box", func(n *node) { n.put("etc/dmz/gateway.yml", example(t, "gateway-standalone"), 0o640) }, []string{"--rotate-ha-secret"}, "no HA"},
 		{"invalid config", func(n *node) { n.put("etc/dmz/gateway.yml", "hostname: x\nlan: nope\n", 0o640) }, nil, "is invalid"},
