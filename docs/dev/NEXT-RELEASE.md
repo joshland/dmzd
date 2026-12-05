@@ -257,6 +257,10 @@ What it shows:
 Step 1 (typos, root rule, short help; R-CLI-88 to 90) and the first slices of `change`, `undo`, `--stage` are built: see [COMPLETED-GOALS.md](COMPLETED-GOALS.md) (section D).
 - Next: the verb map (`change`, `undo`, the `status`/`doctor` merges, `setup`), hiding the timer- and daemon-only commands, aliases.
 
+## 15. webbs feature boxes and `dmzctl config` (owner, 2026-12-04; Q-WEB-12, decided)
+
+The spec work and the build are listed in the Actions of [Q-WEB-12](../decision/Q-WEB-12.md): a status box per feature (Zones, Routing, DNS, DHCP, Time, Management, VIP, NAT, SNAT, HA with its mode, Loki, Prometheus; IPv6 tunnels, DynDNS; Let's Encrypt when implemented) in grey, green, yellow or red, as the navigation, with the final review as the one gated exit; secrets taken and applied on the device, a hidden ssh-script page on the workstation, an env file for Terraform; and `dmzctl config backup|restore|import|export|migrate` with one unified export document, a zone-to-interface prompt on import and an error from apply for every empty referenced secret.
+
 ## NEXT-NEXT (after 2.0)
 
 Items the owner placed after NEXT; each is discussed and refined here before it gets a decision record.

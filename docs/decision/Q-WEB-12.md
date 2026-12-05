@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-12
 title: "webbs as feature boxes: a status box per feature (grey, green, yellow, red) that is also the navigation; zones on the workstation, NICs on the device; secrets stored from the device"
-status: open
+status: decided
 raised: 2026-12-04
-decided:
+decided: 2026-12-04
 decider: owner
 blocks: []
 spec: [spec/webbs.md, spec/security.md, spec/time.md, spec/acme.md, spec/ipv6.md, spec/dns-names.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-WEB-12: webbs as feature boxes
 
-Decision: Not decided. The owner's direction (feature boxes, `dmzctl config import` and `export`) is recorded below; eight points need an answer before the spec is written.
+Decision: Feature boxes replace the steps (the final review keeps its gate); a device takes secrets and applies them, a workstation gets a hidden ssh-script page, Terraform an env file; one unified export document; `dmzctl config backup|restore|import|export|migrate`.
 
 ## Question
 
@@ -81,10 +81,25 @@ Work order after the answer: the spec change (a new R-WEB for the box model, ame
 
 ## Decision
 
-Not decided.
+Owner (2026-12-04), verbatim: "q-web-12: 1: A; 2: if dmzd-webbs runs from the firewall, we take the passwords and apply them. If webbs runs from the workstation we need a page that is obscured/hidden which can be exposed, which contains scripts for adding all of the migrated secrets via ssh. If we're outputting terraform, then we need to write an env FILE which will contain the secrets we want terraform to use or something similar. ; 3: ok; 4: we need editors. DynDNS has config shape, but we might just tie LetsEncrypt to when it's actually implements; 5. The import/export document will be a single file. It will not be node and dmzd - it can be the unified document like gateway.yml. ; 6. A; 7: All referenced secrets should be expected. They may be left as errors by the admin for later input; 8: yes, three distinct commands;"
+
+Then, in a second message the same day: "We may want config [backup, restore, import, export, migrate] instead of the routing we have now."
+
+What it means (my reading):
+
+1. **The boxes are the navigation** (option A of point 1): any feature can be opened at any time; the final review (R-WEB-50) stays the single exit and refuses while a box is red. R-WEB-46 and R-WEB-49 (the four enforced steps, the fixed walk order) are amended.
+2. **Secrets, by where webbs runs.** On the firewall (the device target) webbs takes the passwords and applies them: this **replaces Q-WEB-4** for the device (a password field is allowed there; the page never elevates by itself, R-WEB-9, so the write goes through the console's sudo path or the provisioning-scoped apply of Q-WEB-11, to be settled in the spec). On the workstation (`--workstation`) it stores nothing: a hidden page (collapsed, exposed by the admin) holds the scripts that set every migrated secret over ssh. For Terraform it writes an env file with the secrets Terraform should read. R-WEB-37 and R-WEB-62 follow.
+3. **Colours as proposed** (grey off or not applicable, green valid, yellow partial or warned, red refused or in conflict).
+4. **Editors for the new features**: Time, IPv6 tunnels and DynDNS (its configuration shape exists, `ddns`, Q-DNS-13) get editors; Let's Encrypt waits until it is implemented (R-ACME-5, 8 to 10, Q-SEC-7).
+5. **One document.** `dmzctl config export` writes, and `import` reads, **a single file in the unified document format** (the gateway.yml shape), not node.yml plus dmzd.yml. Where [Q-CFG-11](Q-CFG-11.md) splits the files on the device, the importer makes the split; the export joins them.
+6. **Import binds zones to interfaces by prompt** (point 6, A), with `--zone NAME=IFACE` for scripts, and prompts for each secret.
+7. **Every referenced secret is expected**, so `dmzctl apply` refuses an empty or missing one, naming the file and the command that sets it. The admin may leave a secret as an error to enter later.
+8. **Three distinct commands, now regrouped (second message).** `dmzctl config backup`, `restore`, `import`, `export` and `migrate` replace today's top-level `dmzctl backup`, `restore` and `migrate` routing. Still open for the spec: whether the old top-level names stay as aliases for a release, and the exact `migrate` sub-form (`config migrate opnsense|pfsense`).
 
 ## Actions
 
-- [ ] Owner answers points 1 to 8.
-- [ ] Spec: `dmzctl config import` and `export` (cli.md), the empty-secret rule (validation.md, apply.md), the box model, the four colours, the HA mode names, the zone and NIC rule per target, the secret path.
-- [ ] Amend R-WEB-46, R-WEB-49 and R-WEB-37 as the answers require; DEVIATIONS only if output changes.
+- [ ] Spec (webbs.md): the box model and the four colours, the HA mode names (grey "HA", Standalone, Shared-HA, VIP-HA, Split-HA), zones with NICs on the device and without on the workstation, free navigation with the review gate; amend R-WEB-46, R-WEB-49, R-WEB-37, R-WEB-62 and mark Q-WEB-4 superseded for the device.
+- [ ] Spec (cli.md): the `dmzctl config` group (backup, restore, import, export, migrate), the single export document, the zone prompt and `--zone`, the secret prompt; the old names and their aliases.
+- [ ] Spec (validation.md, apply.md): every referenced secret file exists and is non-empty, or apply fails naming the file and the command.
+- [ ] Spec: the three secret paths (device: take and apply; workstation: the hidden ssh-script page; Terraform: the env file).
+- [ ] Build: the colour function over the validator result (table test), the boxes, the HA mode box, the zone-to-NIC editor, the import onto the editors, the Time, IPv6 tunnel and DynDNS editors, then `dmzctl config`.

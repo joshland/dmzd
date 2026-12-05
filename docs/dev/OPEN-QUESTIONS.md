@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
-| [Q-WEB-12](../decision/Q-WEB-12.md) | Open | webbs as feature boxes: a status box per feature (grey, green, yellow, red) as the navigation; zones on the workstation, NICs on the device; secrets stored from the device; `dmzctl config import` and `export` | The owner's direction is quoted in the record; eight points need an answer: boxes versus the enforced flow (Q-WEB-6), how a secret is stored from the device (Q-WEB-4), what yellow means, how far DynDNS and Let's Encrypt go, and for `dmzctl config import`/`export`: what the export carries, zone binding, the empty-secret rule, the relation to backup and migrate |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-04 | [Q-WEB-12](../decision/Q-WEB-12.md) | webbs as feature boxes (grey, green, yellow, red) as the navigation; secrets by where webbs runs; one unified export document; `dmzctl config backup\|restore\|import\|export\|migrate` | Decided (owner, point by point and a second message the same day): boxes replace the steps, the review keeps its gate; the device takes secrets and applies them, the workstation gets a hidden ssh-script page, Terraform an env file; editors for Time, IPv6 tunnels, DynDNS; Let's Encrypt when implemented; every referenced secret expected |
 | 2026-12-04 | [Q-HA-44](../decision/Q-HA-44.md) | The standby default route loops client traffic between the nodes at a takeover (NAT-less conntrack entries) | Option A (owner: "q-ha-44: A might actually fix everything. We should test A & B together."): the standby route serves only the node's own traffic, and B (a silent transit drop while not the WAN holder) is built and tested with it |
 | 2026-12-04 | [Q-HA-43](../decision/Q-HA-43.md) | The failover path runs inside keepalive-dmzd and the kernel, not in started tools | Direction (owner: "I want to shift all latency away from tools and services to the kernel and tcpstack wherever possible"): in-process netlink and raw sockets; compiled call-outs only (Go, Zig where startup matters); measure first with R-HA-48 |
 | 2026-12-04 | [Q-HA-42](../decision/Q-HA-42.md) | Commit the conntrackd cache in parallel with the WAN pivot, not after it | Option B (owner: "q-ha-42: B."): `conntrackd -c` starts before the pivot, the MASTER step waits for it before the heal (R-HA-49) |
