@@ -558,7 +558,7 @@ R-MIG-19	MIG	built	dmzctl migrate opnsense shall print, after the files, the lis
 R-MIG-20	MIG	built	Every enabled dynamic DNS entry of the export other than the HE ...	Q-DNS-11	2,TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped,TestConvert_RMIG20_Report75_PluginAccountKeepsItsZone	unit
 R-NAT-1	NAT	built	Chain prerouting (rendered only with port forwards), per port forward in order: ...		0	rig+unit
 R-NAT-2	NAT	built	The WAN address set shall be: the WAN's own address, then wan.secondary ...		0	rig+unit
-R-NAT-3	NAT	built	Chain postrouting (rendered when it has a rule) shall hold, in order: ...		0	rig+unit
+R-NAT-3	NAT	built	Chain postrouting (rendered when it has a rule) shall hold, in order: ...		0	rig+bed+unit
 R-NAT-4	NAT	built	For each VPN unit in unit order whose policy has at least ...		0	unit
 R-NAT-5	NAT	built	NAT and the VPN internet match are IPv4 only and use <wan> ...		0	none
 R-NAT-6	NAT	not built	A firewall.snat entry shall be able to ask for static ports, so ...	Q-FW-12	0	none

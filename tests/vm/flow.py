@@ -1334,6 +1334,26 @@ def v22():
         seen = isp_since(m)
         rec(f"V22.{tag}-never-private", cip not in seen and bool(seen) and seen[-1] == "203.0.113.3", f"the ISP saw {sorted(set(seen))}, last {seen[-1:]}")
         sh(frm, "systemctl start dmzd")
+
+    # part 4: no injected entry. A flow that was NATed before a pivot keeps its source port through the failover and the takeback (R-NAT-3, R-NAT-9): the
+    # ISP sees the WAN VIP with port 51820 only, and the flow's packets do not stop for long (the keepalive sends one a second).
+    def isp_ports(mark):
+        _, out = sh("v22i", f"tail -n +{mark + 1} /root/udp-server.log")
+        return out.split()
+
+    for tag, frm, to in (("failover", "v22a", "v22b"), ("takeback", "v22b", "v22a")):
+        m = isp_mark()
+        if tag == "failover":
+            rc, out = sh(frm, "dmzctl ha failover 2>&1")
+        else:
+            rc, out = sh(to, "dmzctl ha maintenance off 2>&1")   # preempt, as part 3
+        ok = wait_state(to, "MASTER")
+        time.sleep(8)
+        seen = isp_ports(m)
+        rec(f"V22.{tag}-port-kept", ok and bool(seen) and set(seen) == {"203.0.113.3:51820"},
+            f"the ISP saw {sorted(set(seen))} in {len(seen)} packets through the {tag} (want only 203.0.113.3:51820)")
+        # about 1 packet a second over ~8 s plus the move: a long stall shows as too few packets
+        rec(f"V22.{tag}-flow-continues", len(seen) >= 8, f"{len(seen)} packets in the window")
     sh("v22c", "pkill -f '[k]eepalive.py'")
     stop_("v22c", "v22b", "v22a", "v22i")
 
