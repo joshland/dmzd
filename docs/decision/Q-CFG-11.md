@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-CFG-11: node.yml and dmzd.yml, the end of schema 1, and docs/snippets
 
-Decision: Two files: node.yml (node-only settings, written at takeover) and dmzd.yml (everything else, one shared document); build order accepted; paths and the reference files still to confirm.
+Decision: node.yml (node-only, written once at takeover) and dmzd.yml (one shared document) in /etc/dmz; gateway.yml split automatically with a backup; the reference rule lifted.
 
 ## Question
 
@@ -51,8 +51,15 @@ Consequence to settle in the spec: a value that is a node-specific address insid
 
 Not yet answered (questions 2 to 5): the file paths and the fate of `gateway.yml`, who writes `node.yml`, the owner's `reference/` files, and splitting the field unit's file. Steps 3 and 4 wait on them; steps 1 and 2 do not.
 
+Owner (2026-12-05), verbatim, on questions 2 to 5: "q2: yes, all good;  q3. approved; q4. REmove the rule about the reference/examples golden/ and golden_errors and gateway.schema.json.  The rules served theri purpose and they're only confusing now.  q5. automatic with a backup approved."
+
+- **Q2:** `/etc/dmz/node.yml` and `/etc/dmz/dmzd.yml`; `gateway.yml` is read for one more release and split by `dmzctl upgrade` (with a backup), then no longer read.
+- **Q3:** only the takeover writes `node.yml`; afterwards `dmzctl edit node`; an apply never rewrites it.
+- **Q4:** the rule that made `reference/examples/`, `golden/`, `golden_errors/` and `gateway.schema.json` the owner's is removed (CLAUDE.md and AGENTS.md, 2026-12-05); the examples and goldens are rewritten to the two-file layout by dmzd's own tools, with the golden rules (a test first, produced by the harness, logged) still applying.
+- **Q5:** the field unit's `gateway.yml` is split automatically at the next apply after the upgrade, with a backup of the old file.
+
 ## Actions
 
-- [x] Question 1 and the order answered (2026-12-03). [ ] Questions 2 to 5.
+- [x] Question 1 and the order answered (2026-12-03). [x] Questions 2 to 5 (2026-12-05).
 - [ ] Step 2 now (does not wait): docs/snippets and its index.
 - [ ] Spec: config.md (the two files, the cross-file rule, the end of schema 1); `dmzctl upgrade` splits.

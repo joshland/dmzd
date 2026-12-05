@@ -28,7 +28,7 @@ The repository is public: field unit details (domains, user names, addresses, ex
 
 ### Changing the goldens (owner, 2026-11-10)
 
-- **Allowed:** files under `reference/golden/` may be edited. `reference/golden_errors/`, `reference/examples/` and `reference/gateway.schema.json` stay the owner's until the owner extends this rule.
+- **Allowed:** files under `reference/` (`golden/`, `golden_errors/`, `examples/`, `gateway.schema.json`) may be edited (owner, 2026-12-05: "Remove the rule about the reference/examples golden/ and golden_errors and gateway.schema.json. The rules served their purpose and they're only confusing now."). The rules below on how a golden is produced and logged stay.
 - **Produced, never hand-written.** A golden file is written by dmzd's own renderer from the typed model, through the golden harness, never by hand or by patching text. If no update path exists for a file, build one first (in `internal/golden`, with `make golden-update`), and say which path wrote the files.
 - **A test first.** Every golden change comes with a test that names the requirement (`TestHold_RFW6_...`) and checks the property itself (the meter is there, the port is gone), not only the bytes. The test must fail on the old output. A golden diff that no named test explains is not committed.
 - **Exactly the expected diff.** Regenerate every example. The set of changed files must be the set the change predicts, and the review says so ("18 hold files, nothing else"). Where a validator exists (`nft -c`, `kea-dhcp4 -t`, `keepalived -t`, `bird -p`), run it on the changed files and say so.

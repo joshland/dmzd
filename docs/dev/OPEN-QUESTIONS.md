@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 | Date | Id | Question | Decision |
 |---|---|---|---|
 | 2026-12-05 | [Q-CLI-21](../decision/Q-CLI-21.md) | dmzctl takeover: the admin names the WAN and the LAN, writes node.yml, disables every other network configuration source | Options 1, 2, 3 accepted (owner: "1. lan and wan can be explicit.  2. yes.  3. yes."); file paths wait on Q-CFG-11 questions 2-5 |
+| 2026-12-05 | [Q-CFG-11](../decision/Q-CFG-11.md) | node.yml and dmzd.yml, the end of schema 1, and docs/snippets | Paths /etc/dmz/node.yml and dmzd.yml; takeover is the only writer of node.yml; gateway.yml split automatically with a backup; the reference/ ownership rule removed |
 | 2026-12-04 | [Q-WEB-12](../decision/Q-WEB-12.md) | webbs as feature boxes (grey, green, yellow, red) as the navigation; secrets by where webbs runs; one unified export document; `dmzctl config backup\|restore\|import\|export\|migrate` | Decided (owner, point by point and a second message the same day): boxes replace the steps, the review keeps its gate; the device takes secrets and applies them, the workstation gets a hidden ssh-script page, Terraform an env file; editors for Time, IPv6 tunnels, DynDNS; Let's Encrypt when implemented; every referenced secret expected |
 | 2026-12-04 | [Q-HA-44](../decision/Q-HA-44.md) | The standby default route loops client traffic between the nodes at a takeover (NAT-less conntrack entries) | Option A (owner: "q-ha-44: A might actually fix everything. We should test A & B together."): the standby route serves only the node's own traffic, and B (a silent transit drop while not the WAN holder) is built and tested with it |
 | 2026-12-04 | [Q-HA-43](../decision/Q-HA-43.md) | The failover path runs inside keepalive-dmzd and the kernel, not in started tools | Direction (owner: "I want to shift all latency away from tools and services to the kernel and tcpstack wherever possible"): in-process netlink and raw sockets; compiled call-outs only (Go, Zig where startup matters); measure first with R-HA-48 |
