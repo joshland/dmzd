@@ -188,6 +188,9 @@ def wt1_reach(ctx):
     I.write_file(WIT_KEY, rigcfg.WITNESS_KEY + "\n", 0o600)
     args = f"probe --addr {WIT_ADDR}:{WIT_PORT} --pair {PAIR} --node {ctx.node}"
     rc, out = L.sh(f"{b} {args} --key-file {WIT_KEY}")
+    if rc:   # run 1244: a node that had only just taken the VIP lost its first datagram; retry once, in a new second (the replay rule drops a new boot in the same second)
+        time.sleep(1.2)
+        rc, out = L.sh(f"{b} {args} --key-file {WIT_KEY}")
     ok, detail = judge_probe(out) if rc == 0 else (False, f"exit {rc}: {out.strip()[:120]}")
     t.rec("WT1.reach.probe", "PASS" if ok else "FAIL", f"{ctx.node} -> {WIT_ADDR}:{WIT_PORT}: {detail}")
     rc, out = L.sh(f"{b} {args} --key-file {D_DIR}/other.key")
@@ -265,6 +268,7 @@ def wt8_established(ctx):
     if not witness_bin():
         t.skip("WT8.established", "no dmzd-witness binary on this node")
         return
+    time.sleep(1.2)   # run 1244: a probe in the same second as the last startup probe is a new boot with an old timestamp and is dropped (internal/witness/server.go)
     rc, out = probe_node(ctx, ctx.node)
     ok, detail = judge_mode(out, "established") if rc == 0 else (False, f"exit {rc}: {out.strip()[:100]}")
     t.rec("WT8.established", "PASS" if ok else "FAIL", f"{ctx.node}: after S and two signed probes from each node: {detail}")
