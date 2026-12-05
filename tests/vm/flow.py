@@ -126,7 +126,7 @@ def boot(name, idx=1, push=True, **kw):
         raise RuntimeError(f"{name}: the guest agent did not answer")
     if not push:
         return
-    for b in ("dmzctl", "dmzd", "dmzd-webbs"):
+    for b in ("dmzctl", "dmzd", "dmzd-webbs", "dmz-ha-guard"):
         vm.put(name, os.path.join(BIN, b), f"/usr/bin/{b}.new")
         sh(name, f"mv /usr/bin/{b}.new /usr/bin/{b} && chmod 755 /usr/bin/{b}")
     vm.put(name, os.path.join(REPO, "packaging/arch/dmz-provision-resume.service"), "/usr/lib/systemd/system/dmz-provision-resume.service")
