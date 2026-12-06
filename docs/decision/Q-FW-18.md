@@ -70,5 +70,6 @@ Option B, as the owner's words complete it:
 ## Actions
 
 - [x] Owner answers and picks option B (2026-12-03). Open: the shape of `dmzctl hold open`.
-- [ ] Spec: R-FW-6 amended (source sets, HA link, strict), R-SEC-15 unchanged; config.md `hold_strict`; takeover preflight checks the source address.
-- [ ] Renderer, validator, goldens (all hold files), tests (`TestHold_RFW6_...`), rig: boot-in-hold from a private and a public source, and strict.
+- [x] Spec: R-FW-42 (built, gap), R-FW-6 amended, config.md `hold_strict` (01cd20d6). Still open: the takeover preflight that checks the admin's source address.
+- [x] Renderer, validator, the 18 hold goldens through the harness, tests TestHold_RFW42_* (01cd20d6, 2.1.18).
+- [ ] Rig: boot-in-hold from a private and a public source, and strict.
