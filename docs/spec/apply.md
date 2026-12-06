@@ -407,7 +407,7 @@ vpn (namespaces): `wireguard-tools`, `iproute2`; sharedwan: `dhcpcd`, `iputils`.
 
 ## 12.12 Tools
 
-**R-APPLY-44** (built; SR-028) Nothing is installed as tools by the apply. dmzd is a binary and has no tools-install step; the files that units reference (`/usr/bin/dmzctl`, `/usr/bin/dmz-vpn`, `/usr/bin/dmz-ha-guard`) must exist (16-paths).
+**R-APPLY-44** (built; TestPaths_RAPPLY44_RCLI1_RenderedFilesRunInstalledBinaries; SR-028) Nothing is installed as tools by the apply. dmzd is a binary and has no tools-install step; the files that units reference (`/usr/bin/dmzctl`, `/usr/bin/dmz-vpn`, `/usr/bin/dmz-ha-guard`) must exist (16-paths).
 
 ## 12.13 Check mode and tags
 

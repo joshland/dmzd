@@ -11,7 +11,7 @@ against `--help`. No golden covers CLI output; the formats below are the contrac
 
 ## 13.1 Programs, environment, conventions
 
-**R-CLI-1** (built) Installation: the programs are installed to `/usr/bin` ([apply.md](apply.md)).
+**R-CLI-1** (built; TestPaths_RAPPLY44_RCLI1_RenderedFilesRunInstalledBinaries) Installation: the programs are installed to `/usr/bin` ([apply.md](apply.md)).
 
 **R-CLI-2** (built) Environment:
 

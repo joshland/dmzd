@@ -12,7 +12,7 @@ Related: the ruleset in [firewall.md](firewall.md); the query-log lines in [dns.
 
 **R-LOG-1** (built) In scope (on the box, from the journal and the kernel): drops (rate-limited kernel-log copy, R-LOG-2), rule counters (`dmzctl fw counters`), conntrack
 (`dmzctl conn list|top|watch|stats|kill`), conntrack accounting and timestamps in monitor mode (R-LOG-8), DHCP history from Kea's journal (R-LOG-9), DNS query history of
-logging zones (R-LOG-5 to R-LOG-7), VPN handshakes and rx/tx (`wg show`), HA state (R-LOG-10).
+logging zones (R-LOG-5 to R-LOG-7), VPN handshakes and rx/tx (`wg show`), HA state (R-LOG-10). Implemented by R-LOG-2, R-LOG-5, R-LOG-6, R-LOG-7, R-LOG-8, R-LOG-9, R-LOG-10.
 Out of scope: long-term storage, a log shipper, a conntrack-event or nflog consumer, dashboards. dmzd keeps them possible: the nflog copy of every drop goes to a
 configurable group that nothing on the box listens to (R-LOG-3), conntrack accounting can be switched on, chain and set names are stable, and log lines are `key=value` with
 fixed tags (`dmz-drop:`, `dmz-dns`, `dmz-ha`) a shipper can select on. Implemented by R-LOG-2 to R-LOG-10.
@@ -105,7 +105,7 @@ reads dnsdist's `dumpStats()` and `kresctl metrics`.
 
 ## 14.5 Outside dmzd: Alloy and Loki
 
-**R-LOG-11** (built, gap; earlier status: built as an operator tool; not part of the contract) Shipping logs off the box is outside dmzd: dmzd installs no shipper and renders no shipper
+**R-LOG-11** (built, gap; a rig tool, checked by tests/test_alloy_add.py; earlier status: built as an operator tool; not part of the contract) Shipping logs off the box is outside dmzd: dmzd installs no shipper and renders no shipper
 configuration. `tools/alloy-add.sh` is an operator tool for the **test rig** only: run on a rig node, it adds a managed block (between `// BEGIN dmz-rig` and `// END dmz-rig`,
 its own file `dmz-rig.alloy` in a configuration directory) to Grafana Alloy's configuration that ships the whole systemd journal (kernel lines, so `dmz-drop:`, included) and
 the rig's own log files to the rig's Loki (default `http://10.77.1.250:3100`) with the labels `rig="dmz"`, `host`, `role` (`dut` | `client` | `wan`), `job`, `unit`, `level`;

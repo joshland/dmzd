@@ -37,6 +37,21 @@ def read(path):
         return fh.read()
 
 
+def implemented_by(defs):
+    """Requirements whose paragraph says "Implemented by R-..." and every id it names there is defined: their evidence is those requirements' (the same
+    rule as tools/gen-index.py --audit)."""
+    out = set()
+    for path in spec_files():
+        for para in read(path).split("\n\n"):
+            m = re.match(r"\*\*(R-[A-Z0-9]+-\d+)\*\*", para)
+            via = re.search(r"Implemented by (R-[^.]*)\.", para)
+            if m and via:
+                ids = re.findall(r"R-[A-Z0-9]+-\d+", via.group(1))
+                if ids and all(i in defs for i in ids):
+                    out.add(m.group(1))
+    return out
+
+
 def spec_files():
     out = []
     for sub in ("spec", "contracts"):
@@ -215,7 +230,8 @@ def main():
             if not os.path.exists(target):
                 errors.append("%s: link %s does not exist" % (name, link))
     meta = definition_meta()
-    noevidence = sorted(i for i in defs if defs[i] in ("built", "built, gap") and i not in cites
+    carried = implemented_by(defs)
+    noevidence = sorted(i for i in defs if defs[i] in ("built", "built, gap") and i not in cites and i not in carried
                         and not re.search(r"Test[A-Z]|\brig\b|golden", meta.get(i, "")))
     # Evidence that names a file which is not in the repository, and `built` whose own status says it is pending or untested.
     missing, doubtful = [], []
