@@ -10,6 +10,8 @@
 //   - its original source is in the networks the `lan -> wan` NAT rule translates (model.LanNatNets, the lan_nets set);
 //   - its original destination is not in them;
 //   - its reply destination equals its original source (no source NAT) and its reply source equals its original destination (no destination NAT);
+//   - its original destination is not in a network the configuration routes through a VPN tunnel (every peer's address and prefixes, Scope.Routed): at a
+//     ruleset load or a takeover the tunnel's route may not be back yet, and the momentary route would name the WAN (report-99);
 //   - the kernel routes its original destination out of the WAN interface (`ip -j route get <dst>`): a LAN host's flow to a VPN peer, to a network behind a
 //     LAN router or to the box itself is routed without NAT on purpose and is never selected, and on a shared-WAN standby, which has no WAN device, nothing is.
 //
@@ -44,8 +46,9 @@ const (
 
 // Scope is what the selection considers: the WAN device and the networks the NAT rule translates.
 type Scope struct {
-	Wan  string
-	Nets []netip.Prefix
+	Wan    string
+	Nets   []netip.Prefix
+	Routed []netip.Prefix // the IPv4 networks the configuration routes through a VPN tunnel: never selected, whatever the route says (report-99)
 }
 
 // ScopeOf is the scope of a model; ok is false when no `lan -> wan` NAT rule exists (no zone may reach the WAN), so there is nothing to heal.
@@ -54,7 +57,22 @@ func ScopeOf(m *model.Model) (Scope, bool) {
 	if len(nets) == 0 {
 		return Scope{}, false
 	}
-	return Scope{Wan: m.Wan.Name, Nets: nets}, true
+	var routed []netip.Prefix
+	for _, t := range m.Tunnels() {
+		for _, p := range t.Peers {
+			routed = append(routed, model.Nets4(p.Networks())...)
+		}
+	}
+	return Scope{Wan: m.Wan.Name, Nets: nets, Routed: routed}, true
+}
+
+func (s Scope) routed(a netip.Addr) bool {
+	for _, p := range s.Routed {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s Scope) in(a netip.Addr) bool {
@@ -177,7 +195,7 @@ func Candidates(out string, s Scope) []Flow {
 		if err1 != nil || err2 != nil || err3 != nil || err4 != nil || !src.Is4() || !dst.Is4() {
 			continue
 		}
-		if !s.in(src) || s.in(dst) || rdst != src || rsrc != dst {
+		if !s.in(src) || s.in(dst) || s.routed(dst) || rdst != src || rsrc != dst {
 			continue
 		}
 		if !forwardable(dst) { // a multicast, broadcast or link-local destination never goes out of the WAN, whatever `ip route get` says (the default route)

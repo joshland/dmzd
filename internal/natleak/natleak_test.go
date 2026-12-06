@@ -6,11 +6,15 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 // A `conntrack -L -o extended` table of a box with lan_nets 10.20.0.0/24 and 10.30.0.0/24, WAN wan0 203.0.113.2, a WireGuard tunnel to 10.99.0.0/24.
@@ -262,5 +266,54 @@ func TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal(t *testing.T) {
 				t.Errorf("%s: %d candidates, want %d: %v", tc.dst, len(got), tc.want, got)
 			}
 		})
+	}
+}
+
+// report-99: a flow to a network the configuration routes through a VPN tunnel (a site peer's prefixes, a peer's address) is without NAT on purpose; at a
+// ruleset load or a takeover the tunnel route may not be back yet and `ip route get` names the WAN, so the selection excludes those networks by
+// configuration, not by the momentary route.
+func TestCandidates_RNAT9_NeverAConfiguredTunnelNetwork(t *testing.T) {
+	s := Scope{Wan: "wan0", Nets: []netip.Prefix{netip.MustParsePrefix("10.50.17.0/24")}, Routed: []netip.Prefix{netip.MustParsePrefix("10.200.17.0/24"), netip.MustParsePrefix("10.99.0.2/32")}}
+	line := func(dst string) string {
+		return "ipv4     2 udp      17 29 src=10.50.17.21 dst=" + dst + " sport=34871 dport=2112 src=" + dst + " dst=10.50.17.21 sport=2112 dport=34871 mark=0 use=1\n"
+	}
+	for _, tc := range []struct {
+		dst  string
+		want int
+	}{
+		{"10.200.17.21", 0}, {"10.99.0.2", 0}, // behind a site peer, a peer's own address
+		{"10.100.17.21", 1}, {"198.51.100.7", 1}, // not configured: still judged by the route
+	} {
+		t.Run(tc.dst, func(t *testing.T) {
+			if got := Candidates(line(tc.dst), s); len(got) != tc.want {
+				t.Errorf("%s: %d candidates, want %d", tc.dst, len(got), tc.want)
+			}
+		})
+	}
+}
+
+// report-99: ScopeOf carries every configured tunnel peer's networks (gateway-ha-vpn: a site peer with remote_prefixes 192.168.50.0/24).
+func TestScopeOf_RNAT9_RoutedHoldsTheTunnelPeersNetworks(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := ScopeOf(m)
+	if !ok {
+		t.Fatal("the example has a lan -> wan NAT rule")
+	}
+	if !s.routed(netip.MustParseAddr("192.168.50.7")) {
+		t.Errorf("192.168.50.0/24 (a site peer's remote prefix) is not in Routed: %v", s.Routed)
+	}
+	if s.routed(netip.MustParseAddr("198.51.100.7")) {
+		t.Errorf("an internet address is in Routed: %v", s.Routed)
 	}
 }

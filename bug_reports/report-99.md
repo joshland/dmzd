@@ -1,6 +1,6 @@
 # report-99: at a VIP-pair takeover nat-heal deletes the committed entries of tunnel flows before the tunnel routes are back, and their next packet is masqueraded out of the WAN
 
-- **Status:** open (suspected; the evidence is the rig journal below, the reproduction is rig run 1260, phase F, pending)
+- **Status:** fixed in 2.1.17 for the heal (the configured tunnel networks are never selected, R-NAT-9); open: a flow's *new* entry made while the tunnel route is missing is still masqueraded (step 3), rig check pending
 - **Found:** 2026-12-05, decision audit, while checking the claim in Q-HA-44 that "the VRRP-MASTER heal fired on rig-1 (VIP-HA, which has no standby route)"
 - **Area:** HA notify (`notify.sh`, the MASTER step), NAT heal (`internal/natleak`, R-NAT-9), site-to-site VPN and BIRD on a pair
 - **Requirements:** R-NAT-9 (the heal and its selection), R-HA-49 (the commit beside the pivot), R-VPN (the s2s namespace on a pair), R-NAT-3
@@ -46,7 +46,23 @@ tunnel is coming up.
 Rig phase F (`rig-failover-suite.yml`, run 1260): irtt voice and game streams between the three rigs' clients across a manual failover; then on the new
 master `conntrack -L -p udp --dport 2112` (a NATed reply tuple is the fault) and the nat-heal lines in Loki.
 
-## Fix candidates (a decision record after the reproduction)
+## Reproduced (rig run 1260, 2026-12-05)
+
+The heal fired at a **ruleset load**, not only at a takeover, and on the single node too:
+
+    01:46:37 rig2-host  nat-heal (ruleset load): deleted 6: udp 10.200.17.21:57421 -> 10.50.17.21:2112, udp ... -> 10.100.17.21:2112, tcp ...
+    01:46:54 rig1-hostb nat-heal (ruleset load): deleted 6: tcp 10.50.17.21:36124 -> 10.200.17.21:5201, udp ... -> 10.200.17.21:2112, ...
+
+An apply re-creates the site tunnels' routes after the ruleset load, and the heal runs in between. The window is every apply, not only a takeover.
+
+## Fix (2.1.17)
+
+`natleak.Scope.Routed` holds the IPv4 networks of every configured tunnel peer (its address and prefixes); `Candidates` never selects a destination in
+them (TestCandidates_RNAT9_NeverAConfiguredTunnelNetwork, TestScopeOf_RNAT9_RoutedHoldsTheTunnelPeersNetworks). BGP-learned prefixes over a tunnel
+are not in the configuration and stay judged by the route. Still open, step 3: a packet of a tunnel flow with no entry in that window takes the default
+route and is masqueraded; the masquerade rule could exclude the tunnel networks (a decision if it is needed after the rig check).
+
+## Fix candidates (as first written)
 
 - the heal does not select an entry whose destination is a network the configuration routes without NAT (the tunnel peers' allowed networks, routed
   networks, BIRD-learned prefixes), whatever the momentary route says;
