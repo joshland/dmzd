@@ -31,6 +31,7 @@ func fakeBox() *apply.FakeRunner {
 	// the chain as nft lists it: an unrelated rule (handle 12) and ours (handle 77); only ours may ever be deleted
 	r.On(`^nft -a list chain inet dmz input`, apply.Result{Stdout: "table inet dmz {\n\tchain input {\n\t\ttcp dport 22 accept # handle 12\n\t\tiifname \"lan0\" ip saddr 10.9.0.0/24 tcp dport 8444 accept comment \"dmzd-provision\" # handle 77\n\t}\n}\n"})
 	r.On(`ssh-keygen -lf`, apply.Result{Stdout: "256 SHA256:abc root@box (ED25519)\n"})
+	r.On(`^/usr/bin/dmzd-webbs -h`, apply.Result{Code: 2, Stderr: "Usage of dmzd-webbs:\n  -apply-api string\n    \tthe provisioning listener\n"})
 	return r
 }
 
@@ -474,5 +475,24 @@ func TestProvisionStart_RSEC48_WebbsTokenIsACredentialOnly(t *testing.T) {
 		if _, err := os.Stat(p); err == nil {
 			t.Errorf("%s remains after off", p)
 		}
+	}
+}
+
+// TestProvisionStart_RSEC48_OlderWebbsStartsWithoutTheApplyAPI: a dmzd-webbs that does not list --apply-api (released before it, R-WEB-27) is started
+// without the flag, so it runs, and the admin is told the page cannot apply (rig run 1328: the old webbs refused the flag and did not start).
+func TestProvisionStart_RSEC48_OlderWebbsStartsWithoutTheApplyAPI(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	run.On(`^/usr/bin/dmzd-webbs -h`, apply.Result{Code: 2, Stderr: "Usage of dmzd-webbs:\n  -listen string\n    \tADDR:PORT\n"})
+	rc, out, e := runIt(t, root, run, now, "start", "--address", "10.9.0.5")
+	if rc != 0 {
+		t.Fatal(e)
+	}
+	units := run.Ran("systemd-run --unit=dmz-webbs")
+	if len(units) != 1 || strings.Contains(units[0], "--apply-api") {
+		t.Fatalf("the unit passes --apply-api to a webbs that does not know it: %v", units)
+	}
+	if !strings.Contains(out, "cannot apply from the page") {
+		t.Errorf("no note: %q", out)
 	}
 }

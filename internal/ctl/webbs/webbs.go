@@ -136,7 +136,11 @@ func OnWith(c *cli.Ctx, listen string, dur time.Duration, o Opts) int {
 	}
 	argv = append(argv, "/usr/bin/dmzd-webbs", "--listen", listen, "--out", stateDir)
 	if o.APIURL != "" {
-		argv = append(argv, "--apply-api", o.APIURL)
+		if knowsFlag(c, "apply-api") {
+			argv = append(argv, "--apply-api", o.APIURL)
+		} else { // R-SEC-48, R-WEB-27: a dmzd-webbs older than this dmzctl does not know the flag and would refuse to start (rig run 1328)
+			c.Printf("note: the installed dmzd-webbs cannot apply from the page (it is older than dmzctl); update it to apply from the review, or save the file and apply it at the console.\n")
+		}
 	}
 	if !net.ParseIP(host).IsLoopback() {
 		argv = append(argv, "--network")
@@ -151,6 +155,12 @@ func OnWith(c *cli.Ctx, listen string, dur time.Duration, o Opts) int {
 		c.Printf("Warning: a network address: anyone who can reach %s can try the one-time code.\n", listen)
 	}
 	return 0
+}
+
+// knowsFlag: the installed dmzd-webbs lists the flag in its usage (`-h`).
+func knowsFlag(c *cli.Ctx, name string) bool {
+	r := c.ExecRaw(0, apply.Cmd{Argv: []string{"/usr/bin/dmzd-webbs", "-h"}})
+	return strings.Contains(r.Stdout+r.Stderr, "-"+name+" ")
 }
 
 func dirOf(p string) string {
