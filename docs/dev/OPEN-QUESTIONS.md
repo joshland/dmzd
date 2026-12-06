@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-45](../decision/Q-HA-45.md) | open | A failed tunnel-key pull stays a doctor defect after the backup holds every key (report-100): when does AL-HA-16 for keys clear? | A choice of A to D; C recommended |
 
 ## Work lists that are not decisions
 
