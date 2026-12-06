@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // TestFeatures_RWEB67_ColumnOnEveryPageAndAnyFeatureAnyTime: once there is a draft, the session's pages carry the box column with a link per box; any
@@ -167,5 +169,63 @@ func TestFeatures_RWEB67_ReviewRefusesWhileABoxIsRed(t *testing.T) {
 	}
 	if f.s.savedOK {
 		t.Error("a draft was written")
+	}
+}
+
+// TestFeatures_RWEB70_BindZonesToNICsOnTheDevice: on the device the Zones page lists every zone with this machine's NICs; an unbound LAN is yellow and
+// binding it turns Zones green; a MAC that is not on the machine is refused; the workstation has no binding.
+func TestFeatures_RWEB70_BindZonesToNICsOnTheDevice(t *testing.T) {
+	sys := t.TempDir()
+	fakeNIC(t, sys, "enp1s0", "52:54:00:00:00:01", "1", "up", true)
+	fakeNIC(t, sys, "enp2s0", "52:54:00:00:00:02", "0", "down", true)
+	s, err := New(Options{Listen: "127.0.0.1:8444", OutDir: t.TempDir(), StateDir: t.TempDir(), Code: "testcode", SysRoot: sys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &flow{t: t, s: s, h: s.routes()}
+	f.login("testcode")
+	doc, err := parseTree(deviceYAML(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zoneEntries(doc.Content[0], func(_ string, n *yaml.Node) {
+		if i, _ := mapGet(n, "match"); i >= 0 {
+			n.Content = append(n.Content[:i], n.Content[i+2:]...)
+		}
+	})
+	if s.edit.YAML, err = yamlText(doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := zoneBindings(s.edit.YAML); len(got) != 2 || got[1].MAC != "" {
+		t.Fatalf("bindings %+v", got)
+	}
+	if c := colours(s.boxes())["zones"]; c != Yellow {
+		t.Fatalf("an unbound zone: %s", c)
+	}
+	s.opt.Workstation = true
+	if c := colours(s.boxes())["zones"]; c != Green {
+		t.Fatalf("an unbound zone on the workstation: %s", c)
+	}
+	s.opt.Workstation = false
+	page := f.do(http.MethodGet, "/feature/zones", nil, nil).Body.String()
+	if !strings.Contains(page, `name="nic.lan"`) || !strings.Contains(page, "enp2s0 · 52:54:00:00:00:02 · no link") {
+		t.Fatalf("no binding table:\n%s", text(page))
+	}
+	if rec := f.do(http.MethodPost, "/feature/zones/nics", url.Values{"nic.lan": {"aa:aa:aa:aa:aa:aa"}}, nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("a NIC not on the machine: %d", rec.Code)
+	}
+	rec := f.do(http.MethodPost, "/feature/zones/nics", url.Values{"nic.wan": {"52:54:00:00:00:01"}, "nic.lan": {"52:54:00:00:00:02"}}, nil)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("bind: %d %s", rec.Code, text(rec.Body.String()))
+	}
+	if got := zoneBindings(s.edit.YAML); got[0].MAC != "52:54:00:00:00:01" || got[1].MAC != "52:54:00:00:00:02" {
+		t.Errorf("after binding: %+v", got)
+	}
+	if c := colours(s.boxes())["zones"]; c != Green {
+		t.Errorf("all bound: %s (%v)", c, Validate([]byte(s.edit.YAML)))
+	}
+	s.opt.Workstation = true
+	if rec := f.do(http.MethodPost, "/feature/zones/nics", url.Values{"nic.lan": {"52:54:00:00:00:02"}}, nil); rec.Code != http.StatusConflict {
+		t.Errorf("the workstation binds nothing: %d", rec.Code)
 	}
 }

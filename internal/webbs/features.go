@@ -101,7 +101,12 @@ func Boxes(in BoxInput) []Box {
 			byBox[id] = append(byBox[id], text)
 		}
 	}
+	unbound := 0
 	for _, e := range in.Errors {
+		if unboundZone(e) { // R-WEB-70: a zone without its NIC is not refused, it is still to bind (and nothing to do on the workstation)
+			unbound++
+			continue
+		}
 		path, _, _ := strings.Cut(e, ": ")
 		add(path, e)
 	}
@@ -137,6 +142,8 @@ func Boxes(in BoxInput) []Box {
 			}
 		case len(soft[f.ID]) > 0:
 			b.Colour, b.Items, b.Reason = Yellow, soft[f.ID], "valid; "+count(len(soft[f.ID]), "item")+" to look at"
+		case f.ID == "zones" && unbound > 0 && !in.Workstation:
+			b.Colour, b.Reason = Yellow, count(unbound, "zone")+" without a NIC: bind them below"
 		default:
 			if r := partial(f.ID, in); r != "" {
 				b.Colour, b.Reason = Yellow, r
@@ -153,12 +160,21 @@ func Boxes(in BoxInput) []Box {
 func Unowned(errs []string) []string {
 	var out []string
 	for _, e := range errs {
+		if unboundZone(e) {
+			continue
+		}
 		path, _, _ := strings.Cut(e, ": ")
 		if len(owners(path)) == 0 {
 			out = append(out, e)
 		}
 	}
 	return out
+}
+
+// unboundZone is the validator's "no NIC" error of a zone or the WAN (wan.match, lan.match, lan[1].match: required).
+func unboundZone(e string) bool {
+	path, text, _ := strings.Cut(e, ": ")
+	return strings.HasPrefix(text, "required") && (normPath(path) == "wan.match" || normPath(path) == "lan.match")
 }
 
 // owners are the boxes that own a key path: the boxes whose key is the longest prefix of it (lan.dhcp.range is DHCP's, not Zones').

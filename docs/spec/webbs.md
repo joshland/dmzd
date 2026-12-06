@@ -309,8 +309,8 @@ device) a zone has no NIC; **green**: on, valid and nothing open. A validator er
 (`ha.wan.shared`), **VIP-HA** (`ha.enabled` without a shared WAN) or **Split-HA** (offered, refused as not built: [SPLIT-HA.md](../dev/SPLIT-HA.md)). A document
 read from an import or a draft names its mode from these keys. Changing the mode changes which boxes apply (VIP is grey in Standalone).
 
-**R-WEB-70** (built, gap; TestBoxes_RWEB68_Colours; Q-WEB-12. **Built:** a zone without a NIC is yellow on the device and not on the workstation. **Gap:** the zone-to-NIC editor) **Zones and NICs.** On the device a zone is bound to one of the machine's NICs (R-WEB-12, the list with name, MAC and link),
-and an unbound zone makes the Zones box yellow. On the workstation (`--workstation`, R-WEB-56) a zone has no NIC, the box never asks for one, and the
+**R-WEB-70** (built; TestBoxes_RWEB68_Colours, TestFeatures_RWEB70_BindZonesToNICsOnTheDevice; Q-WEB-12. The Zones page on the device has a table of the zones and the WAN, each with a pick of this machine's NICs (name, MAC, link) that sets its `match: {mac}` in the draft; a zone on a `link` is shown and not offered; a MAC not on the machine is refused; the workstation has no table and its POST is refused) **Zones and NICs.** On the device a zone is bound to one of the machine's NICs (R-WEB-12, the list with name, MAC and link),
+and an unbound zone makes the Zones box yellow: the validator's `<zone>.match: required` is read as "to bind", not as a refusal, and on the workstation it colours nothing. The review still needs every zone bound on the device, because it saves only a valid file. On the workstation (`--workstation`, R-WEB-56) a zone has no NIC, the box never asks for one, and the
 binding is made on the device by `dmzctl config import` (R-CLI-104).
 
 **R-WEB-71** (planned; Q-WEB-12 point 2; amends R-WEB-37 and R-WEB-62, replaces Q-WEB-4 on the device) **Secrets by where webbs runs.** On the **device**

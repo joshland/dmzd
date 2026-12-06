@@ -172,6 +172,8 @@ func haModes(current string) []modeView {
 }
 
 type featurePage struct {
+	Zones     []zoneBind // R-WEB-70: the Zones box on the device
+	NICs      []NIC
 	CanTurnOn bool       // R-WEB-72: the box is grey and the feature has a starting section
 	TurnOnWhy string     // what the starting section holds
 	Modes     []modeView // the HA box only
@@ -200,6 +202,9 @@ func (s *Server) featurePage(f Feature) featurePage {
 	if strings.TrimSpace(text) == "" {
 		p.Empty = true
 		return p
+	}
+	if f.ID == "zones" && !s.opt.Workstation {
+		p.Zones, p.NICs = zoneBindings(text), s.nicsNow()
 	}
 	if st, ok := starters[f.ID]; ok && p.Box.Colour == Grey {
 		p.CanTurnOn, p.TurnOnWhy = true, st.note
@@ -269,6 +274,10 @@ const featureTmpl = `
 {{range .Notes}}<p class="bad">{{.}}</p>{{end}}
 {{if .Modes}}<h3>Mode</h3><p class="fmodes">{{range .Modes}}{{if .Why}}<span class="fmode fmode--off" title="{{.Why}}">{{.Name}} <small>{{.Why}}</small></span>{{else}}<a class="fmode{{if .Current}} fmode--on{{end}}" href="{{.Href}}">{{.Name}}</a>{{end}} {{end}}</p>
 <p class="mut">A mode opens the device form on that style; the boxes follow when the draft is checked there.</p>{{end}}
+{{if and .Zones .NICs}}<h3>Each zone on a NIC of this machine</h3>
+<form method="post" action="/feature/zones/nics"><table><thead><tr><th>Zone</th><th>NIC</th></tr></thead><tbody>
+{{$nics := .NICs}}{{range .Zones}}<tr><td>{{.Name}}</td><td>{{if .Link}}<span class="mut">on the link {{.Link}}</span>{{else}}<select name="nic.{{.Key}}" aria-label="NIC for {{.Name}}"><option value="">{{if .MAC}}(keep){{else}}choose a NIC{{end}}</option>{{$cur := .MAC}}{{range $nics}}<option value="{{.MAC}}"{{if eq .MAC $cur}} selected{{end}}>{{.Name}} · {{.MAC}} · {{if .Carrier}}link{{else}}no link{{end}}</option>{{end}}</select>{{end}}</td></tr>
+{{end}}</tbody></table><p><button type="submit" class="p">Bind</button></p></form>{{end}}
 {{if .Box.Items}}<ul class="fitems">{{range .Box.Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Empty}}<p>There is no draft yet. <a href="/">Start with the device</a>, or <a href="/import">import an OPNsense or pfSense config</a>.</p>
 {{else if .CanTurnOn}}<form method="post" action="/feature/{{.Box.ID}}/on"><p><button type="submit" class="p">Turn on</button> <span class="mut">{{.TurnOnWhy}}</span></p></form>
