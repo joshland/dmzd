@@ -320,6 +320,8 @@ func messagesBySection(msgs []string, secs []string) map[string][]string {
 type secWriter struct {
 	b    strings.Builder
 	file string
+	// keep, when set, says which keys below a section are shown ("lan/0/dhcp"); a feature page shows only its own (R-WEB-67)
+	keep func(path string) bool
 }
 
 func esc(s string) string { return html.EscapeString(s) }
@@ -339,7 +341,11 @@ func (w *secWriter) node(n *yaml.Node, path string) {
 			fmt.Fprintf(&w.b, `<fieldset class="sub"><legend>%s</legend>`, esc(w.label(path)))
 		}
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			w.node(n.Content[i+1], path+"/"+n.Content[i].Value)
+			child := path + "/" + n.Content[i].Value
+			if w.keep != nil && !w.keep(child) {
+				continue
+			}
+			w.node(n.Content[i+1], child)
 		}
 		if path != "" && strings.Contains(path, "/") {
 			w.b.WriteString(`</fieldset>`)
@@ -404,6 +410,11 @@ func sectionsHTML(text, file string, msgs []string) template.HTML {
 
 // sectionsHTMLOnly is sectionsHTML for the sections whose key keep accepts (nil: all), for one area of the walk (R-WEB-49).
 func sectionsHTMLOnly(text, file string, msgs []string, keep func(string) bool) template.HTML {
+	return sectionsHTMLKeys(text, file, msgs, keep, nil)
+}
+
+// sectionsHTMLKeys is sectionsHTMLOnly with a filter of the keys below each section (nil: all); the section as text stays whole.
+func sectionsHTMLKeys(text, file string, msgs []string, keep func(string) bool, keepPath func(string) bool) template.HTML {
 	doc, err := parseTree(text)
 	if err != nil {
 		return ""
@@ -411,7 +422,7 @@ func sectionsHTMLOnly(text, file string, msgs []string, keep func(string) bool) 
 	secs := sectionsOf(doc)
 	by := messagesBySection(msgs, secs)
 	root := doc.Content[0]
-	w := &secWriter{file: file}
+	w := &secWriter{file: file, keep: keepPath}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		key, val := root.Content[i].Value, root.Content[i+1]
 		if keep != nil && !keep(key) {

@@ -123,6 +123,34 @@ func featureSections(f Feature) func(string) bool {
 	return func(k string) bool { return set[k] }
 }
 
+// featureKeeps says which keys below a section a feature's page shows: the keys it owns (the longest owner, so Zones does not show lan.dhcp), the
+// way down to them, and a zone's name, so each zone is recognisable.
+func featureKeeps(f Feature) func(string) bool {
+	return func(path string) bool {
+		var segs []string
+		for _, s := range strings.Split(path, "/") {
+			if s != "" && strings.Trim(s, "0123456789") != "" {
+				segs = append(segs, s)
+			}
+		}
+		p := strings.Join(segs, ".")
+		if p == "lan.name" {
+			return true
+		}
+		for _, k := range f.Keys {
+			if strings.HasPrefix(k, p+".") { // on the way down to an owned key
+				return true
+			}
+		}
+		for _, id := range owners(p) {
+			if id == f.ID {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 type featurePage struct {
 	Box      Box
 	Sections template.HTML
@@ -144,7 +172,7 @@ func (s *Server) featurePage(f Feature) featurePage {
 		return p
 	}
 	if len(f.Keys) > 0 {
-		p.Sections = sectionsHTMLOnly(text, fileMine, Validate([]byte(text)), featureSections(f))
+		p.Sections = sectionsHTMLKeys(text, fileMine, Validate([]byte(text)), featureSections(f), featureKeeps(f))
 	}
 	return p
 }
@@ -218,15 +246,23 @@ const featureTmpl = `
 {{template "footw"}}{{end}}
 `
 
+// featureCSS uses only the design system's tokens (ui/tokens.css): square, a status band on the left (dz-go, dz-alert, dz-signal as a fill, dz-rule), the
+// status word in dz-go or dz-alert, grey in dz-ink-2.
 const featureCSS = `
-.fbox-col{position:fixed;right:12px;top:72px;width:190px;display:flex;flex-direction:column;gap:6px;z-index:5;max-height:calc(100vh - 90px);overflow:auto}
-.fbox{display:block;border-radius:6px;padding:6px 9px;text-decoration:none;border:1px solid transparent;color:inherit;background:var(--surface-2,#eee)}
+.fbox-col{position:fixed;right:var(--space-4);top:72px;width:200px;display:flex;flex-direction:column;gap:var(--space-2);z-index:5;max-height:calc(100vh - 90px);overflow:auto}
+.fbox{display:block;border-radius:var(--radius-0);padding:var(--space-2) var(--space-3);text-decoration:none;color:var(--dz-ink);background:var(--dz-panel);border-left:6px solid var(--dz-rule)}
+.fbox:hover,.fbox:focus-visible{background:var(--dz-panel-2)}
 .fbox__name{display:block;font-weight:600}
-.fbox__why{display:block;font-size:.8em;opacity:.8}
-.fbox--grey{border-color:#9aa0a6;color:#5f6368}
-.fbox--green{border-color:#1e8e3e;background:#e6f4ea}
-.fbox--yellow{border-color:#f9ab00;background:#fef7e0}
-.fbox--red{border-color:#d93025;background:#fce8e6}
-.fbox-dot{font-size:.6em;padding:2px 6px;border-radius:4px;vertical-align:middle;border:1px solid}
-body:has(.fbox-col) main{margin-right:220px}
+.fbox__why{display:block;font-size:.8em;color:var(--dz-ink-2)}
+.fbox--grey{background:var(--dz-panel-2);color:var(--dz-ink-2)}
+.fbox--green{border-left-color:var(--dz-go)}
+.fbox--green .fbox__why{color:var(--dz-go)}
+.fbox--yellow{border-left-color:var(--dz-signal)}
+.fbox--red{border-left-color:var(--dz-alert)}
+.fbox--red .fbox__why{color:var(--dz-alert)}
+.fbox-dot{font-size:.55em;padding:2px 8px;border-radius:var(--radius-0);vertical-align:middle;background:var(--dz-panel);border-left:6px solid var(--dz-rule)}
+.fbox-dot.fbox--green{border-left-color:var(--dz-go);color:var(--dz-go)}
+.fbox-dot.fbox--red{border-left-color:var(--dz-alert);color:var(--dz-alert)}
+.fbox-dot.fbox--yellow{border-left-color:var(--dz-signal)}
+body:has(.fbox-col) main{margin-right:236px}
 `

@@ -77,3 +77,24 @@ func TestFeatures_RWEB67_SaveChangesTheDraftAndTheColour(t *testing.T) {
 		t.Errorf("after a bad range: dhcp %s zones %s", cs["dhcp"], cs["zones"])
 	}
 }
+
+// TestFeatures_RWEB67_APageShowsOnlyItsKeys: the DHCP page shows lan's dhcp fields and the zone's name, not its address or match; the Zones page shows the
+// address and not dhcp.
+func TestFeatures_RWEB67_APageShowsOnlyItsKeys(t *testing.T) {
+	f := newEnforced(t)
+	f.deviceDone()
+	dhcp := f.do(http.MethodGet, "/feature/dhcp", nil, nil).Body.String()
+	zones := f.do(http.MethodGet, "/feature/zones", nil, nil).Body.String()
+	for _, c := range []struct {
+		page, field string
+		want        bool
+	}{
+		{dhcp, `name="f.m.lan/dhcp/range"`, true}, {dhcp, `name="f.m.lan/name"`, true},
+		{dhcp, `name="f.m.lan/address"`, false}, {dhcp, `name="f.m.lan/match/mac"`, false},
+		{zones, `name="f.m.lan/address"`, true}, {zones, `name="f.m.lan/dhcp/range"`, false},
+	} {
+		if strings.Contains(c.page, c.field) != c.want {
+			t.Errorf("%s shown = %v, want %v", c.field, !c.want, c.want)
+		}
+	}
+}

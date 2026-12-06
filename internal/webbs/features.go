@@ -3,6 +3,7 @@
 package webbs
 
 import (
+	"strconv"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
@@ -130,12 +131,12 @@ func Boxes(in BoxInput) []Box {
 			b.Colour, b.Reason = Grey, why
 		case len(hard) > 0:
 			b.Colour, b.Items = Red, hard
-			b.Reason = "the validator refuses it"
+			b.Reason = count(len(hard), "problem")
 			if conflicts[f.ID] {
 				b.Reason = "a conflict with the device is open"
 			}
 		case len(soft[f.ID]) > 0:
-			b.Colour, b.Items, b.Reason = Yellow, soft[f.ID], "valid, with items to look at"
+			b.Colour, b.Items, b.Reason = Yellow, soft[f.ID], "valid; "+count(len(soft[f.ID]), "item")+" to look at"
 		default:
 			if r := partial(f.ID, in); r != "" {
 				b.Colour, b.Reason = Yellow, r
@@ -328,6 +329,13 @@ func present(doc any, path string) bool {
 		return v != ""
 	}
 	return true
+}
+
+func count(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
 }
 
 func truthy(v any) bool { b, _ := v.(bool); return b }
