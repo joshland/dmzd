@@ -12,6 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | 2026-12-06 | [Q-HA-47](../decision/Q-HA-47.md) | Failover time: commit the conntrack entries on a VIP pair, or keep none to commit; promote at once when the guard knows the peer is dead | 1A/1B/1C and 2A/2B/2C; recommended 1B and 2B, bed then rig first |
+| 2026-12-06 | [Q-SEC-8](../decision/Q-SEC-8.md) | May the provisioning webbs token write secrets on the device, so the page takes them (Q-WEB-12)? | A (that one path, on the provisioning listener, for referenced keys) / B (console, as now) / C (an admin token); recommended A |
 
 ## Work lists that are not decisions
 
