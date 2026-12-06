@@ -455,3 +455,25 @@ func TestReserve_RCLI6_RCLI23(t *testing.T) {
 		t.Error("dry run wrote")
 	}
 }
+
+// TestReserve_RCLI106_ListForm: on a lan: list, reserve without --zone names the zones and the flag and writes nothing; with --zone the reservation
+// goes into that zone (the field box's list was refused with "the mapping form of lan: only", NEXT-RELEASE 2026-11-25).
+func TestReserve_RCLI106_ListForm(t *testing.T) {
+	e := setup(t, "gateway-multi-lan.yml")
+	before, _ := os.ReadFile(e.cfg)
+	if rc := e.do("dhcp", "reserve", "--host", "cam", "--mac", "aa:bb:cc:00:00:09", "--ip", "10.30.0.30", "--no-apply"); rc != 1 ||
+		!strings.Contains(e.err.String(), "lan: 2 zones (office, guest): name one with --zone") {
+		t.Fatalf("no --zone: rc %d %q", rc, e.err)
+	}
+	if now, _ := os.ReadFile(e.cfg); !bytes.Equal(now, before) {
+		t.Fatal("the file changed on a refusal")
+	}
+	if rc := e.do("dhcp", "reserve", "--zone", "guest", "--host", "cam", "--mac", "aa:bb:cc:00:00:09", "--ip", "10.30.0.30", "--no-apply"); rc != 0 {
+		t.Fatalf("--zone guest: rc %d %s", rc, e.err)
+	}
+	after, _ := os.ReadFile(e.cfg)
+	g := string(after)[strings.Index(string(after), "name: guest"):]
+	if !strings.Contains(g, "hostname: cam") || strings.Contains(string(after)[:strings.Index(string(after), "name: guest")], "hostname: cam") {
+		t.Errorf("the reservation is not in the guest zone:\n%s", after)
+	}
+}

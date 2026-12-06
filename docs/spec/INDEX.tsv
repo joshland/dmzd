@@ -296,6 +296,7 @@ R-CLI-102	CLI	built	dmz-client watch [TUNNEL] [--threshold S] [--interval S] [--
 R-CLI-103	CLI	built, gap	dmzctl bootstrap brings a base-installed box, or both boxes of an HA ...	Q-CLI-12,Q-CLI-13	9,TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing,TestBootstrap_QCLI12_DryRunWritesAndRunsNothing,TestBootstrap_QCLI12_ResumesAfterAFailedTakeover	unit	1,internal/ctl/bootstrap/bootstrap.go
 R-CLI-104	CLI	built	dmzctl config export and config import: one portable document. dmzctl config export ...	Q-WEB-12	1,TestExportImport_RCLI104_RoundTrip	unit	1,internal/ctl/configcmd/configcmd.go
 R-CLI-105	CLI	built	The dmzctl config group. dmzctl config backup, config restore and config migrate ...	Q-WEB-12	1,TestConfigGroup_RCLI105_OldNamesAreAliases	unit	4,internal/cli/root.go,internal/ctl/backup/backup.go,internal/ctl/configcmd/configcmd.go,internal/ctl/migrate/migrate.go
+R-CLI-106	CLI	built	Commands that edit one LAN zone accept the list form. dmzctl dhcp ...		2,TestLanZone_RCLI106,TestReserve_RCLI106_ListForm	unit	3,internal/ctl/addr/addr.go,internal/ctl/ctlnet/ctlnet.go,internal/ctl/dhcp/dhcp.go
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none	1,internal/render/kea.go
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit	1,internal/render/kea.go
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit	1,internal/render/kea.go

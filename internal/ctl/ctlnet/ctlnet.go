@@ -119,3 +119,59 @@ func Str(v any) string {
 	s, _ := v.(string)
 	return s
 }
+
+// LanZone is the `lan:` zone a command edits (R-CLI-106): the mapping form as it is (created when `lan:` is absent and create is true), the one entry
+// of a list of one, or the entry of a longer list whose zone name is zone (its name, else its link, else lan0, as the model names a zone). A longer
+// list without zone, or a zone that is not there, is refused with the zone names.
+func LanZone(cfg *config.Map, zone string, create bool) (*config.Map, error) {
+	v, ok := cfg.Get("lan")
+	switch l := v.(type) {
+	case nil:
+		if !ok && create && zone == "" {
+			n := config.NewMap()
+			cfg.Set("lan", n)
+			return n, nil
+		}
+		return nil, cli.Errorf("lan: there is no LAN zone in the configuration")
+	case *config.Map:
+		if zone == "" || zone == ZoneName(l) {
+			return l, nil
+		}
+		return nil, cli.Errorf("lan: no zone %q (the one zone is %q)", zone, ZoneName(l))
+	case []any:
+		var names []string
+		var only *config.Map
+		for _, e := range l {
+			z, isMap := e.(*config.Map)
+			if !isMap {
+				return nil, cli.Errorf("lan: every entry of the list must be a mapping")
+			}
+			names = append(names, ZoneName(z))
+			if zone != "" && ZoneName(z) == zone {
+				return z, nil
+			}
+			only = z
+		}
+		if zone == "" && len(l) == 1 {
+			return only, nil
+		}
+		if zone == "" {
+			return nil, cli.Errorf("lan: %d zones (%s): name one with --zone", len(l), strings.Join(names, ", "))
+		}
+		return nil, cli.Errorf("lan: no zone %q (the zones are %s)", zone, strings.Join(names, ", "))
+	}
+	return nil, cli.Errorf("lan: must be a mapping or a list of zones")
+}
+
+// ZoneName is the name the model gives a `lan:` entry: its name, else its link, else lan0.
+func ZoneName(z *config.Map) string {
+	if n := Str(mget(z, "name")); n != "" {
+		return n
+	}
+	if l := Str(mget(z, "link")); l != "" {
+		return l
+	}
+	return "lan0"
+}
+
+func mget(m *config.Map, k string) any { v, _ := m.Get(k); return v }

@@ -156,6 +156,26 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 
 var errMapping = "%s: addr works on the mapping form of wan:/lan: only"
 
+// zoneMap is the mapping addr edits: wan:, or lan: as a mapping or a list of one zone (R-CLI-106); nil when absent. A lan: of several zones is
+// refused with their names (an address per zone is an edit of that zone).
+func zoneMap(cfg *config.Map, zone string) (*config.Map, error) {
+	zv, ok := cfg.Get(zone)
+	if !ok || zv == nil {
+		return nil, nil
+	}
+	if zm, isMap := zv.(*config.Map); isMap {
+		return zm, nil
+	}
+	if zone == "lan" {
+		if l, isList := zv.([]any); isList && len(l) > 1 {
+			_, err := ctlnet.LanZone(cfg, "", false)
+			return nil, cli.Errorf("%v; addr edits a one-zone lan: only, so edit that zone's secondary list with dmzctl edit", err)
+		}
+		return ctlnet.LanZone(cfg, "", false)
+	}
+	return nil, cli.Errorf(errMapping, zone)
+}
+
 // add is R-CLI-24 `addr add` on a deep copy of the config.
 func add(cfg *config.Map, zone, node, vip string) error {
 	ha := ctlnet.MapAt(cfg, "ha")
@@ -167,10 +187,9 @@ func add(cfg *config.Map, zone, node, vip string) error {
 	if vip != "" && !haOn {
 		return cli.Errorf("--vip needs HA enabled (ha.enabled: true)")
 	}
-	zv, zok := cfg.Get(zone)
-	zm, _ := zv.(*config.Map)
-	if zok && zv != nil && zm == nil {
-		return cli.Errorf(errMapping, zone)
+	zm, err := zoneMap(cfg, zone)
+	if err != nil {
+		return err
 	}
 	if node != "" && haOn && vip == "" && zm != nil {
 		// an extra network (different subnet than the primary) needs a shared gateway address
@@ -270,12 +289,10 @@ func contains(l []string, s string) bool { _, ok := remove(l, s); return ok }
 
 // rm is R-CLI-24 `addr rm` on a deep copy of the config.
 func rm(cfg *config.Map, zone, target, vip string) error {
-	if zv, ok := cfg.Get(zone); ok && zv != nil {
-		if _, isMap := zv.(*config.Map); !isMap {
-			return cli.Errorf(errMapping, zone)
-		}
+	zm, err := zoneMap(cfg, zone)
+	if err != nil {
+		return err
 	}
-	zm := ctlnet.MapAt(cfg, zone)
 	ha := ctlnet.MapAt(cfg, "ha")
 	vm := ctlnet.MapAt(ha, "vip")
 	sec, vs := strList(zm, "secondary"), strList(vm, "secondary")
@@ -290,7 +307,7 @@ func rm(cfg *config.Map, zone, target, vip string) error {
 		// a shared address whose network only existed because of this one would be orphaned
 		var nets []netip.Prefix
 		for _, z := range []string{"wan", "lan"} {
-			d := ctlnet.MapAt(cfg, z)
+			d, _ := zoneMap(cfg, z)
 			if d == nil {
 				continue
 			}

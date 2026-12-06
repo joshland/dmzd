@@ -13,6 +13,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -43,6 +44,7 @@ func Spec() *cli.Spec {
 				{Names: []string{"--host"}, Dest: "host", Kind: cli.String, Required: true},
 				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.String, Required: true},
 				{Names: []string{"--ip"}, Dest: "ip", Kind: cli.String, Required: true},
+				{Names: []string{"--zone"}, Dest: "zone", Kind: cli.String, Help: "the LAN zone, when lan: lists several (R-CLI-106)"},
 			}, cli.EditFlags()...), Run: runReserve},
 	}}
 }
@@ -381,7 +383,7 @@ func runReserve(c *cli.Ctx, a *cli.Args) int {
 	}
 	host := strings.ToLower(a.Str("host"))
 	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
-		lan, err := section(cfg, "lan")
+		lan, err := ctlnet.LanZone(cfg, a.Str("zone"), true) // R-CLI-106: a mapping, a list of one, or the zone --zone names
 		if err != nil {
 			return "", err
 		}
@@ -430,7 +432,7 @@ func orEmpty(v any) any {
 	return v
 }
 
-// section is cfg[key] as a mapping, created when absent (Python setdefault). `reserve` works on the mapping form of `lan:` only.
+// section is cfg[key] as a mapping, created when absent (Python setdefault).
 func section(m *config.Map, key string) (*config.Map, error) {
 	v, ok := m.Get(key)
 	if !ok {
