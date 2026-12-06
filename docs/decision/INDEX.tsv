@@ -100,7 +100,7 @@ Q-FW-2	FW	decided	2026-10-27	hold_ssh: lan with a shared WAN admits ssh on the u
 Q-FW-3	FW	decided	2026-10-27	HA port forwards match only some WAN VIPs	Match every WAN-side shared address, never a LAN-side one.	R-NAT-2		R-NAT-2	0	
 Q-FW-4	FW	decided	2026-10-27	vpn explain disagrees with nft	Make nft and explain agree in dmzd; add explain --from IP.	R-VPN-26	Q-PAR-1	R-IPSEC-9,R-VPN-26	2	
 Q-FW-5	FW	decided	2026-10-27	A peer policy without egress_ip NATs to the VIP	Keep the behaviour; document it in R-VPN.	R-NAT-4		R-NAT-4	0	
-Q-FW-6	FW	decided	2026-10-27	The namespace MSS clamp	Align it with the main ruleset.			not-built	0	
+Q-FW-6	FW	decided	2026-10-27	The namespace MSS clamp	Align it with the main ruleset.	R-FW-36		R-FW-36	0	
 Q-FW-7	FW	decided	2026-10-27	explain and the nft rules: the NAT line, and R-VPN-26 case 1 in the renderer	explain follows the rules; renderer follows the reference until parity, then dmzd changes it	R-VPN-21,R-VPN-26	Q-FW-4,Q-PAR-1	R-VPN-20,R-VPN-26	0	
 Q-FW-8	FW	decided	2026-11-03	Traffic accounting for the site tunnels	Per-tunnel named counters on the forward path, opt-in (performance.tunnel_counters), exported as dmz_nft_counter_*; dmzd only (1.16.0)	R-VPN-15	Q-FW-7	R-VPN-15	1	
 Q-FW-9	FW	decided	2026-11-05	Inbound DNAT and outbound SNAT: what the rules can say	Option A (needs Q-FEAT-5); no 1:1 NAT.		Q-FEAT-5,Q-FW-3,Q-FW-10,Q-MIG-2	R-MIG-6,R-NAT-1,R-NAT-3	2	

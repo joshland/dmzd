@@ -12,8 +12,8 @@ table inet dmz_ns {
     chain forward {
         type filter hook forward priority filter; policy drop;
         ct state invalid drop
+        oifname "wgr0" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu
         ct state established,related accept
-        oifname "wgr0" tcp flags syn tcp option maxseg size set rt mtu
         iifname "wgr0" oifname "host0" accept
         iifname "host0" oifname "wgr0" accept
     }

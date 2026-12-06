@@ -61,11 +61,11 @@ func vpnNsNft(ns *model.Namespace) string {
 	lines = append(lines, "    }",
 		"    chain forward {",
 		"        type filter hook forward priority filter; policy drop;",
-		"        ct state invalid drop",
-		"        ct state established,related accept")
-	for _, t := range ns.Tunnels {
-		lines = append(lines, `        oifname "`+t.Name+`" tcp flags syn tcp option maxseg size set rt mtu`)
+		"        ct state invalid drop")
+	for _, t := range ns.Tunnels { // R-FW-36, Q-FW-6: as the main ruleset, before established accept and with the SYN mask
+		lines = append(lines, `        oifname "`+t.Name+`" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu`)
 	}
+	lines = append(lines, "        ct state established,related accept")
 	for _, t := range ns.Tunnels {
 		lines = append(lines, `        iifname "`+t.Name+`" oifname "`+ns.VethNS()+`" accept`)
 		lines = append(lines, `        iifname "`+ns.VethNS()+`" oifname "`+t.Name+`" accept`)

@@ -22,7 +22,6 @@ behaviour, so each is a difference between the decision and dmzd. Each is built 
 |---|---|---|
 | Q-DNS-2 | dnsdist's ACL admits any source; who may query is decided by the firewall's port-53 rules only | the ACL is loopback plus the zone networks (`setACL` in the rendered `dnsdist.conf`, R-DNS-3) |
 | Q-DNS-3 | the ACL before the first reload is loopback only, `::1` included | `127.0.0.0/8` only |
-| Q-FW-6 | the namespace MSS clamp is aligned with the main ruleset (before `established accept`, with the SYN mask) | after `established accept`, `tcp flags syn` without the mask (`internal/render/vpn.go`, R-FW-36) |
 | Q-NET-9 | `endpoint[]`: named per-node management and service endpoints (macvlan, source policy route, never forwarded) | no requirement yet; the spec change the record names is owed |
 | Q-ALERT-1 | alert push by webhook (signed JSON) and e-mail | not built (R-ALERT-7) |
 

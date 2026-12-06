@@ -439,7 +439,7 @@ R-FW-32	FW	built	A packet from one tunnel to another shall pass the source's out
 R-FW-33	FW	built	output (policy accept) is empty except with ha.wan.shared, where it holds the ...		0	unit	1,internal/render/firewall.go
 R-FW-34	FW	built	Every default drop and every explicit deny jumps to drop_log, which shall ...		0	unit	1,internal/render/firewall.go
 R-FW-35	FW	built	With performance.flowtable: true the table shall declare flowtable ft {, hook ingress ...		0	unit	1,internal/render/firewall.go
-R-FW-36	FW	built	Per namespace /etc/dmz/vpn/<ns>.nft, mode 0640, component vpn, validate /usr/bin/nft -c -f %s, ...		0	none	1,internal/render/vpn.go
+R-FW-36	FW	built	Per namespace /etc/dmz/vpn/<ns>.nft, mode 0640, component vpn, validate /usr/bin/nft -c -f %s, ...	Q-FW-6	1,TestVPNNs_RFW36_ClampBeforeEstablished	unit	1,internal/render/vpn.go
 R-FW-37	FW	built	dmz-vpn up|reload shall load the namespace ruleset (ip netns exec <ns> nft ...		0	unit	1,internal/vpnrun/vpnrun.go
 R-FW-38	FW	built	Unless firewall.allow_lockout: true, validation shall reject a config in which no LAN ...	Q-FW-1	0	none	1,internal/validate/multi.go
 R-FW-39	FW	built	In a schema 2 document the input chain shall accept NTP from ...	Q-TIME-1	2,TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule,TestTime_RTIME12_PeerMayFollowWhenZoneNotServed	unit	1,packaging/ci/regress.sh

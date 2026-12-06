@@ -30,3 +30,4 @@ Align it with the main ruleset.
 ## Actions
 
 - [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with golden changes
+- [x] dmzd: R-FW-36 changed with 5 namespace goldens (2026-12-06), TestVPNNs_RFW36_ClampBeforeEstablished, `nft -c` on each

@@ -418,7 +418,7 @@ kernel; SR-010 examination).
 `# dmzd (namespace firewall).`, table `inet dmz_ns` (R-FW-2), chains in order:
 - `input` (policy drop): `iif "lo" accept`, `ct state invalid drop`, `ct state established,related accept`, `meta l4proto icmp icmp type { echo-request,
   destination-unreachable, time-exceeded, parameter-problem } limit rate 20/second accept` (one shared bucket).
-- `forward` (policy drop): `ct state invalid drop`, `ct state established,related accept`; per tunnel `oifname "<wg>" tcp flags syn tcp option maxseg size set rt mtu`;
+- `forward` (policy drop): `ct state invalid drop`; per tunnel `oifname "<wg>" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu` (as the main ruleset: before `established accept`, with the SYN mask; Q-FW-6, TestVPNNs_RFW36_ClampBeforeEstablished); `ct state established,related accept`;
   then per tunnel `iifname "<wg>" oifname "host0" accept`, `iifname "host0" oifname "<wg>" accept`, and, only with `client_isolation: false`, `iifname "<wg>" oifname
   "<wg>" accept`.
 - `output` (policy accept), empty.
