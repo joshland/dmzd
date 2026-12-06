@@ -78,7 +78,7 @@ func (s *Server) refuse(w http.ResponseWriter, code int, what, todo, backHref, b
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	_ = pages.ExecuteTemplate(w, "refused", map[string]any{"Code": code, "What": what, "Todo": todo, "Href": backHref, "Text": backText})
+	_ = execPage(w, "refused", map[string]any{"Code": code, "What": what, "Todo": todo, "Href": backHref, "Text": backText}, nil)
 }
 
 // readForm parses the posted form. When it cannot (a body over the route's cap, a damaged one) it renders the refusal page and returns false.

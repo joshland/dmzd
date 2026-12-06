@@ -225,6 +225,7 @@ func (s *Server) postEditSave(w http.ResponseWriter, r *http.Request) {
 }
 
 const editTmpl = `{{define "edit"}}{{template "head"}}
+{{template "boxcol" boxes}}
 <section>
 <h2>Review and edit</h2>
 {{if .Saved}}<p class="ok">Saved. This node's file is at <code>{{.Saved}}</code>.</p>

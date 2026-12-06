@@ -18,7 +18,7 @@ var tokensCSS string
 //go:embed ui/dmzd-ui.css
 var dzCSS string
 
-var styleSheet = tokensCSS + nightWhenDark(tokensCSS) + dzCSS + styleCSS + editCSS + flowCSS
+var styleSheet = tokensCSS + nightWhenDark(tokensCSS) + dzCSS + styleCSS + editCSS + flowCSS + featureCSS
 
 // nightWhenDark repeats the design's Night values for a browser that prefers a dark scheme, unless the page names Ice: the pages carry no script to
 // set data-theme, and the old sheet followed the system's choice too.

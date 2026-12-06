@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package webbs
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// TestFeatures_RWEB67_ColumnOnEveryPageAndAnyFeatureAnyTime: once there is a draft, the session's pages carry the box column with a link per box; any
+// feature page opens at any time, even with the steps' gate closed; before a draft the column is absent and a feature page says where to start.
+func TestFeatures_RWEB67_ColumnOnEveryPageAndAnyFeatureAnyTime(t *testing.T) {
+	f := newEnforced(t)
+	if body := f.do(http.MethodGet, "/", nil, nil).Body.String(); strings.Contains(body, `class="fbox-col"`) {
+		t.Error("no draft yet: no column")
+	}
+	if rec := f.do(http.MethodGet, "/feature/dhcp", nil, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "There is no draft yet") {
+		t.Fatalf("feature before a draft: %d", rec.Code)
+	}
+	f.deviceDone()
+	body := f.do(http.MethodGet, "/", nil, nil).Body.String()
+	for _, fe := range Features {
+		if !strings.Contains(body, `href="/feature/`+fe.ID+`"`) {
+			t.Errorf("the column lacks %s", fe.ID)
+		}
+	}
+	if !strings.Contains(body, "fbox--green") || !strings.Contains(body, ">Standalone<") {
+		t.Error("a valid standalone draft: green boxes and the HA box named Standalone")
+	}
+	// the walk is gated (no import yet), a feature page is not
+	if rec := f.do(http.MethodGet, "/walk", nil, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("walk before the import: %d", rec.Code)
+	}
+	for _, id := range []string{"zones", "dhcp", "acme"} {
+		if rec := f.do(http.MethodGet, "/feature/"+id, nil, nil); rec.Code != http.StatusOK {
+			t.Errorf("feature %s: %d", id, rec.Code)
+		}
+	}
+	if rec := f.do(http.MethodGet, "/feature/nope", nil, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("an unknown feature: %d", rec.Code)
+	}
+}
+
+// TestFeatures_RWEB67_SaveChangesTheDraftAndTheColour: a change on a feature page goes to the session's draft (no file), and the box follows: an invalid
+// DHCP range turns DHCP red and leaves Zones green.
+func TestFeatures_RWEB67_SaveChangesTheDraftAndTheColour(t *testing.T) {
+	f := newEnforced(t)
+	f.deviceDone()
+	before := f.s.draftText()
+	page := f.do(http.MethodGet, "/feature/dhcp", nil, nil).Body.String()
+	if !strings.Contains(page, `name="f.m.lan`) {
+		t.Fatalf("the DHCP page has no lan editor:\n%s", text(page))
+	}
+	// the section as text wins over the fields (R-WEB-36): the lan section with a range that holds the LAN address
+	m := regexp.MustCompile(`name="rawo\.m\.lan" value="([^"]*)"`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatalf("no lan section text on the page:\n%s", text(page))
+	}
+	lan := html.UnescapeString(m[1])
+	bad := regexp.MustCompile(`(?m)^(\s*)range:.*$`).ReplaceAllString(lan, "${1}range: [10.10.0.1, 10.10.0.50]")
+	if bad == lan {
+		t.Fatalf("no range in the lan section:\n%s", lan)
+	}
+	rec := f.do(http.MethodPost, "/feature/dhcp", url.Values{"raw.m.lan": {bad}, "rawo.m.lan": {lan}}, nil)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d %s", rec.Code, text(rec.Body.String()))
+	}
+	if f.s.draftText() == before {
+		t.Fatal("the draft did not change")
+	}
+	cs := colours(f.s.boxes())
+	if cs["dhcp"] != Red || cs["zones"] != Green {
+		t.Errorf("after a bad range: dhcp %s zones %s", cs["dhcp"], cs["zones"])
+	}
+}

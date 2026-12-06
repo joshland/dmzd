@@ -39,6 +39,7 @@ const pageHTML = `
 </html>{{end}}
 
 {{define "import"}}{{template "headw"}}
+{{template "boxcol" boxes}}
 <div class="imp">
 <div class="topbar"><h2 class="imptitle">Import an OPNsense or pfSense config</h2><a href="/flow" class="mut">The four steps</a> <a href="/" class="mut">Back to the form</a></div>
 {{with .Expect}}{{template "expect" .}}{{end}}
@@ -112,6 +113,7 @@ const pageHTML = `
 {{template "foot"}}{{end}}
 
 {{define "form"}}{{template "headw"}}
+{{template "boxcol" boxes}}
 <div class="layout">
 <form id="f" method="post" action="/draft" class="formcol{{if .Paired}} paired{{end}}">
 <div class="topbar">

@@ -34,6 +34,8 @@ type Finding struct {
 	Cause   string
 	Fix     string
 	Warning bool
+	// Unchecked: the check could not run (no device to ping from); shown on the review, it colours no box (R-WEB-68)
+	Unchecked bool
 }
 
 // Text is the finding in one sentence.
@@ -259,7 +261,7 @@ func AddressInUse(addrs []netip.Addr, ping Pinger) []Finding {
 		return nil
 	}
 	warn := func(why string) []Finding {
-		return []Finding{{Kind: KindAddressInUse, Warning: true, Addr: addrs[0].String(),
+		return []Finding{{Kind: KindAddressInUse, Warning: true, Unchecked: true, Addr: addrs[0].String(),
 			Cause: "the planned addresses could not be checked by ping (" + why + ")",
 			Fix:   "check by hand from this machine that no other host answers on the planned addresses"}}
 	}

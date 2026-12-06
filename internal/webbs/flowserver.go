@@ -63,7 +63,7 @@ func (s *Server) gateRefuse(w http.ResponseWriter, want, next, href, why string)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusConflict)
-	_ = pages.ExecuteTemplate(w, "flowgate", map[string]any{"Want": want, "Next": next, "Href": href, "Why": why})
+	_ = execPage(w, "flowgate", map[string]any{"Want": want, "Next": next, "Href": href, "Why": why}, nil)
 }
 
 func (s *Server) paired() bool {
@@ -738,6 +738,7 @@ const flowTmpl = `
 {{template "foot"}}{{end}}
 
 {{define "flow"}}{{template "head"}}
+{{template "boxcol" boxes}}
 <section>
 <h2>The four steps</h2>
 {{template "flowbar" .Bar}}
@@ -760,6 +761,7 @@ const flowTmpl = `
 {{template "foot"}}{{end}}
 
 {{define "walk"}}{{template "head"}}
+{{template "boxcol" boxes}}
 <section>
 {{template "flowbar" .Bar}}
 {{if .Done}}<h2>Step 3 · every area has been visited</h2>
@@ -794,6 +796,7 @@ const flowTmpl = `
 {{template "foot"}}{{end}}
 
 {{define "review"}}{{template "headw"}}
+{{template "boxcol" boxes}}
 <section>
 {{template "flowbar" .Bar}}
 <h2>Step 4 · Overall review</h2>

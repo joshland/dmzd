@@ -330,6 +330,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /login", s.postLogin)
 	mux.HandleFunc("GET /style.css", s.style)
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
+	mux.HandleFunc("GET /feature/{id}", s.guard(s.getFeature))   // R-WEB-67: any feature, at any time
+	mux.HandleFunc("POST /feature/{id}", s.guard(s.postFeature)) // the draft only, never a file
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
 	// R-WEB-46: the editor needs the import (step 2), saving from it the review (step 4)
@@ -406,16 +408,29 @@ func sameOrigin(origin, host string) bool {
 	return strings.EqualFold(u.Host, host)
 }
 
+// execPage runs one page of a clone of pages with boxes bound (R-WEB-67). Every page goes through it: html/template refuses to clone a template that has run.
+func execPage(w io.Writer, name string, data any, boxes func() []Box) error {
+	t, err := pages.Clone()
+	if err != nil {
+		return err
+	}
+	if boxes != nil {
+		t = t.Funcs(template.FuncMap{"boxes": boxes})
+	}
+	return t.ExecuteTemplate(w, name, data)
+}
+
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
 	"hf":      hostField,
 	"hfn":     hostFieldNode,
-}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl + checksTmpl + tfuiTmpl))
+	"boxes":   func() []Box { return nil }, // bound to the session per request in render (R-WEB-67)
+}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl + checksTmpl + tfuiTmpl + featureTmpl))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var b bytes.Buffer
-	if err := pages.ExecuteTemplate(&b, name, data); err != nil {
+	if err := execPage(&b, name, data, s.boxes); err != nil {
 		s.refuse(w, http.StatusInternalServerError, "The page could not be drawn ("+err.Error()+").", "Nothing was changed. Reload the page; if it persists, read the log with dmzd-webbs log.", "/", "Back to the start")
 		return
 	}
