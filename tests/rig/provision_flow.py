@@ -339,7 +339,7 @@ def scenario_webbs_token():
     ok("P1.RSEC48.listen", "127.0.0.1:8443" in listen, "dmzd serves the provisioning listener on 127.0.0.1:8443", listen[-200:])
     modes = {p: (oct(os.stat(p).st_mode & 0o777) if os.path.exists(p) else "missing") for p in (PTOKENS, PCRED)}
     ok("P1.RSEC48.files", all(m == "0o600" for m in modes.values()), "the token file and the credential are 0600", str(modes))
-    _, cred = T.sh("systemctl show dmz-webbs -p LoadCredential -p ExecStart", 15)
+    _, cred = T.sh("cat /run/systemd/transient/dmz-webbs.service", 15)     # `systemctl show` prints LoadCredential as [unprintable] (run 1331)
     ok("P1.RSEC48.unit", "apply-token:" + PCRED in cred and "--apply-api" in cred, "the webbs unit loads the credential and points at the listener", cred[-300:])
     if not os.path.exists(PCRED):
         return
