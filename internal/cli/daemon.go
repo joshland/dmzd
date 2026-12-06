@@ -98,15 +98,37 @@ func (d *daemon) get(ctx context.Context, path string) (int, []byte, error) {
 
 // viaDaemon reports whether a plain apply or edit goes through the daemon (R-APPLY-49, Q-APPLY-10 option A): the daemon runs, nothing selects the
 // in-process engine (a scratch root, --check, --tags, -e or $DMZ_APPLY_VARS, --force-network), and the config is the daemon's own file.
-func viaDaemon(c *Ctx, path string, o ApplyOpts) *daemon {
+//
+// A box with the daemon's socket file runs the daemon, so a socket that does not answer is tried again for daemonDialWait (a daemon that is starting or
+// busy) and is then an error, never a silent in-process apply without a rollback window (rig-fed run 1285, report-103). No socket file: no daemon, nil.
+func viaDaemon(c *Ctx, path string, o ApplyOpts) (*daemon, error) {
 	if c.Root() != "" || o.Check || len(o.Tags) > 0 || o.ForceNetwork || len(o.Vars) > 0 || c.Env("DMZ_APPLY_VARS") != "" {
-		return nil
+		return nil, nil
 	}
 	if !daemonServes(path) {
-		return nil
+		return nil, nil
 	}
-	return dialDaemon(c)
+	if c.Socket == "" {
+		return nil, nil
+	}
+	if _, err := os.Stat(c.Socket); err != nil {
+		return nil, nil // no daemon on this box (R-APPLY-49 gap: the in-process engine)
+	}
+	end := time.Now().Add(daemonDialWait)
+	for {
+		if d := dialDaemon(c); d != nil {
+			return d, nil
+		}
+		if time.Now().After(end) {
+			return nil, Errorf("the daemon's socket %s is there but nothing answers on it: not applying in-process, which has no rollback window (R-APPLY-49). "+
+				"Start the daemon (systemctl restart dmzd) and apply again; on a box without the daemon remove the stale socket first", c.Socket)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
+
+// daemonDialWait is how long viaDaemon tries a socket that does not answer at once; a variable for the tests.
+var daemonDialWait = 5 * time.Second
 
 // daemonServes is whether the daemon serves the configuration at path: the one it was started with, or (R-CFG-58) the dmzd.yml of the same directory, which
 // is the configuration of a box with the two files. A bed run (V8) found that comparing only with the legacy gateway.yml sent every apply of a split box

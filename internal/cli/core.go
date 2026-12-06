@@ -108,7 +108,11 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		return c.Failf("%s: invalid YAML: %v", path, err)
 	}
 	if o.Daemon {
-		if d := viaDaemon(c, path, o); d != nil {
+		d, derr := viaDaemon(c, path, o)
+		if derr != nil {
+			return c.Fail(derr)
+		}
+		if d != nil {
 			// the daemon validates and renders itself; the document goes as it is, and is saved on the confirm when it came from an edit
 			return ApplyThroughDaemon(c, d, string(b), false, o)
 		}

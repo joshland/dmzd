@@ -164,7 +164,11 @@ func Edit(c *Ctx, a *Args, mut Mutation) int {
 	if !opts.NoApply {
 		// Q-APPLY-10 option A: with the daemon running the edit is applied through it, under the rollback timer. The file is written by the daemon when the apply
 		// is confirmed, so a rolled-back edit leaves gateway.yml as it was (Q-DNS-9).
-		if d := viaDaemon(c, path, ApplyOpts{}); d != nil {
+		d, derr := viaDaemon(c, path, ApplyOpts{})
+		if derr != nil {
+			return c.Fail(derr)
+		}
+		if d != nil {
 			if summary != "" {
 				c.Println(summary)
 			}

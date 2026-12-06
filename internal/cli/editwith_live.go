@@ -64,7 +64,11 @@ func EditWith(c *Ctx, a *Args, mut Mutation, apply ApplyFn) int {
 	if !opts.NoApply {
 		// R-APPLY-49, Q-APPLY-10 option A: with the daemon running the change goes through it (validate, plan, apply, confirm), like Edit; the live apply
 		// of the caller is for a box without the daemon.
-		if d := viaDaemon(c, path, ApplyOpts{}); d != nil {
+		d, derr := viaDaemon(c, path, ApplyOpts{})
+		if derr != nil {
+			return c.Fail(derr)
+		}
+		if d != nil {
 			if summary != "" {
 				c.Println(summary)
 			}

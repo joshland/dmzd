@@ -40,7 +40,11 @@ func ApplyDocument(c *Ctx, doc []byte, o ApplyOpts) int {
 		}
 	}
 	if o.Daemon {
-		if d := viaDaemon(c, path, o); d != nil {
+		d, derr := viaDaemon(c, path, o)
+		if derr != nil {
+			return c.Fail(derr)
+		}
+		if d != nil {
 			return ApplyThroughDaemon(c, d, string(doc), true, o)
 		}
 	}
