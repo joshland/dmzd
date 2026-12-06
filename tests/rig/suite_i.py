@@ -1132,7 +1132,7 @@ def i4_verify(ctx):
     dg = N.n11_digest()
     W.kv_put(ctx, f"i4.digest.{me}", dg or "")
     peer = W.kv_get(ctx, f"i4.digest.{W.other(me)}", 90)
-    on_disk = "nflog_rate: 150" in L.sh("cat /etc/dmz/gateway.yml")[1]
+    on_disk = "nflog_rate: 150" in L.sh("cat /etc/dmz/dmzd.yml /etc/dmz/gateway.yml 2>/dev/null")[1]
     t.rec("I4.shared-match", "PASS" if dg and dg == peer and on_disk else "FAIL", f"R-CLI-87 {me}: shared digest {str(dg)[:12]} equals the peer's {str(peer)[:12]}; nflog_rate 150 on disk: {on_disk}")
 
 

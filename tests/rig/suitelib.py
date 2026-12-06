@@ -763,6 +763,9 @@ def print_changes(out, label="second apply"):
             print(f"CHANGED ({label}): {ln}", flush=True)
 
 
+SPLIT_FILES = ("/etc/dmz/node.yml", "/etc/dmz/dmzd.yml")  # R-CFG-58: the two-file layout
+
+
 class DUT:
     """A firewall node under test: save state, arm the dead-man timer, apply, mutate, roll back."""
 
@@ -953,6 +956,11 @@ class DUT:
         for nic in ("ens19", "ens20", "ens21"):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(f"/etc/systemd/network/10-rig-{nic}.network")
+        # R-CFG-58: a box that has split (node.yml, dmzd.yml) reads the pair, never gateway.yml; the harness's document is the whole one, so the pair goes and the
+        # apply splits it again (R-CFG-61, the automatic split with a backup)
+        for f in SPLIT_FILES:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(f)
         shutil.copy(tmp, self.cfg_path)
         runner_sockets(f"{tid}.before")
         rc, out, dt = self.ansible(tags=tags)
@@ -970,7 +978,14 @@ class DUT:
         return rc, out
 
     def load(self):
+        """The document in force: the merged pair when the box has split (R-CFG-59; the two files own disjoint top-level keys), else gateway.yml."""
         import yaml
+        if os.path.exists(SPLIT_FILES[0]):
+            doc = {}
+            for f in SPLIT_FILES:
+                with open(f) as fh:
+                    doc.update(yaml.safe_load(fh) or {})
+            return doc
         with open(self.cfg_path) as fh:
             return yaml.safe_load(fh)
 
