@@ -161,7 +161,9 @@ if [ -f "$B/sysctl.txt" ]; then
   while read -r U ACT EN; do
     [ "$U" = systemd-resolved.service ] || continue
     [ "$EN" = enabled ] && systemctl enable systemd-resolved.service 2>/dev/null
-    [ "$ACT" = active ] && systemctl start systemd-resolved.service 2>/dev/null
+    # report-107: dmzd's dnsdist still holds port 53 here (restoreSuppressed stops it later); a resolved started now finds 127.0.0.53:53 taken,
+    # turns its stub off for good and the box is left with resolv.conf pointing at a stub that does not answer
+    [ "$ACT" = active ] && { systemctl stop dnsdist.service 2>/dev/null; systemctl start systemd-resolved.service 2>/dev/null; }
   done < "$B/units.txt"
   logger -t dmzctl "host takeover: the kernel settings and boot files of the apply are back as they were before the takeover"
 fi

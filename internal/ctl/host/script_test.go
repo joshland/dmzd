@@ -195,6 +195,10 @@ func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) 
 					t.Errorf("missing %q:\n%s", w, calls)
 				}
 			}
+			// report-107: dnsdist gives port 53 back before resolved starts, or resolved turns its stub off for good
+			if i, j := strings.Index(calls, "systemctl stop dnsdist.service"), strings.Index(calls, "systemctl start systemd-resolved.service"); i < 0 || j < 0 || i > j {
+				t.Errorf("dnsdist is stopped before systemd-resolved starts:\n%s", calls)
+			}
 			for _, w := range []string{"systemctl enable systemd-resolved.service", "systemctl start systemd-resolved.service"} {
 				if !strings.Contains(calls, w) {
 					t.Errorf("resolved is not put back (%q):\n%s", w, calls)
