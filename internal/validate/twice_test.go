@@ -104,3 +104,30 @@ func TestTunnelLocal_RVAL457(t *testing.T) {
 		}
 	}
 }
+
+// TestUntagged_RVAL458: a bridge member's untagged VLAN must be one it carries (in vlans or its pvid), else it renders nothing (Q-NET-3). The error
+// case was accepted before.
+func TestUntagged_RVAL458(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-bond-bridge.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := string(b)
+	const member = "{link: eth-x, pvid: 20, untagged: [20]}"
+	if !strings.Contains(base, member) {
+		t.Fatal("the example changed: " + member)
+	}
+	for _, tc := range []struct{ name, member, want string }{
+		{"the pvid", member, ""},
+		{"in vlans", "{link: eth-x, vlans: [30], untagged: [30]}", ""},
+		{"carried nowhere", "{link: eth-x, pvid: 20, untagged: [40]}", "links[2].members[1].untagged: VLAN 40 is in neither vlans nor pvid of this member, so it would render nothing"},
+	} {
+		got := validateText(t, strings.Replace(base, member, tc.member, 1))
+		if tc.want == "" && strings.Contains(got, "untagged") {
+			t.Errorf("%s: %s", tc.name, got)
+		}
+		if tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("%s: want %q in %q", tc.name, tc.want, got)
+		}
+	}
+}

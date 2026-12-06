@@ -851,3 +851,5 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 
 **R-VAL-457** (built; TestTunnelLocal_RVAL457; Q-VAL-6) **The tunnel's local address belongs to the WAN.** A `wan.ipv6.tunnel.local_ipv4` that parses (R-VAL-104) shall be refused with `<path>: <ip> must be a unicast address` when it is not a global unicast address (loopback, multicast, link-local, unspecified, broadcast); and, on a static WAN without `ha`, with `<path>: <ip> is not an address of the WAN (wan.address <a> or a wan.secondary)` when it is neither. With `ha` the shared WAN address is required instead (cross check, `with ha it must be the shared WAN address`); on a DHCP WAN the address is not known and only the unicast rule applies.
 
+**R-VAL-458** (built; TestUntagged_RVAL458; Q-NET-3) **An untagged VLAN the member carries.** A valid `links[<i>].members[<j>].untagged` (R-VAL-47) whose VLAN is neither in the member's `vlans` nor its `pvid` shall be refused with `links[<i>].members[<j>].untagged: VLAN <id> is in neither vlans nor pvid of this member, so it would render nothing` (one error per such VLAN).
+

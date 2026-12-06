@@ -780,6 +780,7 @@ R-VAL-454	VAL	built	An admin block is on or off on purpose. As R-VAL-202 does ..
 R-VAL-455	VAL	built	A service listed twice. A known service that appears more than once ...	Q-VAL-8	2,TestTwice_RVAL455_RVAL456,TestTwice_RVAL455_NoExampleListsTwice	unit	1,internal/validate/cross.go
 R-VAL-456	VAL	built	Names that meet in the ruleset or exceed an interface name. Two ...	Q-VAL-9	1,TestTwice_RVAL455_RVAL456	unit	2,internal/validate/validate.go,internal/validate/vpn.go
 R-VAL-457	VAL	built	The tunnel's local address belongs to the WAN. A wan.ipv6.tunnel.local_ipv4 that parses ...	Q-VAL-6	1,TestTunnelLocal_RVAL457	unit	1,internal/validate/validate.go
+R-VAL-458	VAL	built	An untagged VLAN the member carries. A valid links[<i>].members[<j>].untagged (R-VAL-47) whose VLAN ...	Q-NET-3	1,TestUntagged_RVAL458	unit	1,internal/validate/links.go
 R-VPN-1	VPN	built	Each key of vpn: is a *group*. The tunnels of a group ...		0	unit	1,internal/model/resolve.go
 R-VPN-2	VPN	built	A namespace name (group name or derived <group>-<tunnel>) matches ^[a-z][a-z0-9-]{0,11}$ (at most ...		0	none	1,internal/validate/parse.go
 R-VPN-3	VPN	built	The transit network is a /30. Host end = first host (.1), ...		0	none	1,internal/model/model.go

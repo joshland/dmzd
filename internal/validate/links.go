@@ -343,6 +343,23 @@ func (r *run) checkMaster(decl *links, l *link, masters map[[2]string]string) {
 		if has(ed, "pvid") && !intIn(get(ed, "pvid"), 1, 4094) {
 			r.err(mp+".pvid", "a VLAN id 1-4094")
 		}
+		// R-VAL-458 (Q-NET-3): an untagged VLAN the member does not carry (not in vlans, not its pvid) renders nothing
+		if ul, ok := get(ed, "untagged").([]any); ok && allIDs(ul) {
+			carried := map[string]bool{}
+			if vl, ok := get(ed, "vlans").([]any); ok {
+				for _, v := range vl {
+					carried[pystr(v)] = true
+				}
+			}
+			if has(ed, "pvid") {
+				carried[pystr(get(ed, "pvid"))] = true
+			}
+			for _, u := range ul {
+				if !carried[pystr(u)] {
+					r.err(mp+".untagged", "VLAN "+pystr(u)+" is in neither vlans nor pvid of this member, so it would render nothing")
+				}
+			}
+		}
 	}
 	if kind == "bond" {
 		mode := getd(d, "mode", "802.3ad")
