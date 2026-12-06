@@ -55,6 +55,6 @@ The reading above is confirmed.
 
 ## Actions
 
-- [ ] Formula: R-VAL-328 runs whenever `wan.ipv6` is set, refuses only SLAAC with LAN IPv6, and says so; an error golden and a valid golden for node-only IPv6 with HA
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula: R-VAL-328 runs whenever `wan.ipv6` is set, refuses only SLAAC with LAN IPv6, and says so; an error golden and a valid golden for node-only IPv6 with HA
 - [ ] Spec 02 and 07: the rule and the deviation
 - [ ] Design LAN IPv6 source selection and NAT66 (Q-FEAT-3)

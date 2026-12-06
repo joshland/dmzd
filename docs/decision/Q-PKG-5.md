@@ -8,6 +8,7 @@ decider: owner
 blocks: [final public release]
 spec: [dmzd:hook/kea-leaselink/README.md, dmzd:docs/dev/NEXT-RELEASE.md]
 related: [Q-DNS-10]
+kind: project
 superseded_by:
 ---
 

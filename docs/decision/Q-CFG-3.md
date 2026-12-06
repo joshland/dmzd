@@ -29,5 +29,5 @@ String keys accept only strings; boolean keys accept only true and false. Formul
 
 ## Actions
 
-- [ ] Formula: the type checks and error goldens
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula: the type checks and error goldens
 - [ ] JSON Schema: already strict; confirm

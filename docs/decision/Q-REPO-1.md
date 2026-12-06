@@ -8,6 +8,7 @@ decider: owner
 blocks: [delivery plan step 2]
 spec: []
 related: [Q-RIG-1, Q-REPO-2]
+kind: project
 superseded_by:
 ---
 
@@ -33,7 +34,7 @@ dmzd is a separate repository in the Firewallers Forgejo organization (alongside
 
 - [ ] Owner: create `Firewallers/dmzd` on Forgejo
 - [ ] Owner: move the rig runners so dmzd's workflows can use them (organization-level runners serve both repositories)
-- [ ] dmzd: pin the formula's examples, goldens and error goldens at a commit (submodule or a sync script that records the hash); a test that fails when the pin is stale
-- [ ] A change that alters a golden lands in the formula first, then dmzd bumps the pin
+- [x] (void: the formula is deprecated, owner 2026-11-09) dmzd: pin the formula's examples, goldens and error goldens at a commit (submodule or a sync script that records the hash); a test that fails when the pin is stale
+- [x] (void: the formula is deprecated, owner 2026-11-09) A change that alters a golden lands in the formula first, then dmzd bumps the pin
 - [ ] Rig: a workflow input that deploys a dmzd build instead of running the role (Q-RIG-1)
 - [x] The licence: Q-REPO-2 (decided 2026-10-27)

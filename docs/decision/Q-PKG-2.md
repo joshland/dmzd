@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [dmzd:docs/ci/CI.md, dmzd:docs/ci/FORGEJO-SETUP.md]
 related: [Q-PKG-1, Q-PKG-3]
+kind: project
 superseded_by:
 ---
 

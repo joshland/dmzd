@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [dmzd:docs/ci/RELEASING.md, dmzd:docs/ci/CI.md]
 related: [Q-PKG-2]
+kind: project
 superseded_by:
 ---
 

@@ -58,6 +58,6 @@ The guard is the single HA authority in both modes (VIP-HA and shared-WAN), as i
 ## Actions
 
 - [x] The owner picks (option A, 2026-11-10).
-- [ ] Q-CORE-4 annotated: the guard part reversed, citing this id.
+- [x] Q-CORE-4 annotated: the guard part reversed, citing this id. (decision audit 2026-12-05)
 - [ ] Contracts ha-state and ha-guard rewritten for the single verdict; ha.md and shared-wan.md requirements.
 - [ ] Built behind a mode switch, rig in both modes, then the old path removed.

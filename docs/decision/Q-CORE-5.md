@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [formula:docs/spec/02-validation.md, formula:tests/golden_errors/]
 related: []
+kind: project
 superseded_by:
 ---
 

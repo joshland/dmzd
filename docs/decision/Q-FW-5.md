@@ -29,4 +29,4 @@ Keep the behaviour; document it in R-VPN.
 
 ## Actions
 
-- [ ] Spec 08: state it as a rule
+- [x] Spec 08: state it as a rule (R-NAT-4 states it and cites it (decision audit 2026-12-05))

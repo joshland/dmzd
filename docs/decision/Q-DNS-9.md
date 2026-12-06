@@ -33,4 +33,4 @@ Owner (2026-10-27), as the index row recorded it: "Roll both back." The edit of 
 
 ## Actions
 
-- [ ] Find the requirement that carries this behaviour (the edit and reload flows of `dmzctl edit` and the apply timer, R-APPLY-52), cite `Q-DNS-9` there, or raise a record if the spec is silent.
+- [x] Find the requirement that carries this behaviour (the edit and reload flows of `dmzctl edit` and the apply timer, R-APPLY-52), cite `Q-DNS-9` there, or raise a record if the spec is silent. (R-APPLY-52 cites it (decision audit 2026-12-05))

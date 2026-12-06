@@ -8,6 +8,7 @@ decider: owner
 blocks: [docs/ci/PROXMOX-TUNING.md (load realism), the soak's API load]
 spec: [docs/spec/api.md R-API-3, R-API-8, R-API-14, R-API-15, R-API-16]
 related: [Q-API-3, Q-API-4]
+kind: project
 superseded_by:
 ---
 

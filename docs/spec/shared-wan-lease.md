@@ -88,7 +88,7 @@ v4 transport on the HA link (keepalived refuses an IPv4 VIP over a link-local tr
 **R-SW-36** (built, gap; TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive, TestObs_QHA9_RSW24_LLPathCountsAsAlivePeer, TestRuntime_QHA9_RSW24_AStandbyNeverBecomesActiveBesideALiveLLPath,
 TestStatus_QHA9_RSW24_LLPathsOnlyInLinkLocalMode, TestVerdict_RSW24_Transitions, TestHandle_RSW24_UnsignedNeverDiscovers, TestHandle_QHA9_Replay, TestFrame_QHA9_RoundTripAndMAC,
 TestDiscovery_QHA9_HelloThenHeartbeats, TestLinkLocalFrom_QHA9_Tentative, TestSockets_QHA9_VethPair, TestLLInterfaces_QHA9_OnlyInLinkLocalMode, TestHaLinkLocalFirewall_QHA9,
-TestHaLinkLocalFirewall_QHA9_OffByDefault, TestLLHeartbeatPort_QHA9_EqualsLibraryDefault; rig L1, L4, L5, L6; Q-HA-9) **The link-local heartbeat.** With `ha.link.mode: linklocal` the guard
+TestHaLinkLocalFirewall_QHA9_OffByDefault, TestLLHeartbeatPort_QHA9_EqualsLibraryDefault; rig L1, L4, L5, L6; Q-HA-9; Q-HA-31) **The link-local heartbeat.** With `ha.link.mode: linklocal` the guard
 shall run one heartbeat path per interface (the HA interface, then each `ha.link.heartbeat_interfaces` entry, without duplicates): it waits until the interface's `fe80::` address is no longer
 tentative (bounded at 10 s, then retried every 2 s), binds UDP port **7946** on that address and on `ff02::1` of the interface, sends a signed **hello** to `ff02::1` while the peer is unknown
 and, once a valid frame told it the peer's address, a signed **heartbeat** to that address every second (with a unicast hello every fifth tick, and every tick while a pinned peer's key is not

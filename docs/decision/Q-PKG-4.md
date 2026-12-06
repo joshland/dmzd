@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: []
 related: [Q-REMOTE-1, Q-AI-1, Q-PKG-2]
+kind: project
 superseded_by:
 ---
 

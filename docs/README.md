@@ -88,6 +88,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 17c | [dev/ELECTOR-LAB.md](dev/ELECTOR-LAB.md) | The no-root failover lab: keepalived against keepalive-dmzd on real packets, the failover gaps and dual-holder times per failure mode, and the design questions it raised |
 | 17d | [dev/FAILOVER-WHITEPAPER.md](dev/FAILOVER-WHITEPAPER.md) | How a pair fails over and where the time goes: four takeovers on a field pair (election, wan0, dhcpcd, flows), the lab figures beside them, and what changes (report-96) |
 | 17a | [dev/INDEXES.md](dev/INDEXES.md) | The generated indexes of decisions and requirements ([decision/INDEX.tsv](decision/INDEX.tsv), [spec/INDEX.tsv](spec/INDEX.tsv)), `make index`, the rig-coverage gaps |
+| 17b | [dev/DECISION-AUDIT-2026-12-05.md](dev/DECISION-AUDIT-2026-12-05.md) | The decision audit of 2026-12-05: every decided record carried by the spec, superseded records archived, the code-citation pass |
 | 18 | [dev/CLI-REVIEW.md](dev/CLI-REVIEW.md) | For review (Q-CLI-19): every command today, the proposed task-shaped CLI, ten scenarios before and after |
 
 Defects: [../bug_reports/](../bug_reports/README.md). History that no longer describes the product: [old-docs/](old-docs/) (not a reference).

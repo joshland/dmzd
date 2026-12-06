@@ -37,4 +37,4 @@ Owner (2026-10-27), verbatim: "This should be treated as an "admin-override" sce
 
 - [ ] the former platform spec (schema v2): WAN address providers
 - [ ] Spec 01/03: the override and the golden-path rule when the work starts
-- [ ] Q-VAL-7: formula refusal stays; record the dmzd deviation
+- [x] (void: the formula is deprecated, owner 2026-11-09) Q-VAL-7: formula refusal stays; record the dmzd deviation

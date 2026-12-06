@@ -27,5 +27,5 @@ Remote hosts are served by default, and who may query is decided by firewall pol
 
 ## Actions
 
-- [ ] Formula: the dnsdist ACL (`0.0.0.0/0`, `::/0`) with golden changes; check that dnsdist binds only internal addresses
-- [ ] Spec 06: the ACL rule and the deviation; spec 04: port 53 admitted per zone and tunnel as the only control
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula: the dnsdist ACL (`0.0.0.0/0`, `::/0`) with golden changes; check that dnsdist binds only internal addresses
+- [ ] Spec 06: the ACL rule and the deviation; spec 04: port 53 admitted per zone and tunnel as the only control (tracked in not-built.md "Decided, not built" (decision audit 2026-12-05))

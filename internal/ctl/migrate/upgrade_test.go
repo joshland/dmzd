@@ -15,7 +15,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 )
 
-// A minimal valid v1 document (R-UPG-1): the upgrade must touch only the schema_version line.
+// A minimal valid v1 document (R-MIG-21): the upgrade must touch only the schema_version line.
 const v1Doc = `# standalone firewall
 schema_version: 1
 hostname: fw
@@ -32,7 +32,7 @@ lan:
   dhcp: {enabled: false}
 `
 
-func TestUpgrade_RUPG1_RewritesOnlyTheVersionLine(t *testing.T) {
+func TestUpgrade_RMIG21_RewritesOnlyTheVersionLine(t *testing.T) {
 	want := strings.Replace(v1Doc, "schema_version: 1", "schema_version: 2", 1)
 	got, changed, msg, err := Upgrade([]byte(v1Doc))
 	if err != nil || !changed {
@@ -46,7 +46,7 @@ func TestUpgrade_RUPG1_RewritesOnlyTheVersionLine(t *testing.T) {
 	}
 }
 
-func TestUpgrade_RUPG1_Cases(t *testing.T) {
+func TestUpgrade_RMIG21_Cases(t *testing.T) {
 	tests := []struct {
 		name    string
 		src     string
@@ -119,7 +119,7 @@ func TestUpgrade_RUPG1_Cases(t *testing.T) {
 	}
 }
 
-func TestUpgradeCmd_RUPG1_InPlaceWritesBackup(t *testing.T) {
+func TestUpgradeCmd_RMIG21_InPlaceWritesBackup(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "gateway.yml")
 	if err := os.WriteFile(in, []byte(v1Doc), 0o600); err != nil {
@@ -145,7 +145,7 @@ func TestUpgradeCmd_RUPG1_InPlaceWritesBackup(t *testing.T) {
 	}
 }
 
-func TestUpgradeCmd_RUPG1_OutLeavesInputAlone(t *testing.T) {
+func TestUpgradeCmd_RMIG21_OutLeavesInputAlone(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "gateway.yml")
 	out := filepath.Join(dir, "v2.yml")
@@ -166,7 +166,7 @@ func TestUpgradeCmd_RUPG1_OutLeavesInputAlone(t *testing.T) {
 	}
 }
 
-func TestUpgradeCmd_RUPG1_RefusesInvalidAndWritesNothing(t *testing.T) {
+func TestUpgradeCmd_RMIG21_RefusesInvalidAndWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "gateway.yml")
 	bad := "schema_version: 1\nbogus_section: 1\n"

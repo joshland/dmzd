@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [docs/dev/FEDORA-PLAN.md]
 related: [Q-FED-1]
+kind: project
 superseded_by:
 ---
 

@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [formula:docs/spec/01-config.md, formula:docs/spec/gateway.schema.json]
 related: [Q-MIG-1]
+kind: project
 superseded_by:
 ---
 

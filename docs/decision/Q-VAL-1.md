@@ -29,4 +29,4 @@ One loader; an empty file gives the same errors in every entry point.
 
 ## Actions
 
-- [ ] Formula fix with an error golden
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with an error golden

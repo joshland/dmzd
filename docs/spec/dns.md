@@ -139,7 +139,7 @@ The `reloaded:` prefix is the success contract for every caller (the role's hand
 
 ## 6.6 Answering a query
 
-**R-DNS-12** (built; rig A.N2 to A.N5, A.N7, B.N2, C.N12) For each query that passed the ACL, in this order
+**R-DNS-12** (built; rig A.N2 to A.N5, A.N7, B.N2, C.N12; Q-DNS-1) For each query that passed the ACL, in this order
 (first match decides):
 1. **Client zone**: the first zone (data order) whose networks contain the source address; none for loopback and for a client outside every zone network (cannot happen
    past the ACL except loopback). The box itself resolves through 127.0.0.1 ([apply.md](apply.md)), so it has no zone.

@@ -46,7 +46,7 @@ and dmzd shall reproduce the 1.1 results:
 
 A key repeated in one mapping is not an error: the last occurrence wins.
 
-**R-CFG-3** (built; no golden) A key present with the value null is **not** the same as an absent key in dmzd. Its behaviour:
+**R-CFG-3** (built; no golden; Q-CFG-2, Q-CFG-6) A key present with the value null is **not** the same as an absent key in dmzd. Its behaviour:
 
 - a key with a default or an enum (every boolean, `mode`, `default`, `policy`, `vrid`, `lease_time`, `mtu`, `nflog_group`, `takeback.*`, `sync_port`,
   `query_log_retain`, `dns.log.retain`, `wan.name`, `lan.name`, `ha.interface.name`, `lan.ipv6.dns`, `lan.to_local`, `links[].kind` and the
@@ -61,7 +61,7 @@ A key repeated in one mapping is not an error: the last occurrence wins.
 
 The JSON Schema refuses null for every key (decided: Q-CFG-2, reaffirmed Q-CFG-6; null is an error at every key).
 
-**R-CFG-4** (built) Types:
+**R-CFG-4** (built; Q-CFG-8) Types:
 
 - A boolean key accepts only a YAML boolean. Exception: `ha.enabled` is read as Python truthiness (`bool(v)`): any non-empty string or non-zero number
   turns HA on, only an absent/null `enabled` with a non-empty `ha:` block is an error.
@@ -559,4 +559,4 @@ The schema 2 keys (sections `admin`, `ipv6_pd`, `sysctl`, `routes`, `routing`, `
 
 **R-CFG-61** (built; TestApply_RCFG61_TheFirstApplySplitsAOneFileBox, TestSplit_RCFG61_SplitsKeepsABackupAndTheMergeIsTheOriginal, TestSplit_RCFG61_DryRunAndRefusalsChangeNothing, TestUpgrade_RCFG61_SplitsAndChecksTheMerge; Q-CFG-11, owner 2026-12-05) **`dmzctl upgrade` splits.** `dmzctl migrate split` (`migrate upgrade` raises schema 1 to 2) on a box with a `gateway.yml` and no `node.yml` writes `node.yml` and `dmzd.yml` from it (comments kept, each top-level key to its file), keeps the old file as `gateway.yml.bak-<date>` after a restore point (R-CLI-55), checks that the merged result equals the original document, and removes the live `gateway.yml` only after both new files have been written and validated; `--dry-run` prints the two files and changes nothing. The next `dmzctl apply` after an upgrade of the package on a box that still has only `gateway.yml` does this by itself (once, with the backup) and says so. A failed step leaves `gateway.yml` as it was.
 
-**R-CLI-101** (built, gap; TestAdopt_RCLI101_WritesThePair, TestBootstrap_QCLI12_MissingConfigWritesADraftAndStops, TestFastTakeover_RCLI101_WritesTheTwoFiles, TestFastTakeover_RCLI101_AFailedTakeoverRemovesThePair; Q-CLI-21, Q-CFG-11) **The takeover writes the two files.** `dmzctl takeover` writes `node.yml` (hostname, `wan`, the management `lan`) and a minimal `dmzd.yml` (`firewall`), not a `gateway.yml`; `dmzctl host adopt --write` writes the same pair; the help text and every guide name `node.yml` and `dmzd.yml`. `dmzctl bootstrap`'s draft is the same pair. Gap: the guides and the help texts still say `gateway.yml`; `ha convert` writes two complete standalone documents.
+**R-CLI-101** (built, gap; TestAdopt_RCLI101_WritesThePair, TestBootstrap_QCLI12_MissingConfigWritesADraftAndStops, TestFastTakeover_RCLI101_WritesTheTwoFiles, TestFastTakeover_RCLI101_AFailedTakeoverRemovesThePair; Q-CLI-21, Q-CFG-11; Q-CLI-12) **The takeover writes the two files.** `dmzctl takeover` writes `node.yml` (hostname, `wan`, the management `lan`) and a minimal `dmzd.yml` (`firewall`), not a `gateway.yml`; `dmzctl host adopt --write` writes the same pair; the help text and every guide name `node.yml` and `dmzd.yml`. `dmzctl bootstrap`'s draft is the same pair. Gap: the guides and the help texts still say `gateway.yml`; `ha convert` writes two complete standalone documents.

@@ -120,7 +120,7 @@ A member never carries an address and never gets `ConfigureWithoutCarrier`. Was 
 (`parent`/`id` null except for a VLAN), followed by the 6in4 device (ipv6.md R-HE-3), for the teardown step of apply.md (was R-1.6: networkd never
 changes or deletes a netdev it created).
 
-**R-LINK-11** (built; rig I6.networkctl I6.neighbour (written 2026-12-01, not yet run: no status change); TestLLDP_RLINK11_ParseNetworkctl, TestLLDP_RLINK11_Parse, TestLLDP_RLINK11_ParseErrorsAndCleaning; the networkctl fixture `networkctl-one.json` is in the shape of one
+**R-LINK-11** (built; rig I6.networkctl I6.neighbour (partly on rig-1 run 1257 (I6.neighbour skipped there); partly on rig-sa run 1259 (I6.neighbour skipped there), 2.1.15); TestLLDP_RLINK11_ParseNetworkctl, TestLLDP_RLINK11_Parse, TestLLDP_RLINK11_ParseErrorsAndCleaning; the networkctl fixture `networkctl-one.json` is in the shape of one
 real reading of systemd 262 with its values replaced, the other fixtures are hand-written, in `internal/lldp/testdata`) `internal/lldp` shall parse the output of
 `networkctl lldp --json=short` (systemd-networkd, the source per [Q-LINK-1](../decision/Q-LINK-1.md)) into neighbours (interface, system name and description, chassis id, port id
 and description, enabled capabilities); no link or no neighbour is an empty result. networkd reports no VLANs, management addresses or age. The parser of `lldpctl -f json`
@@ -130,17 +130,17 @@ without a system name). Text from a frame is cleaned of control characters and b
 **R-LINK-12** (built; TestLLDP_RLINK12_Diff) `lldp.Diff` shall report, between two readings, a neighbour added, gone, on another port, or with other VLANs; a neighbour is the pair
 (interface, chassis id), so a cable moved to another switch is gone plus added.
 
-**R-LINK-13** (built; rig I6.status-lldp (written 2026-12-01, not yet run: no status change); TestLLDP_RLINK13_Lines) `lldp.Lines` shall render one line per neighbour (interface, switch name or chassis id, port, VLANs, management addresses, age), the
+**R-LINK-13** (built; rig I6.status-lldp (passed on rig-1 run 1257; passed on rig-sa run 1259, 2.1.15); TestLLDP_RLINK13_Lines) `lldp.Lines` shall render one line per neighbour (interface, switch name or chassis id, port, VLANs, management addresses, age), the
 named links first and `no neighbour` for a link without one.
 
-**R-LINK-14** (built; rig I6.lan.lan-files I6.lan-emits I6.wan-silent I6.wan-warning (written 2026-12-01, not yet run: no status change); TestNetwork_RLINK14_Render, TestNetwork_RLINK14_NoLLDPOnVlanOrSharedWan, TestLLDP_RLINK14_Validate, TestSchemaV2_RLINK14_LLDP, TestNetwork_RLINK14_WanAdvertiseRendersEmit, TestAlerts_RLINK14_WanAdvertise, TestAlerts_RLINK14_WanRuleFiresAndClears, TestDoctor_RLINK14_WanAdvertiseWarns, TestWarnings_RLINK14_WanAdvertise; Q-LINK-2) LLDP shall be received only when configured. The schema 2 key
+**R-LINK-14** (built; rig I6.lan.lan-files I6.lan-emits I6.wan-silent I6.wan-warning (passed on rig-1 run 1257; partly on rig-sa run 1259 (I6.wan-warning skipped there), 2.1.15); TestNetwork_RLINK14_Render, TestNetwork_RLINK14_NoLLDPOnVlanOrSharedWan, TestLLDP_RLINK14_Validate, TestSchemaV2_RLINK14_LLDP, TestNetwork_RLINK14_WanAdvertiseRendersEmit, TestAlerts_RLINK14_WanAdvertise, TestAlerts_RLINK14_WanRuleFiresAndClears, TestDoctor_RLINK14_WanAdvertiseWarns, TestWarnings_RLINK14_WanAdvertise; Q-LINK-2) LLDP shall be received only when configured. The schema 2 key
 `lldp: {enabled, advertise}` at the top level is the default (absent: off, and no line is rendered, so no existing golden changes); `wan`, each `lan` zone and `ha.interface` take the same
 mapping and it overrides the default per key. The receiver is networkd: `LLDP=yes` in `[Network]` of the `.network` file of the WAN, a LAN zone or the HA link where `enabled` is true,
 `EmitLLDP=nearest-bridge` only where `advertise` is true. `advertise: true` on the WAN is allowed (owner, 2026-12-01: "There are times when this is a legitimate process.") but only through the WAN's own `lldp:` key (the top-level default never reaches the WAN), and it is never silent: while it is set the engine raises AL-LINK-1 (problem, warning, subject the WAN interface; `GET /v1/alerts`, `dmz_alert_firing`) and `dmzctl validate`, the plan and `dmzctl doctor` (warning, exit 1) say so, until the setting is turned off; a link that sits on a declared device (`link:`, a VLAN)
 gets no line, and the shared-WAN underlay keeps `LLDP=no`/`EmitLLDP=no` (R-SW). `routers-only` is not offered (it hides switches). No package is installed and dmzd runs no agent (Q-LINK-1
 option C). The key is in `internal/config/schema_v2.json` (the schema 2 fragment, generated from `internal/sysctl`); `reference/gateway.schema.json` is schema 1 and does not change.
 
-**R-LINK-15** (built; rig I6.status-lldp (written 2026-12-01, not yet run: no status change); TestStatusLLDP_RLINK15_Lines, TestRootRule_RCLI89_EveryCommandDeclares) `dmzctl status lldp` shall run `networkctl lldp --json=short` and nothing else,
+**R-LINK-15** (built; rig I6.status-lldp (passed on rig-1 run 1257; passed on rig-sa run 1259, 2.1.15); TestStatusLLDP_RLINK15_Lines, TestRootRule_RCLI89_EveryCommandDeclares) `dmzctl status lldp` shall run `networkctl lldp --json=short` and nothing else,
 print the neighbours (R-LINK-13) with the links named in `gateway.yml` first, print `LLDP is not enabled on any link (networkd LLDP= is off)` when there are none, and fail with
 the tool's message when networkctl fails or prints something that is not its JSON. It is read-only and declares no root need (`RootNone`).
 

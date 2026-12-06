@@ -117,7 +117,7 @@ a bind mount that must stay visible; rig run 85); `dmzd.service` and the rendere
 checkout that is not root-owned or is group/world writable, unless `dmz_allow_foreign_checkout: true` (not checked under a test root). For `dmzd`: root executes only
 root-owned, non-writable code (a package).
 
-**R-SEC-27** (built; was SR-029, documented) Replacing a declared virtual device (`links:`) whose parameters differ deletes and recreates it; the device the management
+**R-SEC-27** (built; was SR-029, documented; Q-NET-2) Replacing a declared virtual device (`links:`) whose parameters differ deletes and recreates it; the device the management
 session arrives on, and devices it depends on, shall not be deleted (R-LINK, 03). That an existing device with the same name is taken over is a documented limit.
 
 **R-SEC-28** (built; was SR-030) A user-supplied host passed to an external command (`vpn ns ping`, `vpn ns trace`) shall

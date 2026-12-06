@@ -46,5 +46,5 @@ A port forward without `wan_ip` matches every WAN-side shared address: `ha.vip.w
 
 ## Actions
 
-- [ ] Formula fix (firewall.py:429) with a new example or test that has a VIP in an extra WAN subnet
-- [ ] Spec 04: R-NAT-2 and the deviation
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix (firewall.py:429) with a new example or test that has a VIP in an extra WAN subnet
+- [x] Spec 04: R-NAT-2 and the deviation (R-NAT-2 cites it (decision audit 2026-12-05))

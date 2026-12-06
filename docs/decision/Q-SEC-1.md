@@ -29,4 +29,4 @@ One rule: secrets are root-owned with no group or other bits; the dnsdist consol
 
 ## Actions
 
-- [ ] Formula fix; messages and error goldens
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix; messages and error goldens

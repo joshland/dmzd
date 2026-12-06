@@ -5,7 +5,7 @@ separate program (`cmd/dmzd-webbs`, `internal/webbs`), imports the core as a lib
 next to dmzd and installs its own package `dmzd-webbs`. Its decisions: [Q-API-2](../decision/Q-API-2.md). Its shapes are the HA
 examples of [HA-SETUP.md](../install/HA-SETUP.md); the steps that make the secrets and pair the nodes are [BOOTSTRAP.md](../install/BOOTSTRAP.md).
 
-**R-WEB-1** (built; TestNew_ListenChoice_RWEB14) The server shall listen on 127.0.0.1 (or ::1) on port 8444 by default. A host name is refused. Any other
+**R-WEB-1** (built; TestNew_ListenChoice_RWEB14; Q-API-2) The server shall listen on 127.0.0.1 (or ::1) on port 8444 by default. A host name is refused. Any other
 address, the wildcard included, needs the admin's network choice (R-WEB-14). The default reaches the server with an SSH port forward (`ssh -L 8444:127.0.0.1:8444 <box>`),
 which adds no firewall rule.
 

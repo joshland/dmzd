@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-CORE-4: What becomes Go, and what are the programs called?
 
+> **Partly reversed** by [Q-HA-18](Q-HA-18.md): the HA guard stays a program of its own (`dmz-ha-guard`), outside dmzd; the rest of this decision stands (annotated by the decision audit 2026-12-05).
+
 ## Question
 
 Which formula programs are rewritten in Go, and what are the daemon and the CLI called?

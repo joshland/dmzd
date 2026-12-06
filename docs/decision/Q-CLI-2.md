@@ -29,5 +29,5 @@ As recommended.
 
 ## Actions
 
-- [ ] Formula: the warning now
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula: the warning now
 - [ ] dmzd: a builder that preserves unknown keys

@@ -205,7 +205,7 @@ def main():
     for path in spec_files():
         text, name = read(path), os.path.relpath(path, ROOT)
         for q in sorted(set(DECISION.findall(text))):
-            if not os.path.exists(os.path.join(ROOT, "docs", "decision", q + ".md")):
+            if not any(os.path.exists(os.path.join(ROOT, "docs", "decision", *sub, q + ".md")) for sub in ((), ("superseded",))):
                 errors.append("%s: decision %s has no record in docs/decision" % (name, q))
         for t in sorted(set(TESTNAME.findall(text))):
             if t not in gofuncs:

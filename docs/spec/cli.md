@@ -37,7 +37,7 @@ against `--help`. No golden covers CLI output; the formats below are the contrac
 Messages that span lines (`<config> is invalid:` followed by `\n  - <error>` lines) keep that form. A Go implementation shall print to the same
 stream (stdout or stderr) as listed per command.
 
-**R-CLI-4** (built) Argument parsing follows the usual long-option conventions: `-h/--help` on every level prints help and exits 0; long options may be abbreviated
+**R-CLI-4** (built; Q-CLI-1) Argument parsing follows the usual long-option conventions: `-h/--help` on every level prints help and exits 0; long options may be abbreviated
 to any unique prefix (`--dry` for `--dry-run`); `--opt=value` and `--opt value` are both accepted; options may follow positionals; `choices` errors and
 missing required options exit 2 with `<prog> <path>: error: <text>`. An unknown command or option is R-CLI-88. Integer options (`--port`, `-n`, `--count`, `--wait`, `--limit`, `--asn`,
 `--position`, `--del-rule`, `--del-inbound-rule`) reject non-integers with exit 2.
@@ -149,7 +149,7 @@ network-force switch as given; the exit status is the apply's. `dmzctl confirm` 
 
 ## 13.5 `dmzctl status`
 
-**R-CLI-18** (built; tests StatusTests, StatusOneshot) One screen, stdout, exit 0 always. An invalid config does not fail it:
+**R-CLI-18** (built; tests StatusTests, StatusOneshot; Q-CLI-10) One screen, stdout, exit 0 always. An invalid config does not fail it:
 `! config problem: <first line of the error>` and `  (showing what can be seen without it; run `dmzctl validate`)` and a blank line; then sections
 without the config. Layout:
 
@@ -301,7 +301,7 @@ updated by the master only` on stdout, exit 0 (Q-V6-2).
 
 Model, policy and enrolment semantics are in [vpn.md](vpn.md). Config-changing subcommands take `--dry-run` and `--no-apply` (R-CLI-6).
 
-**R-CLI-28** (built; tests test_ctl_vpn Commands) Inspection:
+**R-CLI-28** (built; tests test_ctl_vpn Commands; Q-CLI-11) Inspection:
 
 | Command | Output (stdout) |
 |---|---|
@@ -335,7 +335,7 @@ INTERNET
 t_<t>["<t> udp/<port>"]`, per peer `t_<t> --- p_<t>_<peer>["<peer>"]` and `p_... -.->|internet nat| internet` for internet peers (ids with `-` as `_`).
 `dot`: `digraph dmz {`, `rankdir=LR;`, `internet [shape=cloud];`, the same graph as labelled edges, `}`. Exact strings are as shown above.
 
-**R-CLI-30** (built; tests Requests, Approve; rig C.K7) Enrolment (store and rules: 08 R-ENR-7, R-ENR-8):
+**R-CLI-30** (built; tests Requests, Approve; rig C.K7; Q-CLI-8) Enrolment (store and rules: 08 R-ENR-7, R-ENR-8):
 
 | Command | Output |
 |---|---|
@@ -420,6 +420,14 @@ Errors: `dmz-client: <message>` on stderr, exit 1 (also any OS error); no comman
 
 Missing `wg`/`wg-quick`: `<cmd>: command not found (install wireguard-tools)`.
 
+**R-CLI-102** (built; TestWatchDecide_QHA7, TestWatchLoop_QHA7, TestParseDump_QHA7, TestReset_QHA7, TestParseConf_QHA7, TestWatchPin_QHA7; rig phase X; Q-HA-7) **`dmz-client watch [TUNNEL] [--threshold S] [--interval S] [--cooldown S]`**,
+the road warrior's watchdog for an HA failover. Every `--interval` seconds (default 5) it reads `wg show <tunnel> dump`. A peer whose latest handshake is
+older than `--threshold` (default 25 s), that sent data since the last look and received nothing, is removed and added again with the endpoint, allowed IPs,
+keepalive and preshared key of `<dir>/<tunnel>.conf`: removing the peer drops its keypairs, so the next packet starts a handshake with the node that now
+answers the endpoint. A peer is reset at most once per `--cooldown` (default: the threshold). When the observed endpoint differs from the configured IP literal,
+the endpoint is set back to the configured one (no handshake is forced; a host name is resolved by `wg` and not compared), so a handshake the server started
+from a node address does not pull the client off the VIP. `internal/ctl/clientcmd/watch.go`.
+
 ## 13.14 `dmz-vpn`, `dmz-ha-guard`
 
 **R-CLI-36** (built; bin/dmz-vpn, bin/dmz-ha-guard) 
@@ -437,7 +445,7 @@ Missing `wg`/`wg-quick`: `<cmd>: command not found (install wireguard-tools)`.
 
 ## 13.15 `dmz-setup`
 
-**R-CLI-37** (built; bin/dmz-setup) `dmz-setup [--output FILE] [--validate FILE] [--dry-run] [--edit]`; `dmzctl setup -- ARGS`
+**R-CLI-37** (built; bin/dmz-setup; Q-CLI-2, Q-CLI-6, Q-CLI-7) `dmz-setup [--output FILE] [--validate FILE] [--dry-run] [--edit]`; `dmzctl setup -- ARGS`
 runs it. Exit 0 ok, 1 validation failed (or the operator declined to re-enter answers), 2 usage/IO error, end of input, or a declined write.
 - `--validate FILE`: load YAML (`cannot read <file>: <error>` on stderr, exit 2), validate; errors on stderr as a blank line, `<n> problem(s):`, `  - <error>`
   lines, exit 1; else stdout `<file>: OK`, exit 0.
@@ -576,6 +584,14 @@ The bring-up order is: approve the package keys, install `dmzd-all` (R-CLI-75), 
 webbs (or Terraform) and applied through the daemon. The setup-first order (`dmzctl setup`, then `host takeover`) remains possible but is no longer the
 documented path.
 
+**R-CLI-103** (built, gap; TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing, TestBootstrap_QCLI12_DryRunWritesAndRunsNothing, TestBootstrap_QCLI12_ResumesAfterAFailedTakeover, TestBootstrap_QCLI12_NeverOverwritesAndRotatesOnRequestWithABackup, TestBootstrap_QCLI12_RefusesUnsafeOrContradictoryStates, TestBootstrap_QCLI12_LockRefusesASecondRun, TestBootstrap_QCLI13_TokenShapeVersionChecksumAndExpiry, TestBootstrap_QCLI13_JoinPullsSecretAndKeysAndVerifiesThem, TestBootstrap_QCLI13_NothingSecretIsPrinted; Q-CLI-12, Q-CLI-13)
+**`dmzctl bootstrap`** brings a base-installed box, or both boxes of an HA pair (`--join` with the primary's token on the second), up to the first apply on
+top of `dmzctl host`. Every step first looks at what is there and reports `ok` (done), `changed`, `would change` (`--dry-run`) or `refused`; a second run
+changes nothing, a run that stopped half-way continues, and nothing is replaced without a backup (a secret is created when absent, left alone when sound,
+rotated only on request). Its state is files on disk (the configuration, the secrets, `/var/lib/dmz/bootstrap`), a lock refuses a second run, and no secret is
+printed. A missing configuration writes a draft and stops (R-CLI-101). `dmzctl bootstrap rollback` is R-CLI-53. Gap: the documented bring-up is now
+takeover first (this section); bootstrap remains for the setup-first order. `internal/ctl/bootstrap`.
+
 **R-CLI-70** (built, gap; TestFastTakeover_RCLI70_StaticWANKeepsTheDNSBehindTheResolvedStub, TestFastTakeover_RCLI70_MinimalConfig, TestFastTakeover_RCLI70_Refusals, TestFastTakeover_RCLI70_ReplaceTakesARestorePoint, TestFastTakeover_RCLI70_DryRunChangesNothing, TestFastTakeover_RCLI70_PromptsAtATerminal, TestFastTakeover_RCLI70_ExplicitWANWhenTheDefaultRouteIsOnTheLANSide, TestFastTakeover_RCLI70_ExplicitWANRefusals, TestFastTakeover_RCLI70_PromptsForTheWAN, TestDraft_RCLI70_NamedRolesReplaceTheDefaultRouteGuess; Q-CLI-18, Q-CLI-21) **`dmzctl takeover`: the minimal configuration.** `dmzctl takeover` (root, on the box) shall refuse when The DNS servers of a static WAN are those of `/etc/resolv.conf`, or, when it names only the systemd-resolved stub, of resolved's own list `/run/systemd/resolve/resolv.conf` (local KVM test 2026-11-22: without them the box fell back to resolved's public servers and lost split-horizon names).
 `/etc/dmz/gateway.yml` exists unless `--replace` is given (a restore point is taken before it is replaced; a box with a full configuration uses
 `host takeover`). It discovers the NICs as `host adopt` does. **The admin names the WAN and the LAN** (Q-CLI-21, owner 2026-12-05): `--wan NIC` and `--lan NIC` (name or MAC), or prompted at a terminal (every NIC with its MAC and current address, the NIC of the default route marked as the hint and taken on Enter). The WAN (`wan0`, matched by MAC) keeps its current static address (and the gateway only when it is the default route's NIC or the gateway is in its network) or DHCP; the default route's NIC is never assumed to be the WAN when the admin names another. With no terminal and no `--wan`, the default-route NIC is the WAN, and naming it as `--lan` is refused with a message that asks for `--wan`. A session that arrives on the NIC that becomes the LAN is warned about. `dmzctl host adopt` takes the same `--wan` and `--lan` (a name that is not a NIC, or the same NIC for both, is refused); without them it still guesses the default-route NIC as the WAN. The management address is `--address CIDR` or prompted (an address in CIDR form, refused when it overlaps the WAN's network). The hostname is the cleaned machine name (`--hostname`
@@ -591,7 +607,7 @@ installer removal of R-SEC-44 is not scheduled: provisioning keeps the account u
 runs at once and the failed check is named. `--no-auto-confirm` leaves the confirm to a second session as `host takeover` does. Every step is a `step`
 line in the operations journal (R-LOG-12), which `dmzctl takeover` switches on for its own run. Gap: no rig run yet; the detached unit, the real ip/ping/ss and systemd are faked in the tests.
 
-**R-CLI-72** (built, gap; TestConfirm_RCLI72_EnablesDmzd, TestFastTakeover_RCLI71_AutoConfirmHappyPath; Q-CLI-18) **dmzd runs from the first confirm.** The auto-confirm (and `host confirm` after `dmzctl takeover --no-auto-confirm`)
+**R-CLI-72** (built, gap; TestConfirm_RCLI72_EnablesDmzd, TestFastTakeover_RCLI71_AutoConfirmHappyPath; Q-CLI-18; Q-CLI-20) **dmzd runs from the first confirm.** The auto-confirm (and `host confirm` after `dmzctl takeover --no-auto-confirm`)
 shall enable and start `dmzd.service`, so that every later `dmzctl apply` goes through the daemon with its rollback timer and confirm. A failure to start it
 is reported with `systemctl status dmzd` and does not undo the confirm. Gap: no rig run yet; the detached unit, the real ip/ping/ss and systemd are faked in the tests.
 
@@ -747,7 +763,7 @@ local bed's V20 (16 of 16, 2026-11-30: ha add linked, --undo, setup on a live ov
 
 ## Pushing the shared sections: `dmzctl ha sync push` (Q-HA-12, Q-HA-38, 2026-11-30)
 
-**R-CLI-87** (built, gap; rig I4.sync-push I4.push-twice I4.standby-warns (written 2026-12-01, not yet run: no status change); TestSyncPush_RCLI87; R-HA-18, Q-HA-38; owner, 2026-11-30: "We need ha sync push, not API calls.") **The push from the command line.** `dmzctl ha sync push [--window MIN]` shall push this node's shared sections to its HA peer by calling `POST /v1/sync/push` on this node's daemon over its root socket (no token, the same path as `dmzctl apply`), so that the push is the four steps of the [peer-sync contract](../contracts/peer-sync.md) and its result is recorded in `/var/lib/dmz/ha-sync.json` as for any push. Before it asks the daemon it refuses, with exit 1 and nothing sent: a node without HA (`HA is not configured on this node`), a node whose sync is switched off (the switch's message, R-HA-18: who, since when, why, and `dmzctl ha sync on`), a node without `admin.peer` (it names `dmzctl ha peer setup`), and a `--window` outside 1 to 60 (`window_minutes`; none sends none, so the daemon's default of 5 minutes applies). On a node whose VRRP state is BACKUP (or, with no state yet, whose `ha.role` is `secondary`) it warns on stderr that edits and pushes belong on the active node, that the right fix is to correct the primary and push there, and that a push from here makes the peer take this node's sections; it does not refuse (Q-HA-38: "strongly encourage the user not to change the standby node"; after a failover the standby may be the right one). It prints the result in words: nothing to push (the digests are equal), planned with nothing to change, or pushed (planned, applied under the peer's rollback timer, the peer's API answered, confirmed) with the peer's file and service changes; the zone keys that differed (`zone_diff`). A failure exits 1 and says where the push stopped (before the plan, a pair protocol skew, the plan on the peer, the apply, the check of the peer's API, the confirm), the recorded `cause` and the clear message with what to do (`api.ExplainSync`). There is no `--dry-run`: the API has no plan-only push (the peer-facing `POST /v1/sync/plan` takes the sections from a node, not from an operator). **Gap:** no rig or local-bed run yet; the test drives the command against a fake daemon on a unix socket.
+**R-CLI-87** (built, gap; rig I4.sync-push I4.push-twice I4.standby-warns (passed on rig-1 run 1257; skipped on rig-sa run 1259, 2.1.15); TestSyncPush_RCLI87; R-HA-18, Q-HA-38; owner, 2026-11-30: "We need ha sync push, not API calls.") **The push from the command line.** `dmzctl ha sync push [--window MIN]` shall push this node's shared sections to its HA peer by calling `POST /v1/sync/push` on this node's daemon over its root socket (no token, the same path as `dmzctl apply`), so that the push is the four steps of the [peer-sync contract](../contracts/peer-sync.md) and its result is recorded in `/var/lib/dmz/ha-sync.json` as for any push. Before it asks the daemon it refuses, with exit 1 and nothing sent: a node without HA (`HA is not configured on this node`), a node whose sync is switched off (the switch's message, R-HA-18: who, since when, why, and `dmzctl ha sync on`), a node without `admin.peer` (it names `dmzctl ha peer setup`), and a `--window` outside 1 to 60 (`window_minutes`; none sends none, so the daemon's default of 5 minutes applies). On a node whose VRRP state is BACKUP (or, with no state yet, whose `ha.role` is `secondary`) it warns on stderr that edits and pushes belong on the active node, that the right fix is to correct the primary and push there, and that a push from here makes the peer take this node's sections; it does not refuse (Q-HA-38: "strongly encourage the user not to change the standby node"; after a failover the standby may be the right one). It prints the result in words: nothing to push (the digests are equal), planned with nothing to change, or pushed (planned, applied under the peer's rollback timer, the peer's API answered, confirmed) with the peer's file and service changes; the zone keys that differed (`zone_diff`). A failure exits 1 and says where the push stopped (before the plan, a pair protocol skew, the plan on the peer, the apply, the check of the peer's API, the confirm), the recorded `cause` and the clear message with what to do (`api.ExplainSync`). There is no `--dry-run`: the API has no plan-only push (the peer-facing `POST /v1/sync/plan` takes the sections from a node, not from an operator). **Gap:** no rig or local-bed run yet; the test drives the command against a fake daemon on a unix socket.
 
 ## The first build of Q-CLI-19: typo suggestions, the root rule, the short help (2026-11-30)
 

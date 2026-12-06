@@ -29,4 +29,4 @@ Preflight and rename every zone.
 
 ## Actions
 
-- [ ] Formula fix with a test
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with a test

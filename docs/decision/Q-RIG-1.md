@@ -8,6 +8,7 @@ decider: owner
 blocks: [dmzd API listener on the rig (the former platform spec)]
 spec: [formula:15, formula:docs/ci/TEST-PLAN.md 1]
 related: [Q-REPO-1, Q-APPLY-6, Q-APPLY-1]
+kind: project
 superseded_by:
 ---
 

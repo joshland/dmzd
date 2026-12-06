@@ -44,4 +44,4 @@ Owner (2026-10-27), verbatim: "3. recommendation accepted"
 ## Actions
 
 - [x] `internal/vpnexplain` and `internal/ctl/vpn` already refuse it
-- [ ] R-CLI-28 gets `--from` when the spec text moves to dmzd (the formula's copy is not edited)
+- [ ] R-CLI-28 gets `--from` when the spec text moves to dmzd (the formula's copy is not edited) (still open: R-CLI-28 has no `--from` (decision audit 2026-12-05))

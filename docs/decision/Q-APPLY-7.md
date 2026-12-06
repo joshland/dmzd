@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [formula:docs/spec/12-apply.md]
 related: []
+kind: project
 superseded_by:
 ---
 

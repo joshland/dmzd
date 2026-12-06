@@ -29,4 +29,4 @@ Validate normalised names for collisions and interface-name lengths.
 
 ## Actions
 
-- [ ] Formula fix with error goldens
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with error goldens

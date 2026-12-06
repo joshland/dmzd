@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [formula:docs/spec/README.md 0]
 related: [Q-SCOPE-2]
+kind: project
 superseded_by:
 ---
 

@@ -600,7 +600,7 @@ Generated from each command's `--help`. "group" rows have subcommands; the descr
 | `migrate` | 0 | group: opnsense, check, upgrade |
 | `migrate opnsense` | 13: `--force` `--ha-lan-vip` `--ha-mac` `--ha-role` `--ha-vlan` `--ha-wan-vip` `--ha-zone-vip` `--import-secrets` `--in` `--mac` `--name` `--node` `--out` | OPNsense or pfSense config.xml to gateway.yml and a report |
 | `migrate check` | 3: `--no-live` `--sense` `--verbose` | Compares the OPNsense or pfSense export (as `migrate opnsense` would convert it), gateway.yml (`dmzctl -c FILE ... |
-| `migrate upgrade` | 1: `--out` | Changes the schema_version line of a v1 gateway.yml to 2 and nothing else (R-UPG-1): comments and layout stay. A ... |
+| `migrate upgrade` | 1: `--out` | Changes the schema_version line of a v1 gateway.yml to 2 and nothing else (R-MIG-21): comments and layout stay. A ... |
 | `routing` | 0 | group: status |
 | `routing status` | 0 | OSPF neighbours and the BIRD route count |
 | `secret` | 0 | group: generate, set, check, migrate |

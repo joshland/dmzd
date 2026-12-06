@@ -29,4 +29,4 @@ Refuse it.
 
 ## Actions
 
-- [ ] Formula fix with an error golden
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with an error golden

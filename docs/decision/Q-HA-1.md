@@ -29,5 +29,5 @@ As recommended.
 
 ## Actions
 
-- [ ] Formula fix with a golden
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with a golden
 - [ ] Rig test of failover with `preempt: false`

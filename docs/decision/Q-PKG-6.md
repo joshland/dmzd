@@ -8,6 +8,7 @@ decider: owner
 blocks: [installing 1.37.8 from pacman on the test nodes, the final public release]
 spec: [dmzd:docs/ci/FORGEJO-SETUP.md section 8, dmzd:docs/ci/RELEASING.md]
 related: [Q-PKG-4, Q-PKG-5]
+kind: project
 superseded_by:
 ---
 

@@ -29,5 +29,5 @@ Every wrong type is a normal `<path>: <text>` error, in the formula and in dmzd.
 
 ## Actions
 
-- [ ] Formula fix with error goldens
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with error goldens
 - [ ] R-VAL-16 becomes built

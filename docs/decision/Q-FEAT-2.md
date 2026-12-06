@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [formula:docs/spec/05-dhcp.md, formula:docs/spec/17-not-built.md]
 related: [Q-DHCP-1]
+kind: project
 superseded_by:
 ---
 

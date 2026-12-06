@@ -44,4 +44,4 @@ Owner (2026-10-27), verbatim: "1. yes"
 ## Actions
 
 - [x] `internal/ctl/status`: the lines at the top; `TestStatus_MissingFileAndTools`
-- [ ] R-CLI-18 in the formula's spec text (the formula stops at the first missing tool; deviation row added here)
+- [x] (void: the formula is deprecated, owner 2026-11-09) R-CLI-18 in the formula's spec text (the formula stops at the first missing tool; deviation row added here)

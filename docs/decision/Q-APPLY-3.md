@@ -29,4 +29,4 @@ Roll back at boot.
 
 ## Actions
 
-- [ ] Spec 12 part B: a requirement
+- [x] Spec 12 part B: a requirement (R-APPLY-53 cites it (decision audit 2026-12-05))

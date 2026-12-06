@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [firewall.md, network.md, dns.md, ipv6.md, bird.md, vpn.md]
 related: [Q-REPO-1]
+kind: project
 superseded_by:
 ---
 

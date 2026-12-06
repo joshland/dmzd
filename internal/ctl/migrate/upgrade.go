@@ -17,10 +17,10 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
-// upgradeSpec is `dmzctl migrate upgrade FILE [--out FILE]` (R-UPG-1).
+// upgradeSpec is `dmzctl migrate upgrade FILE [--out FILE]` (R-MIG-21).
 func upgradeSpec() *cli.Spec {
 	return &cli.Spec{Name: "upgrade", Root: cli.RootConfig, Help: "rewrite a schema v1 file as schema_version 2",
-		Desc: "Changes the schema_version line of a v1 gateway.yml to 2 and nothing else (R-UPG-1): comments and layout stay. A file without the key gets `schema_version: 2` as its first line.\n" +
+		Desc: "Changes the schema_version line of a v1 gateway.yml to 2 and nothing else (R-MIG-21): comments and layout stay. A file without the key gets `schema_version: 2` as its first line.\n" +
 			"A file already at 2 is left alone. A file that does not validate is refused with the validator's errors. In place (default) the old file is kept as FILE.bak; with --out the input is not touched.",
 		Args: []*cli.Arg{{Name: "file", N: cli.One, Help: "the gateway.yml to upgrade"}},
 		Flags: []*cli.Flag{
@@ -29,7 +29,7 @@ func upgradeSpec() *cli.Spec {
 		Run: runUpgrade}
 }
 
-// Upgrade returns src with its schema_version set to 2 (R-UPG-1). It refuses a file that does not load or validate as v1 and says so for a file that is already v2.
+// Upgrade returns src with its schema_version set to 2 (R-MIG-21). It refuses a file that does not load or validate as v1 and says so for a file that is already v2.
 // changed is false when src is returned as it was.
 func Upgrade(src []byte) (dst []byte, changed bool, msg string, err error) {
 	doc, err := config.Parse(src)

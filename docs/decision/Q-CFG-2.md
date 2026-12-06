@@ -29,5 +29,5 @@ A null value is an error at every key, in the formula and in dmzd (a deviation p
 
 ## Actions
 
-- [ ] Formula: one rule with a fixed text, error goldens
-- [ ] Spec 01/02: R-CFG-3 and the affected R-VAL rows
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula: one rule with a fixed text, error goldens
+- [x] Spec 01/02: R-CFG-3 and the affected R-VAL rows (R-CFG-3 cites it (decision audit 2026-12-05))

@@ -29,4 +29,4 @@ dmzd loads `gateway.yml` v1 with YAML 1.1 semantics. Schema v2 is JSON-first.
 
 ## Actions
 
-- [ ] dmzd: a YAML 1.1 loader with tests for the three cases above
+- [x] dmzd: a YAML 1.1 loader with tests for the three cases above (R-VAL-2 (built) cites it (decision audit 2026-12-05))

@@ -29,5 +29,5 @@ Stable subnet ids. The id scheme must also cover subnets that are not a local zo
 
 ## Actions
 
-- [ ] Formula: the id scheme and golden changes
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula: the id scheme and golden changes
 - [ ] Spec 05: the id rule, written so relayed subnets fit (Q-FEAT-2)

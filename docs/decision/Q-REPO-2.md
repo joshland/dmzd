@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: []
 related: [Q-REPO-1]
+kind: project
 superseded_by:
 ---
 

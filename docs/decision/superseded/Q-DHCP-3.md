@@ -1,17 +1,19 @@
 ---
 id: Q-DHCP-3
 title: "Kea and the VIP: should Kea bind the VIP(s), on several interfaces, and should ip_nonlocal_bind be on by default?"
-status: decided
+status: superseded
 raised: 2026-11-15
 decided: 2026-11-15
 decider: owner
 blocks: [R-DHCP-10 relay target, HA relays]
 spec: [dhcp.md, ha.md, network.md, config.md]
 related: [Q-DHCP-2, Q-HA-14]
-superseded_by:
+superseded_by: Q-DHCP-4
 ---
 
 # Q-DHCP-3: Kea and the VIP: should Kea bind the VIP(s), on several interfaces, and should ip_nonlocal_bind be on by default?
+
+> **Superseded** (decision audit 2026-12-05) by [Q-DHCP-4](../Q-DHCP-4.md): K2 was tried before it was built and does not work with Kea's raw sockets; Q-DHCP-4 decided that K2 is not built. The record is kept as history; its open actions are void.
 
 ## Question
 
@@ -115,15 +117,15 @@ Open for the build: that a standby with no VIP simply never sees traffic for it;
 - [x] Owner chose A (2026-11-15).
 - [x] Rig experiment (runs 390, 391): Kea does not start on a node without the VIP; see the result above.
 - [x] Owner picked K2 (2026-11-15), for the next release cycle.
-- [ ] Build K2 with the tests above (next cycle); confirm then whether `ip_nonlocal_bind = 1` is still wanted.
-- [ ] A rule for new services in the spec (README or a new requirement): state the listen addresses and the no-VIP behaviour.
-- [ ] Check chrony's binding against the table.
-- [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.
-- [ ] Code and goldens by the golden-change rules (test first, `make golden-update`, GOLDEN-CHANGES.md, DEVIATIONS.md).
-- [ ] Rig: K9 pointed at the VIP; a role change with Kea bound to the VIP.
+- [x] (void: superseded) Build K2 with the tests above (next cycle); confirm then whether `ip_nonlocal_bind = 1` is still wanted.
+- [x] (void: superseded) A rule for new services in the spec (README or a new requirement): state the listen addresses and the no-VIP behaviour.
+- [x] (void: superseded) Check chrony's binding against the table.
+- [x] (void: superseded) Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.
+- [x] (void: superseded) Code and goldens by the golden-change rules (test first, `make golden-update`, GOLDEN-CHANGES.md, DEVIATIONS.md).
+- [x] (void: superseded) Rig: K9 pointed at the VIP; a role change with Kea bound to the VIP.
 
 ## Update 2026-11-16 (owner)
 
-- **K2 is superseded and will not be built:** [Q-DHCP-4](Q-DHCP-4.md) (owner: "Use 3 - we must answer consistently.  We'll just let peopel know that's required"): Kea keeps raw sockets, relays point at each node's own address.
+- **K2 is superseded and will not be built:** [Q-DHCP-4](../Q-DHCP-4.md) (owner: "Use 3 - we must answer consistently.  We'll just let peopel know that's required"): Kea keeps raw sockets, relays point at each node's own address.
 - **`ip_nonlocal_bind` stays** (owner: "Keep ip_nonlocal_binds, we will eventually use that"), so the sysctl decision of option A stands.
 - **Kea lease duplicates (report-17):** owner's view is that this is a real Kea issue, seen elsewhere, with dhcp helpers; see bug_reports/report-17.md.

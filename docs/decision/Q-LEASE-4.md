@@ -8,6 +8,7 @@ decider: owner
 blocks: [milestone 1 scope]
 spec: [formula:docs/spec/11-shared-wan.md 11.13]
 related: []
+kind: project
 superseded_by:
 ---
 

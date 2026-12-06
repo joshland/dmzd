@@ -49,5 +49,5 @@ Owner (2026-12-05), verbatim, on the three options: "1. lan and wan can be expli
 
 ## Actions
 
-- [ ] Spec: R-CLI-70 (explicit `--wan` and `--lan`, no inference), R-CLI-52 and the suppression table (netctl, dhcpcd, iwd/wpa_supplicant), config.md (node.yml written at the takeover once Q-CFG-11 settles the paths).
-- [ ] Build option 1 first; options 2 and 3 follow Q-CFG-11 and the table.
+- [x] Spec: R-CLI-70 (explicit `--wan` and `--lan`, no inference), R-CLI-52 and the suppression table (netctl, dhcpcd, iwd/wpa_supplicant), config.md (node.yml written at the takeover once Q-CFG-11 settles the paths). (371a57c0, 04621c23, 983c399c)
+- [x] Build option 1 first; options 2 and 3 follow Q-CFG-11 and the table. (04621c23 (option 1), 983c399c (option 3), 2e100963 to 0382f186 (option 2 through Q-CFG-11))

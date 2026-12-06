@@ -13,6 +13,26 @@ not built are marked "(not built)" in their own files and listed here only by re
 |---|---|---|
 | Single-ip lease, self-fencing, lease witness | [shared-wan.md](shared-wan.md) 11.14, R-SW-23 to R-SW-33 | core in dmzd (Q-CORE-6; Q-LEASE-1 to 6); the witness service is built and not yet used by the guard (R-SW-29, docs/dev/WITNESS-PLAN.md); the hardware watchdog and fencing hardware are later |
 
+## Decided, not built (decision audit 2026-12-05)
+
+Decisions whose only action was a change to the deprecated formula, or whose spec change was named but not made. dmzd carries the formula's earlier
+behaviour, so each is a difference between the decision and dmzd. Each is built through its own requirement, with a test, before its row goes.
+
+| Decision | What it decided | What dmzd does |
+|---|---|---|
+| Q-DNS-2 | dnsdist's ACL admits any source; who may query is decided by the firewall's port-53 rules only | the ACL is loopback plus the zone networks (`setACL` in the rendered `dnsdist.conf`, R-DNS-3) |
+| Q-DNS-3 | the ACL before the first reload is loopback only, `::1` included | `127.0.0.0/8` only |
+| Q-VAL-6 | `wan.ipv6.tunnel.local_ipv4` must be a unicast WAN address | parsed as IPv4 only, not checked against the WAN addresses (R-VAL-104) |
+| Q-V6-3 | a private 6in4 local address behind NAT gives a warning | no warning |
+| Q-NET-3 | a bridge member's `untagged` VLAN that is in neither `vlans` nor `pvid` is refused | accepted and renders nothing (R-VAL-46, R-VAL-47 check only the form) |
+| Q-VAL-8 | duplicate `to_local` entries are refused | not refused |
+| Q-VAL-9 | names that collide after normalisation (`wg-r0` and `wg_r0`, BIRD peers) and `he-<wan.name>` over 15 characters are refused | not checked |
+| Q-FW-6 | the namespace MSS clamp is aligned with the main ruleset (before `established accept`, with the SYN mask) | after `established accept`, `tcp flags syn` without the mask (`internal/render/vpn.go`, R-FW-36) |
+| Q-NET-9 | `endpoint[]`: named per-node management and service endpoints (macvlan, source policy route, never forwarded) | no requirement yet; the spec change the record names is owed |
+| Q-WEB-12 | webbs feature boxes, secrets by where webbs runs, one export document, the `dmzctl config` group | no requirement yet; the amendments of R-WEB-37, R-WEB-46, R-WEB-49, R-WEB-62 are owed |
+| Q-ALERT-1 | alert push by webhook (signed JSON) and e-mail | not built (R-ALERT-7) |
+| Q-WEB-11 | a provisioning-scoped apply path: a token for the webbs unit only, expiring with the provisioning window | not built; the record names R-WEB-66, an id since used for Q-MIG-5, so the requirement gets a new id |
+
 ## Networking
 
 | Item | Old reference | Note |
@@ -24,7 +44,7 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Bridge filtering (`bridge.filter`, `br_netfilter`) | earlier spec | the key does not exist; bridged traffic between members of one bridge is not filtered |
 | Bond: member-failure and LACP partner checks on hardware | bare-metal only | bonds are rendered and unit-tested; no hardware test (VMs cannot test LACP) |
 | VRID allocation, one VRRP instance per VIP interface | earlier spec | as built: one instance `DMZ`, a typed `vrid` |
-| Static extra WAN addresses on a DHCP WAN (separate from HA VIPs) | owner, with Q-VAL-7 | raised as Q-FEAT-1; `wan.secondary` on a DHCP WAN is refused until then |
+| Static extra WAN addresses on a DHCP WAN (separate from HA VIPs) | Q-FEAT-1 (superseding Q-VAL-7) | decided: allowed as an admin override with a warning; not built: `wan.secondary` on a DHCP WAN is still refused |
 | LAN IPv6 by the admin's choice: none, the HE tunnel, or the provider's IPv6 with NAT66 to the provider address | owner, with Q-VAL-4 | decided, tier Core (Q-FEAT-3: `none`, `tunnel` or `provider` per zone; `provider` is DHCPv6 prefix delegation; NAT66 only as an explicit fallback); dmzd routes IPv6 and has no NAT66 by default; `none` and `tunnel` and, in schema 2, `provider` as DHCPv6 prefix delegation through networkd (`ipv6_pd:`, [ipv6.md](ipv6.md)) are built |
 | DHCP for remote subnets through relay agents | owner, with Q-DHCP-1 | built as `lan[].dhcp.relay_subnets` (R-DHCP-10 to R-DHCP-12, Q-DHCP-2); not built: forwarding or NAT for the relayed clients beyond a routed network (R-DHCP-11), a per-subnet lease time (reservations in a relay subnet: R-DHCP-13, Q-DHCP-5) |
 

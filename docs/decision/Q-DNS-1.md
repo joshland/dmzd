@@ -29,4 +29,4 @@ Answer NODATA at the apex.
 
 ## Actions
 
-- [ ] Formula fix with golden changes
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with golden changes

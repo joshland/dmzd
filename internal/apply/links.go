@@ -99,7 +99,7 @@ func numStr(v any) string {
 	return fmt.Sprint(v)
 }
 
-// planDrops is netlinks.plan_drops (R-APPLY-15, R-APPLY-16).
+// planDrops is netlinks.plan_drops (R-APPLY-15, R-APPLY-16). A sit tunnel whose planned local is "any" is not drift when the live local differs (Q-V6-1).
 func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt []string, force bool) (drops []drop, blocked []string) {
 	want := map[string]VLink{}
 	var names []string

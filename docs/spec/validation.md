@@ -12,7 +12,7 @@ defaults, meaning) are in [config.md](config.md); this file is only about what i
 `<path>: <text>` (a few rules print a fixed prefix in place of the path, as listed). The list, its order and every character of every string are the contract:
 for every `tests/golden_errors/<case>.yml` a reimplementation shall return exactly the lines of `<case>.errors`, in order.
 
-**R-VAL-2** (built) Validation runs on the document as PyYAML `safe_load` (YAML 1.1) produces it, and a reimplementation shall load with the same scalar rules:
+**R-VAL-2** (built; Q-CFG-1) Validation runs on the document as PyYAML `safe_load` (YAML 1.1) produces it, and a reimplementation shall load with the same scalar rules:
 `yes no on off true false` in lower, Capitalised or UPPER case are booleans, so `dnssec: off` unquoted is `false` and refused (R-VAL-406); `~`/`null`/empty are null;
 integers include `0x..`, `0o..`/leading-zero octal, `_` separators and base-60 (`1:20` is 80; an unquoted all-digit MAC such as `11:22:33:44:55:66` is an
 integer); `2026-10-27` is a date. `dmzctl` replaces an empty document by `{}`; the role's render module and `dmz-setup --validate` do not (an empty file gives
@@ -72,7 +72,7 @@ or host mask after `/` (`10.0.0.1/255.255.0.0` is `/16`; `/08` is `/8`).
 
 ### 2.3 Section checks and key sets
 
-**R-VAL-6** (built) A *section check* on a mapping-valued key emits R-VAL-18 when the value is present, not null and not a mapping (the section then counts as
+**R-VAL-6** (built; Q-VAL-5) A *section check* on a mapping-valued key emits R-VAL-18 when the value is present, not null and not a mapping (the section then counts as
 `{}`), else R-VAL-19 once per unknown key in document order. Null and absent are the same as `{}`. Section checks and where they run:
 
 | Section | Keys | Runs at | Case |
@@ -118,8 +118,8 @@ render module does not, and an empty file there yields R-VAL-17.
 | **R-VAL-18** | `<section>` | `must be a mapping` | generic (key-set table in 3.1): the value of a section key is present, not null, and not a mapping. The section then counts as `{}` | entry-top, sw-wan-not-mapping |
 | **R-VAL-19** | `<section>.<k>` | `unknown key` | generic (key-set table in 3.1): a key of a section mapping is not in the section's key set; one error per key in document order. For the top level the path is just `<k>` | bird-unused, dhcp-range |
 | **R-VAL-20** | `hostname` | `required, lowercase letters/digits/hyphens` | `hostname` absent/null, or not a string matching HOSTNAME (a YAML integer is refused, so a numeric name such as `123` or `007` is written quoted, Q-CFG-8) | entry-empty, entry-top |
-| **R-VAL-21** | `wan` | `required` | `wan` is Python-falsy (absent, null, `{}`, `[]`, `""`, `false`, `0`). Evaluated after the `wan`, `lan`, `ha` section checks | entry-empty, entry-falsy |
-| **R-VAL-22** | `lan` | `required` | `lan` is Python-falsy (single-LAN path; `lan: []` takes the multi-LAN path, R-VAL-389) | entry-empty, entry-falsy |
+| **R-VAL-21** | `wan` | `required` | `wan` is Python-falsy (absent, null, `{}`, `[]`, `""`, `false`, `0`). Evaluated after the `wan`, `lan`, `ha` section checks | entry-empty, entry-falsy (Q-VAL-1) |
+| **R-VAL-22** | `lan` | `required` | `lan` is Python-falsy (single-LAN path; `lan: []` takes the multi-LAN path, R-VAL-389) | entry-empty, entry-falsy (Q-VAL-1) |
 
 ### 3.2 links
 
@@ -541,7 +541,7 @@ Run after the VPN checks.
 | **R-VAL-325** | `ha.wan.mac` | `<mac> is the MAC of one of this node's NICs; the shared MAC must be its own` | HA on, `ha.wan` a mapping with a truthy valid `mac` (shared or not) equal to one of those MACs | sw-underlay3 |
 | **R-VAL-326** | `<p>.name` | `'<n>' is also declared in links; use 'link: <n>' instead of 'match'` | for wan, lan, ha.interface in that order: matched with `match` and its device name is a declared link | cross-names-macs |
 | **R-VAL-327** | `ipv6` | `<a> <na> overlaps <b> <nb>` | two IPv6 networks overlap, pairwise in order: `wan.ipv6` (static address network), `wan.ipv6.tunnel` (client network), `lan.ipv6` (prefix), then `lan zone <z> ipv6` for other zones | cross-ipv6-overlap, multi-zones |
-| **R-VAL-328** | `wan.ipv6` | `with ha only mode 'tunnel' is supported (a static or SLAAC WAN address is per node; no shared v6 WAN address yet)` | HA on, the IPv6 list above is non-empty, `wan.ipv6` a mapping with mode other than `tunnel` (rows R-VAL-328 to R-VAL-335 run only under these first two conditions) | cross-ha-ipv6 |
+| **R-VAL-328** | `wan.ipv6` | `with ha only mode 'tunnel' is supported (a static or SLAAC WAN address is per node; no shared v6 WAN address yet)` | HA on, the IPv6 list above is non-empty, `wan.ipv6` a mapping with mode other than `tunnel` (rows R-VAL-328 to R-VAL-335 run only under these first two conditions) | cross-ha-ipv6 (Q-VAL-4) |
 | **R-VAL-329** | `wan.ipv6.tunnel` | `with ha the tunnel's local address is the shared WAN address, so ha.vip.wan is required` | mode tunnel and `ha.vip.wan` falsy | cross-ha-ipv6-tunnel2 |
 | **R-VAL-330** | `wan.ipv6.tunnel.local_ipv4` | `with ha it must be the shared WAN address <ip> (or auto)` | mode tunnel; `local_ipv4` (default auto) is neither `auto` nor the text of `ha.vip.wan` before `/` | cross-ha-ipv6-tunnel |
 | **R-VAL-331** | `lan.ipv6.address` | `required with ha (this node's own address; the shared gateway is ha.vip.lan6)` | `lan.ipv6` a mapping and `address` falsy | cross-ha-ipv6 |
@@ -790,7 +790,7 @@ bytes`): see [shared-wan.md](shared-wan.md).
 
 ### 6.2 Inputs that once raised instead of reporting
 
-**R-VAL-16** (built) `validate` never raises. Until 2026-10-27 it raised a Python exception for the inputs below. Now an iterated key
+**R-VAL-16** (built; Q-VAL-2) `validate` never raises. Until 2026-10-27 it raised a Python exception for the inputs below. Now an iterated key
 (`wan.dns`, `lan.dns.forwarders`, a tunnel's `dns`, `firewall.port_forwards`, `lan.dhcp.reservations`) given a number or boolean (also `0`/`false`) is `<path>: must be a list`
 (goldens `wan-dns-number`, `wan-dns-bool`, `lan-forwarders-number`, `fw-port-forwards-number`, `dhcp-reservations-number`, `vpn-tunnel-dns-number`); `ha.vip.secondary` keeps its
 own text `must be a list of CIDRs` (`ha-vip-secondary-number`); an unhashable value (list or mapping) where a name is looked up reports that name as not declared / unknown;

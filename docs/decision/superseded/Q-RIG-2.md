@@ -1,17 +1,19 @@
 ---
 id: Q-RIG-2
 title: "Where the dmzd rig harness and workflows live"
-status: decided
+status: superseded
 raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: [T13]
 spec: [dmzd:docs/ci/RIG-TEST-PLAN.md]
 related: [Q-REPO-1, Q-RIG-1]
-superseded_by:
+superseded_by: owner 2026-11-09 (commit 2dd9dcf6)
 ---
 
 # Q-RIG-2: Where the dmzd rig harness and workflows live
+
+> **Superseded** (decision audit 2026-12-05) by owner 2026-11-09 (commit 2dd9dcf6): the formula is deprecated (owner, 2026-11-09, commit 2dd9dcf6); the rig harness and workflows live in this repository (tests/rig, .forgejo/workflows). The record is kept as history; its open actions are void.
 
 ## Question
 
@@ -47,6 +49,6 @@ Option A: the harness stays in the formula repository and gains an `impl` switch
 
 ## Actions
 
-- [ ] The `impl` switch in the formula's harness (branch `wt-rig-dmzd` of the formula repository, not pushed)
-- [ ] When the formula is retired the harness moves to dmzd as a plain move
+- [x] (void: superseded) The `impl` switch in the formula's harness (branch `wt-rig-dmzd` of the formula repository, not pushed)
+- [x] (void: superseded) When the formula is retired the harness moves to dmzd as a plain move
 - [x] `dmzctl apply -e VAR=VALUE` and `$DMZ_APPLY_VARS` (the rig's switch), `internal/cli`

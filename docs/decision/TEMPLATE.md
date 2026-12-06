@@ -9,6 +9,7 @@ blocks: []
 spec: []
 related: []
 superseded_by:
+kind:
 ---
 
 # Q-AREA-n: The question in one line
@@ -26,6 +27,7 @@ Copy to docs/decision/<id>.md. Front matter fields:
   spec          the spec files and sections it touches
   related       other decision ids
   superseded_by the id of the record that replaces this one
+  kind          `project` for a decision about the project (repository, rig, packaging, release) that no requirement carries; empty otherwise
   Decision:     (the line under the title) the answer in at most 25 words; docs/decision/INDEX.tsv shows it
 Keep it short: a reader should learn the question, the choices and the answer in a minute.
 -->

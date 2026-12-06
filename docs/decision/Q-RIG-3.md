@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [formula:docs/ci/TEST-PLAN.md, formula:docs/spec/10-ha.md, formula:docs/spec/11-shared-wan.md]
 related: [Q-RIG-1, Q-RIG-2, Q-PAR-1, Q-LEASE-3]
+kind: project
 superseded_by:
 ---
 

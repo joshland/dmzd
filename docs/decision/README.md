@@ -14,7 +14,13 @@ question, the options, the recommendation, the owner's answer word for word, and
 3. **Decide.** Quote the answer verbatim under Decision with its date, say what it means, list the Actions, and set `status: decided` and `decided:`.
    Move the line from the open list to the Decided table in OPEN-QUESTIONS.md. A spec requirement that follows from it cites the id.
 4. **Follow up.** Tick each action with its commit. A new question that an answer raises gets its own record (for example Q-FEAT-1 from Q-VAL-7).
-5. **Change.** A decision is never edited away. A later decision gets a new record; the old one gets `status: superseded` and `superseded_by:`.
+5. **Change.** A decision is never edited away. A later decision gets a new record; the old one gets `status: superseded` and `superseded_by:`, a
+   `> **Superseded** by ...` line under its title, its open actions marked void, and moves to [superseded/](superseded/) (its row moves to the Superseded table of
+   OPEN-QUESTIONS.md, every link to it is updated). A decision only partly replaced stays here with a `> **Partly reversed** by ...` line. The first archive
+   was the decision audit of 2026-12-05 ([../dev/DECISION-AUDIT-2026-12-05.md](../dev/DECISION-AUDIT-2026-12-05.md)).
+6. **Carried.** A decided record is carried by the spec: a requirement cites its id, or `not-built.md` lists it as decided and not built, or its front matter
+   says `kind: project` (a decision about the repository, the rig, packaging or releases that no requirement carries). `python3 tools/gen-index.py --audit`
+   lists the decided records that are none of these.
 
 ## The index
 
@@ -34,10 +40,10 @@ FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by
 | `open` | waiting for the owner |
 | `needs-discussion` | the owner asked for more; the explanation is in the record, waiting for the owner |
 | `decided` | answered; the actions may still be open |
-| `superseded` | replaced by a later record |
+| `superseded` | replaced by a later record; the record is in [superseded/](superseded/) |
 
 ## Fields
 
-Every record has the same front matter: `id`, `title`, `status`, `raised`, `decided`, `decider`, `blocks`, `spec`, `related`, `superseded_by`. Entries of `spec:` name
+Every record has the same front matter: `id`, `title`, `status`, `raised`, `decided`, `decider`, `blocks`, `spec`, `related`, `superseded_by`, and optionally `kind`. Entries of `spec:` name
 the repository they point into: `formula:docs/spec/10-ha.md R-HA-9` (the formula's spec, which dmzd implements) or `dmzd:docs/dev/DEVIATIONS.md`. A decision that makes
 dmzd differ from the pinned reference also gets a row in [../DEVIATIONS.md](../dev/DEVIATIONS.md) with the decision id.

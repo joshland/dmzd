@@ -29,4 +29,4 @@ Check that it is unicast and a WAN address.
 
 ## Actions
 
-- [ ] Formula fix with error goldens
+- [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with error goldens

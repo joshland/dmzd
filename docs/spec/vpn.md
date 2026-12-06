@@ -158,7 +158,7 @@ one `[Peer]` block per peer, a blank line before each, and a final newline. An u
 
 ## 8.5 Main namespace pieces (rule text in 04)
 
-**R-VPN-15** (built; golden gateway-ha-vpn `etc__dmz__nftables.nft`; rig C.K12) The main ruleset ([firewall.md](firewall.md)) carries, for VPN:
+**R-VPN-15** (built; golden gateway-ha-vpn `etc__dmz__nftables.nft`; rig C.K12; Q-FW-8) The main ruleset ([firewall.md](firewall.md)) carries, for VPN:
 
 - a set `src_<ident(tunnel)>` (type ipv4_addr, interval) holding the tunnel's IPv4 networks (R-VPN-4; the IPv6 ones are `src6_<t>`, R-VPN-32); `ident` replaces every character outside `[A-Za-z0-9_]` by `_`;
 - input: `udp dport { <every listen_port, sorted> }` accepted on the WAN; from `vh-<ns>` with source in the tunnel's set: icmp (`echo-request, destination-unreachable, time-exceeded, parameter-problem`, no rate limit),
