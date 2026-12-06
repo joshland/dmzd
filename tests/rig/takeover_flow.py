@@ -345,6 +345,33 @@ def reach(target):
     return rc == 0 and out.strip() == "200", cmd_detail(c + [url], rc, out)
 
 
+def route_watch():
+    """report-106: record every route, address and link event while a rollback runs (`ip -ts monitor`), to see what removes the default route."""
+    try:
+        return subprocess.Popen(["ip", "-ts", "monitor", "route", "address", "link"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    except OSError:
+        return None
+
+
+def route_watch_end(p, tag, settle=20):
+    """Keep recording for `settle` s after the check, then log the events about the WAN or a default route, also to the journal (Loki keeps them when
+    the job log is lost, run 1302), and the default routes at the end."""
+    if p is None:
+        return
+    time.sleep(settle)
+    p.terminate()
+    try:
+        out, _ = p.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        out = ""
+    lines = [ln for ln in (out or "").splitlines() if WAN in ln or "default" in ln][:80]
+    _, now = sh("ip route show default", 15)
+    for ln in lines + [f"default routes {settle}s after the check: {now.strip()!r}"]:
+        print(f"note: {tag} monitor: {ln}", flush=True)
+        subprocess.run(["logger", "-t", "rig-route-watch", f"{tag}: {ln}"], check=False)
+
+
 def node_ok(orig, target):
     s = snapshot()
     good, d = reach(target)
@@ -504,6 +531,7 @@ def scenario(st, orig, target):
        "dnsmasq inactive+disabled, dnsdist holds port 53, manifest names dnsmasq, status done, node reachable",
        f"dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} manifest={man[:150]!r} status={sout[-200:]!r} {nd}")
     # T1.rollback
+    watch = route_watch()
     t0 = time.time()
     rc, out, d = dmzctl("host", "rollback", timeout=120)
     dt = time.time() - t0
@@ -516,6 +544,7 @@ def scenario(st, orig, target):
        d + f" took={dt:.0f}s dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} nft_rc={nrc} {nd}")
     # R-CLI-54 lists rolled-back as a state; runRollback (R-CLI-53) does not rewrite the status file today, so this check may fail on its own: that is the finding
     ok("T1.rollback.status", "rolled-back" in sout and "waiting for" not in sout, "host status says rolled-back", f"status={sout[-300:]!r}")
+    route_watch_end(watch, "T1.rollback")
     # T1.take2
     rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
     if not ok("T1.take2.rc", rc == 0 and "suppressed dnsmasq.service" in out, "second takeover rc 0, suppressed dnsmasq again", d):
@@ -671,6 +700,7 @@ def scenario_stock(st, orig, target):
     names, rd = resolves(target[1])
     ok("T2.resolv", (not link) and "nameserver" in text and names,
        f"/etc/resolv.conf is a regular file with a nameserver and {target[1]} resolves", f"symlink={link} text={text[-200:]!r} {rd}")
+    watch = route_watch()
     t0 = time.time()
     rc, out, d = dmzctl("host", "rollback", timeout=120)
     dt = time.time() - t0
@@ -681,6 +711,7 @@ def scenario_stock(st, orig, target):
     ok("T2.rollback", rc == 0 and dt < 60 and active("systemd-resolved.service") == "active" and enabled("systemd-resolved") == "enabled" and good and names and nok,
        f"rollback rc 0 in {dt:.0f}s, systemd-resolved active+enabled with its stub on port 53, resolving, address and route unchanged (resolv.conf symlink={link})",
        d + f" took={dt:.0f}s resolved={active('systemd-resolved.service')}/{enabled('systemd-resolved')} {d53} {rd} symlink={link} {nd} " + resolved_evidence())
+    route_watch_end(watch, "T2.rollback")
     rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
     if not ok("T2.take2.rc", rc == 0, "second takeover rc 0", d + " " + resolved_evidence()):
         return
