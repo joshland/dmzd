@@ -9,6 +9,18 @@ import (
 // The `wan.shaping` section (schema v2; F-1, Q-NET-5; R-VAL-440): CAKE on the WAN. down and up are both required when the section is present, a rate has a
 // unit, and a schema 1 document that sets it is refused (the keys are v2 only; the reference schema is v1's).
 
+// wanIfName is the WAN interface's name: wan.link, else wan.name, else wan0.
+func wanIfName(cfg dict) string {
+	w, _ := get(cfg, "wan").(dict)
+	if w != nil && has(w, "link") {
+		return pystr(get(w, "link"))
+	}
+	if s, ok := getd(w, "name", "wan0").(string); ok {
+		return s
+	}
+	return "wan0"
+}
+
 // shapedInterface is the name of the device the shaper sits on: the WAN interface, or with a shared WAN the physical underlay (R-NET-12).
 func shapedInterface(cfg dict) string {
 	w, _ := get(cfg, "wan").(dict)

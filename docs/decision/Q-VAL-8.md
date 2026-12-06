@@ -30,3 +30,4 @@ Refuse duplicates.
 ## Actions
 
 - [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with an error golden
+- [x] dmzd: R-VAL-455 (2026-12-06), unit tests in internal/validate/twice_test.go; no error golden yet (writing under reference/ was refused by the session's permission check)

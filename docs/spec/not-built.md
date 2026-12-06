@@ -25,8 +25,6 @@ behaviour, so each is a difference between the decision and dmzd. Each is built 
 | Q-VAL-6 | `wan.ipv6.tunnel.local_ipv4` must be a unicast WAN address | parsed as IPv4 only, not checked against the WAN addresses (R-VAL-104) |
 | Q-V6-3 | a private 6in4 local address behind NAT gives a warning | no warning |
 | Q-NET-3 | a bridge member's `untagged` VLAN that is in neither `vlans` nor `pvid` is refused | accepted and renders nothing (R-VAL-46, R-VAL-47 check only the form) |
-| Q-VAL-8 | duplicate `to_local` entries are refused | not refused |
-| Q-VAL-9 | names that collide after normalisation (`wg-r0` and `wg_r0`, BIRD peers) and `he-<wan.name>` over 15 characters are refused | not checked |
 | Q-FW-6 | the namespace MSS clamp is aligned with the main ruleset (before `established accept`, with the SYN mask) | after `established accept`, `tcp flags syn` without the mask (`internal/render/vpn.go`, R-FW-36) |
 | Q-NET-9 | `endpoint[]`: named per-node management and service endpoints (macvlan, source policy route, never forwarded) | no requirement yet; the spec change the record names is owed |
 | Q-ALERT-1 | alert push by webhook (signed JSON) and e-mail | not built (R-ALERT-7) |

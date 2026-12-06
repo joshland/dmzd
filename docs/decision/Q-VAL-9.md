@@ -30,3 +30,4 @@ Validate normalised names for collisions and interface-name lengths.
 ## Actions
 
 - [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with error goldens
+- [x] dmzd: R-VAL-456 (2026-12-06), unit tests in internal/validate/twice_test.go; no error golden yet (writing under reference/ was refused by the session's permission check)

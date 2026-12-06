@@ -471,7 +471,10 @@ func (r *run) checkTunnel(tv any) {
 	}
 	t = r.section("wan.ipv6.tunnel", t)
 	const p = "wan.ipv6.tunnel"
-	r.boolKey(p, t, "enabled", true) // R-HE-7: off keeps the settings, and they are still checked
+	r.boolKey(p, t, "enabled", true)                // R-HE-7: off keeps the settings, and they are still checked
+	if wn := wanIfName(r.cfg); len("he-"+wn) > 15 { // R-VAL-456 (Q-VAL-9): the tunnel interface is he-<wan.name>
+		r.err(p, "the tunnel interface he-"+wn+" is longer than 15 characters; shorten wan.name to 12 characters at most")
+	}
 	if !isStr(get(t, "type"), "he", "6in4") {
 		r.err(p+".type", "must be one of he, 6in4")
 	}
@@ -607,6 +610,7 @@ func (r *run) checkLAN() {
 					r.err("lan.to_local", "unknown service '"+pystr(sv)+"' (allowed: api, dhcp, dns, icmp, ssh)")
 				}
 			}
+			r.noTwice("lan.to_local", l, lanServices)
 		}
 	}
 	if b, _ := r.lanDHCPOn.(bool); b {

@@ -371,6 +371,7 @@ func (r *run) checkFirewall() {
 				r.err("firewall."+s.key, "unknown service '"+pystr(sv)+"' (allowed: "+s.text+")")
 			}
 		}
+		r.noTwice("firewall."+s.key, l, s.allowed)
 	}
 	r.checkLocalPorts(fw)
 	if zv := get(fw, "zones"); zv != nil {
@@ -643,3 +644,19 @@ func svcList(v any, def []any) any {
 
 // schemaV2 is whether the document says schema_version: 2.
 func schemaV2(cfg dict) bool { n, _ := get(cfg, "schema_version").(int64); return n == 2 }
+
+// noTwice refuses a known service listed twice in one list (R-VAL-455, Q-VAL-8): the ruleset would carry the rule twice. An unknown one is already
+// refused as unknown.
+func (r *run) noTwice(path string, l []any, allowed []string) {
+	seen := map[string]bool{}
+	for _, sv := range l {
+		if !isStr(sv, allowed...) {
+			continue
+		}
+		k := pystr(sv)
+		if seen[k] {
+			r.err(path, "'"+k+"' is listed twice")
+		}
+		seen[k] = true
+	}
+}

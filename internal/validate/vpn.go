@@ -60,7 +60,8 @@ func (r *run) checkVPN(raw any) {
 	}
 	nsNames := map[string]bool{}
 	tunnels := map[string]*vtunnel{}
-	peerNames := map[string]string{} // by repr of the name -> tunnel
+	normTunnels := map[string]string{} // R-VAL-456: normalised name -> tunnel name
+	peerNames := map[string]string{}   // by repr of the name -> tunnel
 	peerKeysSeen := map[string]string{}
 	ports := map[string]string{}
 	var pending []pendingPolicy
@@ -144,6 +145,13 @@ func (r *run) checkVPN(raw any) {
 			if tunnels[tname] != nil || nsNames[pyrepr(tname)] {
 				r.err(tp+".name", "'"+tname+"' is already used by another tunnel or namespace")
 				continue
+			}
+			// R-VAL-456 (Q-VAL-9): the ruleset names a tunnel's sets with every '-' made '_'; two names that meet there would give nft one set twice
+			norm := strings.ReplaceAll(tname, "-", "_")
+			if other, dup := normTunnels[norm]; dup {
+				r.err(tp+".name", "'"+tname+"' and '"+other+"' both become the firewall set name src_"+norm+"; rename one")
+			} else {
+				normTunnels[norm] = tname
 			}
 
 			iso := truthy(r.boolKey(tp, t, "isolate", false))

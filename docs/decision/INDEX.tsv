@@ -237,8 +237,8 @@ Q-VAL-4	VAL	decided	2026-10-27	HA with a SLAAC WAN	Allowed on purpose as node-on
 Q-VAL-5	VAL	decided	2026-10-27	ha.wan not a mapping hides errors	Report them.			R-VAL-6	0	
 Q-VAL-6	VAL	decided	2026-10-27	The 6in4 local_ipv4 is not checked	Check that it is unicast and a WAN address.			not-built	0	
 Q-VAL-7	VAL	superseded	2026-10-27	wan.secondary with a DHCP WAN			Q-FEAT-1,Q-PAR-1	not-built	0	Q-FEAT-1
-Q-VAL-8	VAL	decided	2026-10-27	Duplicate to_local entries	Refuse duplicates.			not-built	0	
-Q-VAL-9	VAL	decided	2026-10-27	Name collisions after normalisation	Validate normalised names for collisions and interface-name lengths.			not-built	0	
+Q-VAL-8	VAL	decided	2026-10-27	Duplicate to_local entries	Refuse duplicates.	R-VAL-455		R-VAL-455	0	
+Q-VAL-9	VAL	decided	2026-10-27	Name collisions after normalisation	Validate normalised names for collisions and interface-name lengths.	R-VAL-456		R-VAL-456	0	
 Q-VAL-10	VAL	decided	2026-11-12	Make the validator check pinholes against every zone, as Q-VAL-3 decided?	Yes (A): firewall.inbound[].to is checked against every zone's prefix; the golden error case lost its first line; 1.34.5 (R-VAL-367).	R-VAL-367	Q-VAL-3	R-VAL-367	0	
 Q-VAL-11	VAL	decided	2026-11-25	A remote network equal to a relay subnet of its zone: refuse it as an overlap, or accept it	Owner: "If the remote_entworks ad relay_subnets match, I think we should simply accept this." Accepted when equal and in the same zone; every other overlap ...	R-NAT-7,R-VAL-443	Q-DHCP-2,Q-FW-13,Q-RTG-4	R-VAL-443	0	
 Q-VPN-1	VPN	decided	2026-11-19	A protocols mode for WireGuard: 0/0 on the tunnel, routes learned by BGP, unnumbered sessions, ASN plan	Owner: A now, B in NEXT-RELEASE after the field units are out; per-interface policy, bird stays for hand-configs, loop filtering required.	R-BGP-3,R-BGP-9,R-BGP-10,R-VPN-4	Q-FEAT-5,Q-RTG-3,Q-V6-4,Q-V6-5	R-V6-13	2	
