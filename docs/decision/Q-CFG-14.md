@@ -1,20 +1,20 @@
 ---
 id: Q-CFG-14
 title: "May `dmzctl addr` change node.yml on a box with the two files?"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-06
 decider: owner
 blocks: [R-CFG-60]
 spec: [docs/spec/config.md R-CFG-60, docs/spec/cli.md (addr)]
 related: [Q-CFG-11, Q-CFG-12, Q-CFG-13]
 superseded_by:
-kind:
+kind: spec
 ---
 
 # Q-CFG-14: May `dmzctl addr` change node.yml on a box with the two files?
 
-Decision: Not decided.
+Decision: A, `dmzctl addr` gets the node permission (owner, 2026-12-06: "q-cfg-14: option a").
 
 ## Question
 
@@ -39,10 +39,10 @@ session for a routine change.
 
 ## Decision
 
-Not decided.
+Owner, 2026-12-06: "q-cfg-14: option a". Built in 2.1.29: `addr add|rm` write node.yml; through the daemon node.yml is written at the confirm (a rollback leaves it), and only root on the box may ask for it.
 
 ## Actions
 
-- [ ] Amend R-CFG-60 (and the `addr` requirement) to the choice.
-- [ ] Code and a test (`dmzctl addr add wan` on a split box: written to node.yml, or refused with the named way).
+- [x] Amend R-CFG-60 (and the `addr` requirement) to the choice.
+- [x] Code and a test (`dmzctl addr add wan` on a split box: written to node.yml, or refused with the named way).
 - [ ] Rig phase A F7/F9 to the choice.

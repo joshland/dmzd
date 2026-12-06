@@ -4,6 +4,9 @@ package api
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,5 +83,77 @@ func TestConfirm_RCFG60_SavesTheSharedPartAndNeverTheNodeFile(t *testing.T) {
 				t.Errorf("the saved document equals the applied one = %v, want %v", string(got) == doc, tc.wantSaved)
 			}
 		})
+	}
+}
+
+// TestApply_RCFG60_NodeWritableOnlyFromRootOnTheBox (Q-CFG-14): an apply that asks for node.yml to be rewritten (`dmzctl addr`) has it written at the
+// confirm when it comes from root on the box; a rollback leaves node.yml as it was; a call through the SSH proxy (scope header) or the network is refused.
+func TestApply_RCFG60_NodeWritableOnlyFromRootOnTheBox(t *testing.T) {
+	local := context.WithValue(context.Background(), localRootKey{}, true)
+	change := func(d string) string { return strings.Replace(d, "hostname: fw-a", "hostname: fw-z", 1) }
+	tests := []struct {
+		name       string
+		ctx        context.Context
+		rollback   bool
+		wantRefuse bool
+		wantNode   bool
+	}{
+		{"root on the box, confirmed", local, false, false, true},
+		{"root on the box, rolled back", local, true, false, false},
+		{"not root on the box", context.Background(), false, true, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s, np, mp := splitService(t)
+			nodeBefore, _ := os.ReadFile(np)
+			merged, err := config.ReadFile(mp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, _, err := s.Apply(tc.ctx, ApplyRequest{Document: change(string(merged)), Save: true, WindowMinutes: 1, NodeWritable: true})
+			var nw *NodeWriteError
+			if tc.wantRefuse {
+				if !errors.As(err, &nw) {
+					t.Fatalf("err = %v, want a NodeWriteError", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.rollback {
+				if err := s.Rollback(context.Background(), "test"); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := s.Confirm(context.Background(), p.ID); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := os.ReadFile(np)
+			if changed := string(got) != string(nodeBefore); changed != tc.wantNode {
+				t.Errorf("node.yml changed = %v, want %v:\n%s", changed, tc.wantNode, got)
+			}
+			if tc.wantNode && !strings.Contains(string(got), "fw-z") {
+				t.Errorf("node.yml lacks the new hostname:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestTrustScopeHeader_RCFG60_LocalRootOnlyWithoutTheProxyHeader: the unix socket marks a call root on the box unless the SSH proxy named a scope.
+func TestTrustScopeHeader_RCFG60_LocalRootOnlyWithoutTheProxyHeader(t *testing.T) {
+	for _, tc := range []struct {
+		header string
+		want   bool
+	}{{"", true}, {"admin", false}, {"read", false}} {
+		var got bool
+		h := TrustScopeHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = LocalRoot(r.Context()) }))
+		r := httptest.NewRequest("POST", "/v1/apply", nil)
+		if tc.header != "" {
+			r.Header.Set(ScopeHeader, tc.header)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if got != tc.want {
+			t.Errorf("header %q: LocalRoot = %v, want %v", tc.header, got, tc.want)
+		}
 	}
 }

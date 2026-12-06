@@ -72,6 +72,14 @@ func ScopeOf(ctx context.Context) string {
 	return "admin"
 }
 
+type localRootKey struct{}
+
+// LocalRoot reports whether the call came from root on the box over the unix socket, without the SSH proxy's scope header (R-CFG-60).
+func LocalRoot(ctx context.Context) bool {
+	v, _ := ctx.Value(localRootKey{}).(bool)
+	return v
+}
+
 // ScopeHeader is how the SSH proxy tells the daemon, on the root-only unix socket, the scope of the key the call came in with (R-SEC-39). It is read only by
 // TrustScopeHeader, which only the unix-socket server wraps; the network listener takes the scope from the token and ignores the header.
 const ScopeHeader = "X-Dmz-Scope"
@@ -79,6 +87,9 @@ const ScopeHeader = "X-Dmz-Scope"
 // TrustScopeHeader puts the scope named in ScopeHeader into the request context. An unknown value is the least scope, read.
 func TrustScopeHeader(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(ScopeHeader) == "" { // root on the box itself (dmzctl), not the SSH proxy: R-CFG-60 lets it write node.yml
+			r = r.WithContext(context.WithValue(r.Context(), localRootKey{}, true))
+		}
 		if v := r.Header.Get(ScopeHeader); v != "" {
 			if scopeRank(v) < 0 && v != PeerScope && v != EventsScope && v != CaptureScope {
 				v = "read"

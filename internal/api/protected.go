@@ -24,6 +24,13 @@ func (e *ScopeError) Error() string {
 	return fmt.Sprintf("the scope %s may not change %s: a change to the HA peer, the overlay peer keys and endpoints, the tunnel broker URL or a *_file key needs the admin scope", e.Scope, strings.Join(e.Keys, ", "))
 }
 
+// NodeWriteError is an apply that asked for node.yml to be rewritten from anywhere but root on the box (R-CFG-60).
+type NodeWriteError struct{}
+
+func (e *NodeWriteError) Error() string {
+	return "node_writable is accepted only from root on the box (the unix socket): node.yml holds this node's own keys"
+}
+
 func isProtected(path string) bool {
 	switch {
 	case path == "admin.peer" || strings.HasPrefix(path, "admin.peer."):

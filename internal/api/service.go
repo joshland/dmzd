@@ -78,6 +78,8 @@ type Service struct {
 
 	mu      sync.Mutex
 	pending []byte // the document of the apply that waits for its confirm: written to ConfigPath at the confirm
+	// pendingNode: that save may rewrite node.yml (R-CFG-60, Q-CFG-14); a rollback drops it with the document
+	pendingNode bool
 }
 
 // InvalidError is a document that does not validate.
@@ -145,6 +147,8 @@ type ApplyRequest struct {
 	WindowMinutes int    `json:"window_minutes"` // the rollback window, 0: the default
 	Save          bool   `json:"save"`           // write the document to the configured path when the apply is confirmed
 	ManagedBy     string `json:"managed_by"`     // "terraform": a successful apply marks the box Terraform-managed (R-CLI-57); other clients omit it
+	// NodeWritable: the save at the confirm may rewrite node.yml (R-CFG-60, Q-CFG-14: `dmzctl addr`). Honoured only from root on the box (LocalRoot).
+	NodeWritable bool `json:"node_writable"`
 }
 
 // Apply applies a document under the confirm protocol.
@@ -155,6 +159,9 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 	}
 	if err := s.checkProtected(ScopeOf(ctx), doc); err != nil { // R-SEC-39
 		return nil, nil, err
+	}
+	if r.NodeWritable && !LocalRoot(ctx) { // R-CFG-60: only root on the box may have node.yml rewritten
+		return nil, nil, &NodeWriteError{}
 	}
 	var expected *apply.ChangePlan
 	if r.Hash != "" {
@@ -168,9 +175,9 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 		_ = managed.Write(s.Root, time.Now())
 	}
 	s.mu.Lock()
-	s.pending = nil
+	s.pending, s.pendingNode = nil, false
 	if r.Save && r.Document != "" {
-		s.pending = doc
+		s.pending, s.pendingNode = doc, r.NodeWritable
 	}
 	s.mu.Unlock()
 	return p, rep, nil
@@ -182,12 +189,12 @@ func (s *Service) Confirm(ctx context.Context, id string) error {
 		return err
 	}
 	s.mu.Lock()
-	doc := s.pending
-	s.pending = nil
+	doc, node := s.pending, s.pendingNode
+	s.pending, s.pendingNode = nil, false
 	s.mu.Unlock()
 	if doc != nil {
-		// R-CFG-58: with the split layout the document is cut; an apply never writes node.yml.
-		if err := config.WriteFile(s.ConfigPath, doc, 0o640, config.WriteOpts{}); err != nil {
+		// R-CFG-58: with the split layout the document is cut; an apply never writes node.yml, unless root on the box asked (R-CFG-60, Q-CFG-14).
+		if err := config.WriteFile(s.ConfigPath, doc, 0o640, config.WriteOpts{NodeWritable: node}); err != nil {
 			return fmt.Errorf("confirmed, but the document could not be saved: %w", err)
 		}
 	}
@@ -210,7 +217,7 @@ func (s *Service) LiveDocument() ([]byte, error) {
 // Rollback restores the state before the pending apply.
 func (s *Service) Rollback(ctx context.Context, reason string) error {
 	s.mu.Lock()
-	s.pending = nil
+	s.pending, s.pendingNode = nil, false
 	s.mu.Unlock()
 	return s.Mgr.Rollback(ctx, reason)
 }

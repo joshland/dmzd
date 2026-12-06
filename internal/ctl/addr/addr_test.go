@@ -300,3 +300,44 @@ func TestMissingConfig(t *testing.T) {
 		t.Errorf("rc %d %q", rc, e.err)
 	}
 }
+
+// TestAddRm_RCFG60_SplitBoxWritesNodeYml (Q-CFG-14 A): on a box with node.yml and dmzd.yml, `addr add` and `addr rm` change node.yml (an address is a node
+// key) and leave dmzd.yml as it was; 2.1.21 refused them.
+func TestAddRm_RCFG60_SplitBoxWritesNodeYml(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	b, _ := os.ReadFile(e.cfg)
+	node, shared, err := config.Split(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	np, mp := filepath.Join(e.root, config.NodeFile), filepath.Join(e.root, config.MainFile)
+	if err := os.WriteFile(np, node, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mp, shared, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(e.cfg)
+	e.cfg = mp
+	for _, step := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"add", "wan", "203.0.113.4/29", "--no-apply"}, true},
+		{[]string{"rm", "wan", "203.0.113.4/29", "--no-apply"}, false},
+	} {
+		if rc := e.ctl(step.args...); rc != 0 {
+			t.Fatalf("%v: rc %d: %s", step.args, rc, e.err)
+		}
+		n, _ := os.ReadFile(np)
+		if strings.Contains(string(n), "203.0.113.4/29") != step.want {
+			t.Errorf("%v: node.yml has the address = %v, want %v:\n%s", step.args, !step.want, step.want, n)
+		}
+		s, _ := os.ReadFile(mp)
+		before, _ := config.Parse(shared)
+		after, _ := config.Parse(s)
+		if config.Canonical(before) != config.Canonical(after) { // re-encoding the same document is no change
+			t.Errorf("%v: dmzd.yml changed:\n%s", step.args, s)
+		}
+	}
+}

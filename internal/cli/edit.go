@@ -114,8 +114,18 @@ func strerror(err error) string {
 	return s
 }
 
-// Edit runs the pipeline of R-CLI-6 for one change and returns the exit status.
+// Edit runs the pipeline of R-CLI-6 for one change and returns the exit status. It never rewrites node.yml (R-CFG-60).
 func Edit(c *Ctx, a *Args, mut Mutation) int {
+	return edit(c, a, mut, false)
+}
+
+// EditNode is Edit for a command whose change may be a node key (R-CFG-60, Q-CFG-14: `dmzctl addr`): node.yml is rewritten with the rest, through the
+// daemon at the confirm, so a rolled-back change leaves it as it was.
+func EditNode(c *Ctx, a *Args, mut Mutation) int {
+	return edit(c, a, mut, true)
+}
+
+func edit(c *Ctx, a *Args, mut Mutation, nodeWritable bool) int {
 	opts := EditOptsOf(a)
 	if !opts.DryRun { // R-CLI-57
 		if err := managed.Refuse(c.Root(), "edit"); err != nil {
@@ -172,10 +182,10 @@ func Edit(c *Ctx, a *Args, mut Mutation) int {
 			if summary != "" {
 				c.Println(summary)
 			}
-			return ApplyThroughDaemon(c, d, newText, true, ApplyOpts{ConfirmNow: c.Env("DMZ_CONFIRM_NOW") != "", Keep: c.AskKeep})
+			return ApplyThroughDaemon(c, d, newText, true, ApplyOpts{ConfirmNow: c.Env("DMZ_CONFIRM_NOW") != "", Keep: c.AskKeep, NodeWritable: nodeWritable})
 		}
 	}
-	if err := writeConfig(path, newText, oldFileBytes(path)); err != nil {
+	if err := writeConfigOpts(path, newText, oldFileBytes(path), nodeWritable); err != nil {
 		return c.Fail(err)
 	}
 	if summary != "" {

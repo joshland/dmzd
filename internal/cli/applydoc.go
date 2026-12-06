@@ -39,6 +39,7 @@ func ApplyDocument(c *Ctx, doc []byte, o ApplyOpts) int {
 			return rc
 		}
 	}
+	o.NodeWritable = false // handled above: the daemon's save at the confirm is asked to leave node.yml alone
 	if o.Daemon {
 		d, derr := viaDaemon(c, path, o)
 		if derr != nil {

@@ -256,6 +256,7 @@ apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries:
 - `addr rm wan|lan CIDR [--vip CIDR]`: removes CIDR from `<zone>.secondary`, else from `ha.vip.secondary`; refuses to orphan a shared address whose
   network existed only because of CIDR (message names the `--vip` to add); empty lists are removed. Summary `removed <cidr>`.
 - Both work on the mapping form of `wan:`/`lan:` only.
+- On a box with node.yml and dmzd.yml both write node.yml, where the addresses live (R-CFG-60, Q-CFG-14 A); dmzd.yml is left as it was.
 
 **R-CLI-25** (built; tests FwTests)
 - `fw show [--all]`: stdout of `nft list table inet dmz` (failure: `nft list table inet dmz failed: <stderr | need root?> (the ruleset may not be

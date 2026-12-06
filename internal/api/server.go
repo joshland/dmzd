@@ -92,12 +92,15 @@ func build(s *Service) (http.Handler, []string) {
 		var blocked *apply.BlockedError
 		var off *SyncOffError
 		var sc *ScopeError
+		var nw *NodeWriteError
 		var skew *pairing.SkewError
 		switch {
 		case errors.As(err, &skew):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "pair_skew": true, "pair_protocol": s.pairProtocol()})
 		case errors.As(err, &sc):
 			reply(w, http.StatusForbidden, map[string]any{"error": err.Error(), "scope": sc.Scope, "needs": "admin", "keys": sc.Keys})
+		case errors.As(err, &nw):
+			reply(w, http.StatusForbidden, map[string]any{"error": err.Error()})
 		case errors.As(err, &ie):
 			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
 		case errors.As(err, &off):

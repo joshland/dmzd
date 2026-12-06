@@ -149,7 +149,7 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 	case vip != "":
 		summary = "added " + vip + " (shared)"
 	}
-	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
+	return cli.EditNode(c, a, func(cfg *config.Map) (string, error) { // R-CFG-60, Q-CFG-14: an address is a node key
 		return summary, add(cfg, zone, node, vip)
 	})
 }
@@ -231,7 +231,7 @@ func runRm(c *cli.Ctx, a *cli.Args) int {
 			return c.Fail(err)
 		}
 	}
-	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
+	return cli.EditNode(c, a, func(cfg *config.Map) (string, error) { // R-CFG-60, Q-CFG-14: an address is a node key
 		return "removed " + target, rm(cfg, zone, target, vip)
 	})
 }

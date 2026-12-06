@@ -146,7 +146,8 @@ func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) i
 	if !ok {
 		return 1
 	}
-	st, body, err := d.post(c.Ctx, "/v1/apply", map[string]any{"document": doc, "save": save, "window_minutes": window, "hash": hash})
+	st, body, err := d.post(c.Ctx, "/v1/apply", map[string]any{"document": doc, "save": save, "window_minutes": window, "hash": hash,
+		"node_writable": save && o.NodeWritable}) // R-CFG-60, Q-CFG-14: node.yml is written at the confirm, so a rollback leaves it as it was
 	if err != nil {
 		return c.Failf("the daemon did not answer: %v", err)
 	}
