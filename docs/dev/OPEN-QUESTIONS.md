@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-46](../decision/Q-HA-46.md) | open | An apply on the active shared-WAN node interrupts the WAN for seconds: may the guard give the role away for it? (report-104, rig run 1281) | A choice of A (no yield while an apply runs, recommended), B, C or D |
 
 ## Work lists that are not decisions
 
