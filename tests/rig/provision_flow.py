@@ -52,6 +52,12 @@ ANNOUNCE_RE = re.compile(r"rolls back at (\d\d:\d\d:\d\d) unless confirmed")
 ROLLBACK_SAID = "rolling back: the apply was not confirmed in time"    # dmzd, R-APPLY-53
 
 
+def cfg_file():
+    """The file that holds `firewall:` (wan_to_local): dmzd.yml once an apply has split the box (R-CFG-58, R-CFG-61; node.yml beside it), else
+    gateway.yml (run 1328: the split box had no gateway.yml)."""
+    return "/etc/dmz/dmzd.yml" if os.path.exists("/etc/dmz/node.yml") else T.CFG
+
+
 def without_wan_ssh(cfg):
     """R-CLI-63's edit: ssh taken off the WAN (`wan_to_local: [icmp, ssh]` -> `[icmp]`). None when the config has no such line."""
     new = re.sub(r"^([ \t]*wan_to_local:[ \t]*)\[[ \t]*icmp[ \t]*,[ \t]*ssh[ \t]*\][ \t]*$", r"\g<1>[icmp]", cfg, flags=re.M)
@@ -269,10 +275,10 @@ def scenario_ok(st, orig, target):
     _, jr = T.sh("dmzctl journal show", 60)
     ok("P1.journal", "takeover" in jr and "verify" in jr, "the journal holds the takeover and its checks (R-LOG-12)", jr[-300:])
     # an apply that changes the ruleset (ssh on the WAN side as well) must keep the opening, and is confirmed through the daemon
-    with open(T.CFG) as fh:
+    with open(cfg_file()) as fh:
         cfg = fh.read()
     if "wan_to_local: [icmp]" in cfg:
-        with open(T.CFG, "w") as fh:
+        with open(cfg_file(), "w") as fh:
             fh.write(cfg.replace("wan_to_local: [icmp]", "wan_to_local: [icmp, ssh]"))
     rc, out = T.sh("dmzctl apply", 300)
     ok("P1.apply", rc == 0, "an apply through the daemon", T.cmd_detail("dmzctl apply", rc, out))
@@ -355,7 +361,7 @@ def scenario_unconfirmed(window_min=1, margin_s=180):
     """P1.RCLI63.*: an edit applied and not confirmed goes back by itself, and the box says so (R-CLI-63, R-APPLY-53). Runs on the confirmed takeover
     of P1, after `provision off`, through dmzd (an apply with a rollback window needs the daemon)."""
     _, chain = T.sh("nft list chain inet dmz input", 15)
-    with open(T.CFG) as fh:
+    with open(cfg_file()) as fh:
         cfg = fh.read()
     new = without_wan_ssh(cfg)
     if not ok("P1.RCLI63.pre", WAN_SSH in chain and new is not None and T.active("dmzd.service") == "active",
@@ -363,7 +369,7 @@ def scenario_unconfirmed(window_min=1, margin_s=180):
               f"wan ssh live={WAN_SSH in chain} edit={'ok' if new else 'gateway.yml has no wan_to_local: [icmp, ssh]'} dmzd={T.active('dmzd.service')}"):
         return
     since = time.strftime("%Y-%m-%d %H:%M:%S")
-    with open(T.CFG, "w") as fh:
+    with open(cfg_file(), "w") as fh:
         fh.write(new)
     try:
         c = f"dmzctl apply --window {window_min}"
@@ -379,7 +385,7 @@ def scenario_unconfirmed(window_min=1, margin_s=180):
                 back = True
                 break
             time.sleep(5)
-        with open(T.CFG) as fh:
+        with open(cfg_file()) as fh:
             file_now = "still edited" if without_wan_ssh(fh.read()) is None else "restored"
         ok("P1.RCLI63.reverted", back, f"not confirmed: ssh is open on the WAN again after {time.time() - t0:.0f}s (gateway.yml {file_now})",
            f"still no ssh on the WAN {window_min * 60 + margin_s}s after the apply (gateway.yml {file_now}): {chain[-300:]}")
@@ -387,7 +393,7 @@ def scenario_unconfirmed(window_min=1, margin_s=180):
         _, st = T.sh("dmzctl status", 60)
         ok("P1.RCLI63.said", ROLLBACK_SAID in jr, f"dmzd's journal says `{ROLLBACK_SAID}`", f"journal: {jr[-400:]!r} status: {st[-200:]!r}")
     finally:
-        with open(T.CFG, "w") as fh:                 # the confirmed text back, whatever the rollback did to the file
+        with open(cfg_file(), "w") as fh:                 # the confirmed text back, whatever the rollback did to the file
             fh.write(cfg)
 
 

@@ -29,7 +29,7 @@ WAN, LAN = "ens18", "ens19"
 ROLLBACK = "/usr/lib/dmz/takeover-rollback.sh"
 MANIFEST = "/var/lib/dmz/takeover-suppressed.json"
 TIMER = "dmz-takeover-rollback"
-BINS = ("dmzctl", "dmzd")
+BINS = ("dmzctl", "dmzd", "dmzd-webbs")    # webbs too: `provision start` writes flags the packaged webbs may not know yet (run 1328)
 results = []
 lines = []                                  # every TEST line, in order
 RESULTS_FILE = "/var/lib/dmz-rig/takeover-results.log"
@@ -207,7 +207,7 @@ def safety_script(st):
              "nft delete table inet dmz 2>/dev/null || true"]
     lines += restore_commands(st)
     lines += ["rm -f /etc/dmz/gateway.yml /var/lib/dmz/managed /var/lib/dmz/takeover-suppressed.json /var/lib/dmz/takeover-suppressed.units /var/lib/dmz/takeover-status.json",
-              "for b in dmzctl dmzd; do [ -f /usr/bin/$b.pkg ] && mv -f /usr/bin/$b.pkg /usr/bin/$b; done", "exit 0"]
+              "for b in dmzctl dmzd dmzd-webbs; do [ -f /usr/bin/$b.pkg ] && mv -f /usr/bin/$b.pkg /usr/bin/$b; done", "exit 0"]
     return "\n".join(lines) + "\n"
 
 
