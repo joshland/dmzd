@@ -106,7 +106,7 @@ func Diagnose(env Env) []Finding {
 	if env.NamesReconcile != nil { // Q-DNS-6: running the doctor is a reconcile trigger of the names daemon; its answer is not a finding (the daemon may not run here)
 		_ = env.NamesReconcile()
 	}
-	layout := checkSecretLayout(env.ConfigPath)
+	layout := append(checkSecretLayout(env.ConfigPath), checkZones(env.ConfigPath)...)
 	m, err := status.LoadModel(env.ConfigPath)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
@@ -266,6 +266,20 @@ func checkSecretsUnset(root, cfgPath string) []Finding {
 			out = append(out, Finding{Check: "secrets.unset", Level: Warn,
 				Text: fmt.Sprintf("%s (%s) has no value yet (%s): supply it with dmzctl secret set (PUT /v1/secrets/%s, the dmz_secret resource)", ref.Key, ref.Path, p.Status, ref.Key)})
 		}
+	}
+	return out
+}
+
+// checkZones is the R-CFG-62 row (Q-CFG-12): a zone whose dhcp is in both node.yml and dmzd.yml runs with dmzd.yml's, and the admin is told to remove the
+// node.yml copy (the next write of the configuration moves it). A warning: the box runs as configured.
+func checkZones(cfgPath string) []Finding {
+	_, warns, err := config.ReadFileWarn(cfgPath)
+	if err != nil {
+		return nil
+	}
+	var out []Finding
+	for _, w := range warns {
+		out = append(out, Finding{Check: "config.zones", Level: Warn, Text: w})
 	}
 	return out
 }

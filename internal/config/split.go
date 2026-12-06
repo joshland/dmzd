@@ -85,17 +85,23 @@ func Split(doc []byte) (node, shared []byte, err error) {
 	}
 	nd, nm := mk()
 	sd, sm := mk()
+	var zones *yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		k, v := root.Content[i], root.Content[i+1]
 		switch {
 		case k.Value == "schema_version":
 			nm.Content = append(nm.Content, k, v)
 			sm.Content = append(sm.Content, k, v)
+		case k.Value == "lan":
+			nm.Content = append(nm.Content, k, cutDhcp(v, &zones))
 		case isNodeKey(k.Value):
 			nm.Content = append(nm.Content, k, v)
 		default:
 			sm.Content = append(sm.Content, k, v)
 		}
+	}
+	if zones != nil { // R-CFG-62: every zone's dhcp, last in dmzd.yml
+		sm.Content = append(sm.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: ZonesKey}, zones)
 	}
 	if node, err = encode(nd); err != nil {
 		return nil, nil, err
@@ -118,19 +124,25 @@ func keyValue(m *yaml.Node, key string) *yaml.Node {
 // Merge joins node.yml and dmzd.yml into one document (R-CFG-59): schema_version once (it must agree), then the node keys, then the shared ones. A key that the
 // other file owns, or a key in both, is refused.
 func Merge(node, shared []byte) ([]byte, error) {
+	b, _, err := MergeWarn(node, shared)
+	return b, err
+}
+
+// MergeWarn is Merge with the warnings of R-CFG-62: a zone whose dhcp is in both files takes dmzd.yml's, and the warning names the zone and both files.
+func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 	_, nr, err := rootOf(node)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", NodeFile, err)
+		return nil, nil, fmt.Errorf("%s: %w", NodeFile, err)
 	}
 	_, sr, err := rootOf(shared)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", MainFile, err)
+		return nil, nil, fmt.Errorf("%s: %w", MainFile, err)
 	}
 	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	nv, sv := keyValue(nr, "schema_version"), keyValue(sr, "schema_version")
 	switch {
 	case nv != nil && sv != nil && nv.Value != sv.Value:
-		return nil, fmt.Errorf("schema_version is %s in %s and %s in %s: both files carry the same one", nv.Value, NodeFile, sv.Value, MainFile)
+		return nil, nil, fmt.Errorf("schema_version is %s in %s and %s in %s: both files carry the same one", nv.Value, NodeFile, sv.Value, MainFile)
 	case nv != nil:
 		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "schema_version"}, nv)
 	case sv != nil:
@@ -140,7 +152,7 @@ func Merge(node, shared []byte) ([]byte, error) {
 	add := func(r *yaml.Node, file string, wantNode bool) error {
 		for i := 0; i+1 < len(r.Content); i += 2 {
 			k, v := r.Content[i], r.Content[i+1]
-			if k.Value == "schema_version" {
+			if k.Value == "schema_version" || (!wantNode && k.Value == ZonesKey) {
 				continue
 			}
 			if isNodeKey(k.Value) != wantNode {
@@ -159,29 +171,40 @@ func Merge(node, shared []byte) ([]byte, error) {
 		return nil
 	}
 	if err := add(nr, NodeFile, true); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := add(sr, MainFile, false); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}})
+	warns, err := foldZones(out, keyValue(sr, ZonesKey))
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}})
+	return b, warns, err
 }
 
 // ReadFile reads the configuration at path (R-CFG-57): with the split layout (path is a dmzd.yml and a node.yml lies beside it) the two files merged into
 // one document, otherwise the one file as it is.
 func ReadFile(path string) ([]byte, error) {
+	b, _, err := ReadFileWarn(path)
+	return b, err
+}
+
+// ReadFileWarn is ReadFile with the merge's warnings (R-CFG-62), for the callers that show them (doctor, validate).
+func ReadFileWarn(path string) ([]byte, []string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !SplitLayout(path) {
-		return b, nil
+		return b, nil, nil
 	}
 	nb, err := os.ReadFile(filepath.Join(filepath.Dir(path), NodeFile))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return Merge(nb, b)
+	return MergeWarn(nb, b)
 }
 
 // WriteOpts says what WriteFile may change.
@@ -383,4 +406,119 @@ func withoutSharedZoneKeys(doc any) any {
 		}
 	}
 	return c
+}
+
+// ZonesKey is the top-level key of dmzd.yml that carries each zone's dhcp (R-CFG-62, Q-CFG-12): zones.<zone>.dhcp. Only dhcp belongs there; the zone
+// itself (its interface, address and the other keys) stays in node.yml's lan.
+const ZonesKey = "zones"
+
+// zoneKeyOf is the zone name of a lan entry as the model resolves it: its name, else its link, else lan0.
+func zoneKeyOf(entry *yaml.Node) string {
+	if v := keyValue(entry, "name"); v != nil && v.Value != "" {
+		return v.Value
+	}
+	if v := keyValue(entry, "link"); v != nil && v.Value != "" {
+		return v.Value
+	}
+	return "lan0"
+}
+
+// lanEntries are the mapping entries of a lan value: the one mapping of the v1 form, or each mapping of the list.
+func lanEntries(lan *yaml.Node) []*yaml.Node {
+	switch lan.Kind {
+	case yaml.MappingNode:
+		return []*yaml.Node{lan}
+	case yaml.SequenceNode:
+		var out []*yaml.Node
+		for _, e := range lan.Content {
+			if e.Kind == yaml.MappingNode {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// cutDhcp returns a copy of the lan value without the dhcp of its entries, which it adds to *zones as <zone>: {dhcp: ...} (R-CFG-62), comments kept.
+func cutDhcp(lan *yaml.Node, zones **yaml.Node) *yaml.Node {
+	cp := *lan
+	cp.Content = append([]*yaml.Node(nil), lan.Content...)
+	strip := func(e *yaml.Node) *yaml.Node {
+		ce := *e
+		ce.Content = nil
+		for i := 0; i+1 < len(e.Content); i += 2 {
+			if e.Content[i].Value == "dhcp" {
+				if *zones == nil {
+					*zones = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+				}
+				entry := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{e.Content[i], e.Content[i+1]}}
+				(*zones).Content = append((*zones).Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: zoneKeyOf(e)}, entry)
+				continue
+			}
+			ce.Content = append(ce.Content, e.Content[i], e.Content[i+1])
+		}
+		return &ce
+	}
+	switch lan.Kind {
+	case yaml.MappingNode:
+		return strip(lan)
+	case yaml.SequenceNode:
+		for i, e := range cp.Content {
+			if e.Kind == yaml.MappingNode {
+				cp.Content[i] = strip(e)
+			}
+		}
+	}
+	return &cp
+}
+
+// foldZones puts each zones.<zone>.dhcp of dmzd.yml into the lan entry of that zone in the merged mapping out (R-CFG-62). A zone node.yml does not
+// have, or a key other than dhcp, is refused; a dhcp that node.yml also has is replaced by dmzd.yml's, with a warning.
+func foldZones(out, zones *yaml.Node) ([]string, error) {
+	if zones == nil {
+		return nil, nil
+	}
+	if zones.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s: %s must be a mapping of zone names", MainFile, ZonesKey)
+	}
+	var entries []*yaml.Node
+	if lan := keyValue(out, "lan"); lan != nil {
+		entries = lanEntries(lan)
+	}
+	var warns []string
+	for i := 0; i+1 < len(zones.Content); i += 2 {
+		name, z := zones.Content[i].Value, zones.Content[i+1]
+		var target *yaml.Node
+		for _, e := range entries {
+			if zoneKeyOf(e) == name {
+				target = e
+				break
+			}
+		}
+		if target == nil {
+			return nil, fmt.Errorf("%s: %s.%s: no lan zone named %s in %s", MainFile, ZonesKey, name, name, NodeFile)
+		}
+		if z.Kind != yaml.MappingNode {
+			return nil, fmt.Errorf("%s: %s.%s must be a mapping with dhcp", MainFile, ZonesKey, name)
+		}
+		for j := 0; j+1 < len(z.Content); j += 2 {
+			k, v := z.Content[j], z.Content[j+1]
+			if k.Value != "dhcp" {
+				return nil, fmt.Errorf("%s: %s.%s.%s: only dhcp belongs in dmzd.yml's zones (Q-CFG-12); the other zone keys stay in %s", MainFile, ZonesKey, name, k.Value, NodeFile)
+			}
+			replaced := false
+			for x := 0; x+1 < len(target.Content); x += 2 {
+				if target.Content[x].Value == "dhcp" {
+					target.Content[x+1] = v
+					replaced = true
+					warns = append(warns, fmt.Sprintf("zone %s: dhcp is in both %s and %s; %s's is used, remove the copy from %s (the next write moves it, R-CFG-62)", name, NodeFile, MainFile, MainFile, NodeFile))
+				}
+			}
+			if !replaced {
+				target.Content = append(target.Content, k, v)
+			}
+		}
+	}
+	return warns, nil
 }

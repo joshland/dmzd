@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-12](../decision/Q-CFG-12.md) | open | DHCP and the other shared zone keys move from node.yml to dmzd.yml: the shape and what stays per node | the shape (A zones: map, B lan in both, C dhcp only), the keys that stay per node, both-files rule |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-05 | [Q-CFG-12](../decision/Q-CFG-12.md) | DHCP moves from node.yml to dmzd.yml | C (owner): the whole `dhcp` of each zone in a `zones:` map in dmzd.yml; a node.yml copy is still read, dmzd.yml wins with a warning |
 | 2026-12-05 | [Q-CLI-21](../decision/Q-CLI-21.md) | dmzctl takeover: the admin names the WAN and the LAN, writes node.yml, disables every other network configuration source | Options 1, 2, 3 accepted (owner: "1. lan and wan can be explicit.  2. yes.  3. yes."); file paths wait on Q-CFG-11 questions 2-5 |
 | 2026-12-05 | [Q-CFG-11](../decision/Q-CFG-11.md) | node.yml and dmzd.yml, the end of schema 1, and docs/snippets | Paths /etc/dmz/node.yml and dmzd.yml; takeover is the only writer of node.yml; gateway.yml split automatically with a backup; the reference/ ownership rule removed |
 | 2026-12-04 | [Q-WEB-12](../decision/Q-WEB-12.md) | webbs as feature boxes (grey, green, yellow, red) as the navigation; secrets by where webbs runs; one unified export document; `dmzctl config backup\|restore\|import\|export\|migrate` | Decided (owner, point by point and a second message the same day): boxes replace the steps, the review keeps its gate; the device takes secrets and applies them, the workstation gets a hidden ssh-script page, Terraform an env file; editors for Time, IPv6 tunnels, DynDNS; Let's Encrypt when implemented; every referenced secret expected |

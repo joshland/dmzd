@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-12
 title: "DHCP (and the other shared zone keys) move from node.yml to dmzd.yml: the shape in dmzd.yml and what stays per node"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-05
 decider: owner
 blocks: [R-CFG-58, R-CFG-60, R-CFG-61]
 spec: [spec/config.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CFG-12: DHCP (and the other shared zone keys) move from node.yml to dmzd.yml
 
-Decision: Not decided. Direction given (owner, 2026-12-05): DHCP lives in dmzd.yml; node.yml copies are still read. The shape and the scope are open.
+Decision: C: every zone's whole `dhcp` moves to a `zones:` map in dmzd.yml keyed by zone name; a node.yml copy is still read; dmzd.yml wins, with a warning.
 
 ## Question
 
@@ -49,10 +49,17 @@ nothing found so far (Kea's HA peers come from `ha`, not from `lan.dhcp`); the o
 
 ## Decision
 
-Not decided.
+Owner (2026-12-05), verbatim, the direction quoted under Question, then the answers to the three questions put in the conversation:
+shape "C: dhcp only, A's shape"; both files "dmzd.yml wins, warn"; per node "Nothing stays (Recommended)".
+
+So: dmzd.yml gets a top-level `zones:` mapping, keyed by the zone name (the `lan` entry's `name`, else its `link`, else `lan0`), whose entries hold
+only `dhcp`; the whole `lan[].dhcp` of every zone lives there. `domain`, `dns`, `to_local`, `to_wan` and `ipv6.ra` stay in node.yml (option C).
+A `dhcp` in node.yml is still read when dmzd.yml has none for that zone; when both have one, dmzd.yml's is used and a warning names the zone and both
+files. The next write of the configuration (`dmzctl edit`, the API and webbs, the pair sync, a restore) moves node.yml's copy to dmzd.yml without the node permission; a plain apply writes no file. Spec: R-CFG-62.
 
 ## Actions
 
-- [ ] Owner: the shape (A, B or C), the scope ("most dhcp configuration": which keys stay per node), both-files error or dmzd.yml wins.
-- [ ] Spec: R-CFG-58 to 61 amended (the zone keys in dmzd.yml, the read tolerance, the move at the first apply).
-- [ ] Code with tests first: Split, Merge, WriteFile, the migration step; webbs and `dmzctl edit` write the shared document; FILE-INDEX rows.
+- [x] Owner: shape C, nothing per node, dmzd.yml wins with a warning (2026-12-05).
+- [x] Spec: R-CFG-62 (new), R-CFG-58 gap sentence amended.
+- [x] Code with tests first: `internal/config/split.go` (Split, MergeWarn, ReadFileWarn, foldZones), the doctor row `config.zones`, the apply warning.
+- [ ] Rig or bed: a pair whose dhcp moved syncs it (the sync carries dmzd.yml whole); docs/admin pages that show `lan.dhcp` in node.yml.

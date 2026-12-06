@@ -1,6 +1,6 @@
 # The two configuration files: node.yml and dmzd.yml
 
-Requirements: R-CFG-58 to R-CFG-61 ([config](../spec/config.md)), R-CLI-101 ([cli](../spec/cli.md)); decisions Q-CFG-11 and Q-CLI-21.
+Requirements: R-CFG-58 to R-CFG-62 ([config](../spec/config.md)), R-CLI-101 ([cli](../spec/cli.md)); decisions Q-CFG-11, Q-CFG-12 and Q-CLI-21.
 
 A box's configuration is two files in `/etc/dmz/`, both starting with `schema_version: 2`:
 
@@ -9,8 +9,24 @@ A box's configuration is two files in `/etc/dmz/`, both starting with `schema_ve
 | `node.yml` | what is true of **this node only**: the top-level keys `hostname`, `wan`, `lan` and `ha` | no: each node has its own |
 | `dmzd.yml` | everything else: `firewall`, `vpn`, `dns`, `monitor`, `performance`, `time`, `api`, `routing`, ... | yes: the same text |
 
-A key in the wrong file, or in both, is refused (`node.yml has the key firewall: it belongs in dmzd.yml`). A `lan` entry keeps its shared keys (`dhcp`, `dns`,
-`domain`, `to_local`, `to_wan`, `ipv6.ra`) inside `lan` in `node.yml`; a change confined to them is written without `dmzctl edit node`.
+A key in the wrong file, or in both, is refused (`node.yml has the key firewall: it belongs in dmzd.yml`).
+
+**DHCP is in `dmzd.yml`** (R-CFG-62): each zone's whole `dhcp` (pools, reservations, options) sits under `zones:`, keyed by the zone's name, because both nodes
+of a pair serve the same leases:
+
+```yaml
+# node.yml                         # dmzd.yml
+lan:                               zones:
+  - name: lan                        lan:
+    match: {mac: "..."}                dhcp:
+    address: 10.20.0.2/24                range: [10.20.0.100, 10.20.0.199]
+    domain: home.arpa                    reservations:
+                                           - {name: printer, mac: "...", ip: 10.20.0.10}
+```
+
+A box split before 2.1.16 still has `dhcp` inside `lan` in `node.yml`: it is read as before, and the next `dmzctl edit` (or API write, or pair sync) moves
+it to `dmzd.yml`. If both files have one, `dmzd.yml`'s is used and `dmzctl apply` and the doctor warn until the `node.yml` copy is removed. The other shared
+zone keys (`dns`, `domain`, `to_local`, `to_wan`, `ipv6.ra`) stay inside `lan` in `node.yml`; a change confined to them is written without `dmzctl edit node`.
 `dmzctl validate`, `plan`, `apply` and every other tool read the pair **merged**, as one document.
 
 ## Who writes them

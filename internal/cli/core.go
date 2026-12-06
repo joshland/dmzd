@@ -91,9 +91,12 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 			return c.Fail(err)
 		}
 	}
-	b, err := config.ReadFile(path) // R-CFG-59
+	b, warns, err := config.ReadFileWarn(path) // R-CFG-59
 	if err != nil {
 		return c.Failf("cannot read %s: %s (run dmz-setup first)", path, strerrorOf(err))
+	}
+	for _, w := range warns { // R-CFG-62: dhcp in both files, dmzd.yml's is used
+		fmt.Fprintf(c.Stderr, "%s: warning: %s\n", c.Prog, w)
 	}
 	doc, err := config.Parse(b)
 	if err != nil {
