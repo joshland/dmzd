@@ -10,6 +10,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -446,6 +447,9 @@ func Warnings(m *model.Model) []string {
 			out = append(out, fmt.Sprintf("zone '%s': dhcp relay_subnets on an HA pair: point each relay at both nodes' own addresses, never at the VIP (Kea's raw sockets never see a packet sent to the VIP, R-DHCP-10)", l.Zone))
 		}
 	}
+	if w := privateTunnelWarning(m); w != "" { // R-V6-14
+		out = append(out, w)
+	}
 	if w := disabledAdminWarning(m.Raw); w != "" { // R-VAL-454
 		out = append(out, w)
 	}
@@ -477,4 +481,25 @@ func disabledAdminWarning(raw any) string {
 		return ""
 	}
 	return "admin.enabled is false: " + strings.Join(keys, ", ") + " are not used (no overlay, no peer sync, no key sync)"
+}
+
+// privateTunnelWarning is R-V6-14 (Q-V6-3): a 6in4 tunnel whose local address (local_ipv4, else the static WAN address) is private or shared address
+// space sits behind NAT: the broker must know the public address and the NAT must pass protocol 41.
+func privateTunnelWarning(m *model.Model) string {
+	if m.Wan == nil || m.Wan.IPv6 == nil || m.Wan.IPv6.Tunnel == nil {
+		return ""
+	}
+	var loc netip.Addr
+	switch {
+	case m.Wan.IPv6.Tunnel.Local != nil:
+		loc = *m.Wan.IPv6.Tunnel.Local
+	case m.Wan.Addr != nil:
+		loc = m.Wan.Addr.Addr
+	default:
+		return ""
+	}
+	if !loc.IsPrivate() && !netip.MustParsePrefix("100.64.0.0/10").Contains(loc) {
+		return ""
+	}
+	return "wan.ipv6.tunnel: the tunnel's local address " + loc.String() + " is private, so the box is behind NAT: the broker must be given the public address, and the NAT must pass protocol 41 to this box"
 }

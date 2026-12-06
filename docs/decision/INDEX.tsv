@@ -227,7 +227,7 @@ Q-SEC-7	SEC	decided	2026-11-30	ACME over HTTP-01: how the port 80 opening works,
 Q-TIME-1	TIME	decided	2026-11-13	Time management on the host: chrony, an internal NTP server for the LAN zones	Owner: chrony; defaults pool plus time.cloudflare.com, time schema key, DHCP option 42 by default with override; amended: time service cannot be disabled, only time.servers overridden; ...	R-DHCP-5,R-SW-35	Q-HA-4,Q-NET-4	R-DHCP-5,R-FW-39,R-HA-34,R-TIME-1,R-TIME-2,R-TIME-9,R-TIME-10	6	
 Q-V6-1	V6	decided	2026-10-27	6in4 on a DHCP WAN is recreated by every apply	Do not re-point a tunnel whose local is any.			R-APPLY-15	0	
 Q-V6-2	V6	decided	2026-10-27	HA with 6in4: the HE update runs on both nodes	Security/availability fix in the formula: master-only timer and myip=<WAN VIP>.	R-CLI-27,R-HA-11,R-HE-5,R-HE-6,R-V6-12		R-CLI-27,R-HA-11,R-HE-5,R-HE-6	0	
-Q-V6-3	V6	decided	2026-10-27	A private 6in4 address behind NAT gives no warning	Add the warning.			not-built	0	
+Q-V6-3	V6	decided	2026-10-27	A private 6in4 address behind NAT gives no warning	Add the warning.	R-V6-14		R-V6-14	0	
 Q-V6-4	V6	decided	2026-11-19	Should wan.ipv6.tunnel.routed (a routed /48 with per-LAN assign) be built, and with what meaning	Owner: option C (routed plus prefix: auto plus assign), auto by default, explicit LAN prefixes always allowed and winning. The carving rule: Q-V6-5.	R-CFG-11,R-MIG-12,R-V6-1,R-V6-7,R-V6-13,R-VAL-445,R-VAL-448	Q-FEAT-3,Q-V6-1,Q-V6-5	R-MIG-12,R-V6-13,R-VAL-445,R-VAL-447	0	
 Q-V6-5	V6	decided	2026-11-19	The /64 carving rule for tunnel.routed and prefix: auto: stable slots, HA, renumbering	Owner: option A with assign instead of auto ("check out a /64 and keep it"); static IPv4 and IPv6 behind WireGuard are in this release; ...	R-BGP-10,R-RT-1,R-RT-3,R-RT-4,R-V6-1,R-V6-13,R-VAL-445,R-VAL-448,R-VPN-4	Q-V6-4,Q-VPN-1	R-MIG-12,R-RT-7,R-V6-1,R-V6-13,R-VAL-446,R-VAL-447,R-VAL-448,R-VPN-32	0	
 Q-VAL-1	VAL	decided	2026-10-27	An empty file	One loader; an empty file gives the same errors in every entry point.			R-VAL-21,R-VAL-22	0	
@@ -235,7 +235,7 @@ Q-VAL-2	VAL	decided	2026-10-27	Validation raises instead of reporting	Every wron
 Q-VAL-3	VAL	decided	2026-10-27	Multi-LAN pinholes	A pinhole may target any LAN zone's prefix.			R-VAL-367	0	
 Q-VAL-4	VAL	decided	2026-10-27	HA with a SLAAC WAN	Allowed on purpose as node-only IPv6 (LAN without IPv6); LAN IPv6 and its source are the admin's choice (Q-FEAT-3).	R-VAL-328	Q-FEAT-3,Q-PAR-1	R-VAL-328,not-built	2	
 Q-VAL-5	VAL	decided	2026-10-27	ha.wan not a mapping hides errors	Report them.			R-VAL-6	0	
-Q-VAL-6	VAL	decided	2026-10-27	The 6in4 local_ipv4 is not checked	Check that it is unicast and a WAN address.			not-built	0	
+Q-VAL-6	VAL	decided	2026-10-27	The 6in4 local_ipv4 is not checked	Check that it is unicast and a WAN address.	R-VAL-457		R-VAL-457	0	
 Q-VAL-7	VAL	superseded	2026-10-27	wan.secondary with a DHCP WAN			Q-FEAT-1,Q-PAR-1	not-built	0	Q-FEAT-1
 Q-VAL-8	VAL	decided	2026-10-27	Duplicate to_local entries	Refuse duplicates.	R-VAL-455		R-VAL-455	0	
 Q-VAL-9	VAL	decided	2026-10-27	Name collisions after normalisation	Validate normalised names for collisions and interface-name lengths.	R-VAL-456		R-VAL-456	0	

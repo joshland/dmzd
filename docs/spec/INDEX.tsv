@@ -746,6 +746,7 @@ R-V6-10	V6	built	conntrackd (ha.md) ignores, besides the v4 ones, IPv6_address <
 R-V6-11	V6	built	With HA and at least one LAN zone with ipv6.ra true: package ...		0	unit	1,internal/render/radvd.go
 R-V6-12	V6	built	With HA, when there is anything to move (a ha.vip.lan6, a tunnel, ...		0	none	2,internal/apply/engine.go,internal/render/keepalived.go
 R-V6-13	V6	built	wan.ipv6.tunnel.routed and lan[].ipv6.assign. routed lists the prefixes the broker routes to the ...	Q-V6-4,Q-V6-5,Q-VPN-1	5,TestRouted_RVAL445to448,TestRoutedMulti_RVAL448,TestSlotPrefix_RV613	rig+unit	2,internal/model/resolve.go,internal/validate/routed.go
+R-V6-14	V6	built	A 6in4 tunnel behind NAT is named. When the tunnel's local address ...	Q-V6-3	1,TestWarnings_RV614_PrivateTunnelAddress	unit	1,internal/cli/core.go
 R-VAL-1	VAL	built	validate(document) shall return a list of error strings; an empty list means ...		0	rig+unit	2,internal/validate/pyval.go,internal/validate/validate.go
 R-VAL-2	VAL	built	Validation runs on the document as PyYAML safe_load (YAML 1.1) produces it, ...	Q-CFG-1	0	none	2,internal/cli/core.go,internal/ctl/migrate/upgrade.go
 R-VAL-3	VAL	built	Notation used in section 3:		0	none	1,internal/validate/pyval.go
@@ -778,6 +779,7 @@ R-VAL-453	VAL	built	A reservation in a relay subnet. A lan.dhcp.reservations[<i>
 R-VAL-454	VAL	built	An admin block is on or off on purpose. As R-VAL-202 does ...		3,TestCheckAdmin_RVAL454_KeysWithoutEnabledAreRefused,TestCheckAdmin_RVAL454_EnabledFalseAloneIsFine,TestWarnings_RVAL454_DisabledAdminKeysWarn	unit	2,internal/cli/core.go,internal/validate/admin.go
 R-VAL-455	VAL	built	A service listed twice. A known service that appears more than once ...	Q-VAL-8	2,TestTwice_RVAL455_RVAL456,TestTwice_RVAL455_NoExampleListsTwice	unit	1,internal/validate/cross.go
 R-VAL-456	VAL	built	Names that meet in the ruleset or exceed an interface name. Two ...	Q-VAL-9	1,TestTwice_RVAL455_RVAL456	unit	2,internal/validate/validate.go,internal/validate/vpn.go
+R-VAL-457	VAL	built	The tunnel's local address belongs to the WAN. A wan.ipv6.tunnel.local_ipv4 that parses ...	Q-VAL-6	1,TestTunnelLocal_RVAL457	unit	1,internal/validate/validate.go
 R-VPN-1	VPN	built	Each key of vpn: is a *group*. The tunnels of a group ...		0	unit	1,internal/model/resolve.go
 R-VPN-2	VPN	built	A namespace name (group name or derived <group>-<tunnel>) matches ^[a-z][a-z0-9-]{0,11}$ (at most ...		0	none	1,internal/validate/parse.go
 R-VPN-3	VPN	built	The transit network is a /30. Host end = first host (.1), ...		0	none	1,internal/model/model.go

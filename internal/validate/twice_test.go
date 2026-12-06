@@ -77,3 +77,30 @@ func TestTwice_RVAL455_NoExampleListsTwice(t *testing.T) {
 		}
 	}
 }
+
+// TestTunnelLocal_RVAL457: an explicit wan.ipv6.tunnel.local_ipv4 is unicast and, on a static WAN without HA, an address of the WAN (Q-VAL-6).
+// Each error case was accepted before (the value was only parsed).
+func TestTunnelLocal_RVAL457(t *testing.T) {
+	tun := func(local, secondary string) string {
+		d := twiceDoc("", `ipv6: {mode: tunnel, tunnel: {type: he, server_ipv4: 198.51.100.1, client_ipv6: '2001:db8::2/64', server_ipv6: '2001:db8::1', local_ipv4: `+local+`}}`, "[ssh]", "[icmp]", "")
+		if secondary != "" {
+			d = strings.Replace(d, "  gateway: 203.0.113.1\n", "  gateway: 203.0.113.1\n  secondary: ["+secondary+"]\n", 1)
+		}
+		return d
+	}
+	for _, tc := range []struct{ name, doc, want string }{
+		{"the WAN address", tun("203.0.113.2", ""), ""},
+		{"a WAN secondary", tun("203.0.113.7", "203.0.113.7/24"), ""},
+		{"not a WAN address", tun("203.0.113.9", ""), "wan.ipv6.tunnel.local_ipv4: 203.0.113.9 is not an address of the WAN (wan.address 203.0.113.2 or a wan.secondary)"},
+		{"multicast", tun("224.0.0.5", ""), "wan.ipv6.tunnel.local_ipv4: 224.0.0.5 must be a unicast address"},
+		{"loopback", tun("127.0.0.1", ""), "wan.ipv6.tunnel.local_ipv4: 127.0.0.1 must be a unicast address"},
+	} {
+		got := validateText(t, tc.doc)
+		if tc.want == "" && strings.Contains(got, "local_ipv4") {
+			t.Errorf("%s: %s", tc.name, got)
+		}
+		if tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("%s: want %q in %q", tc.name, tc.want, got)
+		}
+	}
+}

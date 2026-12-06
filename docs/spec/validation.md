@@ -233,7 +233,7 @@ truthy. The tunnel checks (`check_tunnel`) run for mode `tunnel`.
 | **R-VAL-101** | `wan.ipv6.tunnel.client_ipv6` | `prefix must be /126 or larger (the broker gives a /64)` | client parsed, prefix length > 126 | wan6-tunnel-bad |
 | **R-VAL-102** | `wan.ipv6.tunnel.server_ipv6` | `<sv6> must be inside <net>` | both parsed, server not inside the client's network | wan6-tunnel-bad |
 | **R-VAL-103** | `wan.ipv6.tunnel.server_ipv6` | `must differ from client_ipv6` | both parsed and equal (checked independently of R-VAL-102) | wan6-tunnel-same |
-| **R-VAL-104** | `wan.ipv6.tunnel.local_ipv4` | `<ex>` | `local_ipv4` (default `auto`) is not `auto` and does not parse as an IPv4 address (P-IP4). It is not checked against the WAN addresses | wan6-tunnel-bad |
+| **R-VAL-104** | `wan.ipv6.tunnel.local_ipv4` | `<ex>` | `local_ipv4` (default `auto`) is not `auto` and does not parse as an IPv4 address (P-IP4). A parsed one is checked by R-VAL-457 | wan6-tunnel-bad |
 | **R-VAL-105** | `wan.ipv6.tunnel.mtu` | `an integer 1280-1480` | `mtu` (default 1480) not an integer (bool refused) 1280..1480 | wan6-tunnel-bad |
 | **R-VAL-106** | `wan.ipv6.tunnel.ttl` | `an integer 1-255` | `ttl` (default 255) not an integer 1..255 | wan6-tunnel-bad |
 | **R-VAL-107** | `wan.ipv6.tunnel.update` | `required when the WAN address is dhcp and local_ipv4 is auto (the broker has to learn the new address)` | `update` absent/null, `wan.address` is `dhcp` and `local_ipv4` is `auto`. With `update` null nothing below runs | wan6-tunnel-required |
@@ -814,7 +814,7 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 - SPEC R-1.8 (MTU of a VLAN or bridge cannot exceed its parent's): also bonds (R-VAL-58), and the check uses the members' configured MTU, default 1500.
 - SPEC R-2.8 ("DHCP-WANs (several) are allowed standalone"): there is one WAN; not built.
 - SPEC R-3.10: the PD-hint and "RA settings consistent" checks are not built (no DHCPv6-PD); `wan.ipv6.mode` refuses `dhcpv6`/`dhcpv6-pd` (R-VAL-82).
-- SPEC R-4.7: `local_ipv4` is only parsed, not checked for unicast or for being a WAN address (R-VAL-104); `client_ipv6` must have a prefix of /126 or
+- SPEC R-4.7: `local_ipv4` is checked for unicast and, on a static WAN without HA, for being a WAN address (R-VAL-457, Q-VAL-6); `client_ipv6` must have a prefix of /126 or
   shorter, not exactly the tunnel /64 (R-VAL-101); `routed` prefixes are built (R-VAL-445 to R-VAL-448).
 - CLI_GUIDE "a `wan_ip` that is not a configured WAN address": with HA and shared WAN addresses the allowed set is the shared ones only (R-VAL-320).
 - SR-005 of the security review (regexes accept a trailing newline): fixed; every pattern is end-anchored without a trailing newline (R-VAL-4).
@@ -848,4 +848,6 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 **R-VAL-455** (built; TestTwice_RVAL455_RVAL456, TestTwice_RVAL455_NoExampleListsTwice; Q-VAL-8) **A service listed twice.** A known service that appears more than once in `firewall.wan_to_local`, `firewall.lan_to_local` or a zone's `to_local` shall be refused with `<path>: '<service>' is listed twice` (one error per repeat; an unknown service is already refused as unknown and is not counted): the ruleset would carry the rule twice.
 
 **R-VAL-456** (built; TestTwice_RVAL455_RVAL456; Q-VAL-9) **Names that meet in the ruleset or exceed an interface name.** Two WireGuard tunnels whose names are equal once every `-` is `_` (`wg-r0`, `wg_r0`) shall be refused on the later one with `vpn.<ns>.tunnels[<name>].name: '<name>' and '<other>' both become the firewall set name src_<normalised>; rename one`, because the ruleset names a tunnel's sets that way and nft refuses one set twice. With a 6in4 tunnel, a WAN interface name (`wan.link`, else `wan.name`, else `wan0`) longer than 12 characters shall be refused with `wan.ipv6.tunnel: the tunnel interface he-<name> is longer than 15 characters; shorten wan.name to 12 characters at most`. BIRD peer names cannot meet this way: a peer name has only lowercase letters, digits and hyphens, and is unique across tunnels, so `-` to `_` keeps them apart.
+
+**R-VAL-457** (built; TestTunnelLocal_RVAL457; Q-VAL-6) **The tunnel's local address belongs to the WAN.** A `wan.ipv6.tunnel.local_ipv4` that parses (R-VAL-104) shall be refused with `<path>: <ip> must be a unicast address` when it is not a global unicast address (loopback, multicast, link-local, unspecified, broadcast); and, on a static WAN without `ha`, with `<path>: <ip> is not an address of the WAN (wan.address <a> or a wan.secondary)` when it is neither. With `ha` the shared WAN address is required instead (cross check, `with ha it must be the shared WAN address`); on a DHCP WAN the address is not known and only the unicast rule applies.
 

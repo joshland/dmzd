@@ -30,3 +30,4 @@ Check that it is unicast and a WAN address.
 ## Actions
 
 - [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with error goldens
+- [x] dmzd: R-VAL-457 (2026-12-06), unit tested; no error golden added (writing under reference/ was refused by the session's permission check)

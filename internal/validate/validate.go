@@ -512,7 +512,9 @@ func (r *run) checkTunnel(tv any) {
 	}
 	loc := getd(t, "local_ipv4", "auto")
 	if !isStr(loc, "auto") {
-		chk(r, p+".local_ipv4", parseIP4(loc))
+		if ip, ok := chk(r, p+".local_ipv4", parseIP4(loc)); ok {
+			r.checkTunnelLocal(p+".local_ipv4", ip)
+		}
 	}
 	if !intIn(getd(t, "mtu", int64(1480)), 1280, 1480) {
 		r.err(p+".mtu", "an integer 1280-1480")
@@ -822,3 +824,26 @@ func zoneNames(cfg dict) []string {
 }
 
 var _ = config.Timestamp("")
+
+// checkTunnelLocal is R-VAL-457 (Q-VAL-6): an explicit local_ipv4 is a unicast address and, on a static WAN without HA, one of the WAN's own addresses
+// (wan.address or a wan.secondary). With HA the cross check (R-VAL-104's neighbour in cross.go) asks for the WAN VIP; on a DHCP WAN the address is not known.
+func (r *run) checkTunnelLocal(path string, ip netip.Addr) {
+	if !ip.IsGlobalUnicast() || ip == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+		r.err(path, ip.String()+" must be a unicast address")
+		return
+	}
+	if haD, _ := get(r.cfg, "ha").(dict); (haD != nil && truthy(get(haD, "enabled"))) || r.wanAddr == nil { // checkHA has not run yet
+		return
+	}
+	if ip == r.wanAddr.ip {
+		return
+	}
+	if l, ok := get(r.wan, "secondary").([]any); ok {
+		for _, s := range l {
+			if a, err := netip.ParseAddr(strings.SplitN(pystr(s), "/", 2)[0]); err == nil && a == ip {
+				return
+			}
+		}
+	}
+	r.err(path, ip.String()+" is not an address of the WAN (wan.address "+r.wanAddr.ip.String()+" or a wan.secondary)")
+}
