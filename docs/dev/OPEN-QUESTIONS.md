@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CFG-13](../decision/Q-CFG-13.md) | open | A `gateway.yml` written beside `node.yml` is ignored without a word (report-101, rig-fed run 1280) | refuse the apply, warn, or refuse only when it is newer than the split (recommended) |
 
 ## Work lists that are not decisions
 
