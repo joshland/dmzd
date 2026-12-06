@@ -88,6 +88,7 @@ type Env struct {
 	Chronyc        Chronyc                                          // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
 	InputChain     func() (string, error)                           // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
 	ResolvedActive func() bool                                      // R-CLI-67: whether systemd-resolved is active; nil skips the check
+	DaemonActive   func() bool                                      // R-CLI-107: whether dmzd.service is active; nil skips the check (the daemon's own report)
 	Boot           func() *boothealth.Report                        // R-DOC-8: the boot check of the current boot; nil skips the boot section
 	WANLease       func(*model.Model) (alerts.WANLease, bool)       // R-ALERT-10: the DHCP WAN's lease on the node that should hold it; nil skips the check
 	Uplink         func(*model.Model) ([]alerts.UplinkTarget, bool) // R-ALERT-14: one round of the wan.monitor pings, false when it is off or the WAN is not here (--no-probe: nil result, false); nil skips
@@ -145,6 +146,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkBGPAdmit(env, m)...)
 	out = append(out, checkSysctl(m)...)
 	out = append(out, checkResolvedStub(env, m)...)
+	out = append(out, checkDaemon(env)...)
 	out = append(out, checkApplied(env)...)
 	out = append(out, checkReleased(env.Root)...)
 	out = append(out, checkEmergency(env.Root, time.Now())...)
@@ -401,6 +403,15 @@ func checkSysctl(m *model.Model) []Finding {
 		out = append(out, Finding{Check: "sysctl", Level: Warn, Text: r.Detail})
 	}
 	return out
+}
+
+// checkDaemon is the R-CLI-107 row: dmzd.service is not running on a configured box, so `dmzctl apply` runs in-process, with no rollback timer and
+// confirmed at once, where with the daemon the same command arms a rollback. A warning, never a defect.
+func checkDaemon(env Env) []Finding {
+	if env.DaemonActive == nil || env.DaemonActive() {
+		return nil
+	}
+	return []Finding{{Check: "dmzd", Level: Warn, Text: "dmzd.service is not running: dmzctl apply runs in-process, with no rollback timer and confirmed at once; with the daemon the same command arms a rollback. systemctl enable --now dmzd.service (R-CLI-107)"}}
 }
 
 // checkResolvedStub is the R-CLI-67 row: dns is on, systemd-resolved is still active and /etc/resolv.conf points at its stub. A warning, never a defect.
@@ -907,6 +918,9 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain, DHCPVIPSenders: ExecDHCPVIPSenders, NatLeaks: ExecNatLeaks,
 		ResolvedActive: func() bool {
 			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "systemd-resolved.service"}}).Stdout) == "active"
+		},
+		DaemonActive: func() bool {
+			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "dmzd.service"}}).Stdout) == "active"
 		},
 		Boot: func() *boothealth.Report {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

@@ -5,6 +5,7 @@ package doctor
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +40,38 @@ func TestDiagnose_RCLI67_ResolvedStubWarns(t *testing.T) {
 			for _, x := range Diagnose(env) {
 				if x.Check == "dns.resolved" {
 					got = x.Level == Warn
+				}
+			}
+			if got != tc.warn {
+				t.Errorf("warning %v, want %v", got, tc.warn)
+			}
+		})
+	}
+}
+
+// R-CLI-107: dmzd.service not active on a configured box is a warning that names the rollback difference; active, or the daemon's own report (nil),
+// is silent. There was no such row before (NEXT-RELEASE 2026-11-21).
+func TestDiagnose_RCLI107_DaemonOffWarns(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		active bool
+		nilFn  bool
+		warn   bool
+	}{
+		{"not running", false, false, true},
+		{"running", true, false, false},
+		{"the daemon's own report", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, tunnels)
+			env := Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg)}
+			if !tc.nilFn {
+				env.DaemonActive = func() bool { return tc.active }
+			}
+			got := false
+			for _, x := range Diagnose(env) {
+				if x.Check == "dmzd" {
+					got = x.Level == Warn && strings.Contains(x.Text, "no rollback timer")
 				}
 			}
 			if got != tc.warn {
