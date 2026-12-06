@@ -361,10 +361,7 @@ func (f *Flow) SetAnswer(a WalkArea, ans Answer) error {
 	default:
 		return fmt.Errorf("an answer is accepted, changed or deferred, not %q", ans)
 	}
-	if next := f.nextArea(); next != "" && next.N() < a.N() {
-		return fmt.Errorf("area %d (%s) comes first", next.N(), next.Title())
-	}
-	f.walk[a] = ans
+	f.walk[a] = ans // R-WEB-67: any area, in any order
 	return nil
 }
 

@@ -3,6 +3,7 @@
 package webbs
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -71,6 +72,7 @@ type BoxInput struct {
 	Conflicts   []Note   // open conflicts between the device and the import
 	Workstation bool     // R-WEB-70: a zone has no NIC on the workstation
 	HAMode      string   // the mode chosen in the session; HAUnset: none yet (DocHAMode names it for a document that says)
+	Imported    any      // the converted import the session holds, nil without one (R-WEB-67: each box says whether the import filled it)
 }
 
 // Box is one feature box as the page shows it.
@@ -80,6 +82,8 @@ type Box struct {
 	Colour string
 	Reason string
 	Items  []string // the errors, warnings and open lines behind the colour
+	// FromImport is true when the import holds a key this box owns (R-WEB-67: the import fills the editors and marks what it filled).
+	FromImport bool
 }
 
 // DocHAMode names the HA mode a document states (R-WEB-69): Shared-HA with ha.wan.shared, VIP-HA with ha.enabled, else HAUnset (a document does not say Standalone).
@@ -123,9 +127,15 @@ func Boxes(in BoxInput) []Box {
 			soft[id] = append(soft[id], n.Text)
 		}
 	}
+	filled := map[string]bool{}
+	importLeaves(in.Imported, "", func(path string) {
+		for _, id := range owners(path) {
+			filled[id] = true
+		}
+	})
 	out := make([]Box, 0, len(Features))
 	for _, f := range Features {
-		b := Box{Feature: f, Name: f.Title}
+		b := Box{Feature: f, Name: f.Title, FromImport: filled[f.ID]}
 		if f.ID == "ha" && in.HAMode != HAUnset {
 			b.Name = in.HAMode
 		}
@@ -355,3 +365,35 @@ func count(n int, what string) string {
 }
 
 func truthy(v any) bool { b, _ := v.(bool); return b }
+
+// importLeaves calls fn with the path of every scalar in doc ("lan[0].dhcp.range"); an empty mapping or list is a leaf of its own.
+func importLeaves(doc any, path string, fn func(string)) {
+	join := func(k string) string {
+		if path == "" {
+			return k
+		}
+		return path + "." + k
+	}
+	switch v := doc.(type) {
+	case nil:
+	case *config.Map:
+		if v.Len() == 0 {
+			fn(path)
+		}
+		for _, k := range v.Keys() {
+			x, _ := v.Get(k)
+			importLeaves(x, join(fmt.Sprint(k)), fn)
+		}
+	case []any:
+		if len(v) == 0 {
+			fn(path)
+		}
+		for i, x := range v {
+			importLeaves(x, path+"["+strconv.Itoa(i)+"]", fn)
+		}
+	default:
+		if path != "" {
+			fn(path)
+		}
+	}
+}

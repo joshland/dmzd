@@ -33,8 +33,8 @@ func TestFeatures_RWEB67_ColumnOnEveryPageAndAnyFeatureAnyTime(t *testing.T) {
 	if !strings.Contains(body, "fbox--green") || !strings.Contains(body, ">Standalone<") {
 		t.Error("a valid standalone draft: green boxes and the HA box named Standalone")
 	}
-	// the walk is gated (no import yet), a feature page is not
-	if rec := f.do(http.MethodGet, "/walk", nil, nil); rec.Code != http.StatusConflict {
+	// nothing is gated: the walk opens without an import, and so does any feature page
+	if rec := f.do(http.MethodGet, "/walk", nil, nil); rec.Code != http.StatusOK {
 		t.Fatalf("walk before the import: %d", rec.Code)
 	}
 	for _, id := range []string{"zones", "dhcp", "acme"} {
@@ -227,5 +227,22 @@ func TestFeatures_RWEB70_BindZonesToNICsOnTheDevice(t *testing.T) {
 	s.opt.Workstation = true
 	if rec := f.do(http.MethodPost, "/feature/zones/nics", url.Values{"nic.lan": {"52:54:00:00:00:02"}}, nil); rec.Code != http.StatusConflict {
 		t.Errorf("the workstation binds nothing: %d", rec.Code)
+	}
+}
+
+// TestFeatures_RWEB67_TheColumnMarksTheImport: after an import the column marks the boxes it filled; before it, none.
+func TestFeatures_RWEB67_TheColumnMarksTheImport(t *testing.T) {
+	f := newEnforced(t)
+	f.deviceDone()
+	if strings.Contains(f.do(http.MethodGet, "/", nil, nil).Body.String(), `class="fbox__imp"`) {
+		t.Fatal("a box is marked before any import")
+	}
+	f.toWalk(t)
+	body := f.do(http.MethodGet, "/", nil, nil).Body.String()
+	if !regexp.MustCompile(`href="/feature/dns"[^>]*><span class="fbox__name">DNS <small class="fbox__imp"`).MatchString(body) {
+		t.Errorf("the DNS box is not marked after an import that sets dns")
+	}
+	if strings.Contains(text(f.do(http.MethodGet, "/feature/acme", nil, nil).Body.String()), "filled from the import") {
+		t.Error("Let's Encrypt is marked, the import has no acme")
 	}
 }

@@ -74,6 +74,11 @@ func (s *Server) boxInput() *BoxInput {
 		in.Warnings = append(in.Warnings, Note{Path: findingPath(f.Kind), Text: f.Text()})
 	}
 	s.mu.Lock()
+	if s.importRaw != "" { // R-WEB-67: the boxes the import filled are marked
+		if d, err := config.Parse([]byte(s.importRaw)); err == nil {
+			in.Imported = d
+		}
+	}
 	report := s.edit.Report
 	s.mu.Unlock()
 	for _, it := range reportItems(report) {
@@ -262,14 +267,14 @@ func (s *Server) postFeature(w http.ResponseWriter, r *http.Request) {
 
 const featureTmpl = `
 {{define "boxcol"}}{{if .}}<aside class="fbox-col" aria-label="Features">
-{{range .}}<a class="fbox fbox--{{.Colour}}" href="/feature/{{.ID}}" title="{{.Reason}}"><span class="fbox__name">{{.Name}}</span><span class="fbox__why">{{.Reason}}</span></a>
+{{range .}}<a class="fbox fbox--{{.Colour}}" href="/feature/{{.ID}}" title="{{.Reason}}"><span class="fbox__name">{{.Name}}{{if .FromImport}} <small class="fbox__imp" title="the import filled this feature">import</small>{{end}}</span><span class="fbox__why">{{.Reason}}</span></a>
 {{end}}</aside>{{end}}{{end}}
 
 {{define "feature"}}{{template "headw"}}
 {{template "boxcol" boxes}}
 <section class="fpage">
 <h2>{{.Box.Name}} <span class="fbox-dot fbox--{{.Box.Colour}}">{{.Box.Colour}}</span></h2>
-<p class="mut">{{.Box.Reason}}</p>
+<p class="mut">{{.Box.Reason}}{{if .Box.FromImport}} · filled from the import{{end}}</p>
 {{if .Saved}}<p class="ok">Saved to the draft. Nothing is applied: the review is the way out.</p>{{end}}
 {{range .Notes}}<p class="bad">{{.}}</p>{{end}}
 {{if .Modes}}<h3>Mode</h3><p class="fmodes">{{range .Modes}}{{if .Why}}<span class="fmode fmode--off" title="{{.Why}}">{{.Name}} <small>{{.Why}}</small></span>{{else}}<a class="fmode{{if .Current}} fmode--on{{end}}" href="{{.Href}}">{{.Name}}</a>{{end}} {{end}}</p>
@@ -299,6 +304,7 @@ const featureCSS = `
 .fbox:hover,.fbox:focus-visible{background:var(--dz-panel-2)}
 .fbox__name{display:block;font-weight:600}
 .fbox__why{display:block;font-size:.8em;color:var(--dz-ink-2)}
+.fbox__imp{font-weight:400;font-size:.75em;color:var(--dz-ink-2);border:1px solid var(--dz-rule);padding:0 var(--space-1)}
 .fbox--grey{background:var(--dz-panel-2);color:var(--dz-ink-2)}
 .fbox--green{border-left-color:var(--dz-go)}
 .fbox--green .fbox__why{color:var(--dz-go)}

@@ -151,10 +151,11 @@ func TestFlowUnit_RWEB46_StateMachine(t *testing.T) {
 	}
 }
 
+// TestFlowUnit_RWEB46_WalkAreasInFixedOrder: the areas are listed in a fixed order; since R-WEB-67 any of them may be answered first.
 func TestFlowUnit_RWEB46_WalkAreasInFixedOrder(t *testing.T) {
 	f := NewFlow()
-	if err := f.SetAnswer(AreaDHCP, AnswerAccepted); err == nil {
-		t.Fatal("DHCP answered before interfaces")
+	if err := f.SetAnswer(AreaDHCP, AnswerAccepted); err != nil {
+		t.Fatalf("DHCP answered before interfaces: %v", err)
 	}
 	if err := f.SetAnswer(AreaInterfaces, "maybe"); err == nil {
 		t.Fatal("an answer that is not accepted, changed or deferred")
@@ -172,24 +173,27 @@ func TestFlowUnit_RWEB46_WalkAreasInFixedOrder(t *testing.T) {
 
 // ---- the routes
 
-func TestFlow_RWEB46_LaterStepIsAPageThatSaysWhichStepIsNext(t *testing.T) {
+// TestFlow_RWEB67_EveryStepOpensAtAnyTime: no step gates another (R-WEB-67 replaced the order of R-WEB-46): with nothing done every step's page opens and
+// the bar links all four; the review is the one exit and saves nothing without a valid draft.
+func TestFlow_RWEB67_EveryStepOpensAtAnyTime(t *testing.T) {
 	f := newEnforced(t)
-	for _, tc := range []struct{ method, path string }{
-		{"GET", "/import"}, {"GET", "/edit"}, {"GET", "/walk"}, {"GET", "/review"}, {"POST", "/edit/load"}, {"POST", "/edit/save"}, {"POST", "/review/save"},
-	} {
-		rec := f.do(tc.method, tc.path, url.Values{"yaml": {"hostname: x\n"}}, nil)
-		body := rec.Body.String()
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Header().Get("Content-Type"), "text/html") {
-			t.Errorf("%s %s: %d", tc.method, tc.path, rec.Code)
-		}
-		tx := text(body)
-		if !strings.Contains(tx, "Step 1") || !strings.Contains(tx, "Device") || !strings.Contains(tx, "comes first") || !strings.Contains(body, `href="/"`) {
-			t.Errorf("%s %s: the page does not say which step is next and why:\n%s", tc.method, tc.path, tx)
+	for _, path := range []string{"/import", "/edit", "/walk", "/review"} {
+		if rec := f.do(http.MethodGet, path, nil, nil); rec.Code != http.StatusOK {
+			t.Errorf("GET %s with nothing done: %d", path, rec.Code)
 		}
 	}
-	// the refusal is logged like every refusal (R-WEB-45), and nothing was loaded
+	bar := f.do(http.MethodGet, "/flow", nil, nil).Body.String()
+	for _, st := range Steps {
+		if !strings.Contains(bar, `href="`+stepHref(st)+`"`) {
+			t.Errorf("the bar does not link %s", st)
+		}
+	}
+	rec := f.do(http.MethodPost, "/review/save", url.Values{"ending": {"draft"}}, nil)
+	if !strings.Contains(text(rec.Body.String()), "There is no draft yet") {
+		t.Errorf("a review save with no draft: %d\n%s", rec.Code, text(rec.Body.String()))
+	}
 	if f.s.edit.YAML != "" {
-		t.Error("a refused load changed the editor")
+		t.Error("a refused save changed the editor")
 	}
 }
 
@@ -216,7 +220,7 @@ func TestFlow_RWEB46_BackWorks(t *testing.T) {
 	if f.s.flow.Current() != StepDevice {
 		t.Fatalf("current %s", f.s.flow.Current())
 	}
-	if rec := f.do(http.MethodGet, "/walk", nil, nil); rec.Code != http.StatusConflict {
+	if rec := f.do(http.MethodGet, "/walk", nil, nil); rec.Code != http.StatusOK { // R-WEB-67: going back gates nothing
 		t.Fatalf("walk after back to the device: %d", rec.Code)
 	}
 	if rec := f.do(http.MethodPost, "/flow/back", url.Values{"to": {"review"}}, nil); rec.Code != http.StatusConflict {
@@ -259,11 +263,18 @@ func TestFlow_RWEB46_BackToDeviceListsConflicts(t *testing.T) {
 	if !kinds["moved address"] || !kinds["renamed NIC"] {
 		t.Errorf("kinds %v", kinds)
 	}
-	if ok, _, _ := f.s.flow.Allowed(StepReview); ok {
-		t.Fatal("review reachable with unanswered conflicts")
+	// R-WEB-67: an unanswered conflict colours its box red, and the review (the one exit) refuses while it is
+	red := ""
+	for _, b := range f.s.boxes() {
+		if b.Colour == Red {
+			red = b.Name
+		}
 	}
-	if rec := f.do(http.MethodGet, "/walk", nil, nil); rec.Code != http.StatusConflict {
-		t.Fatalf("walk with unanswered conflicts: %d", rec.Code)
+	if red == "" {
+		t.Fatal("no box is red with unanswered conflicts")
+	}
+	if rec := f.do(http.MethodPost, "/review/save", url.Values{"ending": {"draft"}}, nil); !strings.Contains(text(rec.Body.String()), "Not ready: the "+red+" box is red") {
+		t.Fatalf("the review saved with unanswered conflicts: %d\n%s", rec.Code, text(rec.Body.String()))
 	}
 	page := text(f.do(http.MethodGet, "/flow", nil, nil).Body.String())
 	for _, c := range cs {
@@ -283,8 +294,8 @@ func TestFlow_RWEB46_BackToDeviceListsConflicts(t *testing.T) {
 	if rec := f.do(http.MethodPost, "/flow/conflicts", form, nil); rec.Code != http.StatusSeeOther {
 		t.Fatalf("conflicts: %d %s", rec.Code, rec.Body.String())
 	}
-	if ok, _, _ := f.s.flow.Allowed(StepWalk); !ok {
-		t.Fatal("the walk is not reachable after the conflicts were answered")
+	if in := f.s.boxInput(); len(in.Conflicts) != 0 {
+		t.Errorf("conflicts still colour boxes after they were answered: %v", in.Conflicts)
 	}
 	if !strings.Contains(f.s.edit.YAML, "10.20.0.1/24") {
 		t.Error("keeping the device did not put the new device value in the file")
@@ -319,7 +330,7 @@ func TestFlow_RWEB46_NoExportMaySkipStepsTwoAndThree(t *testing.T) {
 		t.Fatalf("skip before the device: %d", rec.Code)
 	}
 	f.deviceDone()
-	if rec := f.do(http.MethodGet, "/review", nil, nil); rec.Code != http.StatusConflict {
+	if rec := f.do(http.MethodGet, "/review", nil, nil); rec.Code != http.StatusOK { // R-WEB-67: the skip records, it does not open the review
 		t.Fatalf("review without a skip: %d", rec.Code)
 	}
 	if rec := f.do(http.MethodPost, "/flow/skip", url.Values{}, nil); rec.Code != http.StatusSeeOther {
@@ -392,7 +403,9 @@ func TestImport_RWEB48_NeverOverwritesADeviceValueWithoutAChoice(t *testing.T) {
 
 // ---- step 3: the walk
 
-func TestWalk_RWEB49_OneAreaAtATimeInOrder(t *testing.T) {
+// TestWalk_RWEB67_AnyAreaInAnyOrder: the walk shows one area at a time, the first unvisited by default, and any area opens and is answered in any order
+// (R-WEB-67 replaced R-WEB-49's order); finishing still needs every area visited.
+func TestWalk_RWEB67_AnyAreaInAnyOrder(t *testing.T) {
 	f := newEnforced(t)
 	f.toWalk(t)
 	rec := f.do(http.MethodGet, "/walk", nil, nil)
@@ -408,11 +421,11 @@ func TestWalk_RWEB49_OneAreaAtATimeInOrder(t *testing.T) {
 	if strings.Contains(tx, "DNS") && strings.Contains(tx, "Area 3") {
 		t.Error("a later area is shown with the first")
 	}
-	if rec := f.do(http.MethodGet, "/walk?area=dns", nil, nil); rec.Code != http.StatusConflict {
-		t.Errorf("a later area before the earlier ones: %d", rec.Code)
+	if rec := f.do(http.MethodGet, "/walk?area=dns", nil, nil); rec.Code != http.StatusOK {
+		t.Errorf("a later area first: %d", rec.Code)
 	}
-	if rec := f.do(http.MethodPost, "/walk/answer", url.Values{"area": {"dns"}, "answer": {"accepted"}}, nil); rec.Code != http.StatusConflict {
-		t.Errorf("answering a later area: %d", rec.Code)
+	if rec := f.do(http.MethodPost, "/walk/answer", url.Values{"area": {"dns"}, "answer": {"accepted"}}, nil); rec.Code != http.StatusSeeOther || f.s.flow.Answer(AreaDNS) != AnswerAccepted {
+		t.Errorf("answering a later area first: %d %q", rec.Code, f.s.flow.Answer(AreaDNS))
 	}
 	if rec := f.do(http.MethodPost, "/walk/finish", url.Values{}, nil); rec.Code != http.StatusConflict {
 		t.Errorf("finishing before every area was visited: %d", rec.Code)

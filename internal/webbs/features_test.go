@@ -150,3 +150,29 @@ func TestBoxes_RWEB67_OrderAndOwnership(t *testing.T) {
 		t.Errorf("performance is no box's (shown on the review): %v", got)
 	}
 }
+
+// TestBoxes_RWEB67_ImportMarksWhatItFilled: a box is marked when the import holds a key it owns, and only then.
+func TestBoxes_RWEB67_ImportMarksWhatItFilled(t *testing.T) {
+	doc := exampleDoc(t, "gateway-standalone.yml")
+	imp, err := config.Parse([]byte("lan:\n  dhcp:\n    range: 10.10.0.100 - 10.10.0.200\ndns:\n  upstream:\n    mode: forward\n    servers: [9.9.9.9]\ntime: {}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		imported any
+		want     map[string]bool
+	}{
+		{nil, map[string]bool{"dhcp": false, "dns": false, "zones": false}},
+		{imp, map[string]bool{"dhcp": true, "dns": true, "time": true, "zones": false, "nat": false, "acme": false}},
+	} {
+		got := map[string]bool{}
+		for _, b := range Boxes(BoxInput{Doc: doc, HAMode: HAStandalone, Imported: tc.imported}) {
+			got[b.ID] = b.FromImport
+		}
+		for id, want := range tc.want {
+			if got[id] != want {
+				t.Errorf("import %v: %s marked %v, want %v", tc.imported != nil, id, got[id], want)
+			}
+		}
+	}
+}

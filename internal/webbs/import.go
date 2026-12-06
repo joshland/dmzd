@@ -31,7 +31,7 @@ var assetTypes = map[string]string{
 }
 
 func (s *Server) importRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /import", s.guard(s.gated(StepImport, s.getImport))) // R-WEB-46: after the device
+	mux.HandleFunc("GET /import", s.guard(s.getImport)) // R-WEB-46: after the device
 	mux.HandleFunc("GET /import/nics", s.guard(s.getImportNICs))
 	mux.HandleFunc("GET /assets/{name}", s.guard(s.getAsset))
 }

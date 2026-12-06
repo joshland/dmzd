@@ -17,8 +17,8 @@ import (
 // it never runs terraform and never sees a token or a secret value.
 
 func (s *Server) tfuiRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /review/terraform", s.guard(s.gated(StepReview, s.postReviewTerraform)))
-	mux.HandleFunc("GET /review/bootstrap", s.guard(s.gated(StepReview, s.getReviewBootstrap)))
+	mux.HandleFunc("POST /review/terraform", s.guard(s.postReviewTerraform))
+	mux.HandleFunc("GET /review/bootstrap", s.guard(s.getReviewBootstrap))
 }
 
 var tfNodeBad = regexp.MustCompile(`[^a-z0-9-]+`)

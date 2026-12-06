@@ -35,37 +35,6 @@ func stepHref(s Step) string {
 	return "/"
 }
 
-// gated wraps a handler so that it runs only when its step is open.
-func (s *Server) gated(step Step, h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if s.gate(w, step) {
-			h(w, r)
-		}
-	}
-}
-
-// gate reports whether a step is open; when it is not, it has answered with the page that says which step is next and why.
-func (s *Server) gate(w http.ResponseWriter, step Step) bool {
-	if s.flowFree {
-		return true
-	}
-	ok, next, why := s.flow.Allowed(step)
-	if ok {
-		return true
-	}
-	s.gateRefuse(w, step.Title(), next.Title(), stepHref(next), why)
-	return false
-}
-
-func (s *Server) gateRefuse(w http.ResponseWriter, want, next, href, why string) {
-	if sw, ok := w.(*statusWriter); ok {
-		sw.reason = "flow: " + why
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusConflict)
-	_ = execPage(w, "flowgate", map[string]any{"Want": want, "Next": next, "Href": href, "Why": why}, nil)
-}
-
 func (s *Server) paired() bool {
 	if s.pair == nil {
 		return false
@@ -82,8 +51,7 @@ func (s *Server) bar() []stepView {
 	cur := s.flow.Current()
 	var out []stepView
 	for _, st := range Steps {
-		v := stepView{Title: st.Title()}
-		ok, _, _ := s.flow.Allowed(st)
+		v := stepView{Title: st.Title(), Href: stepHref(st)} // R-WEB-67: every step opens at any time; the review is the one exit
 		switch {
 		case s.flow.Done(st) && s.flow.Skipped() && (st == StepImport || st == StepWalk):
 			v.State, v.StateText = "done", "skipped"
@@ -93,9 +61,6 @@ func (s *Server) bar() []stepView {
 			v.State, v.StateText = "now", "this is the next step"
 		default:
 			v.State, v.StateText = "later", "later"
-		}
-		if ok || s.flowFree {
-			v.Href = stepHref(st)
 		}
 		out = append(out, v)
 	}
@@ -111,17 +76,27 @@ func (s *Server) expect(st Step) expectView {
 	return expectView{Title: st.Title(), Lines: Expectation(st, s.paired()).Lines()}
 }
 
+// gateRefuse answers 409 with the page that names what has to happen first and why (a back or skip that cannot be done, the walk's own order).
+func (s *Server) gateRefuse(w http.ResponseWriter, want, next, href, why string) {
+	if sw, ok := w.(*statusWriter); ok {
+		sw.reason = "flow: " + why
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusConflict)
+	_ = execPage(w, "flowgate", map[string]any{"Want": want, "Next": next, "Href": href, "Why": why}, nil)
+}
+
 // flowRoutes registers the pages of the flow.
 func (s *Server) flowRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /flow", s.guard(s.getFlow))
 	mux.HandleFunc("POST /flow/back", s.guard(s.postFlowBack))
 	mux.HandleFunc("POST /flow/skip", s.guard(s.postFlowSkip))
 	mux.HandleFunc("POST /flow/conflicts", s.guard(s.postFlowConflicts))
-	mux.HandleFunc("GET /walk", s.guard(s.gated(StepWalk, s.getWalk)))
-	mux.HandleFunc("POST /walk/answer", s.guard(s.gated(StepWalk, s.postWalkAnswer)))
-	mux.HandleFunc("POST /walk/finish", s.guard(s.gated(StepWalk, s.postWalkFinish)))
-	mux.HandleFunc("GET /review", s.guard(s.gated(StepReview, s.getReview)))
-	mux.HandleFunc("POST /review/save", s.guard(s.gated(StepReview, s.postReviewSave)))
+	mux.HandleFunc("GET /walk", s.guard(s.getWalk))
+	mux.HandleFunc("POST /walk/answer", s.guard(s.postWalkAnswer))
+	mux.HandleFunc("POST /walk/finish", s.guard(s.postWalkFinish))
+	mux.HandleFunc("GET /review", s.guard(s.getReview))
+	mux.HandleFunc("POST /review/save", s.guard(s.postReviewSave))
 	mux.HandleFunc("POST /flow/override", s.guard(s.postOverride))
 	s.tfuiRoutes(mux) // R-WEB-62, R-WEB-61
 }
@@ -460,12 +435,7 @@ func (s *Server) walkPage(a WalkArea) walkPage {
 func (s *Server) getWalk(w http.ResponseWriter, r *http.Request) {
 	next := s.flow.NextArea()
 	a := next
-	if q, ok := ParseArea(r.URL.Query().Get("area")); ok {
-		if next != "" && q.N() > next.N() {
-			s.gateRefuse(w, "Area "+q.Title(), "Step 3 (area "+itoa(next.N())+", "+next.Title()+")", "/walk",
-				"Area "+itoa(next.N())+" ("+next.Title()+") comes first: the areas are walked in order.")
-			return
-		}
+	if q, ok := ParseArea(r.URL.Query().Get("area")); ok { // R-WEB-67: any area, in any order
 		a = q
 	}
 	if a == "" {
@@ -495,11 +465,6 @@ func (s *Server) postWalkAnswer(w http.ResponseWriter, r *http.Request) {
 	ans := Answer(r.PostForm.Get("answer"))
 	if !ok || (ans != AnswerAccepted && ans != AnswerChanged && ans != AnswerDeferred) {
 		s.refuse(w, http.StatusBadRequest, "The page did not say which area, or whether it is accepted, changed or marked for later.", "Nothing was changed. Choose one of the three buttons on the area's page.", "/walk", "Back to the walk")
-		return
-	}
-	if next := s.flow.NextArea(); next != "" && next.N() < a.N() {
-		s.gateRefuse(w, "Area "+a.Title(), "Step 3 (area "+itoa(next.N())+", "+next.Title()+")", "/walk",
-			"Area "+itoa(next.N())+" ("+next.Title()+") comes first: the areas are walked in order.")
 		return
 	}
 	if ans == AnswerChanged {
@@ -672,6 +637,9 @@ func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.reviewPage()
+	if strings.TrimSpace(s.draftText()) == "" { // R-WEB-67: every page opens at any time, so the review can be reached with nothing to save
+		p.Messages = append(p.Messages, "There is no draft yet: fill in the device (the first step) or import an export; nothing was saved.")
+	}
 	for _, f := range p.Files {
 		if !f.Valid {
 			p.Messages = append(p.Messages, "Not valid yet: "+f.Name+" has problems (listed below); nothing was saved.")
