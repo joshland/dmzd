@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -299,6 +300,10 @@ func cmdServe(args []string, stderr *os.File) int {
 			Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
 	}}
 	go followOverlay(ctx, ol, svc.LiveDocument, 5*time.Second)
+	// R-SEC-48 (Q-WEB-11): while provisioning is on, the API on 127.0.0.1:8443 for the webbs unit's token only, which counts as root on the box
+	pl := &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ProvisionTokens)}, Audit: audit,
+		Handler: api.AsLocalRoot(api.Handler(svc)), Source: "provisioning", Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
+	go followProvision(ctx, pl, os.Getenv("DMZ_ROOT"), time.Now, 5*time.Second)
 	fmt.Fprintf(stderr, "dmzd %s: API on %s\n", version.Version, *sock)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
@@ -616,5 +621,39 @@ func notifyTokenChange(scope string) {
 	resp, err := hc.Post("http://dmzd/v1/keys/notify", "application/json", strings.NewReader("{}"))
 	if err == nil {
 		resp.Body.Close()
+	}
+}
+
+// provisionListen is the address the provisioning listener serves (R-SEC-48): paths.ProvisionAPIListen while the provisioning state names a window that
+// has not ended and the webbs token file exists, else "" (closed).
+func provisionListen(root string, now time.Time) string {
+	b, err := os.ReadFile(filepath.Join(root, paths.ProvisionState))
+	if err != nil {
+		return ""
+	}
+	var st struct {
+		Expires time.Time `json:"expires"`
+	}
+	if json.Unmarshal(b, &st) != nil || !now.Before(st.Expires) {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(root, paths.ProvisionTokens)); err != nil {
+		return ""
+	}
+	return paths.ProvisionAPIListen
+}
+
+// followProvision keeps pl on provisionListen: at start and every tick, so provision start opens it and provision off or the expiry closes it.
+func followProvision(ctx context.Context, pl *api.Listener, root string, now func() time.Time, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		pl.Reconcile(provisionListen(root, now()))
+		select {
+		case <-ctx.Done():
+			pl.Close()
+			return
+		case <-t.C:
+		}
 	}
 }

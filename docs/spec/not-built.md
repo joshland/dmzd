@@ -30,7 +30,6 @@ behaviour, so each is a difference between the decision and dmzd. Each is built 
 | Q-FW-6 | the namespace MSS clamp is aligned with the main ruleset (before `established accept`, with the SYN mask) | after `established accept`, `tcp flags syn` without the mask (`internal/render/vpn.go`, R-FW-36) |
 | Q-NET-9 | `endpoint[]`: named per-node management and service endpoints (macvlan, source policy route, never forwarded) | no requirement yet; the spec change the record names is owed |
 | Q-ALERT-1 | alert push by webhook (signed JSON) and e-mail | not built (R-ALERT-7) |
-| Q-WEB-11 | a provisioning-scoped apply path: a token for the webbs unit only, expiring with the provisioning window | not built; the record names R-WEB-66, an id since used for Q-MIG-5, so the requirement gets a new id |
 
 ## Networking
 

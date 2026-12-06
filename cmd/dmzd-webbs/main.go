@@ -110,6 +110,7 @@ func serve(args []string) (code int) {
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
 	pairOn := fs.String("pair", "", "interfaces to look for the other node of a pair on, comma separated (the interface chosen at the menu is used without it)")
 	fix := fs.Bool("fix", false, "when pairing cannot start because of the machine's network setup, show the commands that fix it and offer to run them with sudo (it asks first)")
+	applyAPI := fs.String("apply-api", "", "the daemon's provisioning listener (R-WEB-73; set by dmzctl provision start with the apply-token credential)")
 	announce := fs.String("announce", "", "write the webbs and pairing codes to this file (R-WEB-59; webbs mode: /run/dmz/webbs-mode) and tell the consoles when pairing starts and ends")
 	announceUntil := fs.String("announce-until", "", "when webbs mode ends (RFC 3339), named in the message to the consoles")
 	var nodes []string
@@ -176,7 +177,17 @@ func serve(args []string) (code int) {
 	act.Event("start", "version", version.Version, "listen", addr, "network", fmt.Sprint(netOK), "pair", strings.Join(pairIfaces, ","), "nodes", fmt.Sprint(len(nodes)))
 	var srv *webbs.Server
 	ready, readyOnce := make(chan struct{}), sync.Once{}
+	applyToken := ""
+	if *applyAPI != "" { // R-SEC-48: the token comes only from the unit's credential, never a flag or the environment
+		if b, err := os.ReadFile(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "apply-token")); err == nil && os.Getenv("CREDENTIALS_DIRECTORY") != "" {
+			applyToken = strings.TrimSpace(string(b))
+		} else {
+			fmt.Fprintln(os.Stderr, "dmzd-webbs: --apply-api without the apply-token credential: the page saves drafts only")
+		}
+	}
 	srv, err = webbs.New(webbs.Options{
+		ApplyAPI:   *applyAPI,
+		ApplyToken: applyToken,
 		Listen:     addr,
 		Network:    netOK,
 		OutDir:     *out,

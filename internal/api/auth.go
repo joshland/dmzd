@@ -80,6 +80,14 @@ func LocalRoot(ctx context.Context) bool {
 	return v
 }
 
+// AsLocalRoot marks every request it passes as root on the box (R-SEC-48): only the provisioning listener wraps it, whose own token file holds the one
+// token `dmzctl provision start` (root) minted for the webbs unit, so the two-file save may write node.yml (R-CFG-60, R-WEB-73).
+func AsLocalRoot(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), localRootKey{}, true)))
+	})
+}
+
 // ScopeHeader is how the SSH proxy tells the daemon, on the root-only unix socket, the scope of the key the call came in with (R-SEC-39). It is read only by
 // TrustScopeHeader, which only the unix-socket server wraps; the network listener takes the scope from the token and ignores the header.
 const ScopeHeader = "X-Dmz-Scope"

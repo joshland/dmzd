@@ -97,6 +97,9 @@ func (s *Server) flowRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /walk/finish", s.guard(s.postWalkFinish))
 	mux.HandleFunc("GET /review", s.guard(s.getReview))
 	mux.HandleFunc("POST /review/save", s.guard(s.postReviewSave))
+	mux.HandleFunc("POST /review/apply", s.guard(s.postReviewApply))       // R-WEB-73
+	mux.HandleFunc("POST /review/confirm", s.guard(s.postReviewConfirm))   // R-WEB-73
+	mux.HandleFunc("POST /review/rollback", s.guard(s.postReviewRollback)) // R-WEB-73
 	mux.HandleFunc("POST /flow/override", s.guard(s.postOverride))
 	s.tfuiRoutes(mux) // R-WEB-62, R-WEB-61
 }
@@ -540,6 +543,10 @@ type reviewPage struct {
 	Messages    []string
 	Paired      bool
 	Checks      *checksView // R-WEB-51
+	// R-WEB-73: the page may apply (provisioning with the apply credential); Pending is the apply that waits for its confirm
+	CanApply bool
+	Pending  *applyPending
+	Applied  []string // what the daemon said: its warnings, the confirm, the rollback
 }
 
 // zonePolicies is the zone matrix of a valid file: for each LAN zone what it may start towards the WAN, the box and every other zone, and what the WAN may
@@ -604,6 +611,10 @@ func (s *Server) reviewPage() reviewPage {
 		p.Files = append(p.Files, mk("gateway.yml for "+s.pair.Link().Info.Name, st.Peer, st.PeerConv))
 	}
 	p.Workstation = s.opt.Workstation
+	p.CanApply = s.canApply() && !p.Workstation
+	s.mu.Lock()
+	p.Pending = s.pending
+	s.mu.Unlock()
 	var texts [][]byte
 	var hosts []string
 	for i, f := range p.Files {
@@ -647,22 +658,15 @@ func (s *Server) getReview(w http.ResponseWriter, r *http.Request) {
 
 // postReviewSave is the ending of the review: save and install writes the draft and tells the console (which offers the install and the takeover, R-WEB-33);
 // draft only writes the file and leaves the run going. Only a valid file is written (R-WEB-32).
-func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
-	if !s.readForm(w, r, "/review", "Back to the review") {
-		return
-	}
-	ending := r.PostForm.Get("ending")
-	if ending != "install" && ending != "draft" {
-		s.refuse(w, http.StatusBadRequest, "The page did not say which ending: save and install, or draft only.", "Nothing was changed. Choose one of the buttons on the review.", "/review", "Back to the review")
-		return
-	}
-	p := s.reviewPage()
+// refusals adds to p every reason an ending is refused (what says the action that did not happen: "saved", "applied"): no draft, an invalid file, a red
+// box (R-WEB-67), a refusing check not overridden (R-WEB-51). Every ending of the review, the save, the Terraform plan aside, and the apply (R-WEB-73), asks it.
+func (s *Server) refusals(p *reviewPage, what string) {
 	if strings.TrimSpace(s.draftText()) == "" { // R-WEB-67: every page opens at any time, so the review can be reached with nothing to save
-		p.Messages = append(p.Messages, "There is no draft yet: fill in the device (the first step) or import an export; nothing was saved.")
+		p.Messages = append(p.Messages, "There is no draft yet: fill in the device (the first step) or import an export; nothing was "+what+".")
 	}
 	for _, f := range p.Files {
 		if !f.Valid {
-			p.Messages = append(p.Messages, "Not valid yet: "+f.Name+" has problems (listed below); nothing was saved.")
+			p.Messages = append(p.Messages, "Not valid yet: "+f.Name+" has problems (listed below); nothing was "+what+".")
 		}
 	}
 	for _, b := range s.boxes() { // R-WEB-67: the review is the single exit and refuses while any box is red
@@ -673,6 +677,19 @@ func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
 	for _, f := range Blocking(p.Checks.All, s.flow.Overridden) { // R-WEB-51: a refusing check blocks the ending unless it is overridden
 		p.Messages = append(p.Messages, "Refused ("+f.Kind+"): "+f.Text()+" Tick the override "+f.Kind+" to go on anyway.")
 	}
+}
+
+func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
+	if !s.readForm(w, r, "/review", "Back to the review") {
+		return
+	}
+	ending := r.PostForm.Get("ending")
+	if ending != "install" && ending != "draft" {
+		s.refuse(w, http.StatusBadRequest, "The page did not say which ending: save and install, or draft only.", "Nothing was changed. Choose one of the buttons on the review.", "/review", "Back to the review")
+		return
+	}
+	p := s.reviewPage()
+	s.refusals(&p, "saved")
 	if len(p.Messages) > 0 {
 		s.render(w, "review", p)
 		return
@@ -818,8 +835,13 @@ const flowTmpl = `
 {{else if not .States}}<p class="mut">The configuration names no secret file.</p>{{end}}{{end}}
 <h3>Not carried over</h3>
 {{if .NotCarried}}<ul>{{range .NotCarried}}<li>{{.Area}}: {{.Text}}</li>{{end}}</ul>{{else}}<p class="mut">The report lists nothing that was not migrated.</p>{{end}}
+{{range .Applied}}<p class="ok">{{.}}</p>{{end}}
+{{if .Pending}}<section class="card"><h3>Waiting for your confirm</h3><p>The configuration is applied on this box. It rolls back by itself at <b>{{.Pending.Deadline.Format "15:04:05 MST"}}</b> unless you confirm it.</p>
+<div class="flowact"><form method="post" action="/review/confirm" class="inl"><button type="submit" class="p">Confirm</button></form>
+<form method="post" action="/review/rollback" class="inl"><button type="submit">Roll back now</button></form></div></section>{{end}}
 <h3>Choose the ending</h3>
 <div class="flowact">
+{{if and .CanApply (not .Pending)}}<form method="post" action="/review/apply" class="inl"><button type="submit" class="p">Apply on this box</button> <span class="mut">the daemon applies it under its rollback window; you confirm here</span></form>{{end}}
 <form method="post" action="/review/save" class="inl"><input type="hidden" name="ending" value="install"><button type="submit" class="p">Save and install</button></form>
 <form method="post" action="/review/save" class="inl"><input type="hidden" name="ending" value="draft"><button type="submit">Draft only</button></form>
 <form method="post" action="/review/terraform" class="inl"><button type="submit">Write a Terraform plan</button> <span class="mut">files only: webbs never runs terraform</span></form>

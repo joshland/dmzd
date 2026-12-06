@@ -72,15 +72,17 @@ Only the management network reaches port 8444; nothing opens it on the WAN. The 
 ## 5. Configure in the browser
 
 Open the URL from a machine on the management LAN, log in with the code, and build the configuration (zones, DHCP, DNS, rules; or import an OPNsense/pfSense
-`config.xml`). The last step saves the file on the box (webbs runs without privilege and never writes `/etc`; the page shows where it saved it). Then, on the
-box:
+`config.xml`). While provisioning is on, the review offers **Apply on this box** (from 2.1.34, R-WEB-73): the daemon applies it under its rollback window,
+the page shows the deadline, and **Confirm** on the page writes node.yml and dmzd.yml. webbs holds a token for that and nothing more; it still never writes
+`/etc` itself. Or save the file on the box (the page shows where it saved it) and, on the box:
 
     sudo dmzd-webbs install FILE --replace   # validates it and puts it at /etc/dmz/dmzd.yml, the part that is the same on both nodes (the minimal one is kept in the backup)
     sudo dmzctl apply --check                # what changes
     sudo dmzctl apply                        # through dmzd: arms a rollback timer
     sudo dmzctl confirm                      # within the window, or it rolls back by itself
 
-Secrets are never typed in the browser: the page names each `sudo dmzctl secret set PATH` (run them before the apply).
+Secrets are never typed in the browser: the review lists each one as set or not set and names its `sudo dmzctl secret set PATH`; after *Save and install*
+the console offers to run them for you (R-WEB-71). An apply with a secret unset says so (a warning for now, R-APPLY-63).
 
 From the CLI instead: edit `/etc/dmz/dmzd.yml`, then `dmzctl validate`, `sudo dmzctl apply --check`, `sudo dmzctl apply`, `sudo dmzctl confirm` (within
 the window: **an apply rolls back by itself unless confirmed**).

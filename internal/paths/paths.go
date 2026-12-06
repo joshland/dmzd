@@ -45,7 +45,12 @@ const (
 	HAHistoryFile = "/run/dmz/ha.history"            // one JSON line per VRRP role change, written by notify.sh (R-HA-29)
 	HAStateFile   = "/run/dmz/ha.state"              // MASTER|BACKUP|FAULT, written by the keepalived notify script
 	ApplyLockFile = "/run/dmz/apply.lock"            // the apply lock (R-APPLY-54); the HA guard only looks whether it is held (Q-HA-46)
-	HAMaintFile   = "/run/dmz/ha.maint"              // keepalived track_file; 0 = normal, 1 = demote this node
+	// R-SEC-48, R-WEB-73 (Q-WEB-11): the provisioning window and the webbs unit's apply token, its own token file, its secret and its listener
+	ProvisionState     = "/var/lib/dmz/provision.json"
+	ProvisionTokens    = "/var/lib/dmz/provision-tokens.json"
+	ProvisionWebbsCred = "/run/dmz/provision-webbs.token"
+	ProvisionAPIListen = "127.0.0.1:8443"
+	HAMaintFile        = "/run/dmz/ha.maint" // keepalived track_file; 0 = normal, 1 = demote this node
 	// HA with a shared WAN port
 	HAHoldFile     = "/run/dmz/ha.hold"       // track_file owned by dmz-ha-guard: 1 = this node stays in FAULT
 	HAWanFile      = "/run/dmz/ha.wan"        // track_file owned by dmz-ha-guard in a VIP pair: 1 = the WAN gateway is not trusted up (damped), 0 = trusted (R-HA-25)

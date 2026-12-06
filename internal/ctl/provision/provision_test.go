@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 var now = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
@@ -414,5 +416,63 @@ func TestProvisionReinsert_RCLI73_AfterARebootEverythingComesBackOrEnds(t *testi
 	}
 	if len(run.Ran("systemd-run")) != 0 || ReadState(root) != nil {
 		t.Errorf("after the window nothing starts and the state is gone: %v", run.Log)
+	}
+}
+
+// TestProvisionStart_RSEC48_WebbsTokenIsACredentialOnly: start mints one apply-scope token into its own file (0600), writes the secret to the credential
+// file (0600) that the webbs unit loads with LoadCredential and points webbs at the provisioning listener; the secret is on no command line, and the
+// main token file is untouched. off removes both files.
+func TestProvisionStart_RSEC48_WebbsTokenIsACredentialOnly(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	if rc, _, e := runIt(t, root, run, now, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatal(e)
+	}
+	db, cred := filepath.Join(root, paths.ProvisionTokens), filepath.Join(root, paths.ProvisionWebbsCred)
+	for _, p := range []string{db, cred} {
+		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: %v %v", p, err, fi)
+		}
+	}
+	b, _ := os.ReadFile(cred)
+	secret := strings.TrimSpace(string(b))
+	tk, ok := (&api.Tokens{Path: db}).Lookup(secret)
+	if !ok || tk.Scope != "apply" || tk.Name != "provision-webbs" {
+		t.Fatalf("the credential is not the file's token: %v %+v", ok, tk)
+	}
+	if l, _ := (&api.Tokens{Path: db}).List(); len(l) != 1 {
+		t.Errorf("the token file holds %d tokens, want 1", len(l))
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/dmz/api-tokens.json")); err == nil {
+		t.Error("the main token file was written")
+	}
+	units := run.Ran("systemd-run --unit=dmz-webbs")
+	if len(units) != 1 {
+		t.Fatalf("webbs unit: %v", run.Log)
+	}
+	line := units[0]
+	for _, w := range []string{"--property=LoadCredential=apply-token:" + paths.ProvisionWebbsCred, "--apply-api https://127.0.0.1:8443"} {
+		if !strings.Contains(line, w) {
+			t.Errorf("the unit lacks %q: %s", w, line)
+		}
+	}
+	for _, l := range run.Log {
+		if strings.Contains(l, secret) {
+			t.Errorf("the secret is on a command line: %s", l)
+		}
+	}
+	if rc, _, e := runIt(t, root, fakeBox(), now, "start", "--address", "10.9.0.5"); rc != 0 { // a refresh replaces the token
+		t.Fatal(e)
+	}
+	if _, ok := (&api.Tokens{Path: db}).Lookup(secret); ok {
+		t.Error("the old token still works after a second start")
+	}
+	if rc, _, e := runIt(t, root, fakeBox(), now, "off"); rc != 0 {
+		t.Fatal(e)
+	}
+	for _, p := range []string{db, cred} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s remains after off", p)
+		}
 	}
 }

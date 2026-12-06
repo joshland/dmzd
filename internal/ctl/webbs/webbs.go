@@ -90,7 +90,21 @@ func runOn(c *cli.Ctx, a *cli.Args) int {
 
 // On starts webbs mode on listen (ADDR:PORT) for dur; the caller has checked root. It is the body of `webbs on`, exported for `dmzctl provision start`
 // (R-CLI-73, R-WEB-65).
-func On(c *cli.Ctx, listen string, dur time.Duration) int {
+func On(c *cli.Ctx, listen string, dur time.Duration) int { return OnWith(c, listen, dur, Opts{}) }
+
+// Opts are what provisioning adds to the webbs unit (R-SEC-48, R-WEB-73).
+type Opts struct {
+	// Credential is a root-only file handed to the unit as its systemd credential apply-token (LoadCredential=): never an argument or the environment.
+	Credential string
+	// APIURL is the daemon's provisioning listener, given to webbs as --apply-api.
+	APIURL string
+}
+
+// CredentialName is the systemd credential that holds the provisioning apply token (R-SEC-48); webbs reads $CREDENTIALS_DIRECTORY/apply-token.
+const CredentialName = "apply-token"
+
+// OnWith is On with the provisioning additions.
+func OnWith(c *cli.Ctx, listen string, dur time.Duration, o Opts) int {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" {
 		return c.Failf("--listen %q is not ADDR:PORT", listen)
@@ -116,8 +130,14 @@ func On(c *cli.Ctx, listen string, dur time.Duration) int {
 		"--setenv=XDG_CONFIG_HOME=" + stateDir,
 		// the file is made for the unit's user before it starts and removed whatever way the unit ends (both run as root)
 		"--property=ExecStartPre=+install -m 0644 -o " + who + " /dev/null " + file,
-		"--property=ExecStopPost=+rm -f " + file,
-		"/usr/bin/dmzd-webbs", "--listen", listen, "--out", stateDir}
+		"--property=ExecStopPost=+rm -f " + file}
+	if o.Credential != "" {
+		argv = append(argv, "--property=LoadCredential="+CredentialName+":"+o.Credential)
+	}
+	argv = append(argv, "/usr/bin/dmzd-webbs", "--listen", listen, "--out", stateDir)
+	if o.APIURL != "" {
+		argv = append(argv, "--apply-api", o.APIURL)
+	}
 	if !net.ParseIP(host).IsLoopback() {
 		argv = append(argv, "--network")
 	}

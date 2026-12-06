@@ -59,6 +59,9 @@ type Options struct {
 	Targets     []FlowTarget // what the session can end on; default NodeTarget, or the device and Terraform targets in workstation mode
 	Runner      Runner       // runs ssh and ssh-keyscan (default the real ones)
 	KnownHosts  string       // the webbs-private known_hosts (default ~/.dmzd/known_hosts)
+	// R-WEB-73 (Q-WEB-11): the daemon's provisioning listener and the unit's apply token; both empty outside provisioning. APICert is the certificate
+	// the listener is pinned to (default /etc/dmz/api.crt).
+	ApplyAPI, ApplyToken, APICert string
 }
 
 // Saved is what the server reports when the admin saves a valid draft.
@@ -95,6 +98,7 @@ type Server struct {
 	ws            wsState // the node read through the probe login (R-WEB-58)
 	drv           Driver  // R-WEB-52
 	drvOnce       sync.Once
+	pending       *applyPending // R-WEB-73: the apply that waits for its confirm
 }
 
 const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand

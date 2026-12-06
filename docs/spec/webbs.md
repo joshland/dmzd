@@ -322,3 +322,10 @@ with empty values for the admin to fill.
 
 **R-WEB-72** (built; TestFeatures_RWEB72_TurnOnAddsAStartingSection; Q-WEB-12 point 4. A grey Time, IPv6 tunnels or DynDNS box offers *Turn on*, which adds a starting section to the draft (`internal/webbs/features_new.go`): Time `pool.ntp.org` as a pool, green at once; the tunnel and DynDNS with their required values empty, red until the validator's named fields are filled; the structured editors then edit them) **New editors.** Time (`time`, time.md), IPv6 tunnels (`wan.ipv6.tunnel`, ipv6.md) and DynDNS (`ddns`, Q-DNS-13) get
 structured editors (R-WEB-36). Let's Encrypt gets a box only, grey "not built", until it is implemented.
+
+**R-WEB-73** (built, gap; TestProvisionApply_RWEB73_ApplyConfirmThroughTheListener. Gap: no rig run yet; [Q-WEB-11](../decision/Q-WEB-11.md) option B; R-SEC-48) **Apply and confirm from the page while provisioning.** When webbs runs as the
+provisioning unit with the apply credential (R-SEC-48), the review offers, beside its endings, **Apply on this box**: the same refusals as a save (no
+draft, an invalid file, a red box, a refusing check), then this node's unified document goes to the daemon on `127.0.0.1:8443` (`POST /v1/apply`, the
+certificate pinned from `/etc/dmz/api.crt`, `node_writable` so the confirm writes node.yml and dmzd.yml), and the page shows the rollback deadline with
+**Confirm** (`POST /v1/confirm` with the pending id) and **Roll back**. Without the credential (webbs started by hand, a workstation) the page is as before.
+Secrets are still never typed into the page (R-WEB-71); an apply that names an unset one carries the daemon's warning (R-APPLY-63).

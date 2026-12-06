@@ -22,6 +22,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
 	webbsctl "git.ashbyte.com/Firewallers/dmzd/internal/ctl/webbs"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 func init() { cli.Register(Spec()) }
@@ -203,7 +204,10 @@ func runReinsert(c *cli.Ctx, _ *cli.Args) int {
 	c.Printf("provisioning: the opening of tcp/%d on %s from %s is back\n", Port, st.Iface, st.Net)
 	left := st.Expires.Sub(c.Now())
 	if !webbsctl.Active(c) {
-		if rc := webbsctl.On(c, net.JoinHostPort(st.Address, strconv.Itoa(Port)), left); rc != 0 {
+		if err := mintWebbsToken(c); err != nil { // the credential was in /run: a reboot lost it, so a new token replaces the old (R-SEC-48)
+			c.Printf("warning: no apply token for webbs (%v): the page saves drafts only\n", err)
+		}
+		if rc := webbsctl.OnWith(c, net.JoinHostPort(st.Address, strconv.Itoa(Port)), left, webbsOpts()); rc != 0 {
 			c.Printf("warning: webbs did not start again: dmzctl provision start --address %s\n", st.Address)
 		}
 	}
@@ -269,7 +273,11 @@ func runStart(c *cli.Ctx, a *cli.Args) int {
 		return rc
 	}
 	listen := net.JoinHostPort(ip.String(), strconv.Itoa(Port))
-	if rc := webbsctl.On(c, listen, d); rc != 0 {
+	if err := mintWebbsToken(c); err != nil { // R-SEC-48: before the unit starts, which loads the credential
+		endAll(c, nil)
+		return c.Fail(err)
+	}
+	if rc := webbsctl.OnWith(c, listen, d, webbsOpts()); rc != 0 {
 		endAll(c, nil)
 		return rc
 	}
@@ -304,6 +312,41 @@ func endAll(c *cli.Ctx, st *State) {
 	sh(c, "systemctl", "stop", Timer+".timer")
 	sh(c, "systemctl", "disable", ResumeUnit)
 	_ = os.Remove(c.RP(StateFile))
+	_ = os.Remove(c.RP(paths.ProvisionTokens)) // R-SEC-48: the token is revoked with its file; the listener closes within its 5 s check
+	_ = os.Remove(c.RP(paths.ProvisionWebbsCred))
+}
+
+// mintWebbsToken is R-SEC-48: a fresh token file that holds one apply-scope token for the webbs unit (the old file, and so any old token, goes first),
+// and its secret in the root-only credential file the unit loads. The secret is printed nowhere.
+func mintWebbsToken(c *cli.Ctx) error {
+	db := c.RP(paths.ProvisionTokens)
+	if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
+		return err
+	}
+	_ = os.Remove(db)
+	secret, _, err := (&api.Tokens{Path: db}).Create("provision-webbs", "apply")
+	if err != nil {
+		return cli.Errorf("the webbs apply token: %v", err)
+	}
+	cred := c.RP(paths.ProvisionWebbsCred)
+	if err := os.MkdirAll(filepath.Dir(cred), 0o755); err != nil {
+		return err
+	}
+	_ = os.Remove(cred)
+	f, err := os.OpenFile(cred, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(secret + "\n"); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// webbsOpts are the provisioning additions of the webbs unit (R-WEB-73).
+func webbsOpts() webbsctl.Opts {
+	return webbsctl.Opts{Credential: paths.ProvisionWebbsCred, APIURL: "https://" + paths.ProvisionAPIListen}
 }
 
 func runOff(c *cli.Ctx, _ *cli.Args) int {
