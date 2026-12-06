@@ -274,41 +274,42 @@ deleted by its comment `dmzd-provision`, never by a saved handle (nft reuses han
 The four enforced steps (R-WEB-46, R-WEB-49) give way to one status box per feature, which is also the navigation; the review keeps its gate (R-WEB-50).
 Until R-WEB-67 is built the steps stay as they are.
 
-**R-WEB-67** (planned; [Q-WEB-12](../decision/Q-WEB-12.md) point 1 A) **The boxes are the navigation.** Every page of a session shows, on its right, one box per
-feature in this order: Zones, HA, VIP, Routing, DNS, DHCP, NAT, SNAT, Time, Management, IPv6 tunnels, DynDNS, Loki, Prometheus, Let's Encrypt. Each box shows its
+**R-WEB-67** (built, gap; TestBoxes_RWEB67_OrderAndOwnership; [Q-WEB-12](../decision/Q-WEB-12.md) point 1 A. **Built:** the boxes, their order and the keys each owns (`internal/webbs/features.go`). **Gap:** not yet shown on the pages, no `/feature/<id>` editor, the steps still gate) **The boxes are the navigation.** Every page of a session shows, on its right, one box per
+feature in this order: Zones, HA, VIP, Routing, VPN, DNS, DHCP, NAT, SNAT, Time, Management, IPv6 tunnels, DynDNS, Loki, Prometheus, Let's Encrypt. Each box shows its
 colour (R-WEB-68) and a one-line reason, and is a link to that feature's editor; any feature can be opened at any time, in any order. The review (R-WEB-50) is
 the single exit and refuses while any box is red. The import (R-WEB-16, R-WEB-48) fills each feature's editor and marks what it filled; its *to review* lines
 are shown in the box they belong to. A box owns these keys of the unified document:
 
 | Box | Keys |
 |---|---|
-| Zones | `lan` (names, addresses, policies `to_wan` `to_local`), `links`, `firewall.zones`, `firewall.between_zones` |
+| Zones | `lan` (names, addresses, policies `to_wan` `to_local`), `wan`, `links`, `firewall.zones`, `firewall.between_zones`, `firewall.lan_to_wan`, `firewall.lan_to_local`, `firewall.wan_to_local` |
 | HA | `ha` but `ha.vip` |
 | VIP | `ha.vip` |
 | Routing | `routes`, `routing`, `bird` |
+| VPN | `vpn`, `ipsec` (not in the owner's list; added because a tunnel is configured nowhere else) |
 | DNS | `dns`, `lan.dns`, `lan.domain` |
 | DHCP | `lan.dhcp` |
 | NAT | `firewall.port_forwards`, `firewall.inbound`, `firewall.nat` |
 | SNAT | `firewall.snat` |
 | Time | `time`, `lan.ntp` |
-| Management | `admin`, `api`, `firewall.local_ports`, `firewall.hold_ssh`, `firewall.hold_strict` |
+| Management | `hostname`, `admin`, `api`, `firewall.local_ports`, `firewall.hold_ssh`, `firewall.hold_strict` |
 | IPv6 tunnels | `wan.ipv6.tunnel` |
 | DynDNS | `ddns` |
 | Loki | `logging` |
 | Prometheus | `api` (the node metrics pass through the API, R-API-15) |
 | Let's Encrypt | none yet: grey, "not built" until R-ACME-5 and R-ACME-8 to 10 are |
 
-**R-WEB-68** (planned; Q-WEB-12 point 3) **Four colours, one pure function.** The colour of every box is computed by one function of the document, the
+**R-WEB-68** (built, gap; TestBoxes_RWEB68_Colours, TestBoxes_RWEB68_EveryExampleIsGreenOrGreyWithoutErrors; Q-WEB-12 point 3. **Built:** `Boxes` and `Unowned`. **Gap:** the server does not yet feed it the session's findings, import lines and conflicts) **Four colours, one pure function.** The colour of every box is computed by one function of the document, the
 validator's errors, the checks' findings (R-WEB-51), the import's open lines and the open conflicts (R-WEB-48), with no other input:
 **grey**: the feature is off, absent, or does not apply to the HA mode (VIP in Standalone), with the reason; **red**: a validator error under one of its keys,
 or an open conflict on one of them; **yellow**: on and valid, but a check warns, an import line in it is still *to review* or *for later*, or (Zones on the
 device) a zone has no NIC; **green**: on, valid and nothing open. A validator error that no box owns is shown on the review and colours no box.
 
-**R-WEB-69** (planned; Q-WEB-12) **HA is a mode.** The HA box is named by its mode: grey **HA** until a mode is chosen, then **Standalone**, **Shared-HA**
+**R-WEB-69** (built, gap; TestBoxes_RWEB69_HAModeNamesTheBox; Q-WEB-12. **Built:** the box's name from the mode, `DocHAMode`. **Gap:** no mode picker on the page) **HA is a mode.** The HA box is named by its mode: grey **HA** until a mode is chosen, then **Standalone**, **Shared-HA**
 (`ha.wan.shared`), **VIP-HA** (`ha.enabled` without a shared WAN) or **Split-HA** (offered, refused as not built: [SPLIT-HA.md](../dev/SPLIT-HA.md)). A document
 read from an import or a draft names its mode from these keys. Changing the mode changes which boxes apply (VIP is grey in Standalone).
 
-**R-WEB-70** (planned; Q-WEB-12) **Zones and NICs.** On the device a zone is bound to one of the machine's NICs (R-WEB-12, the list with name, MAC and link),
+**R-WEB-70** (built, gap; TestBoxes_RWEB68_Colours; Q-WEB-12. **Built:** a zone without a NIC is yellow on the device and not on the workstation. **Gap:** the zone-to-NIC editor) **Zones and NICs.** On the device a zone is bound to one of the machine's NICs (R-WEB-12, the list with name, MAC and link),
 and an unbound zone makes the Zones box yellow. On the workstation (`--workstation`, R-WEB-56) a zone has no NIC, the box never asks for one, and the
 binding is made on the device by `dmzctl config import` (R-CLI-104).
 
