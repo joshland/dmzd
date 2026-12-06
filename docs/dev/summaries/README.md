@@ -36,3 +36,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-05-1840](2026-12-05-1840.md) | 2.1.17 (master, pushed to b4051ae6; Q-CFG-12 dhcp in dmzd.yml, report-99 natleak tunnel networks, decision audit, citations) | run 1260 (failover, F/G pass but doctor sa-b, report-100); run 1265 stalled (sa-a runner) |
 | [2026-12-05-1700](2026-12-05-1700.md) | 2.1.15 (master, pushed to 9810be25; two-file configuration, explicit WAN/LAN takeover, FILE-INDEX) | 93e43f3d runs 1253, 1254 (failures: harness, K6, WT1); 9810be25 runs 1257, 1258 running |
 | [2026-12-06-1145](2026-12-06-1145.md) | 2.1.34 | 70818c56 (rig-1b provisioning, run 1328) |
+| [2026-12-06-1330](2026-12-06-1330.md) | 2.1.42 | f7e15d44 (runs 1337-1339), eb76ce81 pushed |
