@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
@@ -92,6 +93,10 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		}
 	}
 	b, warns, err := config.ReadFileWarn(path) // R-CFG-59
+	var legacy *config.LegacyAfterSplitError
+	if errors.As(err, &legacy) { // Q-CFG-13: the message says it all; "run dmz-setup" would be wrong
+		return c.Fail(err)
+	}
 	if err != nil {
 		return c.Failf("cannot read %s: %s (run dmz-setup first)", path, strerrorOf(err))
 	}

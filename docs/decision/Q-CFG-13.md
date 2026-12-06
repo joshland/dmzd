@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-13
 title: "A gateway.yml beside node.yml: refuse the apply, or warn?"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-05
 decider: owner
 blocks: []
 spec: [config.md R-CFG-58, config.md R-CFG-59, config.md R-CFG-61]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CFG-13: A gateway.yml beside node.yml: refuse the apply, or warn?
 
-Decision: Not decided.
+Decision: C: refuse while a gateway.yml beside node.yml is newer than node.yml (an edit after the split); warn while it is older (a leftover).
 
 ## Question
 
@@ -36,9 +36,12 @@ one is a leftover and a warning is enough.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-05), verbatim: "q-cfg-13: option C"
+
+Every reader of the configuration (`config.ReadFileWarn`: the daemon, `dmzctl apply`, `validate`, the doctor) looks for `gateway.yml` beside `node.yml`.
+Newer than `node.yml`: an error that names both files and the way out. Older: a warning, the split files are read.
 
 ## Actions
 
-- [ ] Spec: R-CFG-59 (reading) says what happens to a `gateway.yml` beside `node.yml`.
-- [ ] Code with tests first; close report-101.
+- [x] Spec: R-CFG-59 (reading) says what happens to a `gateway.yml` beside `node.yml`.
+- [x] Code with tests first (`config.ReadFileWarn`, the apply's message, the doctor row `config.legacy`; 2.1.23); report-101 closed.

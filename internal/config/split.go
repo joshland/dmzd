@@ -204,7 +204,46 @@ func ReadFileWarn(path string) ([]byte, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return MergeWarn(nb, b)
+	stale, err := staleLegacy(filepath.Dir(path))
+	if err != nil {
+		return nil, nil, err
+	}
+	merged, warns, err := MergeWarn(nb, b)
+	if stale != "" {
+		warns = append(warns, stale)
+	}
+	return merged, warns, err
+}
+
+// LegacyAfterSplitError is the refusal of Q-CFG-13: a gateway.yml changed after the split. Its message is complete (both files, the way out).
+type LegacyAfterSplitError struct {
+	Path string
+	msg  string
+}
+
+func (e *LegacyAfterSplitError) Error() string { return e.msg }
+
+// IsLegacyWarning tells a warning of staleLegacy (a leftover gateway.yml) from the merge's own (R-CFG-62).
+func IsLegacyWarning(w string) bool { return strings.Contains(w, LegacyFile+" is not read:") }
+
+// staleLegacy looks for a gateway.yml beside node.yml, which the split layout never reads (Q-CFG-13, option C; report-101). Newer than node.yml it is an
+// edit made after the split that someone expects to take effect: an error. Older it is a leftover: a warning. Neither: "".
+func staleLegacy(dir string) (string, error) {
+	g, err := os.Stat(filepath.Join(dir, LegacyFile))
+	if err != nil {
+		return "", nil
+	}
+	n, err := os.Stat(filepath.Join(dir, NodeFile))
+	if err != nil {
+		return "", nil
+	}
+	gp, np, mp := filepath.Join(dir, LegacyFile), filepath.Join(dir, NodeFile), filepath.Join(dir, MainFile)
+	if g.ModTime().After(n.ModTime()) {
+		return "", &LegacyAfterSplitError{Path: gp, msg: fmt.Sprintf("%s was changed after the split, but %s and %s are the configuration now and %s is not read: move the change into %s (the node's "+
+			"hostname, wan, lan, ha) or %s (everything else), or let dmzctl migrate split take it (remove %s and %s first); nothing was applied",
+			gp, np, mp, LegacyFile, NodeFile, MainFile, np, mp)}
+	}
+	return fmt.Sprintf("%s: %s is not read: %s and %s are the configuration (it is older than %s, a leftover of the split); remove it", gp, LegacyFile, np, mp, NodeFile), nil
 }
 
 // WriteOpts says what WriteFile may change.

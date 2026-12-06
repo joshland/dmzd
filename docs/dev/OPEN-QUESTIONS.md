@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-13](../decision/Q-CFG-13.md) | open | A `gateway.yml` written beside `node.yml` is ignored without a word (report-101, rig-fed run 1280) | refuse the apply, warn, or refuse only when it is newer than the split (recommended) |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-05 | [Q-CFG-13](../decision/Q-CFG-13.md) | A `gateway.yml` beside `node.yml` is ignored without a word (report-101) | C: refuse while it is newer than `node.yml`, warn while it is older |
 | 2026-12-05 | [Q-HA-45](../decision/Q-HA-45.md) | A failed tunnel-key pull stays a doctor defect after the backup holds every key (report-100) | B, and the no-timer rule lifted: a defect only while a key is missing; a failed pull retries with backoff (30 s to 10 min) |
 | 2026-12-05 | [Q-FW-19](../decision/Q-FW-19.md) | A configured tunnel network never leaves through the WAN (report-99 step 3) | A: the forward chain drops a tunnel network towards the WAN, so no masqueraded entry is made |
 | 2026-12-05 | [Q-CFG-12](../decision/Q-CFG-12.md) | DHCP moves from node.yml to dmzd.yml | C (owner): the whole `dhcp` of each zone in a `zones:` map in dmzd.yml; a node.yml copy is still read, dmzd.yml wins with a warning |

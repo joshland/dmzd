@@ -1,6 +1,6 @@
 # report-101: a gateway.yml written beside node.yml is ignored without a word
 
-- **Status:** open (needs a decision: the spec says nothing about a stale gateway.yml in the split layout)
+- **Status:** fixed in 2.1.23 (Q-CFG-13 option C: refused while newer than node.yml, a warning while older)
 - **Found:** 2026-12-05, rig-fed run 1280 (stage2 on 2.1.21)
 - **Area:** configuration reading (internal/config), `dmzctl apply`, the doctor
 - **Requirements:** R-CFG-58, R-CFG-59, R-CFG-61

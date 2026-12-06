@@ -276,12 +276,20 @@ func checkSecretsUnset(root, cfgPath string) []Finding {
 // node.yml copy (the next write of the configuration moves it). A warning: the box runs as configured.
 func checkZones(cfgPath string) []Finding {
 	_, warns, err := config.ReadFileWarn(cfgPath)
+	var legacy *config.LegacyAfterSplitError
+	if errors.As(err, &legacy) { // Q-CFG-13: a gateway.yml changed after the split; every apply refuses until it is moved
+		return []Finding{{Check: "config.legacy", Level: Defect, Text: err.Error()}}
+	}
 	if err != nil {
 		return nil
 	}
 	var out []Finding
 	for _, w := range warns {
-		out = append(out, Finding{Check: "config.zones", Level: Warn, Text: w})
+		check := "config.zones"
+		if config.IsLegacyWarning(w) { // Q-CFG-13: a leftover gateway.yml
+			check = "config.legacy"
+		}
+		out = append(out, Finding{Check: check, Level: Warn, Text: w})
 	}
 	return out
 }
