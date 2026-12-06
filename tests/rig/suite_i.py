@@ -1137,6 +1137,26 @@ def i4_verify(ctx):
     peer = W.kv_get(ctx, f"i4.digest.{W.other(me)}", 90)
     on_disk = "nflog_rate: 150" in L.sh("cat /etc/dmz/dmzd.yml /etc/dmz/gateway.yml 2>/dev/null")[1]
     t.rec("I4.shared-match", "PASS" if dg and dg == peer and on_disk else "FAIL", f"R-CLI-87 {me}: shared digest {str(dg)[:12]} equals the peer's {str(peer)[:12]}; nflog_rate 150 on disk: {on_disk}")
+    if os.path.exists("/etc/dmz/node.yml"):     # Q-CFG-12, R-CFG-62: on a box with the two files each zone's dhcp is in dmzd.yml, none in node.yml
+        where = dhcp_placement(L.sh("cat /etc/dmz/node.yml")[1], L.sh("cat /etc/dmz/dmzd.yml")[1])
+        t.rec("I4.dhcp-shared", "PASS" if where["node"] == [] and where["shared"] else "FAIL",
+              f"R-CFG-62 {me}: zones with dhcp in dmzd.yml {where['shared']}, in node.yml {where['node']} (want none)")
+
+
+def dhcp_placement(node_text, shared_text):
+    """Q-CFG-12: the zones whose dhcp is in node.yml (lan entries) and in dmzd.yml (zones.<name>.dhcp)."""
+    import yaml
+    try:
+        node, shared = yaml.safe_load(node_text) or {}, yaml.safe_load(shared_text) or {}
+    except yaml.YAMLError:
+        return {"node": ["unreadable"], "shared": []}
+    lan = node.get("lan") or []
+    if isinstance(lan, dict):
+        lan = [lan]
+    in_node = [str(z.get("name", i)) for i, z in enumerate(lan) if isinstance(z, dict) and "dhcp" in z]
+    zones = shared.get("zones") or {}
+    in_shared = sorted(str(k) for k, v in zones.items() if isinstance(v, dict) and "dhcp" in v) if isinstance(zones, dict) else []
+    return {"node": in_node, "shared": in_shared}
 
 
 def i4_token_common(ctx):
