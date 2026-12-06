@@ -211,3 +211,25 @@ class CleanSlate(unittest.TestCase):
         F.sh = (lambda orig: (lambda cmd, timeout=300, check=False, show=True: (0, "") if cmd == [F.DEADMAN_SH] else orig(cmd, timeout, check, show)))(F.sh)
         t = F.T("FD.PROOF")
         self.assertFalse(F.clean_slate(t))
+
+
+class SplitLayout(unittest.TestCase):
+    """run 1280: after stage1's apply split gateway.yml (R-CFG-61), node.yml was in force and every stage2 block's gateway.yml was never read.
+    write_config removes the split files so the next apply reads, and splits, the new document."""
+
+    def test_write_config_removes_the_split_files(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        saved = F.CONFIG, F.SPLIT_FILES
+        try:
+            F.CONFIG = os.path.join(d, "gateway.yml")
+            F.SPLIT_FILES = (os.path.join(d, "node.yml"), os.path.join(d, "dmzd.yml"))
+            for f in F.SPLIT_FILES:
+                open(f, "w").write("schema_version: 2\n")
+            F.write_config({"schema_version": 2, "hostname": "fed-1a"})
+            self.assertFalse(any(os.path.exists(f) for f in F.SPLIT_FILES))
+            self.assertEqual(json.load(open(F.CONFIG))["hostname"], "fed-1a")
+        finally:
+            F.CONFIG, F.SPLIT_FILES = saved
+            import shutil
+            shutil.rmtree(d, ignore_errors=True)

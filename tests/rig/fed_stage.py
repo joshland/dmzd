@@ -41,6 +41,7 @@ STATE = "/var/lib/fed-stage"
 BACKUP = f"{STATE}/backup"
 CACHE = f"{STATE}/cache"
 CONFIG = "/etc/dmz/gateway.yml"
+SPLIT_FILES = ("/etc/dmz/node.yml", "/etc/dmz/dmzd.yml")     # the two-file layout (R-CFG-58): in force when node.yml exists
 SOCKET = "/run/dmz/dmzd.sock"
 NETD = "/etc/systemd/network"
 WAN_FILE = f"{NETD}/10-fedora-wan.network"     # the owner's takeover wrote it (tools/fedora-networkd-takeover.sh); dmzd never names a file like it
@@ -352,7 +353,12 @@ def install(src, bindir):
 
 
 def write_config(cfg):
+    """The whole document as the one-file gateway.yml. Once an apply has split a box (R-CFG-58, R-CFG-61) node.yml is in force and gateway.yml is not
+    read (run 1280: every stage2 block applied the stage1 document), so the split files go and the next apply splits the new document again."""
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    for f in SPLIT_FILES:
+        if os.path.exists(f):
+            os.remove(f)
     text = json.dumps(cfg, indent=2) + "\n"        # JSON is YAML
     tmp = CONFIG + ".new"
     with open(tmp, "w") as fh:
@@ -727,7 +733,6 @@ def phase_stage2(a):
         if b not in BLOCKS:
             t.rec(b, False, f"unknown block {b}")
             continue
-        good = read(CONFIG)
         feats = on + ([b] if b != "time" else [])
         write_config(build_config(facts, feats))
         print(f"=== block {b}: features {feats}", flush=True)
@@ -737,13 +742,13 @@ def phase_stage2(a):
             # no package pre-install: the apply installs the feature's packages (report-89, fixed in 2.0.53: --check no longer stops on a unit that is not installed yet)
             rc, out = sh(["dmzctl", "apply", "--check"])
             if not t.rec(b.upper() + ".plan", rc == 0, f"dmzctl apply --check plans the {b} change on a box without its packages (rc {rc})"):
-                open(CONFIG, "w").write(good)
+                write_config(build_config(facts, on))     # the last good document (gateway.yml is gone once an apply split it)
                 continue
             rc, out = apply_via_daemon(t, b.upper() + ".apply", 4)
         if rc != 0:
             print(f"block {b}: the apply failed or was refused; dmzd rolls it back on its window; waiting for it", flush=True)
             time.sleep(20)
-            open(CONFIG, "w").write(good)
+            write_config(build_config(facts, on))
             net_intact(t, b.upper() + ".net")
             continue
         BLOCK_FN[b](t, facts)
