@@ -280,11 +280,75 @@ def scenario_ok(st, orig, target):
     ok("P1.reinsert", 'comment "dmzd-provision"' in chain, "the opening survived the ruleset reload (dmzctl provision reinsert)", chain[-400:])
     rc, out = T.sh("dmzctl confirm", 60)
     ok("P1.confirm", rc == 0, "the apply is confirmed", T.cmd_detail("dmzctl confirm", rc, out))
+    scenario_webbs_token()
     rc, out = T.sh("dmzctl provision off", 120)
     _, chain = T.sh("nft -a list chain inet dmz input", 15)
     ok("P1.off", rc == 0 and "dmzd-provision" not in chain and T.sh("id installer", 15)[0] != 0 and not os.path.exists(PSTATE),
        "provision off removed the opening, the installer account and the state", T.cmd_detail("dmzctl provision off", rc, out) + chain[-200:])
+    listen = ""
+    for _ in range(8):      # R-SEC-48: the listener closes within its 5 s check, the token with its file
+        _, listen = T.sh("ss -Hltn 'sport = :8443'", 15)
+        if "127.0.0.1:8443" not in listen:
+            break
+        time.sleep(2)
+    ok("P1.RSEC48.off", "127.0.0.1:8443" not in listen and not os.path.exists(PTOKENS) and not os.path.exists(PCRED),
+       "provision off closed 127.0.0.1:8443 and removed the webbs token and its credential", listen[-200:])
     scenario_unconfirmed()
+
+
+PTOKENS = "/var/lib/dmz/provision-tokens.json"
+PCRED = "/run/dmz/provision-webbs.token"
+
+
+def api(path, token, body):
+    """One POST to the provisioning listener; (status, decoded body). The certificate is not checked here: the page pins it (R-WEB-73 tests)."""
+    import ssl
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request("https://127.0.0.1:8443" + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=300) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+    except OSError as e:
+        return 0, {"error": str(e)}
+
+
+def scenario_webbs_token():
+    """P1.RSEC48.*: while provisioning is on, the webbs unit's token (its own file, a credential) works on 127.0.0.1:8443 only, applies and confirms
+    with node_writable, and a wrong token is refused (R-SEC-48, R-WEB-73, Q-WEB-11). The token is never printed."""
+    listen = ""
+    for _ in range(10):
+        _, listen = T.sh("ss -Hltn 'sport = :8443'", 15)
+        if "127.0.0.1:8443" in listen:
+            break
+        time.sleep(2)
+    ok("P1.RSEC48.listen", "127.0.0.1:8443" in listen, "dmzd serves the provisioning listener on 127.0.0.1:8443", listen[-200:])
+    modes = {p: (oct(os.stat(p).st_mode & 0o777) if os.path.exists(p) else "missing") for p in (PTOKENS, PCRED)}
+    ok("P1.RSEC48.files", all(m == "0o600" for m in modes.values()), "the token file and the credential are 0600", str(modes))
+    _, cred = T.sh("systemctl show dmz-webbs -p LoadCredential -p ExecStart", 15)
+    ok("P1.RSEC48.unit", "apply-token:" + PCRED in cred and "--apply-api" in cred, "the webbs unit loads the credential and points at the listener", cred[-300:])
+    if not os.path.exists(PCRED):
+        return
+    with open(PCRED) as fh:
+        tok = fh.read().strip()
+    code, _ = api("/v1/apply", "not-the-token", {})
+    ok("P1.RSEC48.wrong", code == 401, "a wrong token is refused on the provisioning listener", f"status {code}")
+    rc, doc = T.sh("dmzctl config", 30)
+    code, out = api("/v1/apply", tok, {"document": doc, "node_writable": True})
+    pid = (out.get("pending") or {}).get("id", "")
+    ok("P1.RSEC48.apply", code == 200 and bool(pid), "the webbs token applies the box's own document through the listener",
+       f"status {code} {str(out.get('error', ''))[:300]}")
+    if pid:
+        code, out = api("/v1/confirm", tok, {"id": pid})
+        ok("P1.RSEC48.confirm", code == 200, "and confirms it (node.yml writable: the request is root on the box)", f"status {code} {str(out)[:300]}")
 
 
 def scenario_unconfirmed(window_min=1, margin_s=180):
