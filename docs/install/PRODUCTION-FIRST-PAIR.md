@@ -33,7 +33,7 @@ Packages are not signed yet. Follow [INSTALL.md](INSTALL.md) "Until the packages
 ## 3. Configuration
 
 Starter `node.yml` (and `dmzd.yml`) for the primary (the secondary has `role: secondary`, its own `lan.address` 10.20.0.3/24, `ha.interface.address` 192.168.255.2/30, `ha.peer` 192.168.255.1, `ha.peer_lan` 10.20.0.2, its own `router_id`, and the same `ha.wan.mac`).
-It validates with `dmzctl validate`; replace the MACs, addresses, ASNs and networks with yours:
+It is shown as one document and validates with `dmzctl validate`; written to the box (`dmzctl edit`, `dmzctl migrate split`) it splits as [TWO-FILES.md](TWO-FILES.md) says, and `lan.dhcp` (the pool, the relay subnets) goes to `dmzd.yml` as `zones.lan0.dhcp`, the same on both nodes (R-CFG-62). Replace the MACs, addresses, ASNs and networks with yours:
 
 ```yaml
 schema_version: 2

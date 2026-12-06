@@ -13,7 +13,7 @@ This page is how the two nodes find each other and what must agree between them.
 
 ## The two configs
 
-Each node has its **own** `node.yml` (the `ha` block, the addresses, the host name) and the same `dmzd.yml` ([TWO-FILES.md](TWO-FILES.md)). The own parts differ; the shared parts are equal. A pair from `examples/vip-ha/`:
+Each node has its **own** `node.yml` (the `ha` block, the addresses, the host name) and the same `dmzd.yml` ([TWO-FILES.md](TWO-FILES.md)), which also holds each zone's DHCP (`zones.<zone>.dhcp`: the pool and reservations both nodes serve, R-CFG-62). The own parts differ; the shared parts are equal. A pair from `examples/vip-ha/`:
 
 | Key | Primary | Secondary | |
 |---|---|---|---|

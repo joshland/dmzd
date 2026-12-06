@@ -62,4 +62,6 @@ files. The next write of the configuration (`dmzctl edit`, the API and webbs, th
 - [x] Owner: shape C, nothing per node, dmzd.yml wins with a warning (2026-12-05).
 - [x] Spec: R-CFG-62 (new), R-CFG-58 gap sentence amended.
 - [x] Code with tests first: `internal/config/split.go` (Split, MergeWarn, ReadFileWarn, foldZones), the doctor row `config.zones`, the apply warning.
-- [ ] Rig or bed: a pair whose dhcp moved syncs it (the sync carries dmzd.yml whole); docs/admin pages that show `lan.dhcp` in node.yml.
+- [x] Pair sync, unit level: `TestPush_RCFG62_ZoneDhcpTravelsBetweenSplitNodes` (the push carries a zone's dhcp as the Q-HA-11 zone set and it lands in the peer's dmzd.yml, also from a peer that still had it in node.yml). The sync carries the zone keys, not dmzd.yml whole.
+- [x] Guides: QUICKSTART, PRODUCTION-FIRST-PAIR and HA-SETUP say where `lan.dhcp` goes (TWO-FILES has the section).
+- [ ] Rig or bed: a pair on 2.1.16 or later whose dhcp moved serves the same pool from both nodes after a push.

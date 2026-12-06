@@ -28,7 +28,7 @@ The long form of each step is in [INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTST
     dmzctl bootstrap --dry-run          # the plan, nothing is written
     dmzctl bootstrap                    # first run: writes /etc/dmz/node.yml and dmzd.yml and stops
 
-Edit the pair ([TWO-FILES.md](TWO-FILES.md)): `node.yml` for what is true of this box (host name, `wan`, `lan`, `ha`), `dmzd.yml` for the rest (`dmzctl edit node` and `dmzctl edit`). The smallest useful configuration (a static WAN, a flat LAN with DHCP and DNS) is shown below as one document, the legacy one-file form, which `dmzctl validate` still reads; the `hostname`, `wan` and `lan` keys go in `node.yml`, the `firewall` key in `dmzd.yml`. Every file is `schema_version: 2`:
+Edit the pair ([TWO-FILES.md](TWO-FILES.md)): `node.yml` for what is true of this box (host name, `wan`, `lan`, `ha`), `dmzd.yml` for the rest (`dmzctl edit node` and `dmzctl edit`). The smallest useful configuration (a static WAN, a flat LAN with DHCP and DNS) is shown below as one document, the legacy one-file form, which `dmzctl validate` still reads; the `hostname`, `wan` and `lan` keys go in `node.yml`, except the zone's `dhcp`, which goes in `dmzd.yml` as `zones: {lan0: {dhcp: ...}}` because both nodes of a pair serve the same pool (R-CFG-62); the `firewall` key goes in `dmzd.yml` too. Every file is `schema_version: 2`:
 
     schema_version: 2
     hostname: fw-a
