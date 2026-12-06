@@ -45,7 +45,9 @@ The file is the golden byte for byte; its only variable is the IPv6 listener lin
 1. `addLocal("0.0.0.0:53")`, and `addLocal("[::]:53")` only when IPv6 is on (goldens `gateway-ipv6`, `gateway-6in4`). The wildcard bind is deliberate: a reply leaves from the
    address the query came to, so an HA VIP needs no `ip_nonlocal_bind` and a standby runs dnsdist with no VIP (verified locally and on the rig, B.N1.no-nonlocal, B.N2.vip).
 2. `setUDPTimeout(10)` (R-DNS-4).
-3. `setServFailWhenNoServer(true)`: a query routed to a pool with no server up gets SERVFAIL at once instead of being dropped (the client would wait out its own timeout).
+3. `setServFailWhenNoServer(true)`: a query routed to a pool with no server up gets SERVFAIL at once instead of being dropped (the client would wait out its own timeout);
+   then `setACL({"127.0.0.0/8", "::1/128"})`: loopback only until the first `dmzReload()` sets the zones, so a start without a usable data file never keeps dnsdist's
+   built-in default ACL (Q-DNS-3, TestDnsdist_RDNS3_LoopbackACLFromTheStart).
 4. `setConsoleACL({"127.0.0.1/32"})`; then, only if `/etc/dmz/dns-console.key` can be opened, `setKey(<its first line>)` and `controlSocket("127.0.0.1:5199")`. Without the key
    file there is no console (and no live reload).
 5. One backend: `newServer({address = "127.0.0.1:5301", pool = "rec", name = "resolver", checkName = "dmz-health.invalid.", checkType = "A", checkInterval = 2,
@@ -122,7 +124,7 @@ must admit the queries (udp and tcp 53 from that address).
 **R-DNS-11** (built; rig A.N8, A.N9, C.N12)
 `dmzReload()` shall build a complete new table and swap it in one assignment; a failure before the swap leaves the table in force.
 1. Load `/etc/dmz/dns-overrides.lua` (`dofile` in `pcall`). On failure return `error: <message>` and change nothing.
-2. Zones: for each `zones[]` entry a netmask group of its `nets`, kept in data order with name, policy and log flag. `setACL({"127.0.0.0/8", <every zone net>})` (replaces the
+2. Zones: for each `zones[]` entry a netmask group of its `nets`, kept in data order with name, policy and log flag. `setACL({"127.0.0.0/8", "::1/128", <every zone net>})` (replaces the
    ACL; a client outside it gets no answer at all; `::1` is not in it).
 3. Copy `hosts` and `ptr`. Register every `lease_domains[].domain` in a suffix set.
 4. Lease names: load `/etc/dmz/dns-leases.lua` (`pcall(dofile)`; a missing or broken file is the same as an empty one). For each `hosts[name]` of it, with `name` lower-cased:

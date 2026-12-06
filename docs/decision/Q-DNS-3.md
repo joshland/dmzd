@@ -30,3 +30,4 @@ As recommended.
 ## Actions
 
 - [x] (void: the formula is deprecated, owner 2026-11-09) Formula fix with golden changes
+- [x] dmzd: R-DNS-3 and R-DNS-11 changed with 17 dnsdist goldens (2026-12-06), TestDnsdist_RDNS3_LoopbackACLFromTheStart, `dnsdist --check-config` on each

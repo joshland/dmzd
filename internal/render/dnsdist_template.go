@@ -12,6 +12,7 @@ const dnsdistConfBody = `-- dmzd - do not edit.
 addLocal("0.0.0.0:53")
 setUDPTimeout(10)                      -- a cold DNSSEC recursion takes seconds: do not drop the query at the 2 s default
 %(local6)ssetServFailWhenNoServer(true)    -- a down pool is an immediate SERVFAIL, not a client that waits for its own timeout
+setACL({"127.0.0.0/8", "::1/128"})    -- loopback only until the first dmzReload() sets the zones (Q-DNS-3)
 setConsoleACL({"127.0.0.1/32"})
 local kf = io.open("%(key)s")
 if kf then
@@ -47,7 +48,7 @@ function dmzReload()
   if not ok then return "error: " .. tostring(o) end
   local st = {zones = {}, hosts = {}, ptr = {}, routes = {}, smn = newSuffixMatchNode(), ldom = newSuffixMatchNode(),
               lnames = {}}
-  local acl = {"127.0.0.0/8"}
+  local acl = {"127.0.0.0/8", "::1/128"}
   for _, z in ipairs(o.zones) do
     local g = newNMG()
     for _, n in ipairs(z.nets) do g:addMask(n); acl[#acl + 1] = n end

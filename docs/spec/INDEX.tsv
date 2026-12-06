@@ -313,7 +313,7 @@ R-DHCP-14	DHCP	built	A reservation may be inside the dynamic range, of the zone 
 R-DHCP-15	DHCP	built, gap	DHCP sent to a LAN VIP is counted and raises an alert. ...	Q-DHCP-4	7,TestDhcpToVip_RDHCP15_EveryHANodeWithDHCPCounts,TestDhcpToVip_RDHCP15_CountOnlyNeverBroadcast,TestStripCounter_RFW14_NamedCounterStays	rig+golden+unit	8,internal/alerts/dhcpvip.go,internal/api/observe.go,internal/ctl/doctor/dhcpvip.go,internal/ctl/doctor/doctor.go,internal/metrics/metrics.go,internal/metrics/parse.go,internal/model/dhcpvip.go,internal/render/firewall.go
 R-DNS-1	DNS	built	DNS is on when at least one LAN zone has dns.enabled (default ...		1,TestRender_RDHCP3_RDNS1_FamilyValues	unit	2,internal/render/dnsdist.go,internal/render/dnsdist_template.go
 R-DNS-2	DNS	built	The split is fixed: dnsdist.conf depends only on whether IPv6 is on ...		0	unit	1,internal/render/dnsdist.go
-R-DNS-3	DNS	built	The file is the golden byte for byte; its only variable is ...		0	rig+unit	1,internal/render/dnsdist.go
+R-DNS-3	DNS	built	The file is the golden byte for byte; its only variable is ...	Q-DNS-3	1,TestDnsdist_RDNS3_LoopbackACLFromTheStart	rig+unit	1,internal/render/dnsdist.go
 R-DNS-4	DNS	built	setUDPTimeout(10) shall be set. Reason: dnsdist's default of 2 s dropped the ...		0	none	2,internal/render/dnsdist.go,internal/render/dnsdist_template.go
 R-DNS-5	DNS	built	- The key /etc/dmz/dns-console.key shall be created once, when DNS is on ...		0	unit	1,internal/render/dnsdist.go
 R-DNS-6	DNS	built	The file shall be two comment lines (-- dmzd from /etc/dmz/gateway.yml - ...		0	rig+unit	2,internal/ctl/dns/override.go,internal/render/dnsdist.go
