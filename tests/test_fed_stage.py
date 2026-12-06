@@ -157,3 +157,57 @@ class Document(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CleanSlate(unittest.TestCase):
+    """run 1275: the proof found an earlier stage's table, dmz network files and LAN address; it restores the pre-dmzd baseline first (the dead-man's
+    script) and records that, and it runs nothing on a node that is already clean."""
+
+    def setUp(self):
+        self.saved = {k: getattr(F, k) for k in ("nft_dmz", "sh", "backup_state", "deadman_script")}
+        self.saved_listdir, self.saved_sleep = os.listdir, F.time.sleep
+        self.state = {"table": True, "files": ["10-dmz-lan.network", "10-fedora-wan.network"], "addr": "3: ens19 inet 192.168.93.1/24"}
+        self.ran = []
+        F.nft_dmz = lambda: (0 if self.state["table"] else 1, "")
+        F.backup_state = lambda: None
+        F.deadman_script = lambda: "#!/bin/sh\n"
+        F.time.sleep = lambda s: None
+
+        def sh(cmd, timeout=300, check=False, show=True):
+            if cmd == [F.DEADMAN_SH]:
+                self.ran.append("deadman")
+                self.state.update(table=False, files=["10-fedora-wan.network"], addr="")
+                return 0, ""
+            if cmd[:2] == ["ip", "-4"]:
+                return 0, self.state["addr"]
+            return 0, ""
+        F.sh = sh
+        os.listdir = lambda d: list(self.state["files"])
+        self.tmp = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"fedclean-{os.getpid()}")
+        self.saved_sh_path = F.DEADMAN_SH
+        F.DEADMAN_SH = os.path.join(self.tmp, "deadman.sh")
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        os.listdir, F.time.sleep = self.saved_listdir, self.saved_sleep
+        F.DEADMAN_SH = self.saved_sh_path
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_leftovers_are_removed_and_recorded(self):
+        t = F.T("FD.PROOF")
+        self.assertTrue(F.clean_slate(t))
+        self.assertEqual(self.ran, ["deadman"])
+        self.assertEqual(F.leftovers(), [])
+
+    def test_a_clean_node_is_left_alone(self):
+        self.state.update(table=False, files=["10-fedora-wan.network"], addr="")
+        t = F.T("FD.PROOF")
+        self.assertTrue(F.clean_slate(t))
+        self.assertEqual(self.ran, [])
+
+    def test_leftovers_that_stay_fail_the_step(self):
+        F.sh = (lambda orig: (lambda cmd, timeout=300, check=False, show=True: (0, "") if cmd == [F.DEADMAN_SH] else orig(cmd, timeout, check, show)))(F.sh)
+        t = F.T("FD.PROOF")
+        self.assertFalse(F.clean_slate(t))

@@ -433,10 +433,10 @@ def phase_probe(a):
     return t.summary() or (0 if f else 1)
 
 
-def prepare(t, a, window_note=""):
-    """Safety, backup, build, install, config, daemon. Returns the facts or None."""
+def prepare(t, a, window_note="", clean=False):
+    """Safety, (for the proof) the pre-dmzd baseline, backup, build, install, config, daemon. Returns the facts or None."""
     f = safety(t)
-    if not f:
+    if not f or (clean and not clean_slate(t)):
         return None
     backup_state()
     bindir, ver = build(a.src)
@@ -457,9 +457,38 @@ def prepare(t, a, window_note=""):
     return f
 
 
+def leftovers():
+    """What a previous stage left that the proof's first-apply checks would read as dmzd's doing: the table, dmz network files, an address on the LAN."""
+    out = []
+    if nft_dmz()[0] == 0:
+        out.append("table inet dmz")
+    out += [n for n in sorted(os.listdir(NETD)) if "-dmz-" in n]
+    if sh(["ip", "-4", "-o", "addr", "show", "dev", LAN], show=False)[1].strip():
+        out.append(f"an address on {LAN}")
+    return out
+
+
+def clean_slate(t):
+    """The proof needs the node as `probe` sees it before any dmzd apply (run 1275: stage2 of an earlier series had left its files, so the "first"
+    apply was not a first one and its rollback rightly put that state back). The dead-man's own script restores that state; run it once, now."""
+    left = leftovers()
+    if not left:
+        t.rec("clean", True, "the node is at its pre-dmzd baseline (no table inet dmz, no dmz network file, no LAN address)")
+        return True
+    print(f"leftovers of an earlier stage: {left}; running the dead-man script once to restore the baseline", flush=True)
+    backup_state()
+    os.makedirs(os.path.dirname(DEADMAN_SH), exist_ok=True)
+    open(DEADMAN_SH, "w").write(deadman_script())
+    os.chmod(DEADMAN_SH, 0o755)
+    sh([DEADMAN_SH], timeout=180)
+    time.sleep(5)
+    after = leftovers()
+    return t.rec("clean", not after, f"an earlier stage's state removed before the proof ({', '.join(left)}){'; still there: ' + ', '.join(after) if after else ''}")
+
+
 def phase_proof(a):
     t = T("FD.PROOF")
-    f = prepare(t, a)
+    f = prepare(t, a, clean=True)
     if not f:
         return t.summary() or 1
     rc, out = sh(["dmzctl", "host", "check"])
