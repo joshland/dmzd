@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-FW-19](../decision/Q-FW-19.md) | open | A configured tunnel network never leaves through the WAN: drop it instead of masquerading it while a tunnel route is missing (report-99 step 3)? | A choice of A to D; A recommended |
 | [Q-HA-45](../decision/Q-HA-45.md) | open | A failed tunnel-key pull stays a doctor defect after the backup holds every key (report-100): when does AL-HA-16 for keys clear? | A choice of A to D; C recommended |
 
 ## Work lists that are not decisions
