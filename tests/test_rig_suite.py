@@ -797,6 +797,18 @@ class PhaseN(unittest.TestCase):
         self.assertFalse(suite_n.blackholed(0, "1.1.1.1 from 192.168.17.200 via 10.77.2.1 dev ens18\n"))
         self.assertFalse(suite_n.blackholed(2, "RTNETLINK answers: Network is unreachable\n"))  # an ordinary unreachable is not the silent drop
 
+    def test_rig_default_in_main_checks_the_tables_RSW48(self):
+        import suite_n
+        # run 1290: rig-sa's main table holds the rig's management default, which comes before dmzd's tables 2000 and 2001
+        main = "default via 10.77.9.1 dev ens18 proto static metric 1000\n10.77.9.0/24 dev ens18\n"
+        self.assertTrue(suite_n.foreign_default(main, "192.168.17.1").startswith("default via 10.77.9.1"))
+        self.assertEqual(suite_n.foreign_default("default via 100.64.77.1 dev wan0\n", "192.168.17.1"), "")
+        self.assertEqual(suite_n.foreign_default("10.77.9.0/24 dev ens18\n", "192.168.17.1"), "")
+        rules = "0:\tfrom all lookup local\n32766:\tfrom all lookup main\n32767:\tfrom all lookup default\n32771:\tfrom all lookup 2001\n"
+        self.assertTrue(suite_n.blackhole_last(rules, "blackhole default \n"))
+        self.assertFalse(suite_n.blackhole_last(rules, ""))
+        self.assertFalse(suite_n.blackhole_last("32766:\tfrom all lookup main\n", "blackhole default\n"))
+
     @staticmethod
     def sa_workflow():
         old = (genwf.PROFILE, genwf.COORD_ADDR)

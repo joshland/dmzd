@@ -987,6 +987,22 @@ def blackholed(rc, out):
     return rc != 0 and "Invalid argument" in out
 
 
+def foreign_default(main, vip):
+    """The first default route of the main table that dmzd did not put there (not via the VIP, not on the WAN device): the rig's management default."""
+    for l in main.splitlines():
+        s = l.strip()
+        if s.startswith("default") and f"via {vip} " not in s + " " and " dev wan0" not in s:
+            return s
+    return ""
+
+
+def blackhole_last(rules, t2001):
+    """R-SW-48: the rule `lookup 2001` at pref 32771 and a `blackhole default` in table 2001."""
+    rule = any(l.strip().startswith("32771:") and "lookup 2001" in l for l in rules.splitlines())
+    route = any(l.strip().startswith("blackhole default") for l in t2001.splitlines())
+    return rule and route
+
+
 def n10(ctx):
     t = ctx.t
     if not SA:
@@ -1001,10 +1017,24 @@ def n10(ctx):
         t.rec("N10.standby-route", "PASS" if has else "FAIL", f"R-SW-35: {ctx.node} is BACKUP and has default via {LAN} in table 2000: {rows}")
         rc, main = L.sh("ip -4 route show table main")
         t.rec("N10.standby-not-in-main", "PASS" if not default_via(main, LAN) else "FAIL", f"R-SW-35, Q-HA-44: the main table has no default via {LAN} (it would forward a client's packets between the nodes): {main!r}")
-        rc, own = L.sh("ip -4 route get 1.1.1.1")
-        t.rec("N10.standby-own-traffic", "PASS" if rc == 0 and f"via {LAN} " in own + " " else "FAIL", f"R-SW-35: the node's own packet to 1.1.1.1 goes via {LAN}: {own.splitlines()[:1]}")
-        rc, fwd = L.sh(f"ip -4 route get 1.1.1.1 from {src} iif {lan_if}")
-        t.rec("N10.transit-blackholed", "PASS" if blackholed(rc, fwd) else "FAIL", f"R-SW-48, Q-HA-44: a packet from {src} to 1.1.1.1 arriving on {lan_if} has no route out of a node without a WAN (silent drop): rc={rc} {fwd.strip()[:120]!r}")
+        rig = foreign_default(main, LAN)
+        if rig:
+            # run 1290: rig-sa's underlay is also the management network, and the main table, which every packet consults first (R-SW-35, R-SW-48),
+            # holds the rig's own default; a field standby has none there. The lookups after main are checked table by table instead.
+            rc, own = L.sh("ip -4 route get 1.1.1.1 table 2000")
+            t.rec("N10.standby-own-traffic", "PASS" if rc == 0 and f"via {LAN} " in own + " " else "FAIL",
+                  f"R-SW-35: table 2000 sends the node's own packet to 1.1.1.1 via {LAN} (the rig's own default {rig!r} in main comes first on this rig): {own.splitlines()[:1]}")
+            _, rules = L.sh("ip -4 rule show")
+            _, t2001 = L.sh("ip -4 route show table 2001")
+            ok = blackhole_last(rules, t2001)
+            t.rec("N10.transit-blackholed", "PASS" if ok else "FAIL",
+                  f"R-SW-48, Q-HA-44: `blackhole default` in table 2001 and the rule `lookup 2001 pref 32771` (the rig's own default {rig!r} in main comes first "
+                  f"on this rig): rules {[l for l in rules.splitlines() if '2001' in l]}, table 2001 {t2001.strip()!r}")
+        else:
+            rc, own = L.sh("ip -4 route get 1.1.1.1")
+            t.rec("N10.standby-own-traffic", "PASS" if rc == 0 and f"via {LAN} " in own + " " else "FAIL", f"R-SW-35: the node's own packet to 1.1.1.1 goes via {LAN}: {own.splitlines()[:1]}")
+            rc, fwd = L.sh(f"ip -4 route get 1.1.1.1 from {src} iif {lan_if}")
+            t.rec("N10.transit-blackholed", "PASS" if blackholed(rc, fwd) else "FAIL", f"R-SW-48, Q-HA-44: a packet from {src} to 1.1.1.1 arriving on {lan_if} has no route out of a node without a WAN (silent drop): rc={rc} {fwd.strip()[:120]!r}")
         rc, ctl = L.sh(f"ip -4 route get {LAN} from {src} iif {lan_if}")
         t.rec("N10.transit-control", "PASS" if rc == 0 else "FAIL", f"R-SW-48: the control, a packet from {src} to a LAN address, still routes (the blackhole is a default only): rc={rc} {ctl.strip()[:120]!r}")
     elif st == "MASTER":
