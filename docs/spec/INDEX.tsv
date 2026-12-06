@@ -186,10 +186,10 @@ R-CFG-54	CFG	built	ha.vip.zones (schema 2): a mapping from the name of a LAN zon
 R-CFG-55	CFG	built	Every tool that writes a new gateway.yml shall write schema_version: 2, for ...		2,TestSetup_RCFG55_EveryFileIsSchema2,TestAdopt_RCFG55_DraftIsSchema2	unit
 R-CFG-56	CFG	built, gap	dmzctl fmt [FILE] [--write] [--check]. It rewrites a gateway.yml into the standard ...	Q-CFG-10	8,TestFormat_RCFG56_Cases,TestFormat_RCFG56_RefusesWhatItCannotRead,TestFormat_RCFG56_ExamplesKeepTheirMeaning	unit
 R-CFG-57	CFG	built, gap	The derived JSON document. Every confirmed apply (the in-process apply and the ...	Q-CFG-10	3,TestToJSON_RCFG57_Cases,TestToJSON_RCFG57_ExamplesRoundTrip,TestWrite_RCFG57_DerivedJSONBesideTheRecord	unit
-R-CFG-58	CFG	built	Two files. A box's configuration is /etc/dmz/node.yml (what is true of this ...	Q-CFG-11	2,TestPath_RCFG58_IsDmzdYmlWhenNodeYmlExists,TestSplit_RCFG58_EachKeyGoesToItsFileWithItsComments	unit
-R-CFG-59	CFG	built	Reading. Reading the configuration through config.ReadFile(path) (the daemon, dmzctl and every tool) ...	Q-CFG-11	3,TestMerge_RCFG59_RefusesTheWrongFileAndDuplicates,TestRoundTrip_RCFG59_SplitThenMergeIsTheSameDocument,TestReadFile_RCFG59_MergesWhenTheSplitLayoutIsInForce	unit
+R-CFG-58	CFG	built	Two files. A box's configuration is /etc/dmz/node.yml (what is true of this ...	Q-CFG-11	2,TestPath_RCFG58_IsDmzdYmlWhenNodeYmlExists,TestSplit_RCFG58_EachKeyGoesToItsFileWithItsComments	rig+unit
+R-CFG-59	CFG	built	Reading. Reading the configuration through config.ReadFile(path) (the daemon, dmzctl and every tool) ...	Q-CFG-11	3,TestMerge_RCFG59_RefusesTheWrongFileAndDuplicates,TestRoundTrip_RCFG59_SplitThenMergeIsTheSameDocument,TestReadFile_RCFG59_MergesWhenTheSplitLayoutIsInForce	rig+unit
 R-CFG-60	CFG	built, gap	Writing. config.WriteFile(path, data, mode) writes a whole document back to the files ...	Q-CFG-11	1,TestWriteFile_RCFG60_NodeYmlOnlyWhenTheCallerMay	unit
-R-CFG-61	CFG	built	dmzctl upgrade splits. dmzctl migrate split (migrate upgrade raises schema 1 to ...	Q-CFG-11	4,TestApply_RCFG61_TheFirstApplySplitsAOneFileBox,TestSplit_RCFG61_SplitsKeepsABackupAndTheMergeIsTheOriginal,TestSplit_RCFG61_DryRunAndRefusalsChangeNothing	unit
+R-CFG-61	CFG	built	dmzctl upgrade splits. dmzctl migrate split (migrate upgrade raises schema 1 to ...	Q-CFG-11	4,TestApply_RCFG61_TheFirstApplySplitsAOneFileBox,TestSplit_RCFG61_SplitsKeepsABackupAndTheMergeIsTheOriginal,TestSplit_RCFG61_DryRunAndRefusalsChangeNothing	rig+unit
 R-CLI-1	CLI	built	Installation: the programs are installed to /usr/bin (apply.md).		0	none
 R-CLI-2	CLI	built	Environment:		0	none
 R-CLI-3	CLI	built	dmzctl exit status:		0	unit
