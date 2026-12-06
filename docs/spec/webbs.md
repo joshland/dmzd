@@ -320,5 +320,5 @@ a hidden section of the review, collapsed until the admin opens it, holds one sc
 secret set PATH`, each prompting). For the **Terraform** ending it writes an env file (mode 0600, beside the plan) naming each secret Terraform reads,
 with empty values for the admin to fill.
 
-**R-WEB-72** (planned; Q-WEB-12 point 4) **New editors.** Time (`time`, time.md), IPv6 tunnels (`wan.ipv6.tunnel`, ipv6.md) and DynDNS (`ddns`, Q-DNS-13) get
+**R-WEB-72** (built; TestFeatures_RWEB72_TurnOnAddsAStartingSection; Q-WEB-12 point 4. A grey Time, IPv6 tunnels or DynDNS box offers *Turn on*, which adds a starting section to the draft (`internal/webbs/features_new.go`): Time `pool.ntp.org` as a pool, green at once; the tunnel and DynDNS with their required values empty, red until the validator's named fields are filled; the structured editors then edit them) **New editors.** Time (`time`, time.md), IPv6 tunnels (`wan.ipv6.tunnel`, ipv6.md) and DynDNS (`ddns`, Q-DNS-13) get
 structured editors (R-WEB-36). Let's Encrypt gets a box only, grey "not built", until it is implemented.

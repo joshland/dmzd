@@ -172,12 +172,14 @@ func haModes(current string) []modeView {
 }
 
 type featurePage struct {
-	Modes    []modeView // the HA box only
-	Box      Box
-	Sections template.HTML
-	Empty    bool
-	Notes    []string
-	Saved    bool
+	CanTurnOn bool       // R-WEB-72: the box is grey and the feature has a starting section
+	TurnOnWhy string     // what the starting section holds
+	Modes     []modeView // the HA box only
+	Box       Box
+	Sections  template.HTML
+	Empty     bool
+	Notes     []string
+	Saved     bool
 }
 
 func (s *Server) featurePage(f Feature) featurePage {
@@ -198,6 +200,9 @@ func (s *Server) featurePage(f Feature) featurePage {
 	if strings.TrimSpace(text) == "" {
 		p.Empty = true
 		return p
+	}
+	if st, ok := starters[f.ID]; ok && p.Box.Colour == Grey {
+		p.CanTurnOn, p.TurnOnWhy = true, st.note
 	}
 	if len(f.Keys) > 0 {
 		p.Sections = sectionsHTMLKeys(text, fileMine, Validate([]byte(text)), featureSections(f), featureKeeps(f))
@@ -266,6 +271,7 @@ const featureTmpl = `
 <p class="mut">A mode opens the device form on that style; the boxes follow when the draft is checked there.</p>{{end}}
 {{if .Box.Items}}<ul class="fitems">{{range .Box.Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Empty}}<p>There is no draft yet. <a href="/">Start with the device</a>, or <a href="/import">import an OPNsense or pfSense config</a>.</p>
+{{else if .CanTurnOn}}<form method="post" action="/feature/{{.Box.ID}}/on"><p><button type="submit" class="p">Turn on</button> <span class="mut">{{.TurnOnWhy}}</span></p></form>
 {{else if .Sections}}<form method="post" action="/feature/{{.Box.ID}}">
 <div class="secs">{{.Sections}}</div>
 <p><button type="submit" class="p">Save to the draft</button></p>

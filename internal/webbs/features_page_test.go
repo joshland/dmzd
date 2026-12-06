@@ -118,3 +118,36 @@ func TestFeatures_RWEB69_ModePickerOpensTheFormOnThatStyle(t *testing.T) {
 		t.Error("the form did not open on the shared-WAN style")
 	}
 }
+
+// TestFeatures_RWEB72_TurnOnAddsAStartingSection: Time, IPv6 tunnels and DynDNS are grey with "Turn on"; turning one on adds its section to the draft and
+// its editor appears. Time is green at once; the tunnel and DynDNS are red, the validator naming what to fill in; a second "Turn on" is refused.
+func TestFeatures_RWEB72_TurnOnAddsAStartingSection(t *testing.T) {
+	for _, tc := range []struct {
+		id, colour, field string
+	}{
+		{"time", Green, `name="f.m.time/servers/0/host"`},
+		{"tunnels6", Red, `name="f.m.wan/ipv6/tunnel/server_ipv4"`},
+		{"ddns", Red, `name="f.m.ddns/0/name"`},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			f := newEnforced(t)
+			f.deviceDone()
+			if page := f.do(http.MethodGet, "/feature/"+tc.id, nil, nil).Body.String(); !strings.Contains(page, `action="/feature/`+tc.id+`/on"`) {
+				t.Fatalf("no Turn on:\n%s", text(page))
+			}
+			if rec := f.do(http.MethodPost, "/feature/"+tc.id+"/on", url.Values{}, nil); rec.Code != http.StatusSeeOther {
+				t.Fatalf("turn on: %d %s", rec.Code, text(rec.Body.String()))
+			}
+			if got := colours(f.s.boxes())[tc.id]; got != tc.colour {
+				t.Errorf("after Turn on: %s, want %s", got, tc.colour)
+			}
+			page := f.do(http.MethodGet, "/feature/"+tc.id, nil, nil).Body.String()
+			if !strings.Contains(page, tc.field) {
+				t.Errorf("the editor lacks %s:\n%s", tc.field, text(page))
+			}
+			if rec := f.do(http.MethodPost, "/feature/"+tc.id+"/on", url.Values{}, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "already set") {
+				t.Errorf("a second Turn on: %d", rec.Code)
+			}
+		})
+	}
+}
