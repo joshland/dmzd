@@ -15,6 +15,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"strings"
 	"sync"
 	"time"
@@ -114,6 +115,7 @@ func (s *Service) prepare(doc []byte) (apply.Input, string, []byte, error) {
 	hooverlay.Attach(m, func(p string) string { return paths.RP(s.Root, p) })
 	distro.Attach(m, func(p string) string { return paths.RP(s.Root, p) })
 	in := apply.Input{Plan: render.Render(m), Extras: apply.ExtrasFromModel(m)}
+	in.Extras.Secrets = secretfiles.Needed(v) // R-APPLY-63
 	sum := sha256.Sum256([]byte(canonical(v)))
 	return in, hex.EncodeToString(sum[:]), doc, nil
 }

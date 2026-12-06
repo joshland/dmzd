@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 func init() { Sleep = func(time.Duration) {} }
@@ -855,5 +856,33 @@ func TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile(t *testing.T) {
 	apply(t, e)
 	if len(run.Ran("sysctl -e -p /etc/sysctl.d/90-dmz.conf")) != 1 || len(run.Ran("sysctl --system")) != 0 {
 		t.Errorf("reload sysctl must apply only 90-dmz.conf: %v", run.Ran("sysctl"))
+	}
+}
+
+// TestUnsetSecrets_RAPPLY63_WarnNeverFail: every referenced secret that is missing or empty is a non-fatal warning with the command that sets it; the apply
+// still succeeds (owner 2026-12-06: a warning for a few versions); a set secret says nothing.
+func TestUnsetSecrets_RAPPLY63_WarnNeverFail(t *testing.T) {
+	p := &plan.Plan{}
+	x := Extras{Secrets: []secretfiles.Ref{
+		{Path: "/etc/dmz/he/update.secret", Key: "wan.ipv6.tunnel.update.password_file", Purpose: "the HE tunnel update"},
+		{Path: "/etc/dmz/ddns/cf.secret", Key: "ddns[0].secret_file", Purpose: "DynDNS", Kind: "token"},
+		{Path: "/etc/dmz/ok.secret", Key: "x", Purpose: "ok"},
+	}}
+	e, fsys, _ := newEnv(t, p, x, nil)
+	fsys.Put("/etc/dmz/ddns/cf.secret", "\n", 0o600)
+	fsys.Put("/etc/dmz/ok.secret", "value\n", 0o600)
+	rep, err := e.Apply(context.Background())
+	if err != nil {
+		t.Fatalf("an unset secret must not fail the apply: %v", err)
+	}
+	all := strings.Join(rep.NonFatal, "\n")
+	for _, want := range []string{"secret /etc/dmz/he/update.secret (wan.ipv6.tunnel.update.password_file) is missing", "dmzctl secret set /etc/dmz/he/update.secret",
+		"secret /etc/dmz/ddns/cf.secret (ddns[0].secret_file) is empty", "dmzctl secret generate /etc/dmz/ddns/cf.secret --kind token"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the warnings lack %q:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "ok.secret") {
+		t.Errorf("a set secret warned:\n%s", all)
 	}
 }

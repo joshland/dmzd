@@ -9,6 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,10 +159,15 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	if !o.Check && !o.NoPoint { // R-CLI-55: the point before an in-process apply; a failure to take it never fails the apply
 		restorepoint.Safe(c.Root(), "apply", c.Now(), c.Stderr, restorepoint.Options{})
 	}
-	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: apply.ExtrasFromModel(m)}, c.Stderr)
+	x := apply.ExtrasFromModel(m)
+	x.Secrets = secretfiles.Needed(doc) // R-APPLY-63
+	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: x}, c.Stderr)
 	rep, err := eng.Apply(c.Ctx)
 	for _, ch := range rep.Changes {
 		fmt.Fprintln(c.Stdout, ch)
+	}
+	for _, nf := range rep.NonFatal { // R-NET-13, R-APPLY-63: reported, never fatal
+		fmt.Fprintln(c.Stderr, nf)
 	}
 	if o.Check {
 		for _, f := range rep.Files {

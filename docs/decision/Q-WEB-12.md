@@ -85,6 +85,8 @@ Owner (2026-12-04), verbatim: "q-web-12: 1: A; 2: if dmzd-webbs runs from the fi
 
 Then, in a second message the same day: "We may want config [backup, restore, import, export, migrate] instead of the routing we have now."
 
+Owner, 2026-12-06, on point 7 (asked whether the empty-secret refusal should start as a warning, since it can fail a field unit's apply after an upgrade): "Point #4: I agree, we should leave it as a warning for at least a few versions.  We need to see this in th ehands of real admins". R-APPLY-63 is built as a warning.
+
 What it means (my reading):
 
 1. **The boxes are the navigation** (option A of point 1): any feature can be opened at any time; the final review (R-WEB-50) stays the single exit and refuses while a box is red. R-WEB-46 and R-WEB-49 (the four enforced steps, the fixed walk order) are amended.

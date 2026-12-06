@@ -4,6 +4,9 @@ package apply
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -11,6 +14,7 @@ import (
 
 // checkSecrets is R-APPLY-10: the HA secret and the sync key are checked before any change, whatever --tags selects.
 func (e *Engine) checkSecrets() error {
+	e.warnUnsetSecrets()
 	needs := false
 	for _, f := range e.in.Plan.Files {
 		if hasSecret(f) {
@@ -104,4 +108,30 @@ func (e *Engine) convergeResolved(ctx context.Context) error {
 		return nil
 	}
 	return e.convergeServices(ctx, []plan.Service{{Name: "systemd-resolved.service", Enabled: false, State: strp("stopped")}})
+}
+
+// warnUnsetSecrets is R-APPLY-63, a warning for now (owner, 2026-12-06: "we should leave it as a warning for at least a few versions. We need to see
+// this in the hands of real admins"): every secret file the document references that is missing, empty or unreadable is named in the report's
+// non-fatal list with the command that sets it. The HA files the apply cannot run without still fail below.
+func (e *Engine) warnUnsetSecrets() {
+	for _, r := range e.in.Extras.Secrets {
+		b, _, err := e.FS.ReadSecret(r.Path)
+		why := ""
+		switch {
+		case err != nil && errors.Is(err, fs.ErrNotExist):
+			why = "missing"
+		case err != nil:
+			why = "unreadable (" + err.Error() + ")"
+		case len(strings.TrimSpace(string(b))) == 0:
+			why = "empty"
+		default:
+			continue
+		}
+		how := "dmzctl secret set " + r.Path
+		if r.Kind == "hex" || r.Kind == "wg" || r.Kind == "token" {
+			how = "dmzctl secret generate " + r.Path + " --kind " + r.Kind + ", or " + how
+		}
+		e.report.NonFatal = append(e.report.NonFatal, fmt.Sprintf("warning: secret %s (%s) is %s; %s needs it. Set it with: %s (R-APPLY-63: a warning in this release, an error later)",
+			r.Path, r.Key, why, r.Purpose, how))
+	}
 }

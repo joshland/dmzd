@@ -9,6 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // Options are the role switches of R-APPLY-2 and the flags of R-APPLY-1.
@@ -50,6 +51,8 @@ type VLink struct {
 
 // Extras are the keys the render step adds to the plan for the apply (R-APPLY-8).
 type Extras struct {
+	// Secrets are every secret file the document references (secretfiles.Needed), set by the caller, which holds the document (R-APPLY-63)
+	Secrets        []secretfiles.Ref
 	Links          []Link
 	VirtualLinks   []VLink
 	HAIPv6         bool
