@@ -94,6 +94,7 @@ func relayOtherNets(cfg dict) []claim {
 }
 
 // checkRelaySubnets validates every zone's lan.dhcp.relay_subnets (R-VAL-442, R-DHCP-10, R-DHCP-11).
+// R-CFG-52: lan[].dhcp.relay_subnets (schema 2)
 func checkRelaySubnets(cfg dict) []string {
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }

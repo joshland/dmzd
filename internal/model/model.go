@@ -902,6 +902,7 @@ func (m *Model) HASiteNamespaces() []string {
 }
 
 // WanAddresses are the primary WAN address (if static) then the secondaries.
+// R-CFG-37: wan_addresses, the primary (static) then every secondary
 func (m *Model) WanAddresses() []netip.Addr {
 	var out []netip.Addr
 	if m.Wan.Addr != nil {

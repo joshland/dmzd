@@ -51,6 +51,7 @@ func Shaping(cfg dict) (*shaping.Config, []string) {
 	return c, nil
 }
 
+// R-CFG-50: wan.shaping (schema 2)
 func checkShaping(cfg dict) []string {
 	_, errs := Shaping(cfg)
 	return errs

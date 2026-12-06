@@ -9,7 +9,8 @@ import (
 )
 
 var (
-	tunnelKeys  = []string{"name", "listen_port", "address", "endpoint", "dns", "client_isolation", "isolate", "transit", "policy", "peers"}
+	tunnelKeys = []string{"name", "listen_port", "address", "endpoint", "dns", "client_isolation", "isolate", "transit", "policy", "peers"}
+	// R-CFG-26: peer keys
 	peerKeys    = []string{"name", "ip", "public_key", "endpoint", "remote_prefixes", "policy", "routing", "bgp_asn", "bgp_source"}
 	policyKeys  = []string{"default", "rules", "inbound", "egress_ip", "internet_allow_private"}
 	inboundKeys = []string{"default", "rules"}
@@ -67,6 +68,7 @@ func (r *run) checkVPN(raw any) {
 	takeNS := func(name any, path string) bool {
 		s := pystr(name)
 		if !matchStr(reNS, name) || isReserved(s) {
+			// R-CFG-25: a vpn namespace name
 			r.err(path, "invalid namespace name '"+s+"' (lowercase letters/digits/hyphen, max 12 chars, not a reserved word)")
 			return false
 		}
@@ -387,6 +389,7 @@ func haveList(m map[netip.Addr]bool) string {
 	return " (have: " + addrSetList(m) + ")"
 }
 
+// R-CFG-27: policy keys
 func (r *run) checkPolicy(path string, polV any, owner string, tunnels map[string]*vtunnel, isolated map[string]bool) bool {
 	pol, ok := polV.(dict)
 	if !ok {

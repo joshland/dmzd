@@ -104,6 +104,7 @@ func (r *run) checkLinks(raw any) *links {
 		kind := kindV.(string)
 		for _, k := range d.Keys() {
 			if !inKeys(linkKeys[kind], k) {
+				// R-CFG-7: a link's key set depends on its kind
 				r.err(path+"."+pystr(k), "unknown key for kind '"+kind+"'")
 			}
 		}

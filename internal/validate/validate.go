@@ -14,29 +14,45 @@ import (
 
 // Key sets of the section checks (R-VAL-6).
 var keySets = map[string][]string{
-	"ipsec":                  {"tunnels"},
-	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec"},
-	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor"},
-	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks", "lldp"},
-	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
+	"ipsec": {"tunnels"},
+	// R-CFG-6: the top-level keys
+	"": {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec"},
+	// R-CFG-9: wan
+	"wan": {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor"},
+	// R-CFG-13: a LAN entry
+	"lan": {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks", "lldp"},
+	// R-CFG-10: wan.ipv6
+	"wan.ipv6": {"mode", "address", "gateway", "tunnel"},
+	// R-CFG-11: wan.ipv6.tunnel
 	"wan.ipv6.tunnel":        {"enabled", "type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update", "routed"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
-	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
-	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets"},
-	"lan.ntp":                {"enabled"},
-	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
-	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key", "damping", "wan_check", "witness_lease"},
-	"ha.link":                {"mode", "kind", "vlan", "heartbeat_interfaces", "overlay"},
-	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
-	"ha.takeback":            {"mode", "delay", "window", "max", "period"},
-	"ha.interface":           {"match", "link", "name", "address", "lldp"},
-	"ha.vip":                 {"wan", "lan", "lan6", "secondary", "zones"},
-	"monitor":                {"nflog_group", "detail", "nflog_rate"},
-	"performance":            {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
-	"bird":                   {"router_id", "config_file", "local_asn"},
-	"firewall":               {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones", "local_ports", "nat"},
+	// R-CFG-16: lan.ipv6
+	"lan.ipv6": {"prefix", "address", "ra", "dns"},
+	// R-CFG-14: lan.dhcp
+	"lan.dhcp": {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets"},
+	"lan.ntp":  {"enabled"},
+	// R-CFG-15: lan.dns
+	"lan.dns": {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
+	// R-CFG-17: ha
+	"ha":      {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key", "damping", "wan_check", "witness_lease"},
+	"ha.link": {"mode", "kind", "vlan", "heartbeat_interfaces", "overlay"},
+	// R-CFG-19: ha.wan and ha.takeback
+	"ha.wan":       {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
+	"ha.takeback":  {"mode", "delay", "window", "max", "period"},
+	"ha.interface": {"match", "link", "name", "address", "lldp"},
+	// R-CFG-18: ha.vip
+	"ha.vip": {"wan", "lan", "lan6", "secondary", "zones"},
+	// R-CFG-23: monitor
+	"monitor": {"nflog_group", "detail", "nflog_rate"},
+	// R-CFG-24: performance
+	"performance": {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
+	// R-CFG-20: bird
+	"bird": {"router_id", "config_file", "local_asn"},
+	// R-CFG-21: firewall
+	"firewall": {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones", "local_ports", "nat"},
 }
 
+// R-CFG-8: a match mapping has mac and/or name
 var matchKeys = []string{"mac", "name"}
 
 func inKeys(allowed []string, k any) bool {
@@ -182,6 +198,7 @@ func (r *run) section(path string, v any) dict {
 	return d
 }
 
+// R-CFG-5: an unknown key is <path>.<key>: unknown key
 func (r *run) unknownKey(path string, k any) {
 	if path == "" {
 		r.err(pystr(k), "unknown key")
@@ -532,6 +549,7 @@ func (r *run) checkTunnel(tv any) {
 
 var lanServices = []string{"ssh", "dhcp", "dns", "icmp", "api"}
 
+// R-CFG-12: lan is one mapping (v1) or a non-empty list of them, one per zone
 func (r *run) checkLAN() {
 	cfg, lan := r.cfg, r.lan
 	if truthy(get(cfg, "lan")) {

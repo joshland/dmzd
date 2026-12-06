@@ -68,6 +68,7 @@ func subnetOf(a, b netip.Prefix) bool {
 	return a.Addr().Is4() == b.Addr().Is4() && b.Bits() <= a.Bits() && b.Contains(a.Addr())
 }
 
+// R-CFG-31: address parsing (whitespace stripped, Python ipaddress semantics)
 func parseAddr4(s string) (netip.Addr, bool) {
 	a, err := netip.ParseAddr(s)
 	if err != nil || !a.Is4() {
@@ -323,6 +324,7 @@ func parseWGKey(v any) result[string] {
 	return result[string]{v: t}
 }
 
+// R-CFG-32: an endpoint splits at the last colon; host and port both required
 func parseEndpoint(v any) result[string] {
 	if nonstr(v) {
 		return result[string]{err: mustBeString}

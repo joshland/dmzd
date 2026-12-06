@@ -284,6 +284,7 @@ func physLink(d dict, def string) Link {
 	return l
 }
 
+// R-CFG-36: LAN values
 func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 	d := sub(l, "dhcp")
 	var rng *IPRange
@@ -398,6 +399,7 @@ func lan6(v any, dnsOn bool) *LanV6 {
 	return &LanV6{Prefix: pre, Addr: addr, Ra: truthy(getd(d, "ra", true)), Dns: dns}
 }
 
+// R-CFG-39: HA values and defaults
 func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 	hi := get(h, "interface").(dict)
 	vip := sub(h, "vip")
@@ -584,6 +586,7 @@ func resolveFirewall(f dict) Firewall {
 	return fw
 }
 
+// R-CFG-43: performance values and defaults
 func resolvePerformance(d dict) Performance {
 	return Performance{
 		Flowtable: truthy(getd(d, "flowtable", false)), RuleCounters: truthy(getd(d, "rule_counters", true)), TunnelCounters: truthy(getd(d, "tunnel_counters", false)),
@@ -762,6 +765,7 @@ func resolveVPN(cfg dict) []*Namespace {
 
 func fqdn(v any) string { return strings.ToLower(strings.TrimRight(str(v), ".")) + "." }
 
+// R-CFG-41: DNS values
 func resolveDNS(v any, lans []*Lan) DnsConf {
 	d, _ := v.(dict)
 	if d == nil {

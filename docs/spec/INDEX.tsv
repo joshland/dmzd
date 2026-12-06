@@ -133,55 +133,55 @@ R-CFG-1	CFG	built	The configuration shall be read from /etc/dmz/gateway.yml. The
 R-CFG-2	CFG	built	The file shall be loaded with YAML 1.1 scalar resolution as PyYAML ...		0	rig+unit	2,internal/config/value.go,internal/config/yaml11.go
 R-CFG-3	CFG	built	A key present with the value null is not the same as ...	Q-CFG-2,Q-CFG-6	0	unit	1,internal/config/value.go
 R-CFG-4	CFG	built	Types:	Q-CFG-8	0	unit	1,internal/validate/pyval.go
-R-CFG-5	CFG	built	An unknown key shall be an error <path>.<key>: unknown key (for a ...		0	unit	0
-R-CFG-6	CFG	built	The top-level keys:		0	none	0
-R-CFG-7	CFG	built	Each entry is a mapping whose key set depends on kind (schema.LINK_KEYS). ...		0	unit	0
-R-CFG-8	CFG	built	A match mapping (schema.MATCH_KEYS) is non-empty and has mac (string, normalised by ...		0	none	0
-R-CFG-9	CFG	built	wan (schema.KEYS["wan"]):		0	none	0
-R-CFG-10	CFG	built	wan.ipv6:		0	unit	0
-R-CFG-11	CFG	built	wan.ipv6.tunnel (07 R-HE):		2,TestRouted_RVAL445to448,TestAssign_RV615_RendersAsTheExplicitPrefix	unit	0
-R-CFG-12	CFG	built, gap	lan is either one mapping (the v1 form) or a non-empty list ...		0	none	0
-R-CFG-13	CFG	built	A LAN entry (schema.KEYS["lan"]):		0	none	0
-R-CFG-14	CFG	built	lan.dhcp (05):		0	unit	0
-R-CFG-15	CFG	built	lan.dns (06):		0	unit	0
-R-CFG-16	CFG	built	lan.ipv6 (07):		0	none	0
-R-CFG-17	CFG	built	ha (schema.KEYS["ha"]; 10). An empty ha: {} or ha.enabled false means standalone; ...		0	none	0
-R-CFG-18	CFG	built	ha.vip (10): lan (CIDR4, same network and prefix as lan.address, a different ...		0	none	0
-R-CFG-19	CFG	built	ha.wan and ha.takeback (11):		0	unit	0
-R-CFG-20	CFG	built	bird (09): router_id (IP4; required), config_file (absolute path; required), local_asn (integer 1-4294967295; ...		0	none	0
-R-CFG-21	CFG	built	firewall (04):		0	none	0
+R-CFG-5	CFG	built	An unknown key shall be an error <path>.<key>: unknown key (for a ...		0	unit	1,internal/validate/validate.go
+R-CFG-6	CFG	built	The top-level keys:		0	none	1,internal/validate/validate.go
+R-CFG-7	CFG	built	Each entry is a mapping whose key set depends on kind (schema.LINK_KEYS). ...		0	unit	1,internal/validate/links.go
+R-CFG-8	CFG	built	A match mapping (schema.MATCH_KEYS) is non-empty and has mac (string, normalised by ...		0	none	1,internal/validate/validate.go
+R-CFG-9	CFG	built	wan (schema.KEYS["wan"]):		0	none	1,internal/validate/validate.go
+R-CFG-10	CFG	built	wan.ipv6:		0	unit	1,internal/validate/validate.go
+R-CFG-11	CFG	built	wan.ipv6.tunnel (07 R-HE):		2,TestRouted_RVAL445to448,TestAssign_RV615_RendersAsTheExplicitPrefix	unit	1,internal/validate/validate.go
+R-CFG-12	CFG	built, gap	lan is either one mapping (the v1 form) or a non-empty list ...		0	none	1,internal/validate/validate.go
+R-CFG-13	CFG	built	A LAN entry (schema.KEYS["lan"]):		0	none	1,internal/validate/validate.go
+R-CFG-14	CFG	built	lan.dhcp (05):		0	unit	1,internal/validate/validate.go
+R-CFG-15	CFG	built	lan.dns (06):		0	unit	1,internal/validate/validate.go
+R-CFG-16	CFG	built	lan.ipv6 (07):		0	none	1,internal/validate/validate.go
+R-CFG-17	CFG	built	ha (schema.KEYS["ha"]; 10). An empty ha: {} or ha.enabled false means standalone; ...		0	none	1,internal/validate/validate.go
+R-CFG-18	CFG	built	ha.vip (10): lan (CIDR4, same network and prefix as lan.address, a different ...		0	none	1,internal/validate/validate.go
+R-CFG-19	CFG	built	ha.wan and ha.takeback (11):		0	unit	1,internal/validate/validate.go
+R-CFG-20	CFG	built	bird (09): router_id (IP4; required), config_file (absolute path; required), local_asn (integer 1-4294967295; ...		0	none	1,internal/validate/validate.go
+R-CFG-21	CFG	built	firewall (04):		0	none	1,internal/validate/validate.go
 R-CFG-22	CFG	built	List items (all closed key sets):		0	none	0
-R-CFG-23	CFG	built	monitor (14): nflog_group (integer 0-65535; default 1), detail (boolean; default false), nflog_rate ...		0	unit	0
-R-CFG-24	CFG	built	performance (03, 04): flowtable (boolean; default false; refused with HA), rule_counters (boolean; ...		0	unit	0
-R-CFG-25	CFG	built	vpn maps a namespace name to a namespace (08). The name matches ...		0	unit	0
-R-CFG-26	CFG	built	Peer keys: name (HOSTNAME, unique box-wide; required), public_key (44-character base64 that decodes ...		0	none	0
-R-CFG-27	CFG	built	Policy keys: default (allow deny; default deny), rules (list; default []), inbound ...		0	unit	0
+R-CFG-23	CFG	built	monitor (14): nflog_group (integer 0-65535; default 1), detail (boolean; default false), nflog_rate ...		0	unit	1,internal/validate/validate.go
+R-CFG-24	CFG	built	performance (03, 04): flowtable (boolean; default false; refused with HA), rule_counters (boolean; ...		0	unit	1,internal/validate/validate.go
+R-CFG-25	CFG	built	vpn maps a namespace name to a namespace (08). The name matches ...		0	unit	1,internal/validate/vpn.go
+R-CFG-26	CFG	built	Peer keys: name (HOSTNAME, unique box-wide; required), public_key (44-character base64 that decodes ...		0	none	1,internal/validate/vpn.go
+R-CFG-27	CFG	built	Policy keys: default (allow deny; default deny), rules (list; default []), inbound ...		0	unit	1,internal/validate/vpn.go
 R-CFG-28	CFG	built	dns (06):		0	unit	0
 R-CFG-29	CFG	built	Interface and zone names:		0	rig	2,internal/model/model.go,internal/model/resolve.go
 R-CFG-30	CFG	built	MAC normalisation (norm_mac): str(v), strip surrounding whitespace, lower-case, replace every - with ...		0	none	1,internal/validate/export.go
-R-CFG-31	CFG	built	Address parsing (each strips surrounding whitespace of str(v); Python ipaddress semantics, for ...		0	none	0
-R-CFG-32	CFG	built	Endpoint parsing (parse_endpoint): split str(v) at the last : into host and ...		0	unit	0
+R-CFG-31	CFG	built	Address parsing (each strips surrounding whitespace of str(v); Python ipaddress semantics, for ...		0	none	1,internal/validate/parse.go
+R-CFG-32	CFG	built	Endpoint parsing (parse_endpoint): split str(v) at the last : into host and ...		0	unit	1,internal/validate/parse.go
 R-CFG-33	CFG	built	A port list (ports) is a non-empty list of integers 1-65535 (not ...		0	none	1,internal/model/model.go
 R-CFG-34	CFG	built	Retention strings (RETAIN) are hours: <n>d is n x 24, <n>h is ...		0	unit	1,internal/model/model.go
 R-CFG-35	CFG	built	DNS names in dns.overrides (name, zone): str(v), trailing dots removed, lower-cased, then ...		0	unit	0
-R-CFG-36	CFG	built	LAN values:		0	unit	0
-R-CFG-37	CFG	built	WAN values: dhcp = (address == "dhcp"), then addr is none; wan_addresses ...		0	none	0
+R-CFG-36	CFG	built	LAN values:		0	unit	1,internal/model/resolve.go
+R-CFG-37	CFG	built	WAN values: dhcp = (address == "dhcp"), then addr is none; wan_addresses ...		0	none	1,internal/model/model.go
 R-CFG-38	CFG	built	Shared WAN defaults (SharedWan): mac = ha.wan.mac normalised, else 02:dd:7a:00:<vrid>:01 with vrid ...		0	unit	1,internal/model/model.go
-R-CFG-39	CFG	built	HA values: vrid 10, preempt true, vip_secondary [], vip_wan none when absent; ...		0	none	0
+R-CFG-39	CFG	built	HA values: vrid 10, preempt true, vip_secondary [], vip_wan none when absent; ...		0	none	1,internal/model/resolve.go
 R-CFG-40	CFG	built	VPN namespaces, in this order: for each vpn key in file order, ...		0	unit	1,internal/model/model.go
-R-CFG-41	CFG	built	DNS values: mode, servers from dns.upstream; when the dns mapping has no ...		0	unit	0
+R-CFG-41	CFG	built	DNS values: mode, servers from dns.upstream; when the dns mapping has no ...		0	unit	1,internal/model/resolve.go
 R-CFG-42	CFG	built	Link values: kind per R-CFG-7; bond mode 802.3ad, miimon 100; bridge stp, ...		0	none	2,internal/ctl/doctor/mtu.go,internal/model/model.go
-R-CFG-43	CFG	built	Monitor and performance values: nflog_group 1, monitor_detail false, nflog_rate 100 (an explicit ...		0	unit	0
+R-CFG-43	CFG	built	Monitor and performance values: nflog_group 1, monitor_detail false, nflog_rate 100 (an explicit ...		0	unit	1,internal/model/resolve.go
 R-CFG-44	CFG	built	The DHCP zones (dhcp_lans) are the zones with dhcp.enabled and dhcp in ...		0	unit	1,internal/model/model.go
 R-CFG-45	CFG	built	Firewall values: lan_to_wan = (value == allow), wan_to_local default [icmp], lan_to_local default ...		0	unit	2,internal/model/model.go,internal/model/resolve.go
 R-CFG-46	CFG	built	gateway.schema.json (JSON Schema 2020-12) is part of this contract for key sets, ...		3,TestExamplesValidate_RCFG46,TestSchemaRefuses_RCFG46,TestExamplesValid_RVAL1	unit	0
 R-CFG-47	CFG	built	A document has a node budget. Loading shall count every node the ...	Q-CFG-7	1,TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget	golden+unit	2,internal/config/expand.go,internal/config/load.go
 R-CFG-48	CFG	built	No anchors, aliases or merge keys. Loading shall refuse the first anchor ...	Q-CFG-7	2,TestParse_RCFG48_AnchorsAliasesAndMergesAreRefused,TestGoldenErrors	golden+unit	3,internal/config/expand.go,internal/config/load.go,internal/ctl/cfgfmtcmd/cfgfmt.go
 R-CFG-49	CFG	built	Every golden_errors case also runs through reference/gateway.schema.json. The validator is the contract; ...	Q-HA-23	1,TestGoldenErrorsSchema_RCFG49	unit	0
-R-CFG-50	CFG	built	wan.shaping (schema 2). wan.shaping: {down, up, overhead, nat, ack_filter} enables CAKE shaping ...	Q-NET-5	3,TestSchemaV2_RCFG50_WanShaping,TestSchemaFragment_RCFG50,TestDecode_RNET12_DefaultsAndArgs	unit	0
+R-CFG-50	CFG	built	wan.shaping (schema 2). wan.shaping: {down, up, overhead, nat, ack_filter} enables CAKE shaping ...	Q-NET-5	3,TestSchemaV2_RCFG50_WanShaping,TestSchemaFragment_RCFG50,TestDecode_RNET12_DefaultsAndArgs	unit	1,internal/validate/shaping.go
 R-CFG-51	CFG	built	A differential fuzz: validate accepts, so the schema accepts. For a document ...		0	unit	0
-R-CFG-52	CFG	built	lan[].dhcp.relay_subnets (schema 2 only) is a non-empty list of mappings, one per ...	Q-DHCP-2,Q-DHCP-5	3,TestRelay_RVAL442_Section,TestRelay_RDHCP10_KeaSubnets,TestRelay_RDHCP10_Golden	unit	0
-R-CFG-53	CFG	built	lan[].remote_networks (schema 2 only) is a non-empty list of canonical IPv4 networks ...	Q-FW-13	2,TestRemoteNetworks_RVAL443_Section,TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed	unit	0
+R-CFG-52	CFG	built	lan[].dhcp.relay_subnets (schema 2 only) is a non-empty list of mappings, one per ...	Q-DHCP-2,Q-DHCP-5	3,TestRelay_RVAL442_Section,TestRelay_RDHCP10_KeaSubnets,TestRelay_RDHCP10_Golden	unit	1,internal/validate/relay.go
+R-CFG-53	CFG	built	lan[].remote_networks (schema 2 only) is a non-empty list of canonical IPv4 networks ...	Q-FW-13	2,TestRemoteNetworks_RVAL443_Section,TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed	unit	1,internal/validate/remote.go
 R-CFG-54	CFG	built	ha.vip.zones (schema 2): a mapping from the name of a LAN zone ...	Q-HA-30	1,TestHAZones_RCFG54_ParsedIntoTheModel	unit	3,internal/model/model.go,internal/model/resolve.go,internal/validate/hazones.go
 R-CFG-55	CFG	built	Every tool that writes a new gateway.yml shall write schema_version: 2, for ...		2,TestSetup_RCFG55_EveryFileIsSchema2,TestAdopt_RCFG55_DraftIsSchema2	unit	2,internal/ctl/host/discover.go,internal/ctl/setup/setup.go
 R-CFG-56	CFG	built, gap	dmzctl fmt [FILE] [--write] [--check]. It rewrites a gateway.yml into the standard ...	Q-CFG-10	8,TestFormat_RCFG56_Cases,TestFormat_RCFG56_RefusesWhatItCannotRead,TestFormat_RCFG56_ExamplesKeepTheirMeaning	unit	2,internal/cfgfmt/cfgfmt.go,internal/ctl/cfgfmtcmd/cfgfmt.go
