@@ -98,3 +98,23 @@ func TestFeatures_RWEB67_APageShowsOnlyItsKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestFeatures_RWEB69_ModePickerOpensTheFormOnThatStyle: the HA page offers the four modes, Split-HA refused as not built; a mode opens the device form on its
+// style.
+func TestFeatures_RWEB69_ModePickerOpensTheFormOnThatStyle(t *testing.T) {
+	f := newEnforced(t)
+	f.deviceDone()
+	page := f.do(http.MethodGet, "/feature/ha", nil, nil).Body.String()
+	for _, want := range []string{`href="/?topology=standalone"`, `href="/?topology=shared-ha"`, `href="/?topology=vip-ha"`, "Split-HA <small>not built"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the HA page lacks %s", want)
+		}
+	}
+	if !strings.Contains(page, `fmode fmode--on" href="/?topology=standalone"`) {
+		t.Error("the current mode (Standalone) is not marked")
+	}
+	form := f.do(http.MethodGet, "/?topology=shared-ha", nil, nil).Body.String()
+	if !regexp.MustCompile(`value="shared-ha"[^>]*checked`).MatchString(form) {
+		t.Error("the form did not open on the shared-WAN style")
+	}
+}

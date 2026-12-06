@@ -305,7 +305,7 @@ validator's errors, the checks' findings (R-WEB-51), the import's open lines and
 or an open conflict on one of them; **yellow**: on and valid, but a check warns, an import line in it is still *to review* or *for later*, or (Zones on the
 device) a zone has no NIC; **green**: on, valid and nothing open. A validator error that no box owns is shown on the review and colours no box, and so does a check that could not run (no device to ping from).
 
-**R-WEB-69** (built, gap; TestBoxes_RWEB69_HAModeNamesTheBox; Q-WEB-12. **Built:** the box's name from the mode, `DocHAMode`. **Gap:** no mode picker on the page) **HA is a mode.** The HA box is named by its mode: grey **HA** until a mode is chosen, then **Standalone**, **Shared-HA**
+**R-WEB-69** (built; TestBoxes_RWEB69_HAModeNamesTheBox, TestFeatures_RWEB69_ModePickerOpensTheFormOnThatStyle; Q-WEB-12. The box's name comes from the mode (`DocHAMode`, or Standalone once the device step chose no pair); the HA page offers the four modes, each opening the device form on its style (`/?topology=`), Split-HA shown and refused) **HA is a mode.** The HA box is named by its mode: grey **HA** until a mode is chosen, then **Standalone**, **Shared-HA**
 (`ha.wan.shared`), **VIP-HA** (`ha.enabled` without a shared WAN) or **Split-HA** (offered, refused as not built: [SPLIT-HA.md](../dev/SPLIT-HA.md)). A document
 read from an import or a draft names its mode from these keys. Changing the mode changes which boxes apply (VIP is grey in Standalone).
 

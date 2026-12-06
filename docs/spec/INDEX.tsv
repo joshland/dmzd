@@ -875,7 +875,7 @@ R-WEB-65	WEB	built, gap	webbs on the management address. In provisioning mode (R
 R-WEB-66	WEB	planned	The final interface configuration. Before the review (R-WEB-50) of an import, webbs ...	Q-MIG-5	0	none	0
 R-WEB-67	WEB	built, gap	The boxes are the navigation. Every page of a session shows, on ...	Q-WEB-12	4,TestBoxes_RWEB67_OrderAndOwnership,TestFeatures_RWEB67_ColumnOnEveryPageAndAnyFeatureAnyTime,TestFeatures_RWEB67_SaveChangesTheDraftAndTheColour	unit	4,internal/webbs/edit_sections.go,internal/webbs/features.go,internal/webbs/features_page.go,internal/webbs/server.go
 R-WEB-68	WEB	built	Four colours, one pure function. The colour of every box is computed ...	Q-WEB-12	2,TestBoxes_RWEB68_Colours,TestBoxes_RWEB68_EveryExampleIsGreenOrGreyWithoutErrors	unit	3,internal/webbs/checks.go,internal/webbs/features.go,internal/webbs/features_page.go
-R-WEB-69	WEB	built, gap	HA is a mode. The HA box is named by its mode: ...	Q-WEB-12	1,TestBoxes_RWEB69_HAModeNamesTheBox	unit	1,internal/webbs/features.go
+R-WEB-69	WEB	built	HA is a mode. The HA box is named by its mode: ...	Q-WEB-12	2,TestBoxes_RWEB69_HAModeNamesTheBox,TestFeatures_RWEB69_ModePickerOpensTheFormOnThatStyle	unit	3,internal/webbs/features.go,internal/webbs/features_page.go,internal/webbs/server.go
 R-WEB-70	WEB	built, gap	Zones and NICs. On the device a zone is bound to one ...	Q-WEB-12	1,TestBoxes_RWEB68_Colours	unit	1,internal/webbs/features.go
 R-WEB-71	WEB	planned	Secrets by where webbs runs. On the device webbs takes each secret ...	Q-WEB-4,Q-WEB-11,Q-WEB-12	0	none	0
 R-WEB-72	WEB	planned	New editors. Time (time, time.md), IPv6 tunnels (wan.ipv6.tunnel, ipv6.md) and DynDNS (ddns, ...	Q-DNS-13,Q-WEB-12	0	none	0

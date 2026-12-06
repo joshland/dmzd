@@ -633,7 +633,14 @@ func hiddenFrom(p url.Values) []kv {
 }
 
 func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "form", s.formView(nil))
+	v := s.formView(nil)
+	switch t := r.URL.Query().Get("topology"); t { // R-WEB-69: the HA box's mode picker opens the device form on that style
+	case Standalone, VIPHA, SharedHA:
+		if s.pair == nil || s.pair.Link() == nil {
+			v.F.Topology = t
+		}
+	}
+	s.render(w, "form", v)
 }
 
 func defaultForm() Form {

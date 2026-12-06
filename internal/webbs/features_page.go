@@ -151,7 +151,28 @@ func featureKeeps(f Feature) func(string) bool {
 	}
 }
 
+// modeView is one HA mode on the HA box's page (R-WEB-69).
+type modeView struct {
+	Name, Href, Why string
+	Current         bool
+}
+
+// haModes are the four modes: each opens the device form on its style; Split-HA is offered and refused as not built.
+func haModes(current string) []modeView {
+	href := map[string]string{HAStandalone: "/?topology=" + Standalone, HAShared: "/?topology=" + SharedHA, HAVIP: "/?topology=" + VIPHA}
+	var out []modeView
+	for _, m := range HAModes {
+		v := modeView{Name: m, Href: href[m], Current: m == current}
+		if m == HASplit {
+			v.Why = "not built yet: two nodes that each carry their own slice (docs/dev/SPLIT-HA.md)"
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 type featurePage struct {
+	Modes    []modeView // the HA box only
 	Box      Box
 	Sections template.HTML
 	Empty    bool
@@ -161,6 +182,13 @@ type featurePage struct {
 
 func (s *Server) featurePage(f Feature) featurePage {
 	p := featurePage{Box: Box{Feature: f, Name: f.Title, Colour: Grey}}
+	if f.ID == "ha" {
+		mode := HAUnset
+		if in := s.boxInput(); in != nil {
+			mode = in.HAMode
+		}
+		p.Modes = haModes(mode)
+	}
 	for _, b := range s.boxes() {
 		if b.ID == f.ID {
 			p.Box = b
@@ -234,6 +262,8 @@ const featureTmpl = `
 <p class="mut">{{.Box.Reason}}</p>
 {{if .Saved}}<p class="ok">Saved to the draft. Nothing is applied: the review is the way out.</p>{{end}}
 {{range .Notes}}<p class="bad">{{.}}</p>{{end}}
+{{if .Modes}}<h3>Mode</h3><p class="fmodes">{{range .Modes}}{{if .Why}}<span class="fmode fmode--off" title="{{.Why}}">{{.Name}} <small>{{.Why}}</small></span>{{else}}<a class="fmode{{if .Current}} fmode--on{{end}}" href="{{.Href}}">{{.Name}}</a>{{end}} {{end}}</p>
+<p class="mut">A mode opens the device form on that style; the boxes follow when the draft is checked there.</p>{{end}}
 {{if .Box.Items}}<ul class="fitems">{{range .Box.Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Empty}}<p>There is no draft yet. <a href="/">Start with the device</a>, or <a href="/import">import an OPNsense or pfSense config</a>.</p>
 {{else if .Sections}}<form method="post" action="/feature/{{.Box.ID}}">
@@ -265,4 +295,8 @@ const featureCSS = `
 .fbox-dot.fbox--red{border-left-color:var(--dz-alert);color:var(--dz-alert)}
 .fbox-dot.fbox--yellow{border-left-color:var(--dz-signal)}
 body:has(.fbox-col) main{margin-right:236px}
+.fmodes{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.fmode{display:inline-block;padding:var(--space-2) var(--space-3);background:var(--dz-panel);border-radius:var(--radius-0);text-decoration:none;color:var(--dz-ink)}
+.fmode--on{background:var(--dz-ink);color:var(--dz-on-ink)}
+.fmode--off{background:var(--dz-panel-2);color:var(--dz-ink-2)}
 `
