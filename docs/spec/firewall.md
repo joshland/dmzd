@@ -523,3 +523,6 @@ hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in p
   the bound is 10/s burst 10 per source address.
 - The SR-003 examination proposed `-nft -f` in the drop-in; the built drop-in uses `/bin/sh -c 'test ! -e ... || exec nft -f ...'` so a missing file is not a failure
   and a failed load fails the unit.
+
+**R-FW-46** (planned; [Q-NET-9](../decision/Q-NET-9.md), [Q-FW-17](../decision/Q-FW-17.md)) **An endpoint is an address name.** In the shared `dmzd.yml`, `address: endpoint.<name>` in a `firewall.ports` entry (the entry shape of Q-FW-17, not built) and `listen: endpoint.<name>` in a service that binds an address are symbolic, like `address: wan.vip`; each node resolves them from its own `node.yml` endpoint of that name (R-NET-14). An entry offers local services only (`to: local`); a forward to or from an endpoint is refused. A document that names an endpoint the node's `node.yml` does not define is a validation error on that node. Ports are offered on every address of the endpoint (both families) unless the entry names one.
+

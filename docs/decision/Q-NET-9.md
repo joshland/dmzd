@@ -124,5 +124,5 @@ firewall:
 ## Actions
 
 - [x] Owner answers (2026-12-03).
-- [ ] Spec: the `endpoint` key in node.yml (net.md), the address name in firewall.md, `listen:` in the services that bind; the hold's admission (R-FW-42).
+- [x] Spec: the `endpoint` key in node.yml (net.md), the address name in firewall.md, `listen:` in the services that bind; the hold's admission (R-FW-42). (2026-12-06: R-NET-14 and R-FW-46, planned)
 - [ ] Use cases as snippets (docs/snippets) with a validated example each: OOB ssh, metrics scrape, DHCP relay target.
