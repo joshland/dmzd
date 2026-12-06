@@ -325,7 +325,7 @@ func TestRun_RCLI36_SignalsReadyAndRebind(t *testing.T) {
 
 func waitFor(t *testing.T, what string, f func() bool) {
 	t.Helper()
-	for i := 0; i < 500; i++ {
+	for i := 0; i < 1500; i++ { // 15 s: the guard works in whole ticks of real time, and a loaded -race runner stretches them (CI 1268)
 		if f() {
 			return
 		}
