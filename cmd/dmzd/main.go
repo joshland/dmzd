@@ -213,7 +213,7 @@ func cmdServe(args []string, stderr *os.File) int {
 		func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) })
 	audit := &api.Audit{Path: *auditFile}
 	_ = os.MkdirAll(filepath.Dir(*auditFile), 0o750)
-	go svc.SyncKeysAtStart(context.Background()) // Q-HA-8: a backup takes the primary's tunnel keys when its API starts (silent on every other node)
+	go svc.RunKeyPulls(context.Background(), api.SleepCtx) // Q-HA-8, Q-HA-45: a backup takes the primary's tunnel keys at its start and retries a failed pull (silent on every other node)
 	// R-CLI-58: the emergency listener. A listener left behind by a crashed daemon is removed now; the manager ends an expired one and restores its rule
 	// after an apply (a tick every 5 s). Its token file lives in /run/dmz and holds only the hash (R-SEC-45).
 	runDir := filepath.Join(os.Getenv("DMZ_ROOT"), paths.RunDir)

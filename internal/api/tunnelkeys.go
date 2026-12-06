@@ -249,12 +249,72 @@ func (s *Service) NotifyPeerKeys(ctx context.Context) {
 	_ = pc.Do(cctx, "POST", "/v1/keys/sync", map[string]any{}, nil)
 }
 
-// SyncKeysAtStart is the backup's pull when its API starts; silent when there is nothing to do (not HA, the primary, no peer).
-func (s *Service) SyncKeysAtStart(ctx context.Context) {
-	if m, err := loadModel(s.ConfigPath); err != nil || m.Ha == nil || m.Ha.IsPrimary() {
+// The backup's retry of a failed key pull (Q-HA-45: the owner lifted R-HA-21's "no timer"): 30 s after a failure, doubling up to 10 min.
+const (
+	keyRetryMin = 30 * time.Second
+	keyRetryMax = 10 * time.Minute
+)
+
+// isBackup reports an HA node that is not the primary: the only node that pulls tunnel keys.
+func (s *Service) isBackup() bool {
+	m, err := loadModel(s.ConfigPath)
+	return err == nil && m.Ha != nil && !m.Ha.IsPrimary()
+}
+
+// RunKeyPulls is the backup's key pull for as long as its API runs (R-HA-21, Q-HA-45): one pull at the start, then, while the last key pull on record
+// failed (at the start, after a primary's notice or on request), another after keyRetryMin, doubling up to keyRetryMax, until one succeeds. While the
+// last pull succeeded it only re-reads the record every keyRetryMax and never calls the peer. sleep waits and reports false when the loop must end.
+// Silent and immediate on every node that is not the backup.
+func (s *Service) RunKeyPulls(ctx context.Context, sleep func(context.Context, time.Duration) bool) {
+	if !s.isBackup() {
 		return
 	}
 	_, _ = s.PullTunnelKeys(ctx)
+	wait := keyRetryMin
+	for {
+		res, _ := ReadSyncResults(s.Root)
+		r, ok := res["keys"]
+		failed := ok && !r.OK
+		d := keyRetryMax
+		if failed {
+			d = wait
+		}
+		if !sleep(ctx, d) {
+			return
+		}
+		if !failed {
+			wait = keyRetryMin
+			continue
+		}
+		if !s.isBackup() { // the role changed under the loop
+			return
+		}
+		_, _ = s.PullTunnelKeys(ctx)
+		wait = min(wait*2, keyRetryMax)
+	}
 }
 
-// (SyncKeysAtStart and NotifyPeerKeys keep quiet on a node that is switched off: the refusal is already the answer.)
+// SleepCtx waits d, or until ctx ends (false).
+func SleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// MissingTunnelKeys names the configured tunnels that have no private key on this node (Q-HA-45: what makes a failed key pull a defect).
+func MissingTunnelKeys(root string, m *model.Model) []string {
+	var out []string
+	for _, t := range m.Tunnels() {
+		if _, err := os.Stat(paths.RP(root, t.KeyDir()+"/private.key")); err != nil {
+			out = append(out, t.Name)
+		}
+	}
+	return out
+}
+
+// (RunKeyPulls and NotifyPeerKeys keep quiet on a node that is switched off: the refusal is already the answer.)

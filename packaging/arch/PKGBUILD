@@ -11,7 +11,7 @@
 
 pkgbase=dmzd
 pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-all dmzd-admin dmzd-prometheus terraform-provider-dmz)
-pkgver=2.1.19
+pkgver=2.1.20
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
 arch=(x86_64 aarch64)

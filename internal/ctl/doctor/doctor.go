@@ -780,9 +780,23 @@ func checkPeerDrift(env Env) []Finding {
 	if !hold.Off {
 		res, _ := api.ReadSyncResults(env.Root)
 		for _, kind := range []string{"push", "keys"} {
-			if r, ok := res[kind]; ok && !r.OK {
-				out = append(out, Finding{Check: "ha.sync " + kind, Level: Defect, Alert: "AL-HA-16", Text: r.Error})
+			r, ok := res[kind]
+			if !ok || r.OK {
+				continue
 			}
+			if kind == "keys" { // Q-HA-45: the doctor judges the present; a failed key pull is a defect only while a configured tunnel has no key here
+				if m, err := status.LoadModel(env.ConfigPath); err == nil {
+					if miss := api.MissingTunnelKeys(env.Root, m); len(miss) == 0 {
+						out = append(out, Finding{Check: "ha.sync keys", Level: Warn, Text: "the last key pull failed at " + r.At.UTC().Format("2006-01-02 15:04:05 UTC") +
+							" (" + r.Error + "); every tunnel has its key on this node, so nothing is missing. The backup retries the pull until one succeeds."})
+						continue
+					} else {
+						out = append(out, Finding{Check: "ha.sync keys", Level: Defect, Alert: "AL-HA-16", Text: r.Error + " Missing here: " + strings.Join(miss, ", ") + "."})
+						continue
+					}
+				}
+			}
+			out = append(out, Finding{Check: "ha.sync " + kind, Level: Defect, Alert: "AL-HA-16", Text: r.Error})
 		}
 	}
 	return out

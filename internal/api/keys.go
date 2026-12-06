@@ -121,6 +121,9 @@ func (s *Service) syncRule() alerts.Rule {
 		var fails []alerts.SyncFail
 		for _, k := range []string{"push", "keys"} {
 			if r, ok := res[k]; ok && !r.OK {
+				if k == "keys" && len(MissingTunnelKeys(s.Root, m)) == 0 { // Q-HA-45: a failed key pull is a defect only while a key is missing
+					continue
+				}
 				fails = append(fails, alerts.SyncFail{Kind: k, Cause: r.Cause, Message: r.Error})
 			}
 		}

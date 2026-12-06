@@ -1,6 +1,6 @@
 # report-100: one failed tunnel-key pull on the backup stays a doctor defect (AL-HA-16) although the node holds every tunnel's key
 
-- **Status:** open, waiting for the decision Q-HA-45 (when a stale key-pull failure stops being a defect)
+- **Status:** fixed in 2.1.20 (Q-HA-45: AL-HA-16 for keys and the doctor's defect only while a key is missing; a failed pull retries with backoff); rig check pending
 - **Found:** 2026-12-05, rig run 1260 (rig-failover-suite, phases F and G on the mesh), 2.1.16
 - **Area:** HA peer sync (`internal/api/tunnelkeys.go` PullTunnelKeys, `RecordSync("keys")`), doctor row `ha.sync keys` (`internal/ctl/doctor/doctor.go`)
 - **Requirements:** AL-HA-16, the peer-sync contract (section 4, the key pull), Q-HA-12 (a clear message for a sync failure)

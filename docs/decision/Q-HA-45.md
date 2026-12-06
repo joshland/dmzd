@@ -1,9 +1,9 @@
 ---
 id: Q-HA-45
 title: "A failed tunnel-key pull stays a doctor defect after the backup holds every key: when does AL-HA-16 for keys clear?"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-05
 decider: owner
 blocks: []
 spec: [ha.md R-HA-21, alerts.md R-ALERT-5, doctor.md R-DOC-12]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-45: A failed tunnel-key pull stays a doctor defect after the backup holds every key: when does AL-HA-16 for keys clear?
 
-Decision: Not decided.
+Decision: B, and R-HA-21's no-timer rule is lifted: the doctor judges the present, and a failed key pull retries with backoff until it succeeds.
 
 ## Question
 
@@ -42,10 +42,16 @@ already allows on request, which is A. D adds a timer the spec ruled out.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-05), verbatim: "q-ha-45: let's re-evaluate the "no timer"  what is that rule and what does it govern?" and then "q-ha-45: lift the no timer.  Timers should be used when appropriate.  In this case, option B is probably the correct option."
+
+The "no timer" was an implementation choice of 2026-11-08 (Q-HA-8's "Implementation choices ... open to the owner's change"), never an owner decision; it governed only the backup's tunnel-key pull. Now:
+
+- **B:** `ha.sync keys` in the doctor, and AL-HA-16 for keys in the engine, are a defect only while a configured tunnel has no private key on this node; otherwise the failure is a warning with its time.
+- **The timer:** while the last key pull on record failed, the backup retries it after 30 s, doubling up to 10 minutes, until one succeeds; while it succeeded nothing calls the peer.
 
 ## Actions
 
-- [ ] Spec: R-HA-21 and R-ALERT-5 (and R-DOC-12) say when the keys row is a defect and what the doctor may trigger.
-- [ ] Code with tests first: the doctor row and, for A or C, the pull on request.
-- [ ] Close report-100 with the commit.
+- [x] Spec: R-HA-21 (the retry), R-ALERT-5 and the alert catalogue (when it is a defect), the peer-sync contract.
+- [x] Code with tests first: `RunKeyPulls` (the start pull and the retry), `MissingTunnelKeys`, the engine's filter, the doctor row (2.1.20).
+- [x] report-100 closed with the commit.
+- [ ] Rig: a backup started while the primary is away takes the keys once the primary answers, and its doctor turns green.
