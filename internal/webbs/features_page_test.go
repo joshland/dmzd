@@ -151,3 +151,21 @@ func TestFeatures_RWEB72_TurnOnAddsAStartingSection(t *testing.T) {
 		})
 	}
 }
+
+// TestFeatures_RWEB67_ReviewRefusesWhileABoxIsRed: the review's ending names a red box and saves nothing; DynDNS turned on and left empty is red.
+func TestFeatures_RWEB67_ReviewRefusesWhileABoxIsRed(t *testing.T) {
+	f := newFlow(t, 5)
+	f.login("testcode")
+	f.deviceDone()
+	f.s.edit.YAML = f.s.device
+	if rec := f.do(http.MethodPost, "/feature/ddns/on", url.Values{}, nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("turn on: %d", rec.Code)
+	}
+	rec := f.do(http.MethodPost, "/review/save", url.Values{"ending": {"draft"}}, nil)
+	if !strings.Contains(rec.Body.String(), "the DynDNS box is red") {
+		t.Fatalf("the ending was not refused for the red box: %d\n%s", rec.Code, text(rec.Body.String()))
+	}
+	if f.s.savedOK {
+		t.Error("a draft was written")
+	}
+}

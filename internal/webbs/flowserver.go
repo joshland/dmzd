@@ -677,6 +677,11 @@ func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
 			p.Messages = append(p.Messages, "Not valid yet: "+f.Name+" has problems (listed below); nothing was saved.")
 		}
 	}
+	for _, b := range s.boxes() { // R-WEB-67: the review is the single exit and refuses while any box is red
+		if b.Colour == Red {
+			p.Messages = append(p.Messages, "Not ready: the "+b.Name+" box is red ("+b.Reason+"); open it on the right.")
+		}
+	}
 	for _, f := range Blocking(p.Checks.All, s.flow.Overridden) { // R-WEB-51: a refusing check blocks the ending unless it is overridden
 		p.Messages = append(p.Messages, "Refused ("+f.Kind+"): "+f.Text()+" Tick the override "+f.Kind+" to go on anyway.")
 	}
