@@ -26,6 +26,10 @@ const (
 // restoreWait is the pause before the retry of the live restore (a network manager that has just started may still be touching the links).
 var restoreWait = 3 * time.Second
 
+// settleWait is the pause before the second look of a verification that passed (report-106): `networkctl reload` returns before networkd has
+// reconfigured the links, and its reconfigure can remove the route the live restore has just put back (rig 1b run 1299: verified, then no default).
+var settleWait = 3 * time.Second
+
 // SnapAddr is one saved static address of a physical NIC.
 type SnapAddr struct {
 	Dev    string `json:"dev"`
@@ -173,6 +177,15 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 	miss = append(miss, sm...)
 	if rb.Err != nil {
 		miss = append(miss, "the rollback script ended with an error: "+rb.Err.Error())
+	}
+	if len(miss) == 0 {
+		// report-106, R-CLI-52 F2: look again once the network manager has had time to finish; what it took away goes to the retry below
+		if settleWait > 0 {
+			time.Sleep(settleWait)
+		}
+		miss = missingNow(c, s)
+		sm, repair = sshMissing(c)
+		miss = append(miss, sm...)
 	}
 	var lr cli.Result
 	if len(miss) > 0 {

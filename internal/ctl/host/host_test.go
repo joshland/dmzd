@@ -95,7 +95,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	killWait, dnsRetryWait, restoreWait = 0, 0, 0 // the pauses of the port 53 check and of the TERM wait
+	killWait, dnsRetryWait, restoreWait, settleWait = 0, 0, 0, 0 // the pauses of the port 53 check and of the TERM wait
 	root := t.TempDir()
 	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": filepath.Join(root, "etc/dmz/gateway.yml"), InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
 	e.run.On(`^ip -j addr show`, apply.Result{Stdout: twoNics})
