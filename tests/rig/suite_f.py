@@ -216,9 +216,24 @@ def rule_bytes():
             if "counter" in e and e["counter"].get("name", "").startswith("tun_")}
 
 
+LEAKS = ("nat_leak", "tunnel_leak")
+
+
+def leak_packets():
+    """{counter: packets} of the drop counters that catch an unNATed LAN packet (R-NAT-8) and a tunnel network sent to the WAN (R-FW-45)."""
+    rc, out = L.sh("nft -j list counters", timeout=60)
+    try:
+        doc = json.loads(out)
+    except ValueError:
+        return {}
+    return {e["counter"]["name"]: e["counter"].get("packets", 0) for e in doc.get("nftables", [])
+            if "counter" in e and e["counter"].get("name") in LEAKS}
+
+
 def f_acct_before(ctx):
     if ctx.node in MS.DUTS:
         ctx.data["acct"] = rule_bytes()
+        ctx.data["leaks"] = leak_packets()
 
 
 def f_acct_after(ctx):
@@ -229,6 +244,10 @@ def f_acct_after(ctx):
     after = rule_bytes()
     moved = sum(max(0, after.get(k, 0) - before.get(k, 0)) for k in after)
     ctx.data["acct_moved"] = moved
+    lb, la = ctx.data.get("leaks", {}), leak_packets()     # report-99 step 3: what the drops caught across the failovers (information)
+    caught = {k: la.get(k, 0) - lb.get(k, 0) for k in LEAKS if k in la}
+    t.rec(f"{ctx.phase}.leaks.{n}", "PASS", f"{n}: dropped during the traffic test and failovers: " +
+          (", ".join(f"{k} {v} packets" for k, v in caught.items()) or "no leak counters loaded"))
     if n == "hostc":   # the rig-2 site carries the traffic whichever way the rig-1 and sa pairs fail over: its tunnel counters must have counted it
         t.rec(f"{ctx.phase}.acct", "PASS" if moved > 0 else "FAIL",
               f"hostc's tunnel counters counted {moved / 1e6:.1f} MB during the traffic test (dmz_nft_counter_bytes_total, name tun_*)")
