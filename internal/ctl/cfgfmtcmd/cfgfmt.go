@@ -28,6 +28,7 @@ func Spec() *cli.Spec {
 		Run: run}
 }
 
+// R-CLI-98, R-CFG-56
 func run(c *cli.Ctx, a *cli.Args) int {
 	in := a.Str("file")
 	if in == "" {

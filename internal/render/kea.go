@@ -98,7 +98,7 @@ func keaOptionData(m *model.Model, l *model.Lan, router netip.Addr, relay *model
 	if domain != nil && *domain != "" {
 		options = append(options, jobj{{"name", "domain-name"}, {"data", *domain}})
 	}
-	// R-DHCP-5 (4), R-TIME-7, R-TIME-8: option 42 is the admin's own list when given (always honoured), else the service address while this zone is served
+	// R-DHCP-5 (4), R-TIME-7, R-TIME-8, R-TIME-9: option 42 is the admin's own list when given (always honoured), else the service address while this zone is served
 	// NTP; never the firewall's address for a zone the firewall does not serve.
 	var ntp []string
 	list := d.NtpServers

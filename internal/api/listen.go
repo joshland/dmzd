@@ -74,6 +74,7 @@ func CheckListenNotWAN(ip net.IP, wan []netip.Addr) error {
 }
 
 // EnsureCert returns a TLS certificate for ip: the one at certPath/keyPath, or a new self-signed ECDSA P-256 certificate written there (mode 0600 for the key).
+// R-WEB-11, R-API-3
 func EnsureCert(certPath, keyPath string, ip net.IP) (tls.Certificate, error) {
 	if c, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
 		return c, nil

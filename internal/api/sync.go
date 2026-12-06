@@ -39,6 +39,7 @@ var SharedSections = []string{"firewall", "vpn", "dns", "monitor", "performance"
 
 // PeerClient talks to the peer's API. The peer's certificate is accepted when it chains to the pair CA (CA) and names the address dialled, else when
 // its leaf is the pinned one (R-API-21, the peer-sync contract section 2).
+// R-API-5: the peer only with a certificate the pair CA issued for the address dialled, or the pin
 type PeerClient struct {
 	BaseURL    string
 	Token      string

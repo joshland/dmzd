@@ -72,6 +72,7 @@ func parseBirdBGP(text string) []bgpSession {
 
 // bgp exports the sessions of internal BGP (R-RTG-5): up or not, the neighbor's address and AS, the routes imported and exported, the routes the import filter refused. Only
 // asked when the configuration has BGP (Source.BGP), so a box without it never runs birdc.
+// R-RTG-10: internal BGP is observable
 func (s *Source) bgp(ctx context.Context, add func(string, float64, ...string)) {
 	r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"birdc", "show", "protocols", "all", `"dmzbgp_*"`}})
 	if !r.OK() {

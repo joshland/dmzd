@@ -81,7 +81,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"restart dmz-ha-guard":     {"systemctl", "restart", "dmz-ha-guard.service"},
 		"restart conntrackd":       {"systemctl", "restart", "conntrackd.service"},
 		"restart journald@dmz-dns": {"systemctl", "restart", "systemd-journald@dmz-dns.service"},
-		"restart chrony":           {"systemctl", "restart", "chronyd.service"},
+		"restart chrony":           {"systemctl", "restart", "chronyd.service"}, // R-TIME-14
 	}
 	if argv, ok := simple[name]; ok {
 		if r := e.run(ctx, argv...); !r.OK() {
@@ -114,6 +114,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 				return nil
 			}
 		}
+		// R-BGP-6: reload-or-restart starts a stopped BIRD
 		if r := e.run(ctx, "systemctl", "reload-or-restart", "bird.service"); !r.OK() {
 			return fail("handler %q failed: systemctl reload-or-restart bird.service: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
 		}

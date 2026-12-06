@@ -24,6 +24,7 @@ type KeyTunnel struct {
 const KeyDiffHold = 60 * time.Second
 
 // WGKeyConds returns AL-WG-1 (private key missing), AL-WG-2 (private key mode not 0600) and AL-WG-3 (public key missing) for each tunnel.
+// R-ALERT-6: AL-WG-1 to 3
 func WGKeyConds(ts []KeyTunnel) []Cond {
 	var out []Cond
 	for _, t := range ts {
@@ -47,6 +48,7 @@ func WGKeyConds(ts []KeyTunnel) []Cond {
 // HAKeyConds returns AL-HA-11 for each tunnel of names whose public key differs from the HA peer's, or that the peer does not have. local and peer map
 // tunnel names to the SHA-256 (hex) of the public key. A peer that cannot be asked gives no condition: that is a warning in `dmzctl doctor`, not a
 // difference in the keys.
+// R-ALERT-6: AL-HA-11
 func HAKeyConds(names []string, local, peer map[string]string, peerErr error) []Cond {
 	if peerErr != nil {
 		return nil

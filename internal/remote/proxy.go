@@ -72,7 +72,7 @@ func (b *budget) Read(p []byte) (int, error) {
 }
 
 // RunProxy serves requests from in until EOF, writing responses to out (R-SEC: scope enforced here, never trusting the client).
-func RunProxy(ctx context.Context, cfg ProxyConfig, in io.Reader, out io.Writer) error {
+func RunProxy(ctx context.Context, cfg ProxyConfig, in io.Reader, out io.Writer) error { // R-SEC-34
 	if err := cfg.Validate(); err != nil {
 		return err
 	}

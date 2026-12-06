@@ -287,6 +287,7 @@ func (r *run) checkHAIPv6() {
 	}
 }
 
+// R-BGP-1: the bird: block is required exactly when something uses bird
 func (r *run) checkBird() {
 	bird := r.section("bird", get(r.cfg, "bird"))
 	uses := isStr(r.wanMode, "bird") || isStr(get(r.lan, "mode"), "bird") || r.vpnBird
@@ -472,6 +473,7 @@ func (r *run) checkFirewall() {
 			r.err(p, "must be a mapping")
 			continue
 		}
+		// R-CFG-22: list items have closed key sets
 		r.unknown(p, f, []string{"proto", "port", "to", "to_port", "wan_ip", "from"})
 		r.v2Keys(p, f, "from")
 		_, fromKey := r.natFrom(p, f) // R-NAT-1

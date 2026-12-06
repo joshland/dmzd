@@ -858,6 +858,7 @@ func buildFirewall(m *model.Model) string {
 					inp.add(zone+" tcp dport "+strconv.Itoa(fwAPIPort)+" accept", comment+" dmzd api")
 				}
 			case "dhcp":
+				// R-DHCP-6
 				inp.add(zone+" udp dport 67 accept", comment+" dhcp server")
 			case "dns":
 				inp.add(zone+" meta l4proto { tcp, udp } th dport 53 accept", comment+" dns")

@@ -86,6 +86,7 @@ func linkOverlayInputRules(m *model.Model) []string {
 
 const linkOverlayUnit = "/etc/systemd/system/dmz-ha-overlay-endpoint.service"
 
+// R-OVL-3: a node with no peer still gets the interface
 func renderAdmin(m *model.Model, p *plan.Plan) {
 	if m.V2 { // a v1 document owns nothing here (its goldens list no such globs)
 		p.Own(networkDir+"/*-dmz-wgadm-*.netdev", networkDir+"/*-dmz-wgadm-*.network", networkDir+"/*-dmz-wgha.netdev", networkDir+"/*-dmz-wgha.network")

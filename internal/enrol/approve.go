@@ -424,6 +424,7 @@ func PolicySummary(m *model.Model, p *model.Policy) []string {
 		case m.NatSource() != nil:
 			eg = m.NatSource().String()
 		}
+		// R-CLI-31: the access lines
 		lines = append(lines, fmt.Sprintf("  INTERNET: yes, %s; masqueraded to %s", full, eg))
 	} else {
 		lines = append(lines, "  internet: no")

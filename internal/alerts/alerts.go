@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package alerts is the alert engine (R-ALERT-1 to 7, docs/admin/ALERT-CATALOGUE.md): conditions seen in a metrics snapshot become alerts with an id, a class (defect or problem), a severity
+// Package alerts is the alert engine (R-ALERT-1 to 7; R-ALERT-3: every id raised here has its catalogue row, docs/admin/ALERT-CATALOGUE.md): conditions seen in a metrics snapshot become alerts with an id, a class (defect or problem), a severity
 // and a state. A problem fires after its condition has held for its `for` time and resolves after it has been clear as long (A-4); a defect fires at once and
 // stays until an operator acknowledges it (A-3).
 package alerts

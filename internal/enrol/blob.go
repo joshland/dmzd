@@ -227,6 +227,7 @@ func checkFields(o *jobj, allowed map[string]bool, required []string) error {
 	if len(missing) > 0 {
 		return errors.New("missing field(s): " + strings.Join(missing, ", "))
 	}
+	// R-SEC-32: strict decoding (Q-CLI-3)
 	if v := o.m["v"]; !isInt(v, 1) { // Q-CLI-3: true and 1.0 are not 1 here
 		return fmt.Errorf("unsupported blob version %s", pyRepr(v))
 	}

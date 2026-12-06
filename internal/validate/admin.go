@@ -35,6 +35,7 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 // AdminPaths are the overlay's paths in the order of their interfaces.
 var AdminPaths = []string{"lan", "ha"}
 
+// R-OVL-1
 func checkAdmin(cfg dict) []string {
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }

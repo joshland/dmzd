@@ -24,10 +24,10 @@ R-AI-12	AI	built	The capture package (pure, not yet wired). internal/capture sha
 R-AI-13	AI	built	The capture through the API and dmz-mcp. dmzd shall run R-AI-12's argv ...	Q-AI-2	10,TestCapture_RAI13_ScopeIsNarrow,TestCapture_RAI13_TokenReplicates,TestCapture_RAI13_RunsAnalysesAndAudits	unit	9,internal/api/audit.go,internal/api/auth.go,internal/api/capture.go,internal/api/server.go,internal/api/service.go,internal/mcp/config.go,internal/mcp/rpc.go,internal/mcp/setup.go,internal/mcp/tools.go
 R-ALERT-1	ALERT	built	A *problem* alert shall fire after its condition has held for its ...		2,TestProblemDebounceFiresAndResolves,TestAShortBlipNeverFires	unit	1,internal/alerts/alerts.go
 R-ALERT-2	ALERT	built	A *defect* alert (a bug or a broken invariant) shall fire at ...		1,TestDefectFiresAtOnceAndStaysUntilAcknowledged	unit	1,internal/alerts/alerts.go
-R-ALERT-3	ALERT	built	Every alert id the code raises, AL-<AREA>-<n>, shall have a row in ...		1,TestCatalogue_ListsEveryAlertIdInCode	unit	0
+R-ALERT-3	ALERT	built	Every alert id the code raises, AL-<AREA>-<n>, shall have a row in ...		1,TestCatalogue_ListsEveryAlertIdInCode	unit	1,internal/alerts/alerts.go
 R-ALERT-4	ALERT	built, gap	Firing alerts shall be visible in GET /v1/alerts and in the metric ...		1,TestMetricsAndAlertsEndpoints	unit	1,internal/boothealth/boothealth.go
-R-ALERT-5	ALERT	built	On an HA node the engine shall raise AL-HA-15 (a shared section ...	Q-HA-12	2,TestHADriftConds_QHA12,TestSyncFailConds_QHA12	unit	0
-R-ALERT-6	ALERT	built	The engine shall raise AL-WG-1 to 3 for a tunnel's missing or ...		4,TestWGKeyConds,TestHAKeyConds,TestWGKeyAlertThroughEngine	unit	0
+R-ALERT-5	ALERT	built	On an HA node the engine shall raise AL-HA-15 (a shared section ...	Q-HA-12	2,TestHADriftConds_QHA12,TestSyncFailConds_QHA12	unit	1,internal/alerts/hasync.go
+R-ALERT-6	ALERT	built	The engine shall raise AL-WG-1 to 3 for a tunnel's missing or ...		4,TestWGKeyConds,TestHAKeyConds,TestWGKeyAlertThroughEngine	unit	1,internal/alerts/keys.go
 R-ALERT-7	ALERT	not built	What the alerting design asks for and nothing builds: dmzctl alerts [--all] ...	Q-ALERT-1,Q-LEASE-6	0	none	0
 R-ALERT-8	ALERT	built	The exporter and the engine cover three more things. The HA guard ...		7,TestHAGuard_Metrics,TestChrony_Metrics,TestOSPF_Metrics	rig+unit	1,internal/alerts/rules.go
 R-ALERT-9	ALERT	built, gap	The boot check. Once per boot, the daemon shall wait until systemctl ...	Q-ALERT-2,Q-ALERT-3,Q-LOG-4	9,TestAnalyse_RALERT9_FindingsAndStages,TestAnalyse_RALERT9_StagesFromNetworkdStart,TestAnalyse_RALERT9_RecommendationFollowsTheMachine	rig+unit	4,cmd/dmzd/main.go,internal/api/boot.go,internal/api/service.go,internal/boothealth/boothealth.go
@@ -40,7 +40,7 @@ R-API-1	API	built	dmzd serve shall serve validate, plan, apply, confirm, rollbac
 R-API-2	API	built	A network request shall carry a bearer token with a scope: read ...	Q-AI-2,Q-DNS-6,Q-REMOTE-1	3,TestTokenScopes,TestTokenFileHoldsOnlyHashes,TestCapture_RAI13_ScopeIsNarrow	rig+unit	3,internal/api/auth.go,internal/api/capture.go,internal/ctl/host/tfready.go
 R-API-3	API	built, gap	The network listener shall be off by default and started only by ...	Q-API-3,Q-SEC-6	3,TestCheckListenAddr,TestTLSListenerRoundTrip,TestAuditLine	rig+unit	10,internal/api/emergency.go,internal/api/listen.go,internal/api/netlistener.go,internal/api/overlaylistener.go,internal/api/paircert.go,internal/ctl/hapeer/ca.go,internal/ctl/hapeer/local.go,internal/metrics/metrics.go,internal/pairca/pairca.go,internal/validate/api.go
 R-API-4	API	built	The embedded web UI (/ui/, one page, no build step) shall be ...		1,TestUIIsServedWithoutATokenButTheAPIIsNot	unit	1,internal/api/openapi.go
-R-API-5	API	built	The HA peer shall be reached only with a certificate the pair ...		4,TestPushSharedSections,TestPushRefusedWithoutThePinnedCertificate,TestSyncRefusesAnUnsharedSection	unit	0
+R-API-5	API	built	The HA peer shall be reached only with a certificate the pair ...		4,TestPushSharedSections,TestPushRefusedWithoutThePinnedCertificate,TestSyncRefusesAnUnsharedSection	unit	1,internal/api/sync.go
 R-API-6	API	not built	The API shall offer PUT /v1/config (write the configuration through the plan, ...		0	none	0
 R-API-7	API	built	The web UI shall build its page from data with DOM calls ...		1,TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode	unit	1,internal/api/ui/app.js
 R-API-8	API	built	Reaching the listener from the LAN. The service api in firewall.lan_to_local (or ...	Q-API-1	4,TestAPI_RAPI8_ServiceOpensThePortOnTheLanOnly,TestVal_RAPI8_ApiServiceIsLanOnly,TestListen_RAPI8_RefusesWanAddressAllowsOtherPorts	rig+unit	12,cmd/dmzd/main.go,internal/api/listen.go,internal/ctl/ha/convert.go,internal/ctl/installerdialog/dialog.go,internal/emergency/emergency.go,internal/mcp/setup.go,internal/pairca/pairca.go,internal/ports/ports.go,internal/render/firewall.go,internal/validate/api.go,internal/webbs/bootstrapdoc.go,internal/webbs/draft.go
@@ -119,14 +119,14 @@ R-APPLY-57	APPLY	built, gap	Impact class. The plan (POST /v1/plan, field impact)
 R-APPLY-60	APPLY	built	The shaping handler and its removal. The handler apply shaping (impact flows) ...	Q-NET-5	2,TestShaping_RAPPLY60_HandlerRunsTheScript,TestShaping_RAPPLY60_RemovedKeyRemovesTheShaper	rig+unit	1,internal/apply/handlers.go
 R-APPLY-61	APPLY	built	networkd can read the overlay keys, after every apply. systemd-networkd runs as ...		3,TestNetworkdKeys_RAPPLY61_ApplyCorrectsAccessEveryTime,TestNetworkdKeys_RAPPLY61_NoOwnerWithoutTheGroup,TestSecretDirs_RSEC41_HADirTraversableByNetworkd	unit	1,internal/apply/component.go
 R-APPLY-62	APPLY	built, gap	The shared WAN's keys on the standby. The per-interface sysctl keys of ...	Q-CFG-4	1,TestSysctlLater_RAPPLY62_SharedWanStandbyCheckAgreesWithApply	unit	1,internal/apply/sysctl.go
-R-BGP-1	BGP	built	BIRD is in use when wan.mode: bird, the (single) LAN has mode: ...		0	unit	0
+R-BGP-1	BGP	built	BIRD is in use when wan.mode: bird, the (single) LAN has mode: ...		0	unit	1,internal/validate/cross.go
 R-BGP-2	BGP	built	When the model has a bird: block the plan shall have package ...	Q-RTG-6	2,TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped,TestBird_RBGP2_OperatorsBirdIsLeftAlone	unit	2,internal/apply/component.go,internal/apply/engine.go
 R-BGP-3	BGP	built	The include is validated with bird -p -c only when it holds ...		1,TestBirdInclude_RBGP3_ValidatedOnlyWithAProtocol	unit	1,internal/render/bird.go
-R-BGP-4	BGP	built	/etc/bird/dmz-example.conf (0644, no notify) shall be a starting point dmzd never uses: ...		0	unit	0
-R-BGP-5	BGP	built	BIRD reads /etc/bird.conf. When bird.config_file is not /etc/bird.conf and the file bird.config_file ...		0	none	0
-R-BGP-6	BGP	built	The handler reload bird runs systemctl reload-or-restart bird (it starts a stopped ...		0	none	0
+R-BGP-4	BGP	built	/etc/bird/dmz-example.conf (0644, no notify) shall be a starting point dmzd never uses: ...		0	unit	1,internal/render/bird.go
+R-BGP-5	BGP	built	BIRD reads /etc/bird.conf. When bird.config_file is not /etc/bird.conf and the file bird.config_file ...		0	none	1,internal/apply/component.go
+R-BGP-6	BGP	built	The handler reload bird runs systemctl reload-or-restart bird (it starts a stopped ...		0	none	1,internal/apply/handlers.go
 R-BGP-7	BGP	built	With wan.mode: bird, lan.mode: bird or any routing: bird peer, net.ipv4.conf.{all,default}.rp_filter shall ...		0	unit	1,internal/sysctl/catalogue.go
-R-BGP-8	BGP	built, gap	With HA and BIRD in use the plan shall add: - /usr/lib/dmz/ha/bird-gate.sh ...		0	unit	0
+R-BGP-8	BGP	built, gap	With HA and BIRD in use the plan shall add: - /usr/lib/dmz/ha/bird-gate.sh ...		0	unit	1,internal/render/bird.go
 R-BGP-9	BGP	built, gap	HA with wan.mode: bird: each node keeps its own static WAN address, ...		1,TestBird_RBGP9_HAWithABirdWAN	unit	1,internal/ctl/ha/convert.go
 R-BGP-10	BGP	not built	BGP and OSPFv3 over IPv6 for mode: bird zones and site peers, ...	Q-FEAT-5	0	none	0
 R-CFG-1	CFG	built	The configuration shall be read from /etc/dmz/gateway.yml. The environment variable DMZ_CONFIG, when ...	Q-CFG-5	0	rig+unit	1,internal/config/load.go
@@ -150,20 +150,20 @@ R-CFG-18	CFG	built	ha.vip (10): lan (CIDR4, same network and prefix as lan.addre
 R-CFG-19	CFG	built	ha.wan and ha.takeback (11):		0	unit	1,internal/validate/validate.go
 R-CFG-20	CFG	built	bird (09): router_id (IP4; required), config_file (absolute path; required), local_asn (integer 1-4294967295; ...		0	none	1,internal/validate/validate.go
 R-CFG-21	CFG	built	firewall (04):		0	none	1,internal/validate/validate.go
-R-CFG-22	CFG	built	List items (all closed key sets):		0	none	0
+R-CFG-22	CFG	built	List items (all closed key sets):		0	none	1,internal/validate/cross.go
 R-CFG-23	CFG	built	monitor (14): nflog_group (integer 0-65535; default 1), detail (boolean; default false), nflog_rate ...		0	unit	1,internal/validate/validate.go
 R-CFG-24	CFG	built	performance (03, 04): flowtable (boolean; default false; refused with HA), rule_counters (boolean; ...		0	unit	1,internal/validate/validate.go
 R-CFG-25	CFG	built	vpn maps a namespace name to a namespace (08). The name matches ...		0	unit	1,internal/validate/vpn.go
 R-CFG-26	CFG	built	Peer keys: name (HOSTNAME, unique box-wide; required), public_key (44-character base64 that decodes ...		0	none	1,internal/validate/vpn.go
 R-CFG-27	CFG	built	Policy keys: default (allow deny; default deny), rules (list; default []), inbound ...		0	unit	1,internal/validate/vpn.go
-R-CFG-28	CFG	built	dns (06):		0	unit	0
+R-CFG-28	CFG	built	dns (06):		0	unit	1,internal/validate/dns.go
 R-CFG-29	CFG	built	Interface and zone names:		0	rig	2,internal/model/model.go,internal/model/resolve.go
 R-CFG-30	CFG	built	MAC normalisation (norm_mac): str(v), strip surrounding whitespace, lower-case, replace every - with ...		0	none	1,internal/validate/export.go
 R-CFG-31	CFG	built	Address parsing (each strips surrounding whitespace of str(v); Python ipaddress semantics, for ...		0	none	1,internal/validate/parse.go
 R-CFG-32	CFG	built	Endpoint parsing (parse_endpoint): split str(v) at the last : into host and ...		0	unit	1,internal/validate/parse.go
 R-CFG-33	CFG	built	A port list (ports) is a non-empty list of integers 1-65535 (not ...		0	none	1,internal/model/model.go
 R-CFG-34	CFG	built	Retention strings (RETAIN) are hours: <n>d is n x 24, <n>h is ...		0	unit	1,internal/model/model.go
-R-CFG-35	CFG	built	DNS names in dns.overrides (name, zone): str(v), trailing dots removed, lower-cased, then ...		0	unit	0
+R-CFG-35	CFG	built	DNS names in dns.overrides (name, zone): str(v), trailing dots removed, lower-cased, then ...		0	unit	1,internal/validate/dns.go
 R-CFG-36	CFG	built	LAN values:		0	unit	1,internal/model/resolve.go
 R-CFG-37	CFG	built	WAN values: dhcp = (address == "dhcp"), then addr is none; wan_addresses ...		0	none	1,internal/model/model.go
 R-CFG-38	CFG	built	Shared WAN defaults (SharedWan): mac = ha.wan.mac normalised, else 02:dd:7a:00:<vrid>:01 with vrid ...		0	unit	1,internal/model/model.go
@@ -205,7 +205,7 @@ R-CLI-11	CLI	built	Kea journal (journalctl -u kea-dhcp4 -o short-iso), first mat
 R-CLI-12	CLI	built	WireGuard dumps, tab-separated: - wg show <if> dump (vpn status): line 1 ...		0	unit	2,internal/ctl/status/status.go,internal/ctl/vpn/status.go
 R-CLI-13	CLI	built	nft -j list table inet dmz: every rule object that has a ...		0	unit	2,internal/ctl/fw/counters.go,internal/ctl/monitor/monitor.go
 R-CLI-14	CLI	built	Other inputs: ip -j addr (links and IPv4 addr_info), systemctl is-active <units...> ...		0	unit	2,internal/ctl/conn/conn.go,internal/ctl/conn/parse.go
-R-CLI-15	CLI	built	dmzctl [-c FILE] validate [FILE]: validates FILE (default: the config). Errors: stderr ...		0	unit	0
+R-CLI-15	CLI	built	dmzctl [-c FILE] validate [FILE]: validates FILE (default: the config). Errors: stderr ...		0	unit	1,internal/cli/core.go
 R-CLI-16	CLI	built	dmzctl apply [--check] [--tags T] [--force-network] [--confirm-now] [--window MIN] goes through the ...	Q-APPLY-10	1,TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon	unit	1,internal/cli/core.go
 R-CLI-17	CLI	built	dmzctl setup [ARGS...] runs dmz-setup (13.12) in-process with ARGS. Options for dmz-setup ...		0	unit	1,internal/ctl/setup/setup.go
 R-CLI-18	CLI	built	One screen, stdout, exit 0 always. An invalid config does not fail ...	Q-CLI-10	0	unit	1,internal/ctl/status/status.go
@@ -221,7 +221,7 @@ R-CLI-27	CLI	built	ipv6 tunnel status|update [--if-changed]: behaviour and outpu
 R-CLI-28	CLI	built	Inspection:	Q-CLI-11	0	unit	3,internal/ctl/vpn/access.go,internal/ctl/vpn/status.go,internal/ctl/vpn/vpn.go
 R-CLI-29	CLI	built	vpn map text format (box-drawing characters U+2514, U+2500, U+251C, U+2502, arrow U+2192; ...		0	none	1,internal/ctl/vpn/access.go
 R-CLI-30	CLI	built	Enrolment (store and rules: 08 R-ENR-7, R-ENR-8):	Q-CLI-8	0	unit	1,internal/ctl/vpn/request.go
-R-CLI-31	CLI	built	Access lines (approve, client show, site show): default: <allow|deny> <i>. <rule label> ...		0	none	0
+R-CLI-31	CLI	built	Access lines (approve, client show, site show): default: <allow|deny> <i>. <rule label> ...		0	none	1,internal/enrol/approve.go
 R-CLI-32	CLI	built	Clients, sites, policy, keys, init:		0	unit	5,internal/ctl/vpn/client.go,internal/ctl/vpn/init.go,internal/ctl/vpn/key.go,internal/ctl/vpn/policy.go,internal/ctl/vpn/site.go
 R-CLI-33	CLI	built	vpn site show NAME --remote:		0	unit	1,internal/ctl/vpn/site.go
 R-CLI-34	CLI	built	policy set: no option: nothing to change (see --help). A rule text ...		0	unit	2,internal/ctl/vpn/policy.go,internal/ctl/vpn/vpn.go
@@ -286,21 +286,21 @@ R-CLI-94	CLI	built	dmzctl change zone add. dmzctl change zone add NAME --address
 R-CLI-95	CLI	built	The positional forward. dmzctl change forward add PROTO/PORT HOST[:PORT] [--wan-ip IP] and ...	Q-CLI-19	2,TestForwardPositional_RCLI95,TestParseForwardSpec_RCLI95	unit	2,internal/ctl/change/forward.go,internal/ctl/fw/forwardpos.go
 R-CLI-96	CLI	built	dmzctl change --stage: the draft. dmzctl change FILE --stage shall validate FILE ...	Q-CLI-19	1,TestStage_RCLI96_DraftThenApply	unit	1,internal/ctl/change/change.go
 R-CLI-97	CLI	built, gap	The shared-ha login message. On a node whose model has ha.wan.shared, with ...	Q-LEASE-8	1,TestHABlock_RCLI97_RoleFailoverAndEmergencyCommands	unit	2,internal/ctl/helpcmd/hablock.go,internal/ctl/helpcmd/helpcmd.go
-R-CLI-98	CLI	built	dmzctl fmt [FILE] [--write|-w] [--check] (root need: config, R-CLI-89): see R-CFG-56 for ...	Q-CFG-10	1,TestFmtCmd_RCFG56_ShowsAndDoesNotWrite	unit	0
+R-CLI-98	CLI	built	dmzctl fmt [FILE] [--write|-w] [--check] (root need: config, R-CLI-89): see R-CFG-56 for ...	Q-CFG-10	1,TestFmtCmd_RCFG56_ShowsAndDoesNotWrite	unit	1,internal/ctl/cfgfmtcmd/cfgfmt.go
 R-CLI-99	CLI	built	dmzctl ports [--address A] [--interface I] [--json] (root need: config, R-CLI-89) prints ...	Q-FW-17	1,TestList_RFW44_PerAddress	unit	1,internal/ctl/portscmd/ports.go
 R-CLI-100	CLI	built, gap	A diagnostic window for tests. dmzctl diag --since TIME [--until TIME] adds ...		5,TestPath_RCLI100_StandardDirectoriesAreAppended,TestDiag_RCLI100_WindowCollectsTheJournal,TestDiag_RCLI100_StartStop	unit	2,cmd/dmzctl/path.go,internal/ctl/diag/diag.go
 R-CLI-101	CLI	built, gap	The takeover writes the two files. dmzctl takeover writes node.yml (hostname, wan, ...	Q-CFG-11,Q-CLI-12,Q-CLI-21	4,TestAdopt_RCLI101_WritesThePair,TestBootstrap_QCLI12_MissingConfigWritesADraftAndStops,TestFastTakeover_RCLI101_WritesTheTwoFiles	bed+unit	5,internal/config/split.go,internal/ctl/bootstrap/bootstrap.go,internal/ctl/fasttakeover/fasttakeover.go,internal/ctl/host/host.go,internal/webbs/install.go
-R-CLI-102	CLI	built	dmz-client watch [TUNNEL] [--threshold S] [--interval S] [--cooldown S], the road warrior's ...	Q-HA-7	6,TestWatchDecide_QHA7,TestWatchLoop_QHA7,TestParseDump_QHA7	unit	0
-R-CLI-103	CLI	built, gap	dmzctl bootstrap brings a base-installed box, or both boxes of an HA ...	Q-CLI-12,Q-CLI-13	9,TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing,TestBootstrap_QCLI12_DryRunWritesAndRunsNothing,TestBootstrap_QCLI12_ResumesAfterAFailedTakeover	unit	0
+R-CLI-102	CLI	built	dmz-client watch [TUNNEL] [--threshold S] [--interval S] [--cooldown S], the road warrior's ...	Q-HA-7	6,TestWatchDecide_QHA7,TestWatchLoop_QHA7,TestParseDump_QHA7	unit	1,internal/ctl/clientcmd/watch.go
+R-CLI-103	CLI	built, gap	dmzctl bootstrap brings a base-installed box, or both boxes of an HA ...	Q-CLI-12,Q-CLI-13	9,TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing,TestBootstrap_QCLI12_DryRunWritesAndRunsNothing,TestBootstrap_QCLI12_ResumesAfterAFailedTakeover	unit	1,internal/ctl/bootstrap/bootstrap.go
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none	1,internal/render/kea.go
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit	1,internal/render/kea.go
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit	1,internal/render/kea.go
 R-DHCP-4	DHCP	built	Subnet entry of the served zone with 1-based position *k* among the ...		0	rig	1,internal/render/kea.go
 R-DHCP-5	DHCP	built	Options, in this order: 1. routers: the zone's service address (the LAN ...	Q-TIME-1	1,TestTime_RTIME7_RTIME8_RTIME9_Option42	rig+unit	1,internal/render/kea.go
-R-DHCP-6	DHCP	built	The firewall's input rule iifname "<zone if>" udp dport 67 accept (comment ...		0	none	0
+R-DHCP-6	DHCP	built	The firewall's input rule iifname "<zone if>" udp dport 67 accept (comment ...		0	none	1,internal/render/firewall.go
 R-DHCP-7	DHCP	built	With HA on (a single LAN zone; several zones with HA are ...	Q-HA-28	2,TestOverlay_RSW43_InnerAddressesOnceActive,TestHold_RSW43_UnpairedStandbyKeaIsStopped	rig+unit	1,internal/render/kea.go
 R-DHCP-8	DHCP	built	Leases are kept by Kea in /var/lib/kea/kea-leases4.csv (memfile, persistent, cleaned every 3600 ...		0	rig	1,internal/render/kea.go
-R-DHCP-9	DHCP	built, gap	DHCP lease names in DNS. Schema 1 (kept): no Kea hook is ...	Q-CORE-4,Q-DNS-5,Q-DNS-6	0	none	0
+R-DHCP-9	DHCP	built, gap	DHCP lease names in DNS. Schema 1 (kept): no Kea hook is ...	Q-CORE-4,Q-DNS-5,Q-DNS-6	0	none	1,internal/ctl/dns/leases.go
 R-DHCP-10	DHCP	built	For every entry of a served zone's lan[].dhcp.relay_subnets (config.md R-CFG-52, validation.md R-VAL-442) ...	Q-DHCP-1,Q-DHCP-2,Q-DHCP-4	4,TestRelay_RDHCP10_KeaSubnets,TestRelay_RDHCP10_Golden,TestRelay_RDHCP10_HAPairRendersTheSame	rig+unit	8,internal/alerts/dhcpvip.go,internal/cli/core.go,internal/model/dhcpvip.go,internal/model/model.go,internal/model/relay.go,internal/render/kea.go,internal/sysctl/schema_relay.go,internal/validate/relay.go
 R-DHCP-11	DHCP	built	The reply to a relayed request goes by unicast to giaddr, so ...	Q-DHCP-2,Q-RT-1	1,TestRelay_RDHCP11_RouteBack	rig+unit	5,internal/model/model.go,internal/model/relay.go,internal/model/resolve.go,internal/validate/relay.go,internal/validate/remote.go
 R-DHCP-12	DHCP	built	A relay subnet's option-data, in this order, is R-DHCP-5's with these differences: ...	Q-DHCP-2	3,TestRelay_RDHCP12_Options,TestRelay_RDHCP12_ClassifyRelayLease,TestRelay_RDHCP12_LeaseNamesAndResolver	rig+unit	5,internal/leasezones/leasezones.go,internal/model/model.go,internal/render/dnsdist.go,internal/render/kea.go,internal/render/time.go
@@ -322,13 +322,13 @@ R-DNS-12	DNS	built	For each query that passed the ACL, in this order (first matc
 R-DNS-13	DNS	built	NODATA shall be NOERROR with QR and RA set and an empty ...		0	none	1,internal/render/dnsdist_template.go
 R-DNS-14	DNS	built	policy: local lets a zone's clients reach host names, PTRs, zone routes ...		0	none	1,internal/render/dnsdist_template.go
 R-DNS-15	DNS	built	A forward zone sends the whole subtree to its servers (a dnsdist ...		0	none	1,internal/render/dnsdist.go
-R-DNS-16	DNS	built	The semantic rules the data relies on: a zone or host name ...		0	unit	0
+R-DNS-16	DNS	built	The semantic rules the data relies on: a zone or host name ...		0	unit	1,internal/validate/dns.go
 R-DNS-17	DNS	built	Only a client whose zone has log = true (a LAN zone ...		0	none	1,internal/render/dnsdist.go
 R-DNS-18	DNS	built	Handlers: - restart dnsdist: systemctl restart dnsdist; on failure print the unit ...		0	none	1,internal/apply/handlers.go
 R-DNS-19	DNS	built	dmzctl dns override host|zone add|rm (cli.md) edits dns.overrides in gateway.yml through the ...		0	unit	1,internal/ctl/dns/override.go
 R-DNS-20	DNS	built	/etc/knot-resolver/config.yaml shall be two comment lines (the goldens) and then this YAML, ...		0	none	2,internal/render/dnsdist.go,internal/render/knot.go
 R-DNS-21	DNS	built	dmzctl dns stats reads dnsdist's counters through the console (dumpStats(): queries, self-answered, ...		0	rig+unit	1,internal/ctl/dns/dns.go
-R-DNS-22	DNS	built	On an HA pair both nodes run dnsdist and Knot with the ...		0	none	0
+R-DNS-22	DNS	built	On an HA pair both nodes run dnsdist and Knot with the ...		0	none	1,internal/render/dnsdist.go
 R-DNS-23	DNS	built	dmzctl dns leases reads Kea's leases (lease4-get-all over /run/kea/kea4-ctrl-socket) and computes names. ...		0	unit	1,internal/ctl/dns/dns.go
 R-DNS-24	DNS	built	For schema 2 documents whose LAN zones register lease names: /etc/dmz/leased.json is ...	Q-DNS-5,Q-DNS-6	3,TestEngine_RDNSN4_BurstIsOneReload,TestHookEvents,TestLeased_RDNSN7	unit	1,internal/render/leased.go
 R-DNS-25	DNS	built	ddns (schema 2 only: ddns: needs schema_version: 2 (Q-DNS-11)) is a list, ...	Q-DNS-11,Q-DNS-13	4,TestCheckDDNS_RDNS25,TestDDNS_RDNS25_UpdateJob,TestCheckDDNS_QDNS13_TheSwitch	unit	5,internal/migrate/opnsense/convert.go,internal/model/ddns.go,internal/model/model.go,internal/render/ddns.go,internal/validate/ddns.go
@@ -359,10 +359,10 @@ R-DOC-5	DOC	built, gap	The missing MSS clamp. For every pair of a LAN zone and .
 R-DOC-6	DOC	planned	The rig runs the doctor's MTU checks on clic's side: a 1500-MTU ...		0	none	0
 R-DOC-7	DOC	built, gap	. Built: the installer account (Check account.installer, a defect row whose text ...	Q-CLI-15,Q-WEB-7,Q-WEB-8	3,TestDoctor_RDOC7_EmergencyListenerOpenIsCritical,TestDoctor_RDOC7_InstallerCriticalProbeWarn,TestDoctor_RDOC7_InstallerReportedOnABoxWithoutConfig	unit	5,internal/ctl/doctor/doctor.go,internal/ctl/installer/account.go,internal/ctl/installer/installer.go,internal/ctl/installer/probe.go,internal/emergency/emergency.go
 R-DOC-8	DOC	built	The boot section. dmzctl doctor shall run the boot check of R-ALERT-9 ...	Q-ALERT-2	1,TestCheckBoot_RDOC8_StagesFindingsAndNotes	unit	3,internal/boothealth/boothealth.go,internal/ctl/doctor/boot.go,internal/ctl/doctor/doctor.go
-R-DOC-9	DOC	built	The WAN lease and addresses up twice. dmzctl doctor shall print wan.lease ...	Q-ALERT-4	1,TestDoctor_RALERT10_RALERT11_Lines	unit	0
+R-DOC-9	DOC	built	The WAN lease and addresses up twice. dmzctl doctor shall print wan.lease ...	Q-ALERT-4	1,TestDoctor_RALERT10_RALERT11_Lines	unit	1,internal/ctl/doctor/doctor.go
 R-DOC-10	DOC	built, gap	networkd can read the overlay keys. Owner, 2026-11-30: "We shold check for ...		2,TestDoctor_RDOC10_NetworkdMustReadTheOverlayKeys,TestDoctor_RDOC10_UnpairedOverlayIsNotChecked	unit	2,internal/ctl/doctor/doctor.go,internal/ctl/doctor/netdkeys.go
 R-DOC-11	DOC	built	Mild colour. dmzctl doctor shall colour only the level label of each ...		6,TestUseColor_RDOC11,TestStdoutIsTerminal_RDOC11_PipeAndBuffer,TestPaint_RDOC11	unit	2,internal/cli/color.go,internal/ctl/doctor/doctor.go
-R-DOC-12	DOC	built	The HA baseline. On a node of a pair dmzctl doctor shall ...	Q-CLI-14	6,TestDiagnoseKeyMismatchNeverRepairs,TestStandaloneSkipsHA,TestDiagnose_QHA11_ZoneMismatch	unit	0
+R-DOC-12	DOC	built	The HA baseline. On a node of a pair dmzctl doctor shall ...	Q-CLI-14	6,TestDiagnoseKeyMismatchNeverRepairs,TestStandaloneSkipsHA,TestDiagnose_QHA11_ZoneMismatch	unit	1,internal/ctl/doctor/doctor.go
 R-ELECT-1	ELECT	planned	dmzd shall offer a native elector as an alternative to the keepalived ...	Q-HA-39	0	none	0
 R-ELECT-2	ELECT	planned	The control plane shall be IPv6 only: election messages ride the signed ...	Q-HA-39	0	none	0
 R-ELECT-3	ELECT	planned	The elector shall be opt-in and reversible until its last phase: ha.elector: ...	Q-HA-39	0	none	0
@@ -402,7 +402,7 @@ R-ENR-9	ENR	built	Response allowed_ips (what the client routes into the tunnel),
 R-ENR-10	ENR	built	Client side. State directory --dir (default /etc/dmz-client as root, else $XDG_CONFIG_HOME/dmz-client or ...		0	unit	4,internal/ctl/clientcmd/clientcmd.go,internal/enrol/blob.go,internal/enrol/client.go,internal/enrol/store.go
 R-FW-1	FW	built	The firewall component shall produce these files, all root:root 0644:		0	unit	1,internal/render/firewall.go
 R-FW-2	FW	built	Every ruleset file dmzd renders (main, hold, namespace) shall start with its ...		0	none	1,internal/render/firewall.go
-R-FW-3	FW	built	A ruleset file shall be checked with nft -c -f <temp file> ...		0	unit	1,internal/apply/component.go
+R-FW-3	FW	built	A ruleset file shall be checked with nft -c -f <temp file> ...		0	unit	2,internal/apply/component.go,internal/cli/edit.go
 R-FW-4	FW	built	The reload nftables handler shall run nft -f /etc/nftables.conf (not systemctl reload; ...		0	none	1,internal/apply/handlers.go
 R-FW-5	FW	built	The hold ruleset shall be table inet dmz with exactly two chains, ...	Q-FW-11	2,TestHold_RFW5_PerSourceICMPAndND,TestHold_RFW6_SSHModes	rig+unit	2,internal/ctl/host/preflight.go,internal/render/firewall.go
 R-FW-6	FW	built	firewall.hold_ssh (default lan) shall select the hold's ssh rules. lan renders iifname ...	Q-FW-2,Q-FW-11	3,TestHold_RFW6_SSHModes,TestHold_RFW6_AllMeterBeforeAccept,TestHold_RFW6_AllMeterCoversWANGroup	rig+unit	2,internal/ctl/doctor/mtu.go,internal/render/firewall.go
@@ -486,11 +486,11 @@ R-HA-42	HA	built, gap	The death knell on the link-local paths. A guard that is s
 R-HA-43	HA	built, gap	The dead-man check of the guard. In a shared-WAN pair with ha.witness_lease, ...	Q-LEASE-6	3,TestGuardAlive_RHA43_OnlyWithAWitness,TestGuardAlive_RHA43_TheScriptJudgesTheAgeOfTheStatusFile,TestGuardHeard_RHA43_APingIsNotTheGuard	bed+unit	4,internal/ha/machine.go,internal/haguardd/leasehook.go,internal/render/keepalived.go,internal/render/sharedwan.go
 R-HA-48	HA	built	Where the time of a pivot goes. notify.sh and wan.sh mark each ...	Q-HA-43	1,TestPivotTiming_RHA48_StepsAreLoggedWithoutAFork	golden+unit	2,internal/render/keepalived.go,internal/render/sharedwan_tmpl.go
 R-HA-49	HA	built	The conntrackd commit runs beside the WAN pivot. On a MASTER step ...	Q-HA-42,Q-HA-43	2,TestNotify_RHA49_CommitRunsBesideThePivot,TestNotify_RNAT9_MasterHealsRightAfterTheCommit	golden+unit	1,internal/render/keepalived.go
-R-HE-1	HE	built	/etc/systemd/network/05-dmz-tunnel-he-<wan>.netdev (networkd file rules of network.md R-NET-1): # dmzd (6in4 tunnel <type>). ...		0	unit	0
-R-HE-2	HE	built	Local= is: local_ipv4 when it is an address; else, with HA, the ...		0	unit	0
-R-HE-3	HE	built	10-dmz-tunnel-he-<wan>.network: [Match] Name=he-<wan>; [Network] Address=<client_ipv6> (the tunnel /64, prefix /126 or larger), ...		0	none	0
+R-HE-1	HE	built	/etc/systemd/network/05-dmz-tunnel-he-<wan>.netdev (networkd file rules of network.md R-NET-1): # dmzd (6in4 tunnel <type>). ...		0	unit	1,internal/render/tunnel6.go
+R-HE-2	HE	built	Local= is: local_ipv4 when it is an address; else, with HA, the ...		0	unit	1,internal/render/tunnel6.go
+R-HE-3	HE	built	10-dmz-tunnel-he-<wan>.network: [Match] Name=he-<wan>; [Network] Address=<client_ipv6> (the tunnel /64, prefix /126 or larger), ...		0	none	1,internal/render/tunnel6.go
 R-HE-4	HE	built	Firewall (rules and order in firewall.md): protocol 41 accepted on the WAN ...		1,TestHE_RHE4_Report63_BrokerEndpointCheckReachesTheWAN	unit	1,internal/render/firewall.go
-R-HE-5	HE	built	With tunnel.update set, the plan adds (component network): - /etc/dmz/he-update.json (0644, no ...	Q-V6-2	2,TestHE_RHE5_Report62_UpdateUnitMayRepointTheTunnel,TestHE_RHE5_UpdateFilesAndUnits	unit	0
+R-HE-5	HE	built	With tunnel.update set, the plan adds (component network): - /etc/dmz/he-update.json (0644, no ...	Q-V6-2	2,TestHE_RHE5_Report62_UpdateUnitMayRepointTheTunnel,TestHE_RHE5_UpdateFilesAndUnits	unit	1,internal/render/tunnel6.go
 R-HE-6	HE	built	dmzctl ipv6 tunnel update [--if-changed]: 1. No tunnel configured: error no 6in4 ...	Q-V6-2	2,TestUpdateHA_RHE6,TestUpdate_RHE6_Report61_Good127IsAFailure	unit	5,internal/ctl/ctlnet/wan.go,internal/ctl/ddns/ddns.go,internal/ctl/ipv6/ipv6.go,internal/migrate/opnsense/convert.go,internal/render/firewall.go
 R-HE-7	HE	built	wan.ipv6.tunnel.enabled (boolean, default true). With false the tunnel's settings stay in the ...	Q-MIG-5	3,TestHE_RHE7_TunnelSwitch,TestHE_RHE7_EnabledKey,TestTunnelOff_RHE7	unit	4,internal/ctl/ipv6/ipv6.go,internal/model/model.go,internal/model/resolve.go,internal/validate/validate.go
 R-IPSEC-1	IPSEC	planned	dmzd shall offer IPsec site-to-site, IKEv2, route-based only, with strongSwan (swanctl, charon, ...	Q-VPN-2	0	none	0
@@ -553,7 +553,7 @@ R-MIG-5	MIG	built	Interfaces: wan and the interfaces with a static IPv4 address 
 R-MIG-6	MIG	built	Rules: an enabled "LAN to any" pass rule gives lan_to_wan: allow, else ...	Q-FW-9,Q-FW-10,Q-MIG-2	7,TestConvert_RMIG6_PortForwards,TestConvert_RMIG6_PortForwardsSourceAndRanges,TestConvert_RMIG6_OutboundNAT	unit	3,internal/migrate/opnsense/convert.go,internal/migrate/opnsense/firewall.go,internal/migrate/opnsense/routes.go
 R-MIG-7	MIG	built	A gif interface on the WAN becomes the HE 6in4 tunnel (wan.ipv6.tunnel: ...		5,TestConvert_RMIG7_DHCPWANReadsTheTunnelIDAndLogin,TestConvert_RMIG7_StaticWANHasNoUpdate,TestConvert_RMIG7_NoAccountKeepsPlaceholders	unit	1,internal/migrate/opnsense/convert.go
 R-MIG-8	MIG	built	CARP virtual IPs on the WAN and first LAN become ha.vip; the ...		1,TestConvert_RMIG8_NodeOverridesRole	unit	2,internal/migrate/opnsense/convert.go,internal/migrate/opnsense/ha.go
-R-MIG-9	MIG	built	DHCP (ISC ranges and static maps, Kea subnets and reservations) and Unbound ...		1,TestConvert_DNSOverridesMergeAndRefuseBadNames	unit	0
+R-MIG-9	MIG	built	DHCP (ISC ranges and static maps, Kea subnets and reservations) and Unbound ...		1,TestConvert_DNSOverridesMergeAndRefuseBadNames	unit	2,internal/migrate/opnsense/convert.go,internal/migrate/opnsense/firewall.go
 R-MIG-10	MIG	built	Static routes: an enabled OPNsense route becomes routes: (to the network, via ...	Q-MIG-2	1,TestConvert_RMIG10_StaticRoutes	unit	2,internal/migrate/opnsense/convert.go,internal/migrate/opnsense/routes.go
 R-MIG-11	MIG	built	A pfSense config.xml (root <pfsense>) is read by the same migrator as ...	Q-MIG-3	4,TestConvert_RMIG11_PfSense,TestConvert_RMIG11_PfSenseGatewaysAndAliases,TestConvert_RMIG11_PfSenseDNSAndDHCP	unit	3,internal/migrate/opnsense/convert.go,internal/migrate/opnsense/firewall.go,internal/migrate/opnsense/xmltree.go
 R-MIG-12	MIG	built	IPv6 behind a 6in4 tunnel. (1) A LAN /64 is written as ...	Q-V6-4,Q-V6-5	2,TestConvert_RMIG12_RoutedPrefixIsToVerify,TestConvert_RMIG12_RouterAdvertisementsOnlyWhereExact	unit	1,internal/migrate/opnsense/convert.go
@@ -590,9 +590,9 @@ R-NET-10	NET	built	The unit /etc/systemd/system/dmz-nic-tune.service (mode 0644,
 R-NET-11	NET	built	Before any network file is installed, the apply shall refuse when NetworkManager.service ...		0	none	1,internal/apply/engine.go
 R-NET-12	NET	built, gap	Optional CAKE shaping of the WAN. A schema 2 document with wan.shaping: ...	Q-NET-5	6,TestShaping_RNET12_Golden,TestShaping_RNET12_Commands,TestShaping_RNET12_OffByDefault	rig+unit	6,internal/apply/engine.go,internal/model/model.go,internal/paths/paths.go,internal/render/shaping.go,internal/shaping/shaping.go,internal/validate/shaping.go
 R-NET-13	NET	built	The boot never waits for a NIC dmzd does not use. The ...	Q-NET-7	9,TestUnusedNICs_RNET13_OnlyIdleUnnamedNICsGetTheFile,TestUnusedNICs_RNET13_FilesFollowTheConfiguration,TestUnusedNICs_RNET13_PlanLeavesTheInputAlone	rig+unit	6,internal/alerts/nics.go,internal/api/observe.go,internal/apply/engine.go,internal/apply/manager.go,internal/apply/unusednics.go,internal/cli/daemon.go
-R-OVL-1	OVL	built	The admin: section shall exist only in schema v2 and take the ...		1,TestCheckAdmin	unit	0
+R-OVL-1	OVL	built	The admin: section shall exist only in schema v2 and take the ...		1,TestCheckAdmin	unit	1,internal/validate/admin.go
 R-OVL-2	OVL	built	Rendering shall give one WireGuard interface per path (wgadm-lan on the overlay ...	Q-OVL-1	3,TestAdminOverlay_Render,TestAdminOverlay_ROVL2_EveryPathUsesTheNodeKey,TestAdminKeys_ROVL2_AdoptsTheLanKey	rig+unit	6,internal/apply/component.go,internal/apply/options.go,internal/ctl/doctor/netdkeys.go,internal/ctl/hapeer/link.go,internal/ctl/hapeer/local.go,internal/model/admin.go
-R-OVL-3	OVL	built	A node with no peer configured shall still get the interface, so ...		1,TestAdminOverlay_NoPeerStillRendersTheInterface	rig+bed+unit	0
+R-OVL-3	OVL	built	A node with no peer configured shall still get the interface, so ...		1,TestAdminOverlay_NoPeerStillRendersTheInterface	rig+bed+unit	1,internal/render/admin.go
 R-OVL-4	OVL	built	The overlay's UDP port shall be accepted in the hold ruleset and ...	Q-APPLY-6	1,TestAdminOverlay_NeverFiltered	unit	1,internal/api/overlaylistener.go
 R-OVL-5	OVL	built, gap	The overlay is set up from the HA pairing. The admin overlay ...	Q-FEAT-4,Q-HA-38,Q-OVL-1,Q-SEC-6	3,TestBringUp_ROVL5_LinksTheAPIAfterTheRelease,TestOrder_RCLI85_ConfirmOnlyAfterOverlayChecks,TestTokens_RCLI84_MadeWhereCheckedNeverPrintedOrJournaled	bed+unit	3,internal/ctl/haadd/add.go,internal/ctl/hapeer/cmd.go,internal/ctl/hapeer/link.go
 R-OVL-6	OVL	built	The admin overlay shall carry the API, configuration sync, key sync and ...	Q-FEAT-4,Q-HA-17	1,TestOverlay_ROVL6_HASignalsStayNative	rig+unit	1,internal/render/admin.go
@@ -614,7 +614,7 @@ R-RTG-6	RTG	built	The filter language of routing.filters shall be extended: a ru
 R-RTG-7	RTG	built	default_originate shall announce 0.0.0.0/0 to that neighbor only, without ever putting a ...		2,TestRouting_RRTG7_DefaultOriginateIsolated,TestRouting_RRTG5_BGPSessionInNetns	rig+unit	2,internal/migrate/opnsense/bgp.go,internal/render/routing_bgp.go
 R-RTG-8	RTG	built, gap	Under HA both nodes shall speak BGP all the time: nothing is ...	Q-RTG-1,Q-RTG-5	11,TestRouting_RRTG8_RendersTheStandbyPreference,TestRouting_RRTG8_NoBGPNoRoleFile,TestRouting_RRTG8_BirdParses	rig+unit	11,internal/apply/component.go,internal/ctl/ha/convert.go,internal/ctl/haadd/add.go,internal/migrate/opnsense/bgp.go,internal/model/routing.go,internal/plan/plan.go,internal/render/bird.go,internal/render/keepalived.go,internal/render/routing.go,internal/render/routing_bgp.go,internal/validate/routing_bgp.go
 R-RTG-9	RTG	built	The OPNsense migrator shall map only what a fixture tests: an enabled ...	Q-MIG-3,Q-RTG-1	9,TestMigrate_RRTG9_MapsWhatItCovers,TestMigrate_RRTG9_Report60_KernelRedistributionCarriesTheDefault,TestMigrate_RRTG9_NoSecretIsCopied	unit	3,internal/ctl/migrate/migrate.go,internal/migrate/opnsense/bgp.go,internal/migrate/opnsense/convert.go
-R-RTG-10	RTG	built	Internal BGP is observable. With routing.bgp the exporter (GET /metrics) asks BIRD ...	Q-RTG-1,Q-RTG-2	4,TestBGP_RRTG5_ParseAndExport,TestBGP_RRTG5_OnlyWhenConfigured,TestBGPSessionDown_ALRTG1	unit	0
+R-RTG-10	RTG	built	Internal BGP is observable. With routing.bgp the exporter (GET /metrics) asks BIRD ...	Q-RTG-1,Q-RTG-2	4,TestBGP_RRTG5_ParseAndExport,TestBGP_RRTG5_OnlyWhenConfigured,TestBGPSessionDown_ALRTG1	unit	1,internal/metrics/bgp.go
 R-RTG-11	RTG	built	BIRD is native and optional (owner, 2026-11-16: "bird should be native but ...	Q-RTG-3,Q-RTG-6	3,TestBirdNative_RRTG11_MainConfig,TestBirdNativeLink_RRTG11,TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped	rig+unit	3,internal/apply/component.go,internal/apply/options.go,internal/render/bird.go
 R-SEC-1	SEC	built	IPv6 sources shall be validated: per LAN prefix check and fib saddr ...		0	none	1,internal/render/firewall.go
 R-SEC-2	SEC	built	The tunnel broker update key shall travel only over TLS to the ...		0	unit	1,internal/ctl/ipv6/ipv6.go
@@ -622,7 +622,7 @@ R-SEC-3	SEC	built	No apply shall enable forwarding or configure links before a f
 R-SEC-4	SEC	built	An enrolment request's comment shall consist of printable characters only (str.isprintable(): no ...		0	unit	1,internal/enrol/blob.go
 R-SEC-5	SEC	built	Every name validator (hostname, domain, interface, namespace, peer and enrolment names, CLI ...		0	unit	0
 R-SEC-6	SEC	built	A VPN namespace shall load its ruleset before its veth and tunnels ...		0	unit	0
-R-SEC-7	SEC	built	A valid gateway.yml shall not render a ruleset nft refuses because of ...		0	unit	0
+R-SEC-7	SEC	built	A valid gateway.yml shall not render a ruleset nft refuses because of ...		0	unit	1,internal/cli/edit.go
 R-SEC-8	SEC	built	The HA peer shall reach only what HA needs: VRRP, conntrackd (udp ...	Q-HA-18	1,TestSEC_RSEC8_HAPeerReachesOnlyWhatHANeeds	unit	1,internal/render/firewall.go
 R-SEC-9	SEC	built	LAN zones shall not reach each other unless firewall.zones allows it (between_zones: ...		0	unit	1,internal/render/firewall.go
 R-SEC-10	SEC	built	A boot whose main ruleset does not load shall stay fail-closed and ...		0	none	0
@@ -642,14 +642,14 @@ R-SEC-23	SEC	built	Kea's raw sockets bypass netfilter, so Kea shall serve only t
 R-SEC-24	SEC	built	WAN DHCP answers shall be refused from loopback and the box's LAN ...		1,TestSEC_RSEC24_WanDhcpAnswers	unit	1,internal/render/firewall.go
 R-SEC-25	SEC	built	Units that run dmz code shall be confined as far as their ...		3,TestSEC_RSEC25_UnitHardening,TestDDNS_RDNS25_UpdateJob,TestUnit_RALERT11_DmzdMayProbeARP	rig+unit	2,packaging/arch/dmzd-witness.service,packaging/arch/dmzd.service
 R-SEC-26	SEC	built	The apply shall refuse to install the tools from a checkout that ...		0	none	1,internal/render/firewall.go
-R-SEC-27	SEC	built	Replacing a declared virtual device (links:) whose parameters differ deletes and recreates ...	Q-NET-2	0	none	0
-R-SEC-28	SEC	built	A user-supplied host passed to an external command (vpn ns ping, vpn ...		0	unit	0
+R-SEC-27	SEC	built	Replacing a declared virtual device (links:) whose parameters differ deletes and recreates ...	Q-NET-2	0	none	1,internal/apply/links.go
+R-SEC-28	SEC	built	A user-supplied host passed to an external command (vpn ns ping, vpn ...		0	unit	1,internal/ctl/vpn/status.go
 R-SEC-29	SEC	built	CI (lab tooling): every push trigger has branches: [master]; the checkout passes ...		0	none	0
-R-SEC-30	SEC	built	Secrets shall never appear in gateway.yml, the rendered plan, plan.json, a state ...		0	rig	0
-R-SEC-31	SEC	built	The box shall keep its management path and fail closed: 1. Lock-out ...		0	none	0
-R-SEC-32	SEC	built	An enrolment blob shall be decoded strictly: a created that is not ...	Q-CLI-3	1,TestStrictDecoding_QCLI3	unit	0
+R-SEC-30	SEC	built	Secrets shall never appear in gateway.yml, the rendered plan, plan.json, a state ...		0	rig	1,internal/render/keepalived.go
+R-SEC-31	SEC	built	The box shall keep its management path and fail closed: 1. Lock-out ...		0	none	1,internal/validate/multi.go
+R-SEC-32	SEC	built	An enrolment blob shall be decoded strictly: a created that is not ...	Q-CLI-3	1,TestStrictDecoding_QCLI3	unit	1,internal/enrol/blob.go
 R-SEC-33	SEC	built	Secrets the two nodes of a pair share shall travel sealed to ...	Q-HA-13	3,TestSeal_QHA13_RoundTrip,TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt,TestSeal_QHA13_TamperingAndContext	unit	1,internal/api/tunnelkeys.go
-R-SEC-34	SEC	built	A remote dmzctl --host call shall reach the daemon through a forced-command ...	Q-REMOTE-1	2,TestProxy_ScopeTable,TestProxy_ScopeUsesAPITable	unit	0
+R-SEC-34	SEC	built	A remote dmzctl --host call shall reach the daemon through a forced-command ...	Q-REMOTE-1	2,TestProxy_ScopeTable,TestProxy_ScopeUsesAPITable	unit	1,internal/remote/proxy.go
 R-SEC-35	SEC	built	A request body is never cut. The management API shall refuse a ...		1,TestBodyLimit_RSEC35	rig+unit	1,internal/api/server.go
 R-SEC-36	SEC	built	Servers have limits. The API's unix-socket server and its network server shall ...		2,TestHarden_RSEC36,TestSyncChannel_RSEC36_ConnectionCap	rig+unit	2,internal/api/listen.go,internal/haguardd/server.go
 R-SEC-37	SEC	built	Every request is audited, in one place. The audit middleware shall write ...		2,TestAudit_RSEC37_EveryRouteIsAudited,TestAuditLine	rig+unit	2,internal/api/audit.go,internal/api/capture.go
@@ -719,12 +719,12 @@ R-TIME-5	TIME	built	The host shall serve NTP to a LAN zone's clients by default.
 R-TIME-6	TIME	built	UDP 123 shall be accepted on input from served zones only, never ...		1,TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule	rig+unit	1,internal/render/firewall.go
 R-TIME-7	TIME	built	DHCP option 42 (ntp-servers) shall be rendered for every served zone with ...		1,TestTime_RTIME7_RTIME8_RTIME9_Option42	rig+unit	1,internal/render/kea.go
 R-TIME-8	TIME	built	lan[].dhcp.ntp_servers (schema 2, a non-empty list of IPv4 addresses: option 42 carries ...		2,TestTime_RTIME7_RTIME8_RTIME9_Option42,TestTime_RTIME1_Keys	rig+unit	4,internal/model/model.go,internal/render/kea.go,internal/sysctl/schema.go,internal/validate/time.go
-R-TIME-9	TIME	built	dmzd shall never cause a misconfiguration by default: for a zone with ...	Q-TIME-1	1,TestTime_RTIME7_RTIME8_RTIME9_Option42	rig+unit	0
+R-TIME-9	TIME	built	dmzd shall never cause a misconfiguration by default: for a zone with ...	Q-TIME-1	1,TestTime_RTIME7_RTIME8_RTIME9_Option42	rig+unit	1,internal/render/kea.go
 R-TIME-10	TIME	built	dmzd shall not police the admin's own arrangements: serving switched off for ...	Q-TIME-1	1,TestTime_RTIME1_Keys	rig+unit	2,internal/features/features.go,internal/validate/time.go
 R-TIME-11	TIME	built	In a shared-WAN pair (ha.wan.shared) the passive node has no WAN of ...		2,TestTime_RTIME11_SharedWanBothRoles,TestTime_RTIME11_RoleScriptSwitchesSources	rig+golden+unit	2,internal/render/sharedwan.go,internal/render/time.go
 R-TIME-12	TIME	built	The standby must be able to follow even when the admin switched ...		1,TestTime_RTIME12_PeerMayFollowWhenZoneNotServed	rig+unit	3,internal/render/firewall.go,internal/render/time.go,internal/validate/time.go
 R-TIME-13	TIME	built	dmzctl doctor shall check the host's clock in a schema 2 document ...		2,TestDiagnose_RTIME13_ClockSynchronised,TestTimeFindings_RTIME13_NoSourceAnswers	rig+unit	5,internal/alerts/rules.go,internal/ctl/doctor/doctor.go,internal/ctl/doctor/timecheck.go,internal/metrics/chrony.go,internal/metrics/metrics.go
-R-TIME-14	TIME	built	The plan component time and the handler restart chrony (systemctl restart chronyd.service, ...		1,TestTime_RTIME14_ChronyHandler	unit	0
+R-TIME-14	TIME	built	The plan component time and the handler restart chrony (systemctl restart chronyd.service, ...		1,TestTime_RTIME14_ChronyHandler	unit	1,internal/apply/handlers.go
 R-TIME-15	TIME	planned	The rig's time sources are the coordinators, so rig runs never use ...		0	rig+unit	0
 R-TIME-16	TIME	built	The time service shall be reachable on the HA VIP of a ...		1,TestTime_RTIME16_ChronyAnswersOnTheVIP	unit	1,tools/dev-setup.sh
 R-V6-1	V6	built, gap	The following are not implemented and are refused or absent: WAN dhcpv6 ...	Q-FEAT-3,Q-V6-5	4,TestPD_Render,TestPD_NoPDLeavesTheNetworkUntouched,TestPD_DhcpWanAsksForBoth	unit	1,internal/migrate/opnsense/convert.go
@@ -746,15 +746,15 @@ R-VAL-3	VAL	built	Notation used in section 3:		0	none	1,internal/validate/pyval.
 R-VAL-4	VAL	built	Every pattern is anchored at both ends and a trailing newline does ...		0	none	1,internal/validate/parse.go
 R-VAL-5	VAL	built	A field "does not parse" when its parser fails; the error is ...	Q-CFG-3	0	unit	1,internal/validate/parse.go
 R-VAL-6	VAL	built	A *section check* on a mapping-valued key emits R-VAL-18 when the value ...	Q-VAL-5	0	none	1,internal/validate/validate.go
-R-VAL-7	VAL	built	Within one validation run the errors appear in the order of the ...		0	none	0
-R-VAL-8	VAL	built	With lan not a list, the result is the errors of 3.1 ...		0	none	0
-R-VAL-9	VAL	built	A non-mapping document yields only R-VAL-17. On the multi-LAN path, lan: [] ...		0	none	0
+R-VAL-7	VAL	built	Within one validation run the errors appear in the order of the ...		0	none	1,internal/validate/validate.go
+R-VAL-8	VAL	built	With lan not a list, the result is the errors of 3.1 ...		0	none	1,internal/validate/validate.go
+R-VAL-9	VAL	built	A non-mapping document yields only R-VAL-17. On the multi-LAN path, lan: [] ...		0	none	1,internal/validate/validate.go
 R-VAL-10	VAL	built	The multi-LAN result is built in this order:		0	unit	1,internal/validate/multi.go
-R-VAL-11	VAL	built	dmzctl validate [FILE] (default the configured gateway.yml): an unreadable file prints dmzctl: ...		0	unit	0
+R-VAL-11	VAL	built	dmzctl validate [FILE] (default the configured gateway.yml): an unreadable file prints dmzctl: ...		0	unit	1,internal/cli/core.go
 R-VAL-12	VAL	built	Zone matrix, only with two or more LAN zones: the line zone ...		0	none	2,internal/cli/core.go,internal/webbs/flowserver.go
 R-VAL-13	VAL	built	Warnings for a valid config, in this order (all are one line, ...		0	unit	1,internal/cli/core.go
-R-VAL-14	VAL	built	Other callers print the same list: commands that need a valid config ...		0	none	0
-R-VAL-15	VAL	built	The role runs these checks after rendering and before changing anything. They ...		0	none	0
+R-VAL-14	VAL	built	Other callers print the same list: commands that need a valid config ...		0	none	1,internal/cli/edit.go
+R-VAL-15	VAL	built	The role runs these checks after rendering and before changing anything. They ...		0	none	1,internal/apply/secrets.go
 R-VAL-16	VAL	built	validate never raises. Until 2026-10-27 it raised a Python exception for the ...	Q-VAL-2	0	unit	2,internal/validate/pyval.go,internal/validate/validate.go
 R-VAL-436	VAL	built	The validator shall decide the schema version of a document in one ...		1,TestSchemaVersion_RVAL436	unit	1,internal/validate/normalize.go
 R-VAL-440	VAL	built	wan.shaping. Present only with schema_version: 2 (wan.shaping: needs schema_version: 2 (Q-NET-5) otherwise; ...	Q-NET-5	3,TestShaping_RVAL440_Section,TestShaping_RVAL440_InTheFullList,TestValidRate_RVAL440	unit	1,internal/validate/shaping.go
@@ -802,19 +802,19 @@ R-VPN-29	VPN	built	vpn site add NAME --endpoint H:P --pubkey K --remote CIDR[,CI
 R-VPN-30	VPN	built	vpn site show NAME --remote prints what the other end must configure ...		0	rig	1,internal/ctl/vpn/site.go
 R-VPN-31	VPN	built	vpn key rotate TUNNEL: refused under HA without --force (both nodes need ...		0	unit	1,internal/ctl/vpn/key.go
 R-VPN-32	VPN	built	The *endpoint networks* of a peer (R-VPN-4) are given statically in both ...	Q-V6-5	9,TestVPN_RVPN32_EndpointNetworksBothFamilies,TestVPN_RVPN32_PolicyTargetIPv6,TestVPN_RVPN32_Validation	rig+golden+unit	8,internal/ctl/vpn/site.go,internal/model/model.go,internal/render/firewall.go,internal/render/vpn.go,internal/validate/export.go,internal/validate/ranges.go,internal/validate/vpn.go,internal/vpnrun/vpnrun.go
-R-WEB-1	WEB	built	The server shall listen on 127.0.0.1 (or ::1) on port 8444 by ...	Q-API-2	1,TestNew_ListenChoice_RWEB14	unit	0
+R-WEB-1	WEB	built	The server shall listen on 127.0.0.1 (or ::1) on port 8444 by ...	Q-API-2	1,TestNew_ListenChoice_RWEB14	unit	1,internal/ctl/webbs/webbs.go
 R-WEB-2	WEB	built	The server shall print one code of eight characters (no look-alike characters) ...		3,TestLogin_OneTimeCode_RWEB2,TestLogin_StopsAfterWrongCodes_RWEB2,TestCode_Shape_RWEB2	unit	2,internal/webbs/announce.go,internal/webbs/workstation.go
 R-WEB-3	WEB	built	Every answer shall carry Content-Security-Policy: default-src 'none' (the pages have no script ...		2,TestPost_RefusesOtherSites_RWEB3,TestHeaders_RWEB3	unit	2,internal/webbs/flowserver.go,internal/webbs/server.go
-R-WEB-4	WEB	built	The standalone form shall draft a gateway.yml (schema 2) that the core ...		1,TestDraft_Standalone_RWEB4	unit	0
-R-WEB-5	WEB	built, gap	A static-VIP pair shall draft the ha: block of schema 2 (the ...	Q-HA-22	2,TestDraft_VIPHA_RWEB5,TestDraft_YAMLNamesTheSharedKeysOfThePair_RWEB5	unit	0
+R-WEB-4	WEB	built	The standalone form shall draft a gateway.yml (schema 2) that the core ...		1,TestDraft_Standalone_RWEB4	unit	1,internal/webbs/draft.go
+R-WEB-5	WEB	built, gap	A static-VIP pair shall draft the ha: block of schema 2 (the ...	Q-HA-22	2,TestDraft_VIPHA_RWEB5,TestDraft_YAMLNamesTheSharedKeysOfThePair_RWEB5	unit	1,internal/webbs/draft.go
 R-WEB-6	WEB	built, gap	A shared-WAN pair shall draft ha.wan.shared: true with the WAN on DHCP, ...		1,TestDraft_SharedHA_RWEB6	unit	2,internal/ctl/setup/setup.go,internal/webbs/plan.go
 R-WEB-7	WEB	built	The save shall write only a draft the validator accepts, to the ...		3,TestFlow_Shapes_RWEB7,TestSave_RefusesAnInvalidDraft_RWEB7,TestSave_KeepsThePreviousFile_RWEB7	unit	2,internal/webbs/pair.go,internal/webbs/server.go
 R-WEB-8	WEB	built	dmzd-webbs install FILE shall run only as root, validate the file again, ...		2,TestInstall_ReplaceKeepsACopy_RWEB8,TestInstall_RefusesAnInvalidDraft_RWEB8	unit	2,internal/webbs/install.go,internal/webbs/targets.go
-R-WEB-9	WEB	built, gap	After a save, the console shall offer the install and ask for ...		0	none	0
+R-WEB-9	WEB	built, gap	After a save, the console shall offer the install and ask for ...		0	none	1,cmd/dmzd-webbs/main.go
 R-WEB-10	WEB	not built	A browser-side strip of the export before it is sent is no ...		0	none	0
-R-WEB-11	WEB	built, gap	The certificate shall be the self-signed ECDSA P-256 certificate of api.EnsureCert (R-API-3), ...		0	none	0
+R-WEB-11	WEB	built, gap	The certificate shall be the self-signed ECDSA P-256 certificate of api.EnsureCert (R-API-3), ...		0	none	1,internal/api/listen.go
 R-WEB-12	WEB	built	The form shall list the physical NICs of the box by name, ...		2,TestListNICs_NameMACAndLink_RWEB12,TestPage_InterfaceChoices_RWEB12	unit	2,internal/webbs/server.go,internal/webbs/workstation.go
-R-WEB-13	WEB	built	The form shall take up to two extra LAN zones, each on ...		3,TestDraft_ExtraZones_RWEB13,TestDraft_HALinkOnItsOwnNIC_RWEB13,TestFlow_ExtraZone_RWEB13	unit	0
+R-WEB-13	WEB	built	The form shall take up to two extra LAN zones, each on ...		3,TestDraft_ExtraZones_RWEB13,TestDraft_HALinkOnItsOwnNIC_RWEB13,TestFlow_ExtraZone_RWEB13	unit	1,internal/webbs/draft.go
 R-WEB-14	WEB	built	On the console the admin shall choose where the server listens, when ...		2,TestNew_ListenChoice_RWEB14,TestChoose_ListenMenu_RWEB14	unit	4,internal/ctl/webbs/webbs.go,internal/webbs/listen.go,internal/webbs/pair.go,internal/webbs/server.go
 R-WEB-15	WEB	built, gap	For host-level redundancy and VLANs the form shall offer: a second NIC ...		4,TestDraft_WANBond_RWEB15,TestDraft_LANBondAndVLANs_RWEB15,TestDraft_VLANsOnTheLANNIC_RWEB15	unit	1,internal/webbs/draft.go
 R-WEB-16	WEB	built, gap	An OPNsense export that the admin imports in webbs shall be read ...		6,TestMigrate_RWEB16_BuildsForTheBrowser,TestMigrate_RWEB16_WasmMatchesNative,TestImport_RWEB16_CSP	unit	14,internal/webbs/assets/migrate.js,internal/webbs/e2e/import.mjs,internal/webbs/edit.go,internal/webbs/flowserver.go,internal/webbs/import.go,internal/webbs/page.go,internal/webbs/refuse.go,internal/webbs/server.go,internal/webbs/style.go,internal/webbs/tfplan/tfplan.go,packaging/arch/PKGBUILD,packaging/ci/regress.sh,packaging/rpm/dmzd.spec,tools/dev-setup.sh

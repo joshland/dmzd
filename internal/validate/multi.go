@@ -138,7 +138,7 @@ func validateMulti(cfg dict, lans []any) []string {
 	if fw == nil {
 		fw = emptyDict
 	}
-	// R-FW-38: without firewall.allow_lockout, a config no zone of which admits ssh is refused
+	// R-FW-38, R-SEC-31 (1): without firewall.allow_lockout, a config no zone of which admits ssh is refused
 	if !truthy(get(fw, "allow_lockout")) {
 		anySSH := false
 		for _, e := range zd {

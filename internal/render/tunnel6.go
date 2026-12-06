@@ -21,6 +21,7 @@ const (
 )
 
 // tunnel6Local is what Local= of the tunnel is: the configured address, the WAN's static address, or any (R-V6 6in4).
+// R-HE-2
 func tunnel6Local(m *model.Model) string {
 	t := m.Wan.IPv6.Tunnel
 	if t.Local != nil {
@@ -32,12 +33,14 @@ func tunnel6Local(m *model.Model) string {
 	return "any"
 }
 
+// R-HE-1: 05-dmz-tunnel-he-<wan>.netdev
 func tunnel6Netdev(m *model.Model) string {
 	t, name := m.Wan.IPv6.Tunnel, m.Wan.TunnelName()
 	return fmt.Sprintf("# dmzd (6in4 tunnel %s).\n[NetDev]\nName=%s\nKind=sit\nMTUBytes=%d\n\n"+
 		"[Tunnel]\nMode=ip6ip\nIndependent=yes\nLocal=%s\nRemote=%s\nTTL=%d\n", t.Type, name, t.MTU, tunnel6Local(m), t.Server, t.TTL)
 }
 
+// R-HE-3: 10-dmz-tunnel-he-<wan>.network
 func tunnel6Network(m *model.Model) string {
 	t, name := m.Wan.IPv6.Tunnel, m.Wan.TunnelName()
 	manual := ""
@@ -82,6 +85,7 @@ func tunnel6Quote(s string) string {
 	return b.String()
 }
 
+// R-HE-5: he-update.json, no secrets
 func tunnel6UpdateJSON(m *model.Model) string {
 	t := m.Wan.IPv6.Tunnel
 	u := t.Update

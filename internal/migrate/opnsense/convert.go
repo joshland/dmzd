@@ -524,6 +524,7 @@ func ipv6Prefix(i *iface) netip.Prefix {
 	return netip.Prefix{}
 }
 
+// R-MIG-9: DHCP ranges, static maps and reservations
 func (c *conv) dhcp(i *iface) pyyaml.Map {
 	prefix := i.addr.Masked()
 	rng, resv, en := "", []any{}, false

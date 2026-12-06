@@ -24,6 +24,7 @@ type SyncFail struct {
 // AL-HA-14 in `dmzctl doctor`). local and peer map section names to a digest. A peer that cannot be asked gives no condition (the doctor warns). With sync switched off on this
 // node the difference is intended and raises nothing. While the two nodes run different dmzd builds (versionsDiffer, R-HA-31, Q-HA-19) a rolling upgrade is in progress and the
 // difference is expected: nothing is raised until the builds agree again.
+// R-ALERT-5: AL-HA-15
 func HADriftConds(local, peer map[string]string, peerErr error, syncOff, versionsDiffer bool) []Cond {
 	if peerErr != nil || syncOff || versionsDiffer {
 		return nil
@@ -45,6 +46,7 @@ func HADriftConds(local, peer map[string]string, peerErr error, syncOff, version
 
 // SyncFailConds returns AL-HA-16 for each kind of sync whose last attempt failed: the node could not transmit what it expects the peer to accept. The message is the clear one
 // the failure was recorded with. With sync switched off on this node nothing is raised.
+// R-ALERT-5: AL-HA-16
 func SyncFailConds(fails []SyncFail, syncOff bool) []Cond {
 	if syncOff {
 		return nil

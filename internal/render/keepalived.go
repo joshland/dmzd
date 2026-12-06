@@ -16,16 +16,17 @@ func init() { Register("keepalived", renderKeepalived) }
 // Constants of renderers that live in other files; copies of sharedwan.CHECK, sharedwan.WAN_SH, radvd.SERVICE,
 // bird.GATE_SCRIPT and tunnel6.TIMER_NAME of the formula.
 const (
-	kaWanCheck   = "/usr/lib/dmz/ha/wan-check.sh"    // sharedwan.CHECK
-	kaWanSh      = "/usr/lib/dmz/ha/wan.sh"          // sharedwan.WAN_SH
-	kaRadvdUnit  = "radvd.service"                   // radvd.SERVICE
-	kaBirdGate   = "/usr/lib/dmz/ha/bird-gate.sh"    // bird.GATE_SCRIPT
-	kaTimerName  = "dmz-he-update.timer"             // tunnel6.TIMER_NAME
-	kaConf       = "/etc/keepalived/keepalived.conf" // R-HA-1
-	kaHaDir      = "/usr/lib/dmz/ha"                 // R-HA-1
-	kaNotify     = kaHaDir + "/notify.sh"            // R-HA-1
-	kaIPv6       = kaHaDir + "/ipv6.sh"              // R-HA-1: the IPv6 pieces that follow the VRRP state
-	kaDropin     = "/etc/systemd/system/keepalived.service.d/dmz-ha.conf"
+	kaWanCheck  = "/usr/lib/dmz/ha/wan-check.sh"    // sharedwan.CHECK
+	kaWanSh     = "/usr/lib/dmz/ha/wan.sh"          // sharedwan.WAN_SH
+	kaRadvdUnit = "radvd.service"                   // radvd.SERVICE
+	kaBirdGate  = "/usr/lib/dmz/ha/bird-gate.sh"    // bird.GATE_SCRIPT
+	kaTimerName = "dmz-he-update.timer"             // tunnel6.TIMER_NAME
+	kaConf      = "/etc/keepalived/keepalived.conf" // R-HA-1
+	kaHaDir     = "/usr/lib/dmz/ha"                 // R-HA-1
+	kaNotify    = kaHaDir + "/notify.sh"            // R-HA-1
+	kaIPv6      = kaHaDir + "/ipv6.sh"              // R-HA-1: the IPv6 pieces that follow the VRRP state
+	kaDropin    = "/etc/systemd/system/keepalived.service.d/dmz-ha.conf"
+	// R-SEC-30: the plan carries a placeholder, never the secret
 	kaSecret     = "@@HA_SECRET@@" // R-HA-1: replaced by the apply with the secret file's content
 	kaMaintW     = -80             // R-HA-3: 150-80 = 70 < 100, a demoted primary yields
 	kaWanCheckW  = -60             // R-HA-3: lost uplink, primary 90 < 100

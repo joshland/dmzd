@@ -10,6 +10,7 @@ import (
 )
 
 // checkDNS is check_dns (3.19): the box-wide dns section. It runs on the raw document.
+// R-CFG-28: the dns section
 func checkDNS(cfg dict) []string {
 	dv := get(cfg, "dns")
 	if dv == nil {
@@ -149,6 +150,7 @@ func checkDNS(cfg dict) []string {
 			err(path, mustBeString)
 			return "."
 		}
+		// R-CFG-35: trailing dots removed, lower-cased
 		s := strings.ToLower(strings.TrimRight(pystr(v), "."))
 		if !reDomain.MatchString(s) {
 			err(path, "invalid domain name '"+s+"'")
@@ -205,6 +207,7 @@ func checkDNS(cfg dict) []string {
 			}
 		}
 		seenZones = append(seenZones, z)
+		// R-DNS-16
 		hasFwd, hasAct := has(e, "forward"), has(e, "action")
 		if hasFwd == hasAct {
 			err(p, "exactly one of forward and action")

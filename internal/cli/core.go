@@ -267,6 +267,7 @@ func CoreCommands() []*Spec {
 // AutoSplit is `dmzctl migrate split` for the first apply on a box with a one-file gateway.yml (R-CFG-61); the migrate package sets it (it imports this one).
 var AutoSplit func(c *Ctx, dir string) error
 
+// R-CLI-15, R-VAL-11: dmzctl validate, and the zone matrix with more than one zone
 func runValidate(c *Ctx, a *Args) int {
 	path := c.ConfigPath(a)
 	if f := a.Str("file"); f != "" {

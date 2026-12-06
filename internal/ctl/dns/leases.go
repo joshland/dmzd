@@ -19,6 +19,7 @@ type Skip struct{ IP, Host, Why string }
 // LeaseNames is which active Kea lease becomes which name in which zone (spec 06, R-DNS lease names; dmz/lease_names.py; R-DNSN-2 rule 4): only an
 // active lease with a hostname of one DNS label, in the LAN whose network holds the address and that has dns.register_leases and a domain; the lease
 // committed last wins; a name that is a reservation, a host override or the box's own is skipped. The names are sorted. The rules live in leasezones.
+// R-DHCP-9 (schema 1): active leases with a hostname become <label>.<zone domain>
 func LeaseNames(m *model.Model, leases []kea.Lease, now float64) ([]LeaseName, []Skip) {
 	in := make([]leasezones.Lease, len(leases))
 	for i, l := range leases {

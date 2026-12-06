@@ -29,6 +29,7 @@ const (
 	dnsHealthName  = "dmz-health.invalid"
 )
 
+// R-DNS-22: both nodes of a pair render the same dnsdist files; nothing here depends on the role
 func init() { Register("dnsdist", renderDnsdist) }
 
 // dnsdistClientLua is dns-client.lua (R-DNS-5): the console settings, no secret in it.

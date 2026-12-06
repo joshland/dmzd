@@ -30,6 +30,7 @@ const Unit = "dmz-webbs"
 // DefaultListen and DefaultFor are the defaults of `webbs on`. Loopback is the safe first choice (R-WEB-14); a network address is given with
 // --listen ADDR:PORT.
 const (
+	// R-WEB-1: loopback by default
 	DefaultListen = "127.0.0.1:8444"
 	DefaultFor    = 4 * time.Hour
 )

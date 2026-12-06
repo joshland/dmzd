@@ -556,6 +556,7 @@ func (c *conv) dnsEnabled() bool {
 type hostOverride struct{ rr, name, domain, srv string }
 
 // hostOverrides lists the enabled host overrides: OPNsense `<hosts><host>` (hostname, domain, rr, server), pfSense root `<unbound><hosts>` (host, domain, ip).
+// R-MIG-9: Unbound host overrides; duplicate names merge
 func (c *conv) hostOverrides() []hostOverride {
 	var out []hostOverride
 	if u := c.root.At("OPNsense/unboundplus"); u != nil {

@@ -177,6 +177,7 @@ func (f Form) Check() []string {
 }
 
 // checkZones: each extra zone has a name, a NIC of its own and a network that overlaps no other zone or the WAN.
+// R-WEB-13: up to two extra zones, each on a NIC of its own
 func (f Form) checkZones(add func(string), wan, lan netip.Prefix, lanOK bool) {
 	nets := []netip.Prefix{}
 	if lanOK {
@@ -595,6 +596,7 @@ func Validate(b []byte) []string {
 }
 
 // Draft is the form's YAML after the form's own checks and the validator. Messages come back as text for the page.
+// R-WEB-4, R-WEB-5: the standalone and the VIP pair drafts, schema 2
 func Draft(f Form) ([]byte, []string, error) {
 	if bad := f.Check(); len(bad) > 0 {
 		return nil, bad, nil

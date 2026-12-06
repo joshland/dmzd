@@ -76,6 +76,7 @@ type claim struct {
 
 // Validate returns the error list of R-VAL-1 for a loaded document; empty means valid. It never fails with an internal
 // error on odd input (R-VAL-16): a value the formula crashes on yields an error.
+// R-VAL-7, R-VAL-8, R-VAL-9: the order of the error list
 func Validate(doc any) (errs []string) {
 	defer func() {
 		if p := recover(); p != nil {

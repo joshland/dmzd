@@ -588,6 +588,7 @@ func (e *Engine) birdLink() error {
 			return fail("cannot replace /etc/bird.conf: %v", err)
 		}
 	}
+	// R-BGP-5: /etc/bird.conf points at bird.config_file
 	if err := e.FS.Symlink(b, "/etc/bird.conf"); err != nil {
 		return fail("cannot link /etc/bird.conf: %v", err)
 	}

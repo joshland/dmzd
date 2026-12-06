@@ -250,6 +250,7 @@ func runPing(c *cli.Ctx, a *cli.Args) int {
 		if ns, rc := unknownNS(c, m, a.Str("ns")); ns == nil {
 			return rc
 		}
+		// R-SEC-28: a user-supplied host follows --
 		return passthrough(c, "ip", "netns", "exec", a.Str("ns"), "ping", "-c", strconv.Itoa(a.Int("count")), "--", a.Str("host"))
 	})
 }

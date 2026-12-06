@@ -151,6 +151,7 @@ func (b *boot) show(name string, r result) {
 	b.c.Printf("  %-13s %-10s %s\n", r.state, name, r.detail)
 }
 
+// R-CLI-103: dmzctl bootstrap (Q-CLI-12)
 func (b *boot) main() int {
 	c, a := b.c, b.a
 	dry := a.Bool("dry-run")

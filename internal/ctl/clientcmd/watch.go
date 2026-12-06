@@ -128,6 +128,7 @@ func decide(st *peerState, p Peer, now, started time.Time, cfg WatchConfig) (boo
 }
 
 // Watch runs the loop until ctx ends. sleep returns false when ctx ended; now and sleep are injected for tests.
+// R-CLI-102: dmz-client watch, the road warrior's watchdog (Q-HA-7)
 func Watch(ctx context.Context, t Tunnel, cfg WatchConfig, now func() time.Time, sleep func(context.Context, time.Duration) bool, logf func(string, ...any)) {
 	started := now()
 	states := map[string]*peerState{}

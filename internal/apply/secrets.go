@@ -42,7 +42,7 @@ func (e *Engine) checkSecrets() error {
 }
 
 // readSecretFile reads the HA secret file under R-SEC-16 and the rules of R-APPLY-10.
-func (e *Engine) readSecretFile(file string) ([]byte, error) {
+func (e *Engine) readSecretFile(file string) ([]byte, error) { // R-VAL-15
 	b, fi, err := e.FS.ReadSecret(file)
 	if err != nil {
 		return nil, fail("HA secret file %s is missing, or is a symbolic link or not a regular file (%v). On the primary dmz-setup generates it; on the secondary create it with the same secret (umask 077; echo SECRET > %s).", file, err, file)

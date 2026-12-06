@@ -108,6 +108,7 @@ func birdIncludeConf(m *model.Model) string {
 	return strings.Join(out, "\n") + "\n"
 }
 
+// R-BGP-4: a starting point dmzd never uses
 func birdExampleConf(m *model.Model) string {
 	mainFile, routerID, routingInclude := "/etc/bird/bird.conf", netip.Addr{}, ""
 	if m.Routing != nil {
@@ -249,6 +250,7 @@ func renderBird(m *model.Model, p *plan.Plan) {
 		if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-8: the node's role file, before the routing file that includes it
 			gate = strings.Replace(birdGate, "exit 0\n", birdGateRole+"exit 0\n", 1)
 		}
+		// R-BGP-8: only the HA master runs the dmz_* sessions
 		p.AddFile(BirdGateScript, gate, plan.Mode(0o755), plan.Component("bird"))
 		p.AddFile(birdDropin, birdGateDropin, plan.Component("bird"), plan.Notify("daemon-reload", "reload bird"))
 	}

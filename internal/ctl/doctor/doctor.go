@@ -102,6 +102,7 @@ type Env struct {
 }
 
 // Diagnose runs every check and returns the findings in order.
+// R-DOC-12: the HA baseline on a node of a pair
 func Diagnose(env Env) []Finding {
 	if env.NamesReconcile != nil { // Q-DNS-6: running the doctor is a reconcile trigger of the names daemon; its answer is not a finding (the daemon may not run here)
 		_ = env.NamesReconcile()
@@ -161,6 +162,7 @@ func Diagnose(env Env) []Finding {
 }
 
 // checkWANLease is AL-WAN-2 as a doctor line (R-ALERT-10, Q-ALERT-4): a defect at once, where the engine waits 30 s.
+// R-DOC-9, R-ALERT-10
 func checkWANLease(env Env, m *model.Model) []Finding {
 	if env.WANLease == nil {
 		return nil

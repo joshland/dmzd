@@ -335,6 +335,7 @@ func consoleChoices() []webbs.Choice {
 	return webbs.ListChoices("8444", nics, webbs.IPv4Addrs)
 }
 
+// R-WEB-9: the console asks for sudo itself; the page never elevates
 func offerInstall(path string, ask func(string) (string, bool), runSudo func([]string) error) int {
 	act.Event("install-asked", "path", path)
 	if !yes(ask, fmt.Sprintf("Install it as %s now? [y/N] ", webbs.Target)) {

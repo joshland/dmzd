@@ -133,6 +133,7 @@ func Edit(c *Ctx, a *Args, mut Mutation) int {
 		return c.Fail(err)
 	}
 	if errs := validate.Validate(next); len(errs) > 0 {
+		// R-VAL-14: an edit validates the result first
 		fmt.Fprintln(c.Stderr, "change rejected, config would be invalid:")
 		for _, e := range errs {
 			fmt.Fprintf(c.Stderr, "  - %s\n", e)
@@ -205,6 +206,7 @@ func (c *Ctx) rulesetCheck(cfg *config.Map) string {
 	if f == nil {
 		return ""
 	}
+	// R-SEC-7, R-FW-3: every edit checks the rendered ruleset with nft -c before gateway.yml is written
 	r := c.ExecRaw(0, apply.Cmd{Argv: []string{"nft", "-c", "-f", "-"}, Stdin: f.Content})
 	if r.Err == nil {
 		return ""
