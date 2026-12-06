@@ -804,4 +804,4 @@ them and lists the commands; apply warns until they are set, R-APPLY-63), valida
 
 **R-CLI-105** (built; TestConfigGroup_RCLI105_OldNamesAreAliases; Q-WEB-12 point 8, owner 2026-12-04: "We may want config [backup, restore, import, export, migrate] instead of the routing we have now") **The
 `dmzctl config` group.** `dmzctl config backup`, `config restore` and `config migrate` are today's `dmzctl backup` (R-CLI-55), `restore` (R-CLI-56) and `migrate`, unchanged;
-`config import` and `config export` are R-CLI-104. The old top-level names stay as aliases that print one line naming the new form, until the owner removes them.
+`config import` and `config export` are R-CLI-104. The old top-level names stay as aliases that print one line naming the new form, until the owner removes them. Bare, `dmzctl config` prints the configuration as dmzd reads it (node.yml and dmzd.yml joined); `dmzctl --host H config` is the remote dmzd's, as before (the group replaced a stub that only pointed at --host).
