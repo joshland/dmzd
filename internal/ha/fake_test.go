@@ -36,6 +36,7 @@ type fakeFile struct {
 type fakeSys struct {
 	mu        sync.Mutex
 	files     map[string]*fakeFile
+	flocks    map[string]bool // FlockHeld: paths some process holds a flock on
 	ino       int
 	logs      []string
 	pings     map[string]bool // "addr dev" -> answers
@@ -159,6 +160,8 @@ func (s *fakeSys) Run(argv []string, _ time.Duration) (int, error) {
 }
 
 func (s *fakeSys) KeaState() (string, bool) { return s.kea, s.keaOK }
+
+func (s *fakeSys) FlockHeld(p string) bool { s.mu.Lock(); defer s.mu.Unlock(); return s.flocks[p] }
 
 func (s *fakeSys) Log(msg string) { s.mu.Lock(); s.logs = append(s.logs, msg); s.mu.Unlock() }
 

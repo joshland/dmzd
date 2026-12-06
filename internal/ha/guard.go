@@ -48,6 +48,8 @@ type System interface {
 	Remove(p string) error
 	MkdirAll(p string) error
 	Exists(p string) bool
+	// FlockHeld reports whether some process holds a flock on p, without taking it (/proc/locks): the guard must never make an apply busy (Q-HA-46).
+	FlockHeld(p string) bool
 	ModTime(p string) (float64, error)
 	SetModTime(p string, t float64) error
 	// Which is true when the program is in PATH.
@@ -456,6 +458,7 @@ func (g *Guard) observe() Obs {
 	o.PeerBye = g.hasBye && g.Clock.Now()-g.peerByeAt < 120
 	g.mu.Unlock()
 	o.WANPresent = g.wanPresent()
+	o.Applying = g.Sys.FlockHeld(paths.ApplyLockFile) // Q-HA-46: an apply's own link interruptions do not move the role
 	if m, ok := g.readStripped(paths.HAMaintFile); ok && m != "" && m != "0" {
 		o.Maint = true
 	}

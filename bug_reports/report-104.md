@@ -1,6 +1,6 @@
 # report-104: an apply on the active shared-WAN node gives the role to the peer
 
-- **Status:** open, waiting for Q-HA-46
+- **Status:** fixed in 2.1.30 (Q-HA-46 A: no link yield while the apply lock is held nor for 13 s after); rig check pending (phase I SW1 on rig-sa)
 - **Found:** 2026-12-05, rig-sa run 1281 (phase I, block sw1, on 2.1.20)
 - **Area:** the HA guard's link fitness (internal/ha/links.go `applyLinks`), WAN damping (internal/ha/damp, class `wan`), `restart dhcpcd-wan` (R-SW-46)
 - **Requirements:** R-SW-46 ("the holder restarts dhcpcd and has its lease again without a pivot"), R-HA-25 rule 1, the guard's link-fitness contract
@@ -22,4 +22,4 @@ it does.
 
 ## Fix and test
 
-Waiting for Q-HA-46 (recommendation: no link yield while the apply lock is held, nor for the link's hold-up after it).
+Q-HA-46 A, 2.1.30: the guard reads `/run/dmz/apply.lock` from `/proc/locks` into `Obs.Applying` (internal/haguardd/system.go `FlockHeld`, internal/ha/guard.go); `applyLinks` does not yield while it is set nor until 13 s after (internal/ha/links.go). Tests: TestLinks_RHA41_NoYieldDuringAnApplyNorItsHoldUp (fails on 2.1.29), TestGuard_RHA41_ApplyLockFeedsTheMachine, TestFlockListed_RHA41_ReadsProcLocks, TestFlockHeld_RHA41_SeesARealFlock.

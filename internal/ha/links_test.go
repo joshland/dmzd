@@ -182,3 +182,40 @@ func TestGuard_RHA41_LinksFromCarrierGatewayAndPeer(t *testing.T) {
 		t.Error("the state of every other pair stays byte-identical")
 	}
 }
+
+// TestLinks_RHA41_NoYieldDuringAnApplyNorItsHoldUp (Q-HA-46 A, report-104): rig run 1281, a changed pin on the active shared-WAN node took its WAN down
+// for 10 s and the guard gave the role away. While the apply lock is held, and for a hold-up after it, a link down does not yield; a link still down after
+// that does.
+func TestLinks_RHA41_NoYieldDuringAnApplyNorItsHoldUp(t *testing.T) {
+	up := LinkState{true, true, true}
+	wanDown := LinkState{false, true, true}
+	m := readyHolder(t)
+	o := holderObs(wanDown, &up, true)
+	o.Applying = true
+	m.Step(13, o) // the apply runs, the WAN is down: no yield
+	if m.Phase != PhaseReady || m.Hold || m.LinkAlarm != "" {
+		t.Fatalf("during the apply: %s hold %v alarm %q", m.Phase, m.Hold, m.LinkAlarm)
+	}
+	m.Step(20, holderObs(wanDown, &up, true)) // the lock is released at 13..20: still inside the hold-up after it
+	if m.Phase != PhaseReady || m.Hold {
+		t.Fatalf("in the hold-up after the apply: %s hold %v", m.Phase, m.Hold)
+	}
+	m.Step(26.5, holderObs(wanDown, &up, true)) // past the hold-up and its slack: a real failure
+	if m.Phase != PhaseYield || !m.Hold || !strings.HasPrefix(m.Reason, "link failover:") {
+		t.Fatalf("after the hold-up the WAN is still down: %s hold %v %q", m.Phase, m.Hold, m.Reason)
+	}
+}
+
+// TestGuard_RHA41_ApplyLockFeedsTheMachine: the guard reads the apply lock (FlockHeld, which never takes it) into Obs.Applying (Q-HA-46).
+func TestGuard_RHA41_ApplyLockFeedsTheMachine(t *testing.T) {
+	tg := newTestGuard(t, "primary", func(c *Config) { c.LinkFitness = true })
+	if tg.guard.observe().Applying {
+		t.Error("no lock held, not applying")
+	}
+	tg.sys.mu.Lock()
+	tg.sys.flocks = map[string]bool{paths.ApplyLockFile: true}
+	tg.sys.mu.Unlock()
+	if !tg.guard.observe().Applying {
+		t.Error("the apply lock is held: applying")
+	}
+}

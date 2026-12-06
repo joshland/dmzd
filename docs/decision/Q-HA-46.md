@@ -1,20 +1,20 @@
 ---
 id: Q-HA-46
 title: "An apply on the active shared-WAN node interrupts the WAN for seconds: may the guard give the role away for it?"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-06
 decider: owner
 blocks: [R-SW-46]
 spec: [docs/spec/ha.md R-HA-25, docs/spec/shared-wan.md R-SW-46, docs/contracts (guard link fitness 9.14)]
 related: [Q-HA-34, Q-HA-35, Q-HA-45]
 superseded_by:
-kind:
+kind: spec
 ---
 
 # Q-HA-46: An apply on the active shared-WAN node interrupts the WAN for seconds: may the guard give the role away for it?
 
-Decision: Not decided.
+Decision: A, no link yield while the apply lock is held nor for the hold-up after it (owner, 2026-12-06).
 
 ## Question
 
@@ -42,10 +42,12 @@ WAN-touching handler to forget the marker; D makes every pin change or networkd 
 
 ## Decision
 
-Not decided.
+Owner, 2026-12-06 (written as q-ha-45, answering the explanation of the changed pin in this record): "q-ha-45: yes, your recommendation is good.  I think that almost no one will use this feature, it's mostly only valuable for the rigs.  But your plan is correct."
+
+Built in 2.1.30: the guard reads the apply lock from `/proc/locks` (never taking it) into `Obs.Applying`; no link yield while it is held nor for 13 s after (R-HA-41, contract ha-lease 9.14). A changed pin is the main case and, as the owner notes, rarely used outside the rigs.
 
 ## Actions
 
-- [ ] Amend R-HA-25 / R-SW-46 and the guard's link-fitness contract to the chosen option.
-- [ ] Guard change and a test that fails today (a holder's WAN down during the apply lock, the peer fit: no yield).
+- [x] Amend R-HA-25 / R-SW-46 and the guard's link-fitness contract to the chosen option.
+- [x] Guard change and a test that fails today (a holder's WAN down during the apply lock, the peer fit: no yield).
 - [ ] Rig: phase I's SW1 passes on rig-sa after a base apply that changes the pin.

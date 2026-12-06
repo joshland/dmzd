@@ -88,6 +88,9 @@ func (o Obs) peerFit() (bool, string) {
 // keepalived goes BACKUP and the peer takes over) when exactly one of WAN or LAN is down and the peer is fit.
 func (m *Machine) applyLinks(now float64, o Obs) {
 	m.LinkAlarm = ""
+	if o.Applying { // Q-HA-46: the shield lasts the apply and one hold-up after it
+		m.ApplyQuietUntil = now + LinkUpAfter + LinkDownAfter // the hold-up, and a tick or two of slack for the last tick that saw the lock
+	}
 	l := o.Links
 	if l == nil || o.VRRP != "MASTER" || m.Phase != PhaseReady || m.Hold {
 		return
@@ -100,6 +103,11 @@ func (m *Machine) applyLinks(now float64, o Obs) {
 		m.LinkAlarm = "two or more links are down (" + strings.Join(down, ", ") + "): no failover can help, the role stays here"
 		return
 	case down[0] == "ha": // the HA link is down on both nodes: the peer is not fit, nothing moves (AL-HA-2 says so)
+		return
+	}
+	if o.Applying || now < m.ApplyQuietUntil {
+		// Q-HA-46 A (owner 2026-12-06): an apply on this node interrupts its links on purpose (a changed pin restarts dhcpcd-wan, R-SW-46) and says so
+		// first; the role stays while it runs and for the link's hold-up after it. A link still down after that is a real failure and yields below.
 		return
 	}
 	if fit, why := o.peerFit(); !fit {

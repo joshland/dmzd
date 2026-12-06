@@ -11,8 +11,8 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-12-06 | [Q-HA-46](../decision/Q-HA-46.md) | An apply on the active shared-WAN node interrupts the WAN: may the guard give the role away for it? (report-104) | A: no link yield while the apply lock is held, nor for 13 s after |
 | 2026-12-06 | [Q-CFG-14](../decision/Q-CFG-14.md) | May `dmzctl addr` change node.yml on a box with the two files? | A: `addr add|rm` write node.yml; through the daemon at the confirm, only for root on the box |
-| [Q-HA-46](../decision/Q-HA-46.md) | open | An apply on the active shared-WAN node interrupts the WAN for seconds: may the guard give the role away for it? (report-104, rig run 1281) | A choice of A (no yield while an apply runs, recommended), B, C or D |
 
 ## Work lists that are not decisions
 

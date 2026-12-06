@@ -273,7 +273,7 @@ at once too. The plan (R-APPLY-50) records whether this node holds the shared WA
 and, when it does, carries `warning`: the WAN and every flow through it are interrupted for a few seconds, and if no listed server answers the node gets no lease and the site has no
 internet until the list is fixed or the pair fails over. `dmzctl apply` through the daemon plans first and prints the warning **before anything changes** (owner: "we should strongly
 warn about the consequences and the interruption before applying"); at a terminal it applies only after `yes`, sending the plan's hash; `--confirm-now` and a run without a terminal
-print it and go on. The handler is impact class `flows` (R-APPLY-57). In practice only a pin changes the file: the rest is fixed text and `allowinterfaces` (the WAN's name).
+print it and go on. The handler is impact class `flows` (R-APPLY-57). The interruption does not move the role: the holder's guard does not yield for a link while the apply lock is held nor for 13 s after (Q-HA-46, R-HA-41). In practice only a pin changes the file: the rest is fixed text and `allowinterfaces` (the WAN's name).
 
 ### 11.3.3 Firewall additions
 

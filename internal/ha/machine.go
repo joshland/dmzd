@@ -129,6 +129,9 @@ type Obs struct {
 	// evidence about those paths only: no decision about the peer's life reads them (an overlay that is silent means unreachable, never dead, R-HA-33).
 	Overlay *bool
 	WAN     *bool
+	// Applying is true while an apply or a rollback holds the apply lock on this node (R-APPLY-54, Q-HA-46): its own, announced link interruptions
+	// (a restart of dhcpcd-wan, a networkd reload) give the role away only if a link is still down a hold-up after the lock is released.
+	Applying bool
 }
 
 // haUp is the v4 HA link: keepalived's VRRP adverts travel on it, so a node may be released (go active when the peer is gone) only while it works.
@@ -235,25 +238,27 @@ type Machine struct {
 	LeaseHeld   string
 	LeaseForced bool
 	// LinkAlarm says why a link failure cannot be answered by a failover (R-HA-41); LinkFailAt is when this node gave the role up for a link.
-	LinkAlarm     string
-	LinkFailAt    float64
-	HasLinkFail   bool
-	Syncing       string  // "" is none
-	ReadySince    float64 // valid when HasReady
-	HasReady      bool
-	Want          []string // actions for the driver: sync_start, takeback
-	Events        []string // log lines for the driver
-	Obs           Obs
-	PrevVRRP      string
-	TBTimes       []float64 // automatic takebacks in the period
-	TBBlocked     string    // why automatic takeback stopped (latched until reset); "" is none
-	TBFailed      int       // failed takebacks in a row: each doubles the next delay
-	TBMasterAt    float64   // the primary became active by takeback at this time (valid when HasTBMaster)
-	HasTBMaster   bool
-	WindowDone    int // the window instance a takeback was tried in (valid when HasWindowDone)
-	HasWindowDone bool
-	ManualReq     bool
-	Stopping      bool // the guard is being stopped: nothing that happens now is a failed takeback (R-SW-21)
+	LinkAlarm   string
+	LinkFailAt  float64
+	HasLinkFail bool
+	// ApplyQuietUntil is when the last apply lock seen on this node stops shielding a link failure from the yield (the lock's release plus LinkUpAfter and LinkDownAfter, Q-HA-46).
+	ApplyQuietUntil float64
+	Syncing         string  // "" is none
+	ReadySince      float64 // valid when HasReady
+	HasReady        bool
+	Want            []string // actions for the driver: sync_start, takeback
+	Events          []string // log lines for the driver
+	Obs             Obs
+	PrevVRRP        string
+	TBTimes         []float64 // automatic takebacks in the period
+	TBBlocked       string    // why automatic takeback stopped (latched until reset); "" is none
+	TBFailed        int       // failed takebacks in a row: each doubles the next delay
+	TBMasterAt      float64   // the primary became active by takeback at this time (valid when HasTBMaster)
+	HasTBMaster     bool
+	WindowDone      int // the window instance a takeback was tried in (valid when HasWindowDone)
+	HasWindowDone   bool
+	ManualReq       bool
+	Stopping        bool // the guard is being stopped: nothing that happens now is a failed takeback (R-SW-21)
 	// FailSafe is set by the guard when no path is trusted and at least one is suppressed or still in its hold-up (R-HA-25 rule 7): the
 	// machine keeps its phase and role for the tick and decides nothing, in particular it does not promote.
 	FailSafe bool

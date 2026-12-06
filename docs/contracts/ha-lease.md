@@ -447,6 +447,11 @@ The witness's death knell **is a faulted notice with a cause**. There is one sta
 
 A standalone box has one node and no failover. **Unknown counts as down for the peer**: when the HA link is down the peer's `/state` cannot be read, so the peer is not known to be fit and the holder does not move; a peer's fitness otherwise comes from its `/state` (`wan_ok`, `lan_ok`, `ha_ok`, `ready`, slice l1) read within 3 s.
 
+**An apply on the holder** (Q-HA-46 A, owner 2026-12-06; report-104): while this node's apply lock (`/run/dmz/apply.lock`, R-APPLY-54) is held, and for
+the link's hold-up plus its hold-down (13 s) after the guard last saw it held, a link down does not give the role away: an apply interrupts the WAN on
+purpose (a changed pin restarts `dhcpcd-wan`, R-SW-46; a networkd reload) and warns first. A link still down after that is a real failure and moves
+the role as in the table. The guard looks at the lock in `/proc/locks` and never takes it, so it can never make an apply busy.
+
 **Damping and hysteresis** (so a flapping link does not ping-pong the role): the guard's flap damping (R-HA-25) and role-change limiter (R-HA-30) are reused; no new setting.
 
 1. A link counts as **down** only after its hold-down: the WAN after `wan_check.fall` missed gateway checks (default 3), the LAN and HA links after 3 s without carrier or heartbeat; and as **up** again only after its hold-up (the damping classes' defaults: `ha_link` 5 s, `wan` 10 s, `heartbeat` 3 s; the LAN class follows `ha_link`), so a link that flaps faster than that is held at "down" and counts once.

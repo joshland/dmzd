@@ -170,6 +170,38 @@ func unix_x(p string) bool {
 
 func (s *System) Run(argv []string, timeout time.Duration) (int, error) { return s.Exec(argv, timeout) }
 
+// FlockHeld reports whether a flock is held on p: /proc/locks names the file by device and inode ("1: FLOCK  ADVISORY  WRITE 812 00:1a:1234 0 EOF").
+// It reads, it never locks, so an apply that tries the lock at that moment is never refused because of the guard (Q-HA-46, R-APPLY-54).
+func (s *System) FlockHeld(p string) bool {
+	var st syscall.Stat_t
+	if err := syscall.Stat(s.rpath(p), &st); err != nil {
+		return false
+	}
+	b, err := os.ReadFile("/proc/locks")
+	if err != nil {
+		return false
+	}
+	return flockListed(string(b), uint64(devMajor(st.Dev)), uint64(devMinor(st.Dev)), uint64(st.Ino))
+}
+
+// flockListed finds a FLOCK line of /proc/locks for the file with device maj:min (hex) and inode ino (decimal); a waiting lock ("->") does not count.
+func flockListed(locks string, maj, min, ino uint64) bool {
+	want := fmt.Sprintf("%02x:%02x:%d", maj, min, ino)
+	for _, line := range strings.Split(locks, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 6 || f[1] != "FLOCK" {
+			continue
+		}
+		if f[5] == want {
+			return true
+		}
+	}
+	return false
+}
+
+func devMajor(dev uint64) uint32 { return uint32((dev>>8)&0xfff) | uint32((dev>>32)&^0xfff) }
+func devMinor(dev uint64) uint32 { return uint32(dev&0xff) | uint32((dev>>12)&^0xff) }
+
 // KeaState reads status-get from Kea's control socket (1 s timeout); ok is false when the state cannot be read.
 func (s *System) KeaState() (string, bool) {
 	c, err := net.DialTimeout("unix", s.rpath(paths.KeaSocket), time.Second)
