@@ -1,6 +1,6 @@
 # report-84: on a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good
 
-- **Status:** fixed on branch (R-NAT-8, R-NAT-9, R-NAT-10, AL-NAT-1; not yet in a release; the window that first creates the entry is not identified, the fix does not depend on it)
+- **Status:** fixed (R-NAT-8, R-NAT-9, R-NAT-10, AL-NAT-1; the window is the standby-route loop of Q-HA-44, fixed in 2.1.7). Rig proof on 2.1.15: phase I1 passed on rig-1 (run 1257) and on the shared-WAN pair rig-sa (run 1259), a UDP keepalive through a failover and a takeback with no entry without NAT. Open: the field confirmation, and report-99 (the heal deletes tunnel flows at a takeover)
 - **Found:** 2026-11-30, the field pair (shared-WAN HA, converted with `ha convert`), on 2.0.38; the owner's report
 - **Area:** NAT (`internal/render/firewall.go`, the `nat` chain), HA pivots (the guard, the notify script, conntrackd), self-test and doctor
 - **Requirements:** R-NAT-3 (the masquerade rule `oifname "<wan>" ip saddr @lan_nets masquerade`), R-SW (the pivot), R-HA-9 (the notify's conntrackd steps); new: R-NAT-8, R-NAT-9, R-NAT-10

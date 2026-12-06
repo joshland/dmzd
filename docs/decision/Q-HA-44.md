@@ -41,7 +41,7 @@ C. A is the root cause fix and is a kernel rule set once (no tool at takeover ti
 
 Owner (2026-12-04), verbatim: "q-ha-44: A might actually fix everything. We should test A & B together."
 
-A is built, B is built beside it and the two are tested together, so the rig shows whether A alone is enough (the check is zero frames between the nodes and a UDP flow that keeps its source port); C's heal before the commit stays a candidate until that run says it is still needed. The same rig evidence: the VRRP-MASTER heal fired on rig-1 (VIP-HA, which has no standby route) as well as on rig-sa, 96 hours of Loki, so the loop is not the only way an entry without NAT is made.
+A is built, B is built beside it and the two are tested together, so the rig shows whether A alone is enough (the check is zero frames between the nodes and a UDP flow that keeps its source port); C's heal before the commit stays a candidate until that run says it is still needed. The same rig evidence: the VRRP-MASTER heal fired on rig-1 (VIP-HA, which has no standby route) as well as on rig-sa, 96 hours of Loki, so the loop is not the only way an entry without NAT is made. **Correction (2026-12-05):** the rig-1 heals of that period were not LAN clients' flows to the internet: they were the entry phase I1 injects on purpose, DHCP broadcasts (before the `forwardable` filter) and cross-rig flows through the site tunnel, which are without NAT on purpose and were deleted because the heal runs before the tunnel routes are back ([report-99](../../bug_reports/report-99.md)). The loop of this record remains the only mechanism found for a client's internet flow.
 
 ## Actions
 
