@@ -98,8 +98,8 @@ What it means (my reading):
 
 ## Actions
 
-- [ ] Spec (webbs.md): the box model and the four colours, the HA mode names (grey "HA", Standalone, Shared-HA, VIP-HA, Split-HA), zones with NICs on the device and without on the workstation, free navigation with the review gate; amend R-WEB-46, R-WEB-49, R-WEB-37, R-WEB-62 and mark Q-WEB-4 superseded for the device.
-- [ ] Spec (cli.md): the `dmzctl config` group (backup, restore, import, export, migrate), the single export document, the zone prompt and `--zone`, the secret prompt; the old names and their aliases.
-- [ ] Spec (validation.md, apply.md): every referenced secret file exists and is non-empty, or apply fails naming the file and the command.
-- [ ] Spec: the three secret paths (device: take and apply; workstation: the hidden ssh-script page; Terraform: the env file).
+- [x] (2026-12-06: R-WEB-67 to 72, R-CLI-104, 105, R-APPLY-63, planned) Spec (webbs.md): the box model and the four colours, the HA mode names (grey "HA", Standalone, Shared-HA, VIP-HA, Split-HA), zones with NICs on the device and without on the workstation, free navigation with the review gate; amend R-WEB-46, R-WEB-49, R-WEB-37, R-WEB-62 and mark Q-WEB-4 superseded for the device.
+- [x] Spec (cli.md): the `dmzctl config` group (backup, restore, import, export, migrate), the single export document, the zone prompt and `--zone`, the secret prompt; the old names and their aliases.
+- [x] Spec (validation.md, apply.md): every referenced secret file exists and is non-empty, or apply fails naming the file and the command.
+- [x] Spec: the three secret paths (device: take and apply; workstation: the hidden ssh-script page; Terraform: the env file).
 - [ ] Build: the colour function over the validator result (table test), the boxes, the HA mode box, the zone-to-NIC editor, the import onto the editors, the Time, IPv6 tunnel and DynDNS editors, then `dmzctl config`.

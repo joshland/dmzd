@@ -793,3 +793,15 @@ The three cheap fixes of [Q-CLI-19](../decision/Q-CLI-19.md) (option B, built fi
 **R-CLI-98** (built; TestFmtCmd_RCFG56_ShowsAndDoesNotWrite; R-CFG-56, Q-CFG-10) `dmzctl fmt [FILE] [--write|-w] [--check]` (root need: config, R-CLI-89): see R-CFG-56 for what it rewrites and refuses. Exit 0 when it shows or writes (or the file is already in shape), 1 for `--check` when the file would change, 1 on an error.
 
 **R-CLI-99** (built; TestList_RFW44_PerAddress; R-FW-44, Q-FW-17) `dmzctl ports [--address A] [--interface I] [--json]` (root need: config, R-CLI-89) prints the configured open ports per address (R-FW-44): configured state only, it does not read the live ruleset (`dmzctl fw show` does). Exit 0, also when nothing matches.
+
+**R-CLI-104** (planned; [Q-WEB-12](../decision/Q-WEB-12.md) points 5, 6 and 8) **`dmzctl config export` and `config import`: one portable document.** `dmzctl config export
+[FILE]` (root need: config) writes this box's configuration as **one file in the unified document format** (the `gateway.yml` shape: node.yml and dmzd.yml joined,
+R-CFG-59), with every interface binding (`match`, `link`) removed and no secret value, only the paths of the secret files; stdout without FILE. `dmzctl config import
+FILE [--zone NAME=IFACE ...] [--no-secrets]` (root) reads such a file or a webbs workstation document, binds every zone and the WAN to an interface of this box (a prompt per
+zone listing the NICs with name, MAC and link, or `--zone`; a zone left unbound refuses the import), prompts for each referenced secret with no echo (`--no-secrets` skips
+them: they stay missing and apply refuses until they are set, R-APPLY-63), validates the result, and writes node.yml and dmzd.yml (R-CFG-58) with a restore point
+(R-CLI-55). It applies nothing.
+
+**R-CLI-105** (planned; Q-WEB-12 point 8, owner 2026-12-04: "We may want config [backup, restore, import, export, migrate] instead of the routing we have now") **The
+`dmzctl config` group.** `dmzctl config backup`, `config restore` and `config migrate` are today's `dmzctl backup` (R-CLI-52), `restore` and `migrate`, unchanged;
+`config import` and `config export` are R-CLI-104. The old top-level names stay as aliases that print one line naming the new form, until the owner removes them.

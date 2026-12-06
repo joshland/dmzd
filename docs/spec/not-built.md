@@ -29,7 +29,7 @@ behaviour, so each is a difference between the decision and dmzd. Each is built 
 | Q-VAL-9 | names that collide after normalisation (`wg-r0` and `wg_r0`, BIRD peers) and `he-<wan.name>` over 15 characters are refused | not checked |
 | Q-FW-6 | the namespace MSS clamp is aligned with the main ruleset (before `established accept`, with the SYN mask) | after `established accept`, `tcp flags syn` without the mask (`internal/render/vpn.go`, R-FW-36) |
 | Q-NET-9 | `endpoint[]`: named per-node management and service endpoints (macvlan, source policy route, never forwarded) | no requirement yet; the spec change the record names is owed |
-| Q-WEB-12 | webbs feature boxes, secrets by where webbs runs, one export document, the `dmzctl config` group | no requirement yet; the amendments of R-WEB-37, R-WEB-46, R-WEB-49, R-WEB-62 are owed |
+| Q-WEB-12 | webbs feature boxes, secrets by where webbs runs, one export document, the `dmzctl config` group, every referenced secret set before an apply | R-WEB-67 to R-WEB-72, R-CLI-104, R-CLI-105, R-APPLY-63 (planned, 2026-12-06) |
 | Q-ALERT-1 | alert push by webhook (signed JSON) and e-mail | not built (R-ALERT-7) |
 | Q-WEB-11 | a provisioning-scoped apply path: a token for the webbs unit only, expiring with the provisioning window | not built; the record names R-WEB-66, an id since used for Q-MIG-5, so the requirement gets a new id |
 
