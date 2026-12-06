@@ -45,4 +45,4 @@ Option B: a provisioning-scoped apply path (token for the webbs unit only, expir
 
 - [x] spec: R-WEB-73 (R-WEB-66 had gone to Q-MIG-5) and R-SEC-48 for the token (2026-12-06)
 - [x] built with tests, 2.1.34 (2026-12-06): the token in its own file, the credential, the 127.0.0.1:8443 listener, the page's Apply, Confirm, Roll back
-- [ ] rig proof in rig-1b provisioning
+- [x] rig proof in rig-1b provisioning (run 1332 on 2.1.35, P1.RSEC48: listener, files, credential, wrong token, apply, confirm, closed after off; all pass)

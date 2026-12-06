@@ -217,7 +217,7 @@ account of R-SEC-44 (password `dmzd`, console only, the documented sudoers list)
 otherwise needs (the minimal configuration exists by then). `provision off`, the expiry and the first confirmed full configuration remove it. The doctor's
 warning while it exists (R-SEC-44) stays.
 
-**R-SEC-48** (built, gap; TestProvisionStart_RSEC48_WebbsTokenIsACredentialOnly, TestProvisionStart_RSEC48_OlderWebbsStartsWithoutTheApplyAPI, TestProvisionListen_RSEC48_OnlyInAnOpenWindowWithTheTokenFile, TestProvisionToken_RSEC48_OwnFileAndLocalRoot. rig P1.RSEC48 in tests/rig/provision_flow.py (rig-1b-provision). Gap: that rig block has not run yet; [Q-WEB-11](../decision/Q-WEB-11.md), owner 2026-12-02: "q-web-11: option b") **The provisioning apply token.** `dmzctl provision start`
+**R-SEC-48** (built; TestProvisionStart_RSEC48_WebbsTokenIsACredentialOnly, TestProvisionStart_RSEC48_OlderWebbsStartsWithoutTheApplyAPI, TestProvisionListen_RSEC48_OnlyInAnOpenWindowWithTheTokenFile, TestProvisionToken_RSEC48_OwnFileAndLocalRoot. rig P1.RSEC48 in tests/rig/provision_flow.py (rig-1b-provision, run 1332 on 2.1.35: all pass); [Q-WEB-11](../decision/Q-WEB-11.md), owner 2026-12-02: "q-web-11: option b") **The provisioning apply token.** `dmzctl provision start`
 mints one apply-scope token for the webbs unit (R-WEB-73) into its own token file, `/var/lib/dmz/provision-tokens.json` (root, 0600), never into
 `/etc/dmz/api-tokens.json`: no other listener knows it and the pair's token sync never carries it (R-API-23). The secret is written to
 `/run/dmz/provision-webbs.token` (root, 0600) and reaches webbs only as the unit's systemd credential (`LoadCredential=`), never on a command line, in
