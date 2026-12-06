@@ -15,7 +15,7 @@ Related: the ruleset in [firewall.md](firewall.md); the query-log lines in [dns.
 logging zones (R-LOG-5 to R-LOG-7), VPN handshakes and rx/tx (`wg show`), HA state (R-LOG-10).
 Out of scope: long-term storage, a log shipper, a conntrack-event or nflog consumer, dashboards. dmzd keeps them possible: the nflog copy of every drop goes to a
 configurable group that nothing on the box listens to (R-LOG-3), conntrack accounting can be switched on, chain and set names are stable, and log lines are `key=value` with
-fixed tags (`dmz-drop:`, `dmz-dns`, `dmz-ha`) a shipper can select on.
+fixed tags (`dmz-drop:`, `dmz-dns`, `dmz-ha`) a shipper can select on. Implemented by R-LOG-2 to R-LOG-10.
 
 **R-LOG-2** (built; goldens `*/etc__dmz__nftables.nft` chain `drop_log`; rig A.G1, A.G2, A.G4, A.G6) Every default drop of the `input` and `forward` chains of `table inet dmz`, every `deny` verdict of a zone-to-zone or policy rule, and everything
 arriving on a shared WAN's underlay ([shared-wan.md](shared-wan.md)) shall `jump drop_log` (or `counter jump drop_log`). The chain is exactly:
@@ -73,7 +73,7 @@ G5.persist-on, G5.persist-off) `/etc/sysctl.d/90-dmz.conf` shall carry `-net.net
 
 ## 14.4 What goes to the journal
 
-**R-LOG-9** (built) dmzd's components log as follows; a reimplementation keeps the identifiers the readers depend on (marked *read*).
+**R-LOG-9** (built) dmzd's components log as follows; a reimplementation keeps the identifiers the readers depend on (marked *read*). Implemented by R-LOG-2 (the drop prefix), R-LOG-4 and R-LOG-7 (the readers), R-DNS-18, and the renderers that set each identifier.
 
 | Source | Where | Identifier / unit | Read by |
 |---|---|---|---|

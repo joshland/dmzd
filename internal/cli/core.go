@@ -108,6 +108,7 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 			return ApplyThroughDaemon(c, d, string(b), false, o)
 		}
 	}
+	// R-APPLY-4: read, validate and render first; nothing is written before
 	m, err := model.Resolve(doc)
 	if err != nil {
 		var ce *model.ConfigError

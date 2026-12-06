@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	// R-LOG-7
 	queryRE = regexp.MustCompile(`client=(\S+)\s+qname=(\S+)\s+qtype=(\S+)\s+rcode=([A-Z0-9]+)`)
 	isoRE   = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})`)
 )

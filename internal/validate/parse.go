@@ -17,6 +17,7 @@ var (
 	reHostname = regexp.MustCompile(`\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
 	reDomain   = regexp.MustCompile(`\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
 	reIfname   = regexp.MustCompile(`\A[a-z][a-z0-9_-]{0,14}\z`)
+	// R-VPN-2
 	reNS       = regexp.MustCompile(`\A[a-z][a-z0-9-]{0,11}\z`)
 	reRetain   = regexp.MustCompile(`\A[1-9][0-9]{0,3}[dh]\z`)
 	reMAC      = regexp.MustCompile(`\A([0-9a-f]{2}:){5}[0-9a-f]{2}\z`)

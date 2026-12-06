@@ -40,6 +40,7 @@ func networkMatch(mac string, name *string) string {
 }
 
 // networkLinkFile is the .link file that gives a NIC its stable name (R-NET link naming).
+// R-LINK-1: MACAddress= or OriginalName=, then Name=
 func networkLinkFile(l model.Link, label string) string {
 	return fmt.Sprintf("# dmzd (%s).\n[Match]\n%s\n\n[Link]\nName=%s\n", label, networkMatch(l.Mac, l.MatchName), l.Name)
 }
@@ -81,6 +82,7 @@ func networkTopo(m *model.Model) *networkTopology {
 }
 
 // children: the VLAN= lines for `name`'s [Network] section and the [BridgeVLAN] sections.
+// R-LINK-8: VLAN children in links: order
 func (t *networkTopology) children(name string) ([]string, string) {
 	var lines []string
 	kids := t.vlans[name]
@@ -96,6 +98,7 @@ func (t *networkTopology) children(name string) ([]string, string) {
 	return lines, extra
 }
 
+// R-LINK-9: a member's .network
 func networkMemberNet(master *model.NetLink, e model.Member, label string, primary bool) string {
 	kind := "Bridge"
 	if master.Kind == "bond" {
@@ -111,6 +114,7 @@ func networkMemberNet(master *model.NetLink, e model.Member, label string, prima
 	case networkSet(e.Link):
 		match = "Name=" + *e.Link
 	case e.Mac != "":
+		// R-LINK-2: a bond rewrites its members' MACs
 		match = "PermanentMACAddress=" + e.Mac
 	default:
 		match = "OriginalName=" + networkPy(e.MatchName)
@@ -147,6 +151,7 @@ func networkMemberNet(master *model.NetLink, e model.Member, label string, prima
 	return text + "\n[Link]\nRequiredForOnline=no\n"
 }
 
+// R-LINK-6: 05-dmz-link-<name>.netdev for a bond, bridge or vlan
 func networkNetdev(l *model.NetLink) string {
 	out := []string{fmt.Sprintf("# dmzd (link %s).", l.Name), "[NetDev]", "Name=" + l.Name, "Kind=" + l.Kind}
 	if l.MTU != nil && *l.MTU != 0 {
@@ -172,6 +177,7 @@ func networkNetdev(l *model.NetLink) string {
 
 // renderNetwork: the systemd-networkd files of the declared links, WAN, LANs and the HA link (R-NET, R-V6, R-HA, R-SW-3).
 func renderNetwork(m *model.Model, p *plan.Plan) {
+	// R-NET-1, R-NET-2: every networkd file under /etc/systemd/network, in this order
 	p.Own(networkDir + "/*-dmz-*")
 	add := func(name, text, _ string) {
 		p.AddFile(networkDir+"/"+name, text, plan.Component("network"), plan.Notify("reload networkd"))
@@ -182,6 +188,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 		if l.Kind == "ethernet" {
 			body := fmt.Sprintf("# dmzd (link %s).\n[Match]\n%s\n\n[Link]\nName=%s\n", l.Name, networkMatch(l.Mac, l.MatchName), l.Name)
 			if l.MTU != nil && *l.MTU != 0 {
+				// R-LINK-3: the last line of [Link]
 				body += fmt.Sprintf("MTUBytes=%d\n", *l.MTU)
 			}
 			add("10-dmz-link-"+l.Name+".link", body, "")
@@ -203,6 +210,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 			add("10-dmz-link-"+l.Name+".network", networkMemberNet(master, e, "link "+l.Name, prim), "")
 			continue
 		}
+		// R-LINK-7: a declared link that is neither carried nor a member
 		net := []string{"[Network]", "LinkLocalAddressing=no", "IPv6AcceptRA=no", "ConfigureWithoutCarrier=yes"}
 		kids, extra := top.children(l.Name)
 		add("10-dmz-link-"+l.Name+".network",
@@ -234,6 +242,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 	p.AddService("systemd-networkd.service", "network", true, "started")
 }
 
+// R-NET-4: the shared WAN files
 func networkSharedWan(m *model.Model, add func(string, string, string)) {
 	sh := m.Ha.Shared
 	under := m.Wan.Link
@@ -257,6 +266,7 @@ func networkSharedWan(m *model.Model, add func(string, string, string)) {
 			fmt.Sprintf("[Match]\nName=%s\n\n[Link]\nUnmanaged=yes\n", m.Wan.Name), "")
 }
 
+// R-NET-3: 10-dmz-wan.network
 func networkWan(m *model.Model, add func(string, string, string), carried func(*string) ([]string, string)) {
 	w := m.Wan
 	if !networkSet(w.Via) {
@@ -278,11 +288,13 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	if w.IPv6 != nil && (w.IPv6.Mode == "static" || w.IPv6.Mode == "slaac") {
 		v6 = w.IPv6
 	}
+	// R-V6-3: a static WAN v6 address and gateway after the IPv4 lines
 	if v6 != nil && v6.Mode == "static" {
 		net = append(net, "Address="+networkIface(v6.Addr), "Gateway="+networkAddr(v6.Gateway))
 	}
 	ll, ra := "LinkLocalAddressing=no", "IPv6AcceptRA=no"
 	if v6 != nil {
+		// R-V6-4: slaac accepts RAs
 		ll = "LinkLocalAddressing=ipv6"
 		if v6.Mode == "slaac" {
 			ra = "IPv6AcceptRA=yes"
@@ -357,6 +369,7 @@ func routesOf(m *model.Model, zone string) string {
 	return b.String()
 }
 
+// R-NET-5: one set of files per LAN zone, in file order
 func networkLans(m *model.Model, add func(string, string, string), carried func(*string) ([]string, string)) {
 	for i, l := range m.Lans {
 		suffix := ""
@@ -380,6 +393,7 @@ func networkLans(m *model.Model, add func(string, string, string), carried func(
 			ll = "LinkLocalAddressing=ipv6"
 		}
 		net = append(append(net, "ConfigureWithoutCarrier=yes", ll, "IPv6AcceptRA=no"), networkLLDP(m, l.Link, false)...)
+		// R-V6-5, R-V6-6: the zone's v6 address, and RA by networkd without HA
 		sendRA := v6 != nil && v6.Ra && m.Ha == nil // with HA, radvd runs on the master only
 		if sendRA {
 			net = append(net, "IPv6SendRA=yes")
@@ -412,6 +426,7 @@ func networkLans(m *model.Model, add func(string, string, string), carried func(
 	}
 }
 
+// R-NET-6: 10-dmz-ha.network
 func networkHaLink(m *model.Model, add func(string, string, string), carried func(*string) ([]string, string)) {
 	if m.Ha == nil {
 		return

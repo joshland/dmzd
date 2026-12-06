@@ -187,6 +187,7 @@ func kaConfText(m *model.Model) string {
 	for _, v := range kaVips(m) {
 		add(fmt.Sprintf("        %s dev %s", v.cidr, v.dev))
 	}
+	// R-HA-5: priority by role; a tracked interface down puts the node in FAULT
 	second := m.Wan.Name
 	if shared {
 		second = ha.Shared.Underlay // the shared device is absent on the standby
@@ -342,6 +343,7 @@ steps
 `
 }
 
+// R-HA-11, R-V6-12: ipv6.sh makes the IPv6 pieces follow the VRRP state
 func kaIPv6Script(m *model.Model) string {
 	up, down := kaV6Actions(m)
 	ind := func(l []string) string {
@@ -364,6 +366,7 @@ exit 0
 `
 }
 
+// R-HA-7: the keepalived drop-in
 func kaDropinText(m *model.Model) string {
 	if vipGuarded(m) { // Q-HA-18, R-HA-33: the guard is the authority of a VIP pair too, so it is up first (hold file)
 		return "[Unit]\n" +

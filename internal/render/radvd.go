@@ -54,6 +54,7 @@ func radvdText(m *model.Model) string {
 	return strings.Join(out, "\n") + "\n"
 }
 
+// R-V6-11: radvd on the HA master only
 func renderRadvd(m *model.Model, p *plan.Plan) {
 	p.Own(radvdConf)
 	ra := false

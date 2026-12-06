@@ -184,6 +184,7 @@ func (d *Drop) Int(k string) (int, bool) {
 
 // ParseDrop parses a kernel log line; nil when it is not a drop (R-CLI-8).
 func ParseDrop(line string) *Drop {
+	// R-LOG-4
 	const prefix = "dmz-drop:"
 	i := strings.Index(line, prefix)
 	if i < 0 {

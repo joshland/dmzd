@@ -266,6 +266,7 @@ func (r *Runtime) haMaster() bool {
 	return err == nil && strings.TrimSpace(string(b)) == "MASTER"
 }
 
+// R-VPN-11, R-VPN-13: the temporary wg config, with the peer's psk when the file exists
 func (r *Runtime) wgConf(t *Tunnel) (string, error) {
 	kb, err := r.Env.ReadFile(t.KeyFile)
 	if err != nil {
@@ -274,6 +275,7 @@ func (r *Runtime) wgConf(t *Tunnel) (string, error) {
 	out := []string{"[Interface]", "PrivateKey = " + strings.TrimSpace(string(kb)), "ListenPort = " + strconv.Itoa(t.ListenPort)}
 	master := r.haMaster()
 	for _, p := range t.Peers {
+		// R-HA-20
 		if p.HAGated && !master {
 			r.Env.Logf(fmt.Sprintf("tunnel %s: peer %s is held by the HA master only (Q-HA-6), not configured here", t.Name, p.Name))
 			continue

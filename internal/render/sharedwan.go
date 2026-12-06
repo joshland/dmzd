@@ -20,8 +20,9 @@ const (
 	sharedwanGuardUnit    = "/etc/systemd/system/dmz-ha-guard.service"
 	sharedwanGuardBin     = "/usr/bin/dmz-ha-guard"
 	sharedwanGuardSetting = "/etc/dmz/ha-guard.json"
-	sharedwanWanMetric    = 10
+	sharedwanWanMetric    = 10 // R-SW-19: the shared default route wins over any underlay route
 	// SharedWanStandbyMetric is the metric of the standby's default route through the LAN VIP (R-SW-35, Q-HA-4): above the WAN's, so it never competes with it.
+	// R-HA-23 gap, R-SW-35: the standby default route via ha.vip.lan, for the node own traffic (Q-HA-4, Q-HA-44)
 	SharedWanStandbyMetric = 2000
 	SharedWanStandbyTable  = 2000
 	// SharedWanBlackholeTable holds a blackhole default and is consulted last, by every packet: a packet a shared-WAN node would forward without a WAN is dropped
@@ -89,7 +90,7 @@ func sharedwanDhcpcdConf(m *model.Model) string {
 func sharedwanWanScript(m *model.Model) string {
 	sh := m.Ha.Shared
 	announce, call := "", ""
-	if sh.UnderlayAddr != nil {
+	if sh.UnderlayAddr != nil { // R-SW-20: the underlay re-announces its own address in every state
 		announce = "# announce the underlay's own address from the underlay (its own MAC); not counted in $GARP, that is the WAN address's R-SW-11 count\n" +
 			"announce_underlay() {\n    ( /usr/bin/arping -U -c 2 -I $UNDER " + sh.UnderlayAddr.Addr.String() + " >/dev/null 2>&1 & )\n}\n\n"
 		call = "    announce_underlay\n"

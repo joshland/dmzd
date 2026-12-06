@@ -720,6 +720,7 @@ func buildFirewall(m *model.Model) string {
 			lines = append(lines, fwMeter(fwSSH6, "ipv6_addr", "5m")...)
 		}
 	}
+	// R-SW-4: the flowtable never lists a shared WAN (it may not exist when the ruleset loads); rules match the WAN by name
 	if m.Performance.Flowtable {
 		var devs []string
 		if shared == nil {
@@ -756,7 +757,7 @@ func buildFirewall(m *model.Model) string {
 
 	// drop_log
 	cnt := m.Performance.RuleCounters
-	// R-FW-34: every default drop and explicit deny goes through drop_log
+	// R-FW-34, R-LOG-2, R-LOG-3: every default drop and explicit deny goes through drop_log; the nflog copy at monitor.nflog_rate
 	dl := newChain("drop_log", "", true)
 	rate := ""
 	if m.NflogRate != nil && *m.NflogRate != 0 {
@@ -871,6 +872,7 @@ func buildFirewall(m *model.Model) string {
 		inp.add(r, "HA link overlay (link-local mode)")
 	}
 	if m.Ha != nil { // R-SEC-8: the peer gets what HA needs and nothing else
+		// R-HA-15: exactly these from the peer
 		hl := fmt.Sprintf(`iifname "%s" ip saddr %s`, m.Ha.Link.Name, m.Ha.Peer)
 		// R-FW-19: the HA peer rules, in order
 		inp.add(hl+" ip protocol vrrp accept", "HA peer: vrrp")
@@ -1117,6 +1119,7 @@ func buildFirewall(m *model.Model) string {
 			wan, fwIfs(fwdOut(m, pf.To)), fromMatch(pf.From), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
 	}
 	// R-FW-27: per firewall.inbound pinhole
+	// R-V6-7: no NAT66, a pinhole is the only way in
 	for _, ph := range m.Firewall.Inbound { // IPv6 is routed, not NATed: an explicit pinhole is the only way in from the WAN
 		src := ""
 		if ph.Src == "wan" {
@@ -1143,6 +1146,7 @@ func buildFirewall(m *model.Model) string {
 		out.add(fmt.Sprintf("oifname %s ip protocol vrrp counter name %s drop", leave, fwHALeak), "R-SW-2: vrrp must not leave on the WAN")
 		out.add(fmt.Sprintf("oifname %s udp dport %d counter name %s drop", leave, fwHAUDPPorts, fwHALeak), "R-SW-2: conntrackd sync must not leave on the WAN")
 		out.add(fmt.Sprintf("oifname %s tcp dport %d counter name %s drop", leave, shared.SyncPort, fwHALeak), "R-SW-2: guard sync must not leave on the WAN")
+		// R-SW-17: a silent WAN, multicast dropped and counted
 		out.add(fmt.Sprintf("oifname %s ip daddr 224.0.0.0/4 counter name %s drop", leave, fwWANMcast),
 			"the ISP side hears no multicast from the box (LLMNR, mDNS, IGMP)")
 	}

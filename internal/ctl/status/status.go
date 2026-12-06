@@ -113,6 +113,7 @@ func ParseWgDump(text string) map[string]*WgIface {
 type Unit struct{ Label, Name string }
 
 // ConfiguredUnits lists, in order, what this config expects to run (R-CLI-18).
+// R-LOG-10: the status commands read state, not logs
 func ConfiguredUnits(m *model.Model) []Unit {
 	units := []Unit{{"networkd", "systemd-networkd.service"}, {"nftables", "nftables.service"}}
 	if m == nil {

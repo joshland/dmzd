@@ -482,6 +482,7 @@ func (m *Machine) runtime(now float64, o Obs) {
 	}
 }
 
+// R-SW-10: the automatic takeback, its delay and limit
 func (m *Machine) takeback(now float64, counted bool) {
 	if counted {
 		m.TBTimes = m.pruned(now)
@@ -561,6 +562,7 @@ func (m *Machine) TakebackCmd(now float64) (bool, string) {
 // ForceCmd is the admin's forced takeover (11.14: `dmzctl ha takeover --force`, Q-LEASE-6 rule 4): it releases a held node without a witness grant, so keepalived may make it
 // active. It is refused while the peer is heard on any path (class other than dead: use a planned handover, takeback on the peer or `ha failover` there). No promise has been
 // given by this node until the standby's own lease grant exists (not built), so there is none to wait out; when it does, this is where the wait of L+G goes. who is for the log.
+// R-SW-33: the admin override, takeover --force
 func (m *Machine) ForceCmd(now float64, who string) (bool, string) {
 	if c := m.Obs.Class(); c != "dead" {
 		return false, "refused: the peer is heard (" + c + "): use a planned handover (`dmzctl ha failover` on the active node, or `dmzctl ha takeback`)"

@@ -92,6 +92,7 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 		if err := e.FS.MkdirAll("/run/dmz"); err != nil {
 			return fail("cannot create /run/dmz: %v", err)
 		}
+		// R-HA-6: the maintenance track_file, seeded 0 when missing (tmpfs: a reboot clears it)
 		if _, err := e.FS.Lstat("/run/dmz/ha.maint"); notExist(err) {
 			if err := e.FS.WriteFile("/run/dmz/ha.maint", []byte("0\n"), 0o644); err != nil {
 				return fail("cannot create /run/dmz/ha.maint: %v", err)
@@ -127,6 +128,7 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 	// unchanged and would never notify; so the flush runs before the failure is reported.
 	for _, f := range changed {
 		for _, n := range f.Notify {
+			// R-APPLY-27: vpn:<ns> becomes the pending namespace list
 			if ns, ok := strings.CutPrefix(n, "vpn:"); ok {
 				e.addVPN(ns)
 				continue

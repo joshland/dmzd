@@ -222,6 +222,7 @@ func (r *run) checkHAIPv6() {
 	}
 	if w6 != nil && w6.Len() > 0 {
 		if !isStr(get(w6, "mode"), "tunnel") {
+			// R-V6-9
 			r.err("wan.ipv6", "with ha only mode 'tunnel' is supported (a static or SLAAC WAN address is per node; no shared v6 WAN address yet)")
 		} else {
 			t, _ := get(w6, "tunnel").(dict)

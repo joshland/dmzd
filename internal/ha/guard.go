@@ -149,7 +149,7 @@ type Guard struct {
 	hasBye       bool
 	byeRole      string // R-HA-42: what the peer's knell said (link-local frame: role and why; the sync channel says "active" only)
 	byeWhy       string
-	listenerGen  int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
+	listenerGen  int // R-SW-34: bumped by every rebind request: a listener call that started before it must not mark the new address bound
 }
 
 // NewGuard builds the guard. It resumes as the holder when /run/dmz/ha.state says MASTER and the shared device exists (11.4, R-SW-14), then loads

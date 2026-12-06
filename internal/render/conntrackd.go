@@ -72,6 +72,7 @@ exit 0
 `, ctConf, paths.HAStateFile, ctRoleWait, ctRoleWait/2)
 }
 
+// R-HA-12: conntrackd.conf, FTFW over UDP
 func ctConfText(m *model.Model) string {
 	ha := m.Ha
 	set := map[string]bool{"127.0.0.1": true}
@@ -135,6 +136,7 @@ func ctConfText(m *model.Model) string {
 	if len(ign6) > 0 {
 		var l6 []string
 		for _, a := range keys(ign6) {
+			// R-V6-10: the LAN v6 addresses are ignored
 			l6 = append(l6, "        IPv6_address "+a)
 		}
 		addrs += "\n" + strings.Join(l6, "\n")
@@ -198,6 +200,7 @@ func renderConntrackd(m *model.Model, p *plan.Plan) {
 	p.Own(ctConf, ctDropin)
 	p.AddFile(ctConf, ctConfText(m), plan.Component("ha"), plan.Notify("restart conntrackd"))
 	p.AddFile(ctRole, ctRoleScript(), plan.Mode(0o755), plan.Component("ha"))
+	// R-HA-13: the conntrackd drop-in reads the rendered config
 	p.AddFile(ctDropin, conntrackdDropinText(m),
 		plan.Component("ha"), plan.Notify("daemon-reload", "restart conntrackd"))
 	p.AddService("conntrackd.service", "ha", true, "started")

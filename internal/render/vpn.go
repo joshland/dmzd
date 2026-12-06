@@ -13,6 +13,7 @@ import (
 // WireGuard VPN namespaces (spec 08, R-VPN-*): the unit template, per namespace the state JSON, the namespace ruleset and the host
 // end of the veth.
 
+// R-VPN-9: the unit template
 const vpnUnit = `# dmzd.
 [Unit]
 Description=dmz VPN network namespace %i
@@ -89,6 +90,7 @@ func vpnDedup(l []string) []string {
 }
 
 // vpnHostRoutes are the destinations routed from the main namespace via the namespace's veth.
+// R-VPN-7
 func vpnHostRoutes(ns *model.Namespace) []string {
 	var out []string
 	for _, t := range ns.Tunnels {
@@ -106,6 +108,7 @@ func vpnHostRoutes(ns *model.Namespace) []string {
 
 // vpnState builds the namespace state file. gated marks the site peers that only the HA MASTER holds (Q-HA-6, docs/dev/DEVIATIONS.md);
 // the keys are absent without HA or without such a peer, so the formula's state files are unchanged.
+// R-VPN-6: the state JSON
 func vpnState(m *model.Model, ns *model.Namespace) map[string]any {
 	gatedAny := false
 	tunnels := []any{}
@@ -127,6 +130,7 @@ func vpnState(m *model.Model, ns *model.Namespace) map[string]any {
 			pm := map[string]any{
 				"name": p.Name, "public_key": p.PublicKey, "allowed_ips": allowed, "endpoint": endpoint, "keepalive": keepalive,
 			}
+			// R-HA-20: a dialling site peer is held by the MASTER only
 			if m.HAGatedPeer(p) {
 				pm["ha_gated"] = true
 				gatedAny = true
@@ -196,6 +200,7 @@ func vpnHostNetwork(ns *model.Namespace) string {
 
 // renderVPN: one state file, one ruleset and one veth .network per namespace, a unit template once (R-VPN-*).
 func renderVPN(m *model.Model, p *plan.Plan) {
+	// R-VPN-5: owned even without vpn:
 	p.Own(paths.VPNStateDir+"/*.json", paths.VPNStateDir+"/*.nft", "/etc/systemd/network/*-dmz-vh-*.network")
 	if len(m.Namespaces) == 0 {
 		return

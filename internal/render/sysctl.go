@@ -109,6 +109,7 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 			"# shared WAN port (ha.wan.shared): no IPv6 on the underlay or on the shared device",
 			fmt.Sprintf("-net.ipv6.conf.%s.disable_ipv6 = 1", sh.Underlay),
 			fmt.Sprintf("-net.ipv6.conf.%s.disable_ipv6 = 1", m.Wan.Name))
+		// R-SW-16: no ARP flux on the underlay and the shared device
 		for _, d := range []string{sh.Underlay, m.Wan.Name} {
 			lines = append(lines,
 				fmt.Sprintf("-net.ipv4.conf.%s.arp_ignore = 1", d),
@@ -125,8 +126,10 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 	if m.Wan.IPv6 != nil && m.Wan.IPv6.Mode == "tunnel" {
 		mods = append(mods, "sit", "tunnel4")
 	}
+	// R-NET-9
 	p.AddFile("/etc/modules-load.d/dmz.conf", "# dmzd.\n"+strings.Join(mods, "\n"), plan.Component("network"))
 	p.Own("/etc/sysctl.d/90-dmz.conf", "/etc/modules-load.d/dmz.conf")
+	// R-NET-8
 	p.AddPackage("wireguard-tools")
 	p.AddPackage("conntrack-tools")
 	sysctlNicTune(m, p)
@@ -241,6 +244,7 @@ func sysctlNicTune(m *model.Model, p *plan.Plan) {
 		u = append(u, "ExecStart="+unitEsc(c))
 	}
 	u = append(u, "", "[Install]", "WantedBy=multi-user.target")
+	// R-NET-10: the NIC tuning unit
 	p.AddFile("/etc/systemd/system/dmz-nic-tune.service", strings.Join(u, "\n"), plan.Component("network"),
 		plan.Notify("daemon-reload", "restart dmz-nic-tune"))
 	p.AddPackage("ethtool")

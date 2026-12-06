@@ -130,6 +130,7 @@ func ExtrasFromModel(m *model.Model) Extras {
 		if l.Kind == "ethernet" {
 			continue
 		}
+		// R-LINK-10: every declared non-ethernet link, then the 6in4 device
 		v := VLink{Name: l.Name, Kind: l.Kind}
 		if l.Parent != nil {
 			v.Parent = *l.Parent

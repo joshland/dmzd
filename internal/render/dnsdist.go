@@ -374,6 +374,7 @@ func dnsdistForwardServers(m *model.Model) string {
 func dnsdistConfText(m *model.Model) string {
 	local6 := ""
 	if m.IPv6On() {
+		// R-V6-8
 		local6 = "addLocal(\"[::]:53\")\n"
 	}
 	tmpl, leases := dnsdistConfTemplate, dnsdistLeases

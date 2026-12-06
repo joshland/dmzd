@@ -695,6 +695,7 @@ func emptyPolicy() Policy {
 	return Policy{Default: "deny", Rules: []Rule{}, InboundDefault: "deny", InboundRules: []Rule{}}
 }
 
+// R-VPN-1, R-VPN-4: groups, namespaces, isolated tunnels; clients and sites
 func resolveVPN(cfg dict) []*Namespace {
 	out := []*Namespace{}
 	vpn, _ := get(cfg, "vpn").(dict)
@@ -847,6 +848,7 @@ func resolveHaLink(h dict) *HaLink {
 	if n, ok := get(d, "vlan").(int64); ok {
 		l.Vlan = n
 	}
+	// R-SW-37: ha.link (schema 2)
 	for _, x := range items(d, "heartbeat_interfaces") {
 		l.HeartbeatInterfaces = append(l.HeartbeatInterfaces, str(x))
 	}

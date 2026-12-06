@@ -179,13 +179,13 @@ ruleset under HA: [firewall.md](firewall.md).
 
 **R-HA-16** (built; link) Kea hot-standby over the HA link, port 8000 on each node's HA address, server names `dmz-primary` / `dmz-secondary`: [dhcp.md](dhcp.md)
 (rig B.L.kea-ha, L.kea-standby (the standby serves after the primary's Kea stops, 22 s in run 47), L.kea-back). DNS: both nodes run dnsdist and Knot, R-DNS-22. BIRD: only
-the master runs the `dmz_*` sessions, R-BGP-8.
+the master runs the `dmz_*` sessions, R-BGP-8. Implemented by R-DHCP-7, R-DNS-22, R-BGP-8.
 
 ## 10.8 Shared WAN, config sync, open items
 
 **R-HA-17** (built; [shared-wan.md](shared-wan.md)) With `ha.wan.shared: true` the rules above change as 11 says: R-SW-1 (validation), 11.3.1 (keepalived: both BACKUP,
 `nopreempt`, maintenance weight 0, `dmz_hold`, `wan-check.sh`, underlay in `track_interface`, `reload` instead of `restart`, R-SW-14), 11.3.3 and R-SW-2 (VRRP must not leave
-on the WAN), 11.3.4 (sysctl), 11.6 (the WAN pivot in the notify script). R-SW-12: single-node and static-VIP HA configs render as before.
+on the WAN), 11.3.4 (sysctl), 11.6 (the WAN pivot in the notify script). R-SW-12: single-node and static-VIP HA configs render as before. Implemented by R-SW-1, R-SW-2, R-SW-12, R-SW-14.
 
 **R-HA-18** (built; TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestDiagnose_QHA11_ZoneMismatch, TestSyncHold_QHA12_SwitchRoundTrip, TestExplainSync_QHA12_Causes, TestSyncSwitch_QHA12_RefusesBothWays,
 TestSyncResult_QHA12_RecordedWithItsCause, TestSyncCommands_QHA12, TestDiagnose_QHA12_Drift, TestHADriftConds_QHA12, TestSyncFailConds_QHA12; rig N1 (skipped until the rig has the admin overlay); Q-HA-11, Q-HA-12) The nodes still apply their own `gateway.yml`; what must be equal on both

@@ -642,6 +642,7 @@ type Peer struct {
 func (p *Peer) Site() bool { return len(p.Prefixes) > 0 }
 
 // Networks are the endpoint networks of the peer: <ip>/32, then the remote prefixes (either family, R-VPN-32).
+// R-VPN-4: <ip>/32 then remote_prefixes
 func (p *Peer) Networks() []netip.Prefix {
 	var out []netip.Prefix
 	if p.IP != nil {
@@ -707,6 +708,7 @@ type Namespace struct {
 }
 
 // HostIP is the first host of the transit /30, NsIP the second (R-CFG-40).
+// R-VPN-3: host end .1, namespace end .2
 func (n *Namespace) HostIP() netip.Addr { return n.Transit.Masked().Addr().Next() }
 func (n *Namespace) NsIP() netip.Addr   { return n.HostIP().Next() }
 

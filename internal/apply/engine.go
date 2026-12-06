@@ -252,6 +252,7 @@ func (e *Engine) apply(ctx context.Context) error {
 		}
 		// 14 systemd-networkd
 		if e.services() {
+			// R-APPLY-20: enabled and started, not restarted when running
 			if err := e.convergeUnit(ctx, "systemd-networkd.service", true, "started"); err != nil {
 				return err
 			}
@@ -273,6 +274,7 @@ func (e *Engine) apply(ctx context.Context) error {
 		e.notify("reload nftables")
 	}
 	// 16 to 21
+	// R-APPLY-34: units started component by component, each after its flush
 	for _, c := range []string{"firewall", "dhcp", "dns", "time", "bird", "vpn", "ha"} {
 		if e.selected(c) {
 			if err := e.converge(ctx, c); err != nil {
@@ -280,6 +282,7 @@ func (e *Engine) apply(ctx context.Context) error {
 			}
 		}
 	}
+	// R-HA-11, R-V6-12, R-APPLY-22: the role runs ipv6.sh once more after every apply
 	// 22 replay the VRRP state to ipv6.sh
 	if e.live() && e.in.Extras.HAIPv6 && e.selected("ha", "network") {
 		e.sh(ctx, `[ -x /usr/lib/dmz/ha/ipv6.sh ] && [ -s /run/dmz/ha.state ] && /usr/lib/dmz/ha/ipv6.sh "$(cat /run/dmz/ha.state)" || true`)
@@ -384,6 +387,7 @@ func (e *Engine) networkPrep(ctx context.Context) error {
 		conflict = true
 	}
 	if conflict {
+		// R-NET-11: refuse before any network file is installed
 		return fail("Another network manager is active (NetworkManager.service or netctl). It would fight systemd-networkd over the same links. Stop and disable it first (systemctl disable --now NetworkManager), then re-run.")
 	}
 	return nil
