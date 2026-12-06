@@ -104,4 +104,4 @@ What it means (my reading):
 - [x] Spec (cli.md): the `dmzctl config` group (backup, restore, import, export, migrate), the single export document, the zone prompt and `--zone`, the secret prompt; the old names and their aliases.
 - [x] Spec (validation.md, apply.md): every referenced secret file exists and is non-empty, or apply fails naming the file and the command.
 - [x] Spec: the three secret paths (device: take and apply; workstation: the hidden ssh-script page; Terraform: the env file).
-- [ ] Build: the colour function over the validator result (table test), the boxes, the HA mode box, the zone-to-NIC editor, the import onto the editors, the Time, IPv6 tunnel and DynDNS editors, then `dmzctl config`.
+- [x] Build: the colour function over the validator result (table test), the boxes, the HA mode box, the zone-to-NIC editor, the import onto the editors, the Time, IPv6 tunnel and DynDNS editors, then `dmzctl config` (2.1.31 to 2.1.34, 2026-12-06: R-WEB-67 to 73, R-CLI-104/105, R-APPLY-63 as a warning; the page takes no secret value itself, R-WEB-71's gap).

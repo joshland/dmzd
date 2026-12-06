@@ -50,4 +50,4 @@ Built in 2.1.30: the guard reads the apply lock from `/proc/locks` (never taking
 
 - [x] Amend R-HA-25 / R-SW-46 and the guard's link-fitness contract to the chosen option.
 - [x] Guard change and a test that fails today (a holder's WAN down during the apply lock, the peer fit: no yield).
-- [ ] Rig: phase I's SW1 passes on rig-sa after a base apply that changes the pin.
+- [x] Rig: phase I's SW1 passes on rig-sa after a base apply that changes the pin (run 1318 on 2.1.30: 88/88, SW1's 23 checks pass, no link failover in Loki).

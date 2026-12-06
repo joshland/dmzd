@@ -45,4 +45,4 @@ Owner, 2026-12-06: "q-cfg-14: option a". Built in 2.1.29: `addr add|rm` write no
 
 - [x] Amend R-CFG-60 (and the `addr` requirement) to the choice.
 - [x] Code and a test (`dmzctl addr add wan` on a split box: written to node.yml, or refused with the named way).
-- [ ] Rig phase A F7/F9 to the choice.
+- [x] Rig phase A F7/F9 to the choice (run 1316 on 2.1.29: 139/139, F7, F8 and F9 pass).
