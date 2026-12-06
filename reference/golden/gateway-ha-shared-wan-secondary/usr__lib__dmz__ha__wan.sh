@@ -221,6 +221,7 @@ EOF
     rm -f $ACK
     ( /usr/lib/dmz/time/role.sh $STATE pivot >/dev/null 2>&1 & )    # time sources by role (R-TIME-11)
     if [ $had = 1 ]; then
+        pivoted=1
         t1=$(now)
         line="dir=standby notify=$t0 ack=- ms=$(awk -v a="$t1" -v b="$t0" 'BEGIN { printf "%d", (a - b) * 1000 }') addr=- gw=- lease=- garp=0"
         echo "$line" | tr ' ' '\n' > $PIVOT.$$ && mv -f $PIVOT.$$ $PIVOT
@@ -238,10 +239,12 @@ exec 9>$RUN/wan.lock
 flock 9
 if superseded; then log "pivot $STATE superseded by a newer call"; exit 0; fi
 pace
+# R-HA-25 rule 8: only a pivot starts the interval; a BACKUP, FAULT or STOP call that finds the WAN already down changed nothing the ISP saw (report-102)
+pivoted=0
 case "$STATE" in
-MASTER) up ;;
+MASTER) up; pivoted=1 ;;
 BACKUP|FAULT|STOP) down ;;
 *) echo "usage: wan.sh MASTER|BACKUP|FAULT|STOP" >&2; exit 2 ;;
 esac
-now > $LAST.$$ && mv -f $LAST.$$ $LAST
+if [ $pivoted = 1 ]; then now > $LAST.$$ && mv -f $LAST.$$ $LAST; fi
 exit 0
