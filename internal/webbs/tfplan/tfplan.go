@@ -97,6 +97,7 @@ func Write(o Options) (Result, error) {
 		"secrets.tf":               secretsTF(o.Nodes, perNode),
 		"terraform.tfvars.example": tfvarsExample(o.Nodes, res.Secrets),
 		"README.md":                readme(o.Nodes, res.Secrets),
+		"secrets.env":              secretsEnv(o.Nodes, res.Secrets), // R-WEB-71
 	}
 	for _, n := range o.Nodes {
 		files["nodes/"+n.Name+".yml"] = string(n.Doc)
@@ -213,11 +214,26 @@ func readme(nodes []Node, secrets []Secret) string {
 	if len(secrets) == 0 {
 		b.WriteString("The configurations name no secret file.\n")
 	} else {
-		b.WriteString("`secrets.tf` has one `dmz_secret` per name; set `secret_*` in `terraform.tfvars`, or set a value by hand on the node:\n\n")
+		b.WriteString("`secrets.tf` has one `dmz_secret` per name; fill `secrets.env` (every variable, empty; `set -a; . ./secrets.env; set +a` before `terraform apply`), set `secret_*` in `terraform.tfvars`, or set a value by hand on the node:\n\n")
 		for _, s := range secrets {
 			fmt.Fprintf(&b, "- `%s` (%s): `sudo dmzctl secret set %s`\n", s.Key, s.Purpose, s.Path)
 		}
 	}
 	b.WriteString("\n## More nodes\n\nAdd a field node as `main.tf` shows (commented example): a provider alias, a `dmz_config`, a `nodes/<name>.yml`, and its variables.\n")
+	return b.String()
+}
+
+// secretsEnv is the env file of R-WEB-71: every variable Terraform reads a secret from, named with an empty value for the admin to fill (mode 0600 like
+// every file of the plan). It is sourced before terraform apply (set -a; . ./secrets.env; set +a); no value is ever written by webbs.
+func secretsEnv(nodes []Node, secrets []Secret) string {
+	var b strings.Builder
+	b.WriteString("# Written by dmzd-webbs (R-WEB-71). Fill in each value, then: set -a; . ./secrets.env; set +a; terraform apply\n")
+	b.WriteString("# Keep this file mode 0600 and out of version control.\n")
+	for _, n := range nodes {
+		fmt.Fprintf(&b, "\n# the API token of %s (dmzd token create terraform on the node)\nTF_VAR_%s_token=\n", n.Name, ident(n.Name))
+	}
+	for _, s := range secrets {
+		fmt.Fprintf(&b, "\n# %s: %s\nTF_VAR_secret_%s=\n", s.Path, s.Purpose, ident(s.Key))
+	}
 	return b.String()
 }

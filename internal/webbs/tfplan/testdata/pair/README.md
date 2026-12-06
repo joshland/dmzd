@@ -28,7 +28,7 @@ A document edited on a box shows up as a change in the next `terraform plan`. Af
 
 ## Secrets
 
-`secrets.tf` has one `dmz_secret` per name; set `secret_*` in `terraform.tfvars`, or set a value by hand on the node:
+`secrets.tf` has one `dmz_secret` per name; fill `secrets.env` (every variable, empty; `set -a; . ./secrets.env; set +a` before `terraform apply`), set `secret_*` in `terraform.tfvars`, or set a value by hand on the node:
 
 - `ha.auth_pass_file` (VRRP password of the HA pair (at most 8 characters)): `sudo dmzctl secret set /etc/dmz/ha/vrrp.secret`
 - `ha.sync_key_file` (HMAC key of the shared-WAN guard's sync channel (at least 32 bytes; not the VRRP secret)): `sudo dmzctl secret set /etc/dmz/ha/sync.key`

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -369,6 +370,12 @@ func offerInstall(path string, ask func(string) (string, bool), runSudo func([]s
 	}
 	act.Step(webbs.StepInstalled, webbs.Target)
 	fmt.Println("Installed. The file is in place; the next step takes the machine over.")
+	if b, err := os.ReadFile(webbs.Target); err == nil { // R-WEB-71: on the device the console sets them, through sudo, value typed into dmzctl
+		if miss, err := webbs.MissingSecretsWith(b, secretExists); err == nil {
+			set := webbs.OfferSecrets(miss, ask, runSudo, os.Stdout)
+			act.Event("secrets-offered", "missing", strconv.Itoa(len(miss)), "set", strconv.Itoa(len(set)))
+		}
+	}
 	if !reportSecrets() { // R-WEB-37: no takeover (it arms the HE update timer) while the update password file is missing
 		return 0
 	}
@@ -457,7 +464,7 @@ func reportSecrets() bool {
 	if err != nil {
 		return true
 	}
-	miss, err := webbs.MissingSecrets(b, "")
+	miss, err := webbs.MissingSecretsWith(b, secretExists)
 	if err != nil {
 		return true
 	}
@@ -580,4 +587,17 @@ func parseInterspersed(fs *flag.FlagSet, args []string) []string {
 		pos = append(pos, fs.Arg(0))
 		args = fs.Args()[1:]
 	}
+}
+
+// secretExists says whether a secret file exists. As the operating user a root-only secret directory cannot be read: then `sudo -n test -e` answers
+// (sudo was just used for the install); without sudo's cached credentials the file counts as missing, as before.
+func secretExists(p string) bool {
+	_, err := os.Lstat(p)
+	if err == nil {
+		return true
+	}
+	if !errors.Is(err, fs.ErrPermission) || os.Geteuid() == 0 {
+		return false
+	}
+	return exec.Command("sudo", "-n", "test", "-e", p).Run() == nil
 }

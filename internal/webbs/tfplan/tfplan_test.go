@@ -195,3 +195,39 @@ func validate(b []byte) []string {
 	}
 	return nil
 }
+
+// TestPlan_RWEB71_SecretsEnvNamesEveryVariableEmpty: secrets.env names the token of each node and every secret variable, each with an empty value, mode 0600.
+func TestPlan_RWEB71_SecretsEnvNamesEveryVariableEmpty(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tf")
+	res, err := Write(Options{Dir: dir, Nodes: plans(t)["pair"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "secrets.env")
+	fi, err := os.Stat(p)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("secrets.env: %v %v", err, fi)
+	}
+	b, _ := os.ReadFile(p)
+	want := []string{"TF_VAR_hosta_token=", "TF_VAR_hostb_token="}
+	for _, s := range res.Secrets {
+		want = append(want, "TF_VAR_secret_"+ident(s.Key)+"=")
+	}
+	lines := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "TF_VAR_") {
+			lines[l] = true
+			if !strings.HasSuffix(l, "=") {
+				t.Errorf("a value was written: %q", l)
+			}
+		}
+	}
+	for _, w := range want {
+		if !lines[w] {
+			t.Errorf("secrets.env lacks %s", w)
+		}
+	}
+	if len(lines) != len(want) {
+		t.Errorf("secrets.env has %d variables, want %d", len(lines), len(want))
+	}
+}

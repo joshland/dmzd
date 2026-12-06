@@ -505,7 +505,7 @@ func TestReview_RWEB50_ContentsAndEndings(t *testing.T) {
 	tx := text(body)
 	for _, want := range []string{
 		"Changes against the converted file", "10.10.0.150", // whole file and the diff
-		"Validator", "Zone policies", "Open secrets", "Not carried over", "os-frr is not carried over",
+		"Validator", "Zone policies", "Secrets", "Not carried over", "os-frr is not carried over",
 		"Save and install", "Write a Terraform plan", "Bootstrap document for the box", "How does this reach the box?", "dmzctl host check --tf-ready", "Draft only",
 	} {
 		if !strings.Contains(tx, want) {

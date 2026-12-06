@@ -525,18 +525,21 @@ type reviewFile struct {
 type policyRow struct{ From, To, Policy string }
 
 type reviewPage struct {
-	Bar        []stepView
-	Expect     expectView
-	Files      []reviewFile
-	Secrets    []MissingSecret
-	NotCarried []walkItem
-	Deferred   []string
-	Skipped    bool
-	Saved      string
-	Draft      bool
-	Messages   []string
-	Paired     bool
-	Checks     *checksView // R-WEB-51
+	Bar         []stepView
+	Expect      expectView
+	Files       []reviewFile
+	Secrets     []MissingSecret
+	States      []SecretState // R-WEB-71: on the device, each secret set or not
+	Script      string        // R-WEB-71: on the workstation, the ssh script
+	Workstation bool
+	NotCarried  []walkItem
+	Deferred    []string
+	Skipped     bool
+	Saved       string
+	Draft       bool
+	Messages    []string
+	Paired      bool
+	Checks      *checksView // R-WEB-51
 }
 
 // zonePolicies is the zone matrix of a valid file: for each LAN zone what it may start towards the WAN, the box and every other zone, and what the WAN may
@@ -600,12 +603,29 @@ func (s *Server) reviewPage() reviewPage {
 	if p.Paired && st.Peer != "" {
 		p.Files = append(p.Files, mk("gateway.yml for "+s.pair.Link().Info.Name, st.Peer, st.PeerConv))
 	}
-	for _, f := range p.Files {
-		if f.Valid {
-			if miss, err := MissingSecrets([]byte(f.YAML), ""); err == nil {
-				p.Secrets = append(p.Secrets, miss...)
+	p.Workstation = s.opt.Workstation
+	var texts [][]byte
+	var hosts []string
+	for i, f := range p.Files {
+		if !f.Valid {
+			continue
+		}
+		if p.Workstation { // R-WEB-71: nothing on this machine is the node's; the script sets them there
+			texts = append(texts, []byte(f.YAML))
+			hosts = append(hosts, tfNodeName(f.YAML, "node-"+strconv.Itoa(i+1)))
+			continue
+		}
+		if miss, err := MissingSecrets([]byte(f.YAML), ""); err == nil {
+			p.Secrets = append(p.Secrets, miss...)
+		}
+		if i == 0 { // the states are this machine's: the peer's file is the peer's
+			if st, err := SecretStates([]byte(f.YAML), ""); err == nil {
+				p.States = st
 			}
 		}
+	}
+	if p.Workstation {
+		p.Script = SecretScript(texts, hosts)
 	}
 	for _, it := range reportItems(st.Report) {
 		if it.Level == "not migrated" {
@@ -788,10 +808,14 @@ const flowTmpl = `
 {{if .Policies}}<h4>Zone policies</h4>
 <table><thead><tr><th>From</th><th>To</th><th>Policy</th></tr></thead><tbody>{{range .Policies}}<tr><td>{{.From}}</td><td>{{.To}}</td><td>{{.Policy}}</td></tr>{{end}}</tbody></table>{{end}}
 {{end}}
-<h3>Open secrets</h3>
-{{if .Secrets}}<p>Enter each one yourself, in a terminal; the value never passes through this page:</p>
+<h3>Secrets</h3>
+{{if .Workstation}}{{if .Script}}<p>Nothing secret is stored here. The script below sets each secret on the node over ssh; each prompts there, without echo.</p>
+<details class="secscript"><summary>Show the script that sets the secrets</summary><pre>{{.Script}}</pre></details>
+{{else}}<p class="mut">The configuration names no secret file.</p>{{end}}
+{{else}}{{if .States}}<table><thead><tr><th>Secret file</th><th>For</th><th>State</th></tr></thead><tbody>{{range .States}}<tr><td><code>{{.Path}}</code></td><td>{{.Purpose}}</td><td class="{{if eq .State "set"}}ok{{else}}bad{{end}}">{{.State}}</td></tr>{{end}}</tbody></table>{{end}}
+{{if .Secrets}}<p>The value never passes through this page. After <b>Save and install</b> the console offers to set each one through sudo, or run it yourself in a terminal:</p>
 <ul>{{range .Secrets}}<li><code>{{.Command}}</code> <span class="mut">({{.Purpose}})</span></li>{{end}}</ul>
-{{else}}<p class="mut">No secret file is named by the configuration that is missing on this machine.</p>{{end}}
+{{else if not .States}}<p class="mut">The configuration names no secret file.</p>{{end}}{{end}}
 <h3>Not carried over</h3>
 {{if .NotCarried}}<ul>{{range .NotCarried}}<li>{{.Area}}: {{.Text}}</li>{{end}}</ul>{{else}}<p class="mut">The report lists nothing that was not migrated.</p>{{end}}
 <h3>Choose the ending</h3>
