@@ -12,6 +12,7 @@ import (
 )
 
 // Safe makes text terminal-safe (R-CLI-5): every non-printable character becomes \xNN or \uNNNN.
+// R-SEC-12: every dmzctl output of network-derived text goes through Safe
 func Safe(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {

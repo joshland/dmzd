@@ -312,6 +312,7 @@ func requestFromValues(name, key, created, tunnel, comment any) (Request, error)
 	return r, nil
 }
 
+// R-SEC-4: an enrolment comment is printable characters only, at most 200
 func validComment(s string) bool {
 	rs := runes(s)
 	if len(rs) > 200 {

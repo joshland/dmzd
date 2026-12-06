@@ -317,20 +317,20 @@ R-DNS-7	DNS	built	zones: one map per client zone, in this order: every LAN zone 
 R-DNS-8	DNS	built	hosts: a map from a fully qualified lower-case name with trailing dot ...		0	unit	1,internal/render/dnsdist.go
 R-DNS-9	DNS	built	ptr: for every hosts entry without only, in the insertion order of ...		0	none	1,internal/render/dnsdist.go
 R-DNS-10	DNS	built	routes: one map per dns.overrides.zones[] entry, in config order. Always zone (lower-case, ...		0	unit	1,internal/render/dnsdist.go
-R-DNS-11	DNS	built	dmzReload() shall build a complete new table and swap it in one ...		0	none	0
-R-DNS-12	DNS	built	For each query that passed the ACL, in this order (first match ...	Q-DNS-1	0	rig	0
-R-DNS-13	DNS	built	NODATA shall be NOERROR with QR and RA set and an empty ...		0	none	0
-R-DNS-14	DNS	built	policy: local lets a zone's clients reach host names, PTRs, zone routes ...		0	none	0
+R-DNS-11	DNS	built	dmzReload() shall build a complete new table and swap it in one ...		0	none	1,internal/render/dnsdist_template.go
+R-DNS-12	DNS	built	For each query that passed the ACL, in this order (first match ...	Q-DNS-1	0	rig	1,internal/render/dnsdist_template.go
+R-DNS-13	DNS	built	NODATA shall be NOERROR with QR and RA set and an empty ...		0	none	1,internal/render/dnsdist_template.go
+R-DNS-14	DNS	built	policy: local lets a zone's clients reach host names, PTRs, zone routes ...		0	none	1,internal/render/dnsdist_template.go
 R-DNS-15	DNS	built	A forward zone sends the whole subtree to its servers (a dnsdist ...		0	none	1,internal/render/dnsdist.go
 R-DNS-16	DNS	built	The semantic rules the data relies on: a zone or host name ...		0	unit	0
 R-DNS-17	DNS	built	Only a client whose zone has log = true (a LAN zone ...		0	none	1,internal/render/dnsdist.go
-R-DNS-18	DNS	built	Handlers: - restart dnsdist: systemctl restart dnsdist; on failure print the unit ...		0	none	0
-R-DNS-19	DNS	built	dmzctl dns override host|zone add|rm (cli.md) edits dns.overrides in gateway.yml through the ...		0	unit	0
+R-DNS-18	DNS	built	Handlers: - restart dnsdist: systemctl restart dnsdist; on failure print the unit ...		0	none	1,internal/apply/handlers.go
+R-DNS-19	DNS	built	dmzctl dns override host|zone add|rm (cli.md) edits dns.overrides in gateway.yml through the ...		0	unit	1,internal/ctl/dns/override.go
 R-DNS-20	DNS	built	/etc/knot-resolver/config.yaml shall be two comment lines (the goldens) and then this YAML, ...		0	none	2,internal/render/dnsdist.go,internal/render/knot.go
-R-DNS-21	DNS	built	dmzctl dns stats reads dnsdist's counters through the console (dumpStats(): queries, self-answered, ...		0	rig+unit	0
+R-DNS-21	DNS	built	dmzctl dns stats reads dnsdist's counters through the console (dumpStats(): queries, self-answered, ...		0	rig+unit	1,internal/ctl/dns/dns.go
 R-DNS-22	DNS	built	On an HA pair both nodes run dnsdist and Knot with the ...		0	none	0
-R-DNS-23	DNS	built	dmzctl dns leases reads Kea's leases (lease4-get-all over /run/kea/kea4-ctrl-socket) and computes names. ...		0	unit	0
-R-DNS-24	DNS	built	For schema 2 documents whose LAN zones register lease names: /etc/dmz/leased.json is ...	Q-DNS-5,Q-DNS-6	3,TestEngine_RDNSN4_BurstIsOneReload,TestHookEvents,TestLeased_RDNSN7	unit	0
+R-DNS-23	DNS	built	dmzctl dns leases reads Kea's leases (lease4-get-all over /run/kea/kea4-ctrl-socket) and computes names. ...		0	unit	1,internal/ctl/dns/dns.go
+R-DNS-24	DNS	built	For schema 2 documents whose LAN zones register lease names: /etc/dmz/leased.json is ...	Q-DNS-5,Q-DNS-6	3,TestEngine_RDNSN4_BurstIsOneReload,TestHookEvents,TestLeased_RDNSN7	unit	1,internal/render/leased.go
 R-DNS-25	DNS	built	ddns (schema 2 only: ddns: needs schema_version: 2 (Q-DNS-11)) is a list, ...	Q-DNS-11,Q-DNS-13	4,TestCheckDDNS_RDNS25,TestDDNS_RDNS25_UpdateJob,TestCheckDDNS_QDNS13_TheSwitch	unit	5,internal/migrate/opnsense/convert.go,internal/model/ddns.go,internal/model/model.go,internal/render/ddns.go,internal/validate/ddns.go
 R-DNS-26	DNS	built	The Route53 client (internal/ddns). Credentials: the secret file holds one line ACCESS_KEY_ID:SECRET_ACCESS_KEY ...		7,TestSign_RDNS26_AWSExamples,TestParseAWSCreds_RDNS26,TestRoute53_RDNS26_Upsert	unit	2,internal/ddns/route53.go,internal/ddns/sigv4.go
 R-DNS-27	DNS	built	dmzctl ddns update [--if-changed] [--name NAME] and dmzctl ddns status. 1. No ...	Q-DNS-13	7,TestUpdate_RDNS27_SetsEveryNameOnceThenOnlyOnChange,TestUpdate_RDNS27_FailureIsRetried,TestUpdate_RDNS27_SecretFileMode	unit	4,internal/addrwatch/ddns.go,internal/ctl/ddns/ddns.go,internal/ddns/state.go,internal/render/ddns.go
@@ -402,42 +402,42 @@ R-ENR-9	ENR	built	Response allowed_ips (what the client routes into the tunnel),
 R-ENR-10	ENR	built	Client side. State directory --dir (default /etc/dmz-client as root, else $XDG_CONFIG_HOME/dmz-client or ...		0	unit	4,internal/ctl/clientcmd/clientcmd.go,internal/enrol/blob.go,internal/enrol/client.go,internal/enrol/store.go
 R-FW-1	FW	built	The firewall component shall produce these files, all root:root 0644:		0	unit	1,internal/render/firewall.go
 R-FW-2	FW	built	Every ruleset file dmzd renders (main, hold, namespace) shall start with its ...		0	none	1,internal/render/firewall.go
-R-FW-3	FW	built	A ruleset file shall be checked with nft -c -f <temp file> ...		0	unit	0
-R-FW-4	FW	built	The reload nftables handler shall run nft -f /etc/nftables.conf (not systemctl reload; ...		0	none	0
+R-FW-3	FW	built	A ruleset file shall be checked with nft -c -f <temp file> ...		0	unit	1,internal/apply/component.go
+R-FW-4	FW	built	The reload nftables handler shall run nft -f /etc/nftables.conf (not systemctl reload; ...		0	none	1,internal/apply/handlers.go
 R-FW-5	FW	built	The hold ruleset shall be table inet dmz with exactly two chains, ...	Q-FW-11	2,TestHold_RFW5_PerSourceICMPAndND,TestHold_RFW6_SSHModes	rig+unit	2,internal/ctl/host/preflight.go,internal/render/firewall.go
 R-FW-6	FW	built	firewall.hold_ssh (default lan) shall select the hold's ssh rules. lan renders iifname ...	Q-FW-2,Q-FW-11	3,TestHold_RFW6_SSHModes,TestHold_RFW6_AllMeterBeforeAccept,TestHold_RFW6_AllMeterCoversWANGroup	rig+unit	2,internal/ctl/doctor/mtu.go,internal/render/firewall.go
-R-FW-7	FW	built	The drop-in shall reset ExecStart= and set two ExecStart= lines: /usr/bin/nft -f ...		0	none	0
-R-FW-8	FW	built	On apply, before sysctl and network files are converged, the hold component ...		0	unit	0
-R-FW-9	FW	built	Inside table inet dmz { the main ruleset shall declare, in this ...		0	none	0
-R-FW-10	FW	built	Address sets shall render as set <name> {, type ipv4_addr, flags interval, ...		0	none	0
-R-FW-11	FW	built	A meter shall render as set <name> {, type ipv4_addr|ipv6_addr, size 65535, ...		0	unit	0
-R-FW-12	FW	built	Name and value forms: - ident(parts...): each part with every character outside ...		0	none	0
-R-FW-13	FW	built	A rule comment shall be appended as comment "<text>" with every " ...		0	unit	0
+R-FW-7	FW	built	The drop-in shall reset ExecStart= and set two ExecStart= lines: /usr/bin/nft -f ...		0	none	1,internal/render/firewall.go
+R-FW-8	FW	built	On apply, before sysctl and network files are converged, the hold component ...		0	unit	1,internal/apply/engine.go
+R-FW-9	FW	built	Inside table inet dmz { the main ruleset shall declare, in this ...		0	none	1,internal/render/firewall.go
+R-FW-10	FW	built	Address sets shall render as set <name> {, type ipv4_addr, flags interval, ...		0	none	1,internal/render/firewall.go
+R-FW-11	FW	built	A meter shall render as set <name> {, type ipv4_addr|ipv6_addr, size 65535, ...		0	unit	1,internal/render/firewall.go
+R-FW-12	FW	built	Name and value forms: - ident(parts...): each part with every character outside ...		0	none	1,internal/render/firewall.go
+R-FW-13	FW	built	A rule comment shall be appended as comment "<text>" with every " ...		0	unit	1,internal/render/firewall.go
 R-FW-14	FW	built	performance.rule_counters (default true): when false, the word counter followed by whitespace, not ...		2,TestStripCounter_RFW14_NamedCounterStays,TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated	unit	1,internal/render/firewall.go
-R-FW-15	FW	built	Chain antispoof runs at prerouting, priority raw (before conntrack, so for every ...		0	none	0
-R-FW-16	FW	built	IPv4 has no fib rule: reverse-path checking for IPv4 is the kernel's ...		0	none	0
+R-FW-15	FW	built	Chain antispoof runs at prerouting, priority raw (before conntrack, so for every ...		0	none	1,internal/render/firewall.go
+R-FW-16	FW	built	IPv4 has no fib rule: reverse-path checking for IPv4 is the kernel's ...		0	none	1,internal/render/firewall.go
 R-FW-17	FW	built	The input chain shall hold, in this order (each item only under ...		0	rig+unit	1,internal/validate/localports.go
-R-FW-18	FW	built	Service rules shall be emitted for each service in the order of ...		0	unit	0
-R-FW-19	FW	built	With HA, with <h> = iifname "<ha link>" ip saddr <ha.peer>, the ...		0	unit	0
-R-FW-20	FW	built	With a 6in4 tunnel, before the tunnel's services: iifname "<wan>" ip saddr ...		0	unit	0
-R-FW-21	FW	built	With a DHCP WAN: when wan.dhcp_servers is set, iifname "<wan>" ip saddr ...		0	none	0
-R-FW-22	FW	built	Per namespace in order, per tunnel of that namespace, with <v> = ...		0	unit	0
+R-FW-18	FW	built	Service rules shall be emitted for each service in the order of ...		0	unit	1,internal/render/firewall.go
+R-FW-19	FW	built	With HA, with <h> = iifname "<ha link>" ip saddr <ha.peer>, the ...		0	unit	1,internal/render/firewall.go
+R-FW-20	FW	built	With a 6in4 tunnel, before the tunnel's services: iifname "<wan>" ip saddr ...		0	unit	1,internal/render/firewall.go
+R-FW-21	FW	built	With a DHCP WAN: when wan.dhcp_servers is set, iifname "<wan>" ip saddr ...		0	none	1,internal/render/firewall.go
+R-FW-22	FW	built	Per namespace in order, per tunnel of that namespace, with <v> = ...		0	unit	1,internal/render/firewall.go
 R-FW-23	FW	built	The forward chain shall hold, in this order:		0	unit	1,internal/model/natleak.go
-R-FW-24	FW	built	Each firewall.zones entry {from: A, to: B, action} shall render iifname "<if ...		0	unit	0
-R-FW-25	FW	built	LAN-to-LAN after the zone rules: - multi and firewall.between_zones: deny (default): per ...		0	none	0
-R-FW-26	FW	built	Per port forward: iifname "<wan>" oifname <ifs> ip daddr <to> <proto> dport ...		0	unit	0
-R-FW-27	FW	built	Per firewall.inbound entry: [iifname <wan group> ]oifname <ifs6> ip6 daddr <to> <match> ...		0	none	0
-R-FW-28	FW	built	The forward chain shall contain no other path from the wan group ...		0	unit	0
-R-FW-29	FW	built	The policy of a tunnel, or of a peer that has its ...		0	unit	0
-R-FW-30	FW	built	VPN units, in order: per tunnel, each peer with its own policy ...		0	none	0
-R-FW-31	FW	built	Outbound step rules (verdict counter accept for permit, counter jump drop_log for ...		0	none	0
-R-FW-32	FW	built	A packet from one tunnel to another shall pass the source's outbound ...		0	unit	0
-R-FW-33	FW	built	output (policy accept) is empty except with ha.wan.shared, where it holds the ...		0	unit	0
-R-FW-34	FW	built	Every default drop and every explicit deny jumps to drop_log, which shall ...		0	unit	0
+R-FW-24	FW	built	Each firewall.zones entry {from: A, to: B, action} shall render iifname "<if ...		0	unit	1,internal/render/firewall.go
+R-FW-25	FW	built	LAN-to-LAN after the zone rules: - multi and firewall.between_zones: deny (default): per ...		0	none	1,internal/render/firewall.go
+R-FW-26	FW	built	Per port forward: iifname "<wan>" oifname <ifs> ip daddr <to> <proto> dport ...		0	unit	1,internal/render/firewall.go
+R-FW-27	FW	built	Per firewall.inbound entry: [iifname <wan group> ]oifname <ifs6> ip6 daddr <to> <match> ...		0	none	1,internal/render/firewall.go
+R-FW-28	FW	built	The forward chain shall contain no other path from the wan group ...		0	unit	1,internal/render/firewall.go
+R-FW-29	FW	built	The policy of a tunnel, or of a peer that has its ...		0	unit	1,internal/render/firewall.go
+R-FW-30	FW	built	VPN units, in order: per tunnel, each peer with its own policy ...		0	none	1,internal/render/firewall.go
+R-FW-31	FW	built	Outbound step rules (verdict counter accept for permit, counter jump drop_log for ...		0	none	1,internal/render/firewall.go
+R-FW-32	FW	built	A packet from one tunnel to another shall pass the source's outbound ...		0	unit	1,internal/render/firewall.go
+R-FW-33	FW	built	output (policy accept) is empty except with ha.wan.shared, where it holds the ...		0	unit	1,internal/render/firewall.go
+R-FW-34	FW	built	Every default drop and every explicit deny jumps to drop_log, which shall ...		0	unit	1,internal/render/firewall.go
 R-FW-35	FW	built	With performance.flowtable: true the table shall declare flowtable ft {, hook ingress ...		0	unit	1,internal/render/firewall.go
-R-FW-36	FW	built	Per namespace /etc/dmz/vpn/<ns>.nft, mode 0640, component vpn, validate /usr/bin/nft -c -f %s, ...		0	none	0
-R-FW-37	FW	built	dmz-vpn up|reload shall load the namespace ruleset (ip netns exec <ns> nft ...		0	unit	0
-R-FW-38	FW	built	Unless firewall.allow_lockout: true, validation shall reject a config in which no LAN ...	Q-FW-1	0	none	0
+R-FW-36	FW	built	Per namespace /etc/dmz/vpn/<ns>.nft, mode 0640, component vpn, validate /usr/bin/nft -c -f %s, ...		0	none	1,internal/render/vpn.go
+R-FW-37	FW	built	dmz-vpn up|reload shall load the namespace ruleset (ip netns exec <ns> nft ...		0	unit	1,internal/vpnrun/vpnrun.go
+R-FW-38	FW	built	Unless firewall.allow_lockout: true, validation shall reject a config in which no LAN ...	Q-FW-1	0	none	1,internal/validate/multi.go
 R-FW-39	FW	built	In a schema 2 document the input chain shall accept NTP from ...	Q-TIME-1	2,TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule,TestTime_RTIME12_PeerMayFollowWhenZoneNotServed	unit	1,packaging/ci/regress.sh
 R-FW-40	FW	built, gap	The rendered ruleset behaves, without the rig. The netns tier (internal/netns) shall ...		2,TestNetns_RFW40_StandaloneRuleset,TestNetns_RFW40_ZonesRuleset	unit	2,internal/netns/doc.go,tools/dev-setup.sh
 R-FW-41	FW	built	Extra ports on the firewall's own LAN interfaces. firewall.local_ports is a list ...	Q-CFG-9,Q-FW-16	3,TestLocalPorts_RFW41_Validation,TestLocalPorts_RFW41_RenderOnTheZoneInterface,TestLocalPorts_RFW41_BeforeTheZoneDrop	rig+unit	5,internal/model/model.go,internal/model/resolve.go,internal/render/firewall.go,internal/validate/localports.go,internal/validate/validate.go
@@ -617,9 +617,9 @@ R-RTG-9	RTG	built	The OPNsense migrator shall map only what a fixture tests: an 
 R-RTG-10	RTG	built	Internal BGP is observable. With routing.bgp the exporter (GET /metrics) asks BIRD ...	Q-RTG-1,Q-RTG-2	4,TestBGP_RRTG5_ParseAndExport,TestBGP_RRTG5_OnlyWhenConfigured,TestBGPSessionDown_ALRTG1	unit	0
 R-RTG-11	RTG	built	BIRD is native and optional (owner, 2026-11-16: "bird should be native but ...	Q-RTG-3,Q-RTG-6	3,TestBirdNative_RRTG11_MainConfig,TestBirdNativeLink_RRTG11,TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped	rig+unit	3,internal/apply/component.go,internal/apply/options.go,internal/render/bird.go
 R-SEC-1	SEC	built	IPv6 sources shall be validated: per LAN prefix check and fib saddr ...		0	none	1,internal/render/firewall.go
-R-SEC-2	SEC	built	The tunnel broker update key shall travel only over TLS to the ...		0	unit	0
+R-SEC-2	SEC	built	The tunnel broker update key shall travel only over TLS to the ...		0	unit	1,internal/ctl/ipv6/ipv6.go
 R-SEC-3	SEC	built	No apply shall enable forwarding or configure links before a fail-closed ruleset ...		0	none	0
-R-SEC-4	SEC	built	An enrolment request's comment shall consist of printable characters only (str.isprintable(): no ...		0	unit	0
+R-SEC-4	SEC	built	An enrolment request's comment shall consist of printable characters only (str.isprintable(): no ...		0	unit	1,internal/enrol/blob.go
 R-SEC-5	SEC	built	Every name validator (hostname, domain, interface, namespace, peer and enrolment names, CLI ...		0	unit	0
 R-SEC-6	SEC	built	A VPN namespace shall load its ruleset before its veth and tunnels ...		0	unit	0
 R-SEC-7	SEC	built	A valid gateway.yml shall not render a ruleset nft refuses because of ...		0	unit	0
@@ -627,18 +627,18 @@ R-SEC-8	SEC	built	The HA peer shall reach only what HA needs: VRRP, conntrackd (
 R-SEC-9	SEC	built	LAN zones shall not reach each other unless firewall.zones allows it (between_zones: ...		0	unit	1,internal/render/firewall.go
 R-SEC-10	SEC	built	A boot whose main ruleset does not load shall stay fail-closed and ...		0	none	0
 R-SEC-11	SEC	built	IPv4 sources from a LAN shall be inside that LAN's networks (or ...		0	none	1,internal/render/firewall.go
-R-SEC-12	SEC	built	Every dmzctl output of network-derived text (DHCP lease hostnames, DNS names and ...		0	unit	0
+R-SEC-12	SEC	built	Every dmzctl output of network-derived text (DHCP lease hostnames, DNS names and ...		0	unit	1,internal/cli/format.go
 R-SEC-13	SEC	built	A packet from one tunnel to another shall need the destination's inbound ...		1,TestSEC_RSEC13_TunnelToTunnelNeedsInbound	unit	0
 R-SEC-14	SEC	built	ICMP to the box shall be limited per source address (10/s, burst ...		1,TestSEC_RSEC14_IcmpMeteredAndNflogCapped	rig+unit	1,internal/render/firewall.go
 R-SEC-15	SEC	built	New ssh connections from the WAN side (WAN, 6in4 tunnel, shared-WAN underlay) ...		0	rig+unit	1,internal/render/firewall.go
 R-SEC-16	SEC	built	A secret file read by a dmz tool shall be opened with ...		0	unit	11,cmd/dmzd-witness/main.go,internal/api/sync.go,internal/api/tunnelkeys.go,internal/apply/component.go,internal/apply/env.go,internal/apply/secrets.go,internal/ctl/ha/pair.go,internal/ha/pairing/keys.go,internal/haguardd/config.go,internal/secretfiles/read.go,internal/secretfiles/read_js.go
-R-SEC-17	SEC	built	No global ip_nonlocal_bind (both families set to 0 explicitly under HA; the ...		0	unit	0
+R-SEC-17	SEC	built	No global ip_nonlocal_bind (both families set to 0 explicitly under HA; the ...		0	unit	1,internal/render/sysctl.go
 R-SEC-18	SEC	built	An imported enrolment request's created shall be clamped to the import time ...		0	unit	0
 R-SEC-19	SEC	built	The DNS query log shall be opt-in per LAN zone (lan[].dns.query_log, default ...		0	unit	0
 R-SEC-20	SEC	not built	Was repository hygiene of the formula (*.out git-ignored, debug-samples.sh with umask 077). ...		0	none	0
 R-SEC-21	SEC	built	Installing a rendered file shall not keep a backup copy of the ...		0	unit	0
-R-SEC-22	SEC	built	dmzctl vpn key rotate shall delete private.key.prev once the new key is ...		0	unit	0
-R-SEC-23	SEC	built	Kea's raw sockets bypass netfilter, so Kea shall serve only the LAN ...		0	unit	0
+R-SEC-22	SEC	built	dmzctl vpn key rotate shall delete private.key.prev once the new key is ...		0	unit	1,internal/ctl/vpn/key.go
+R-SEC-23	SEC	built	Kea's raw sockets bypass netfilter, so Kea shall serve only the LAN ...		0	unit	1,internal/model/model.go
 R-SEC-24	SEC	built	WAN DHCP answers shall be refused from loopback and the box's LAN ...		1,TestSEC_RSEC24_WanDhcpAnswers	unit	1,internal/render/firewall.go
 R-SEC-25	SEC	built	Units that run dmz code shall be confined as far as their ...		3,TestSEC_RSEC25_UnitHardening,TestDDNS_RDNS25_UpdateJob,TestUnit_RALERT11_DmzdMayProbeARP	rig+unit	2,packaging/arch/dmzd-witness.service,packaging/arch/dmzd.service
 R-SEC-26	SEC	built	The apply shall refuse to install the tools from a checkout that ...		0	none	1,internal/render/firewall.go
@@ -648,7 +648,7 @@ R-SEC-29	SEC	built	CI (lab tooling): every push trigger has branches: [master]; 
 R-SEC-30	SEC	built	Secrets shall never appear in gateway.yml, the rendered plan, plan.json, a state ...		0	rig	0
 R-SEC-31	SEC	built	The box shall keep its management path and fail closed: 1. Lock-out ...		0	none	0
 R-SEC-32	SEC	built	An enrolment blob shall be decoded strictly: a created that is not ...	Q-CLI-3	1,TestStrictDecoding_QCLI3	unit	0
-R-SEC-33	SEC	built	Secrets the two nodes of a pair share shall travel sealed to ...	Q-HA-13	3,TestSeal_QHA13_RoundTrip,TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt,TestSeal_QHA13_TamperingAndContext	unit	0
+R-SEC-33	SEC	built	Secrets the two nodes of a pair share shall travel sealed to ...	Q-HA-13	3,TestSeal_QHA13_RoundTrip,TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt,TestSeal_QHA13_TamperingAndContext	unit	1,internal/api/tunnelkeys.go
 R-SEC-34	SEC	built	A remote dmzctl --host call shall reach the daemon through a forced-command ...	Q-REMOTE-1	2,TestProxy_ScopeTable,TestProxy_ScopeUsesAPITable	unit	0
 R-SEC-35	SEC	built	A request body is never cut. The management API shall refuse a ...		1,TestBodyLimit_RSEC35	rig+unit	1,internal/api/server.go
 R-SEC-36	SEC	built	Servers have limits. The API's unix-socket server and its network server shall ...		2,TestHarden_RSEC36,TestSyncChannel_RSEC36_ConnectionCap	rig+unit	2,internal/api/listen.go,internal/haguardd/server.go

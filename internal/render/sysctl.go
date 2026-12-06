@@ -94,6 +94,7 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 			"-net.netfilter.nf_conntrack_tcp_loose = 0")
 	} else {
 		lines = append(lines,
+			// R-SEC-17: no global ip_nonlocal_bind; tcp_be_liberal for synced mid-stream connections
 			"net.ipv4.ip_nonlocal_bind = 0", "net.ipv6.ip_nonlocal_bind = 0",
 			"# connections synced by conntrackd arrive mid-stream on the new master (this also lets out-of-window",
 			"# segments through as valid: the price of picking up synced flows, SECURITY-REVIEW SR-017)",

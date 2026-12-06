@@ -53,6 +53,7 @@ Environment=GOMEMLIMIT=20MiB GOGC=50
 WantedBy=multi-user.target
 `
 
+// R-DNS-24: leased.json and the Kea run_script hook for zones that register lease names
 func renderLeased(m *model.Model, p *plan.Plan) {
 	if !m.V2 {
 		return

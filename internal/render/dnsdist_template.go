@@ -4,6 +4,7 @@ package render
 
 // dnsdistConfTemplate is the static dnsdist.conf of R-DNS-1 to R-DNS-4; %(name)s marks a value, %% a literal percent sign.
 // The Lua in it is golden content and stays byte for byte.
+// R-DNS-11 (dmzReload builds a new table and swaps it in one assignment), R-DNS-12 (the per-query order), R-DNS-13 (NODATA), R-DNS-14 (policy local and only): the Lua below
 const dnsdistConfBody = `-- dmzd - do not edit.
 -- dnsdist is the only daemon clients talk to; Knot Resolver (127.0.0.1:5301) is its private backend.
 -- The data (zones, names, routes) is in %(data)s and is re-read by dmzReload(): no restart for a change.

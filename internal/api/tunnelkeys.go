@@ -109,6 +109,7 @@ func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
 
 // openKeys gives the key pairs of an answer: sealed ones are opened with this node's pair key and must come from the pinned peer, no older than sealMaxAge; a paired node refuses plaintext
 // (a downgrade); an unpaired node takes plaintext as before and cannot open a sealed answer.
+// R-SEC-33: shared secrets travel sealed to the paired node; a paired node refuses plaintext
 func openKeys(root string, m *model.Model, in *TunnelKeys) ([]TunnelKey, error) {
 	myPriv, pinned, paired := pairIdentity(root, m)
 	switch {

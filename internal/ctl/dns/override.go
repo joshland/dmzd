@@ -159,6 +159,7 @@ func recordExpiry(c *cli.Ctx, rc int, kind, target string, d time.Duration) int 
 	return 0
 }
 
+// R-DNS-19: dns override edits dns.overrides through the common edit path, then reloads live
 func runHostAdd(c *cli.Ctx, a *cli.Args) int {
 	name := fq(a.Str("name"))
 	forD, ferr := expiryFor(a)

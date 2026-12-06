@@ -805,6 +805,7 @@ func (m *Model) IPv6On() bool {
 }
 
 // DhcpLans are the zones Kea answers on: DHCP enabled and `dhcp` among what the zone may ask of the box (R-CFG-44).
+// R-SEC-23: Kea serves only zones with dhcp enabled and dhcp in their effective to_local (its raw sockets bypass netfilter)
 func (m *Model) DhcpLans() []*Lan {
 	var out []*Lan
 	for _, l := range m.Lans {

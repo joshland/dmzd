@@ -192,6 +192,7 @@ func (e *Engine) apply(ctx context.Context) error {
 		if err := e.converge(ctx, "hold"); err != nil {
 			return err
 		}
+		// R-FW-8: the hold is installed before sysctl and network files and loaded when no table inet dmz exists
 		// 7 load the hold ruleset when inet dmz is absent
 		if e.live() {
 			r := e.run(ctx, "nft", "list", "table", "inet", "dmz")

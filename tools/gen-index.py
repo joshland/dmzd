@@ -231,10 +231,28 @@ def gaps():
     return 0
 
 
+def implemented_by():
+    """The requirement ids whose paragraph says "Implemented by R-...": the code that carries them cites the other ids."""
+    out = set()
+    spec = os.path.join(ROOT, "docs", "spec")
+    for f in sorted(os.listdir(spec)):
+        if not f.endswith(".md"):
+            continue
+        for para in sg.read(os.path.join(spec, f)).split("\n\n"):
+            m = re.match(r"\*\*(R-[A-Z0-9]+-\d+)\*\*", para)
+            if m and re.search(r"Implemented by R-", para):
+                out.add(m.group(1))
+    return out
+
+
 def audit():
     """The three lists of docs/dev/INDEXES.md "Audit". It changes nothing."""
     reqs, decs = requirements_rows(), decisions()
     nocode = [r for r in reqs if r[2] in ("built", "built, gap") and r[7].split(",")[0] == "0"]
+    carried = implemented_by()
+    via = [r for r in nocode if r[0] in carried]
+    nocode = [r for r in nocode if r[0] not in carried]
+    print("built requirements carried by others (their text says \"Implemented by R-...\"): %d  %s" % (len(via), " ".join(r[0] for r in via)))
     print("built requirements that no production code cites: %d (a rendered golden, a doc or a config may still be the thing built)" % len(nocode))
     by = {}
     for r in nocode:

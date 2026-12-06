@@ -235,6 +235,7 @@ func runReload(c *cli.Ctx, a *cli.Args) int {
 
 // ---- stats, flush ----
 
+// R-DNS-21: dns stats reads dnsdist's counters through the console
 func runStats(c *cli.Ctx, a *cli.Args) int {
 	var front []Line
 	if out, err := console(c, "dumpStats()"); err == nil {
@@ -332,6 +333,7 @@ func runFlush(c *cli.Ctx, a *cli.Args) int {
 
 // ---- leases ----
 
+// R-DNS-23: dns leases reads Kea's leases and computes the names
 func runLeases(c *cli.Ctx, a *cli.Args) int {
 	if !a.Bool("sync") { // R-DNSN-7: the daemon's table is the truth when it runs; the stage-1 reader below is the fallback and the --sync path
 		if resp, err := dnsnames.Call(c.RP(paths.DNSNamesSocket), dnsnames.Request{Cmd: "leases"}, 5*time.Second); err == nil {

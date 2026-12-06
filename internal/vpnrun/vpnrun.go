@@ -435,6 +435,7 @@ func (r *Runtime) ensureRoutes() error {
 	return nil
 }
 
+// R-FW-37: dmz-vpn up|reload loads the namespace's ruleset
 func (r *Runtime) loadNft() error {
 	f := r.S.NftFile
 	if !r.Env.Exists(f) {

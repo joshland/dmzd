@@ -325,6 +325,7 @@ func runUpdate(c *cli.Ctx, a *cli.Args) int {
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 func fetch(url, user, password string) (string, error) {
+	// R-SEC-2: the broker update key travels only over TLS
 	if !strings.HasPrefix(strings.ToLower(url), "https://") {
 		return "", cli.Errorf("the update URL must be https://")
 	}

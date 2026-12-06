@@ -65,8 +65,9 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"daemon-reload": {"systemctl", "daemon-reload"},
 		// report-48: only dmzd's own file. `sysctl --system` re-applies every file, and from dmzd.service's private mount namespace the kernel refuses
 		// Arch's own coredump pipe (kernel.core_pattern, 50-coredump.conf: Invalid argument), which failed every daemon apply that touched sysctl
-		"reload sysctl":            {"sysctl", "-e", "-p", "/etc/sysctl.d/90-dmz.conf"},
-		"reload networkd":          {"networkctl", "reload"},
+		"reload sysctl":   {"sysctl", "-e", "-p", "/etc/sysctl.d/90-dmz.conf"},
+		"reload networkd": {"networkctl", "reload"},
+		// R-FW-4: nft -f /etc/nftables.conf, not systemctl reload
 		"reload nftables":          {"nft", "-f", "/etc/nftables.conf"},
 		"restart dmz-nic-tune":     {"systemctl", "restart", "dmz-nic-tune.service"},
 		"apply shaping":            {paths.ShapingScript, "reapply"},
@@ -95,6 +96,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 	switch name {
 	case "update ddns":
 		e.updateDDNS(ctx)
+	// R-DNS-18: the dnsdist handler, with the diagnostics on failure
 	case "restart dnsdist":
 		if r := e.run(ctx, "systemctl", "restart", "dnsdist.service"); !r.OK() {
 			e.diagnose(ctx)

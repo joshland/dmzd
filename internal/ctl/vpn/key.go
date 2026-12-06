@@ -40,6 +40,7 @@ func runKeyShow(c *cli.Ctx, a *cli.Args) int {
 }
 
 // R-CLI-32, R-VPN-31 `vpn key rotate`.
+// R-SEC-22: rotate deletes private.key.prev once the new key is live (--keep-old keeps it)
 func runKeyRotate(c *cli.Ctx, a *cli.Args) int {
 	return withModel(c, a, func(m *model.Model) int {
 		t, rc := tunnelOrDie(c, m, a.Str("tunnel"))

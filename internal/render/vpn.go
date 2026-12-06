@@ -40,6 +40,7 @@ WantedBy=multi-user.target
 func init() { Register("vpn", renderVPN) }
 
 // vpnNsNft is the ruleset inside the namespace: peers <-> host only, no peer <-> peer unless allowed (R-VPN-*).
+// R-FW-36: per namespace /etc/dmz/vpn/<ns>.nft
 func vpnNsNft(ns *model.Namespace) string {
 	lines := []string{
 		"# dmzd (namespace firewall).",

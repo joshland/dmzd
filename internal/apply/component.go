@@ -259,6 +259,7 @@ func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
 			return false, fail("%s: cannot set owner %s:%s: %v", f.Path, f.Owner, f.Group, err)
 		}
 	}
+	// R-FW-3: a ruleset (any validated file) is checked on its temporary file before it replaces the live one
 	if e.Opt.Validate && f.Validate != "" {
 		cmd := strings.ReplaceAll(f.Validate, "%s", e.FS.Real(tmp))
 		if r := e.Run.Run(ctx, Cmd{Shell: cmd}); !r.OK() {

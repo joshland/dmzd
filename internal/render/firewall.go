@@ -71,6 +71,7 @@ func tunnelCounterUnits(units []fwUnit) []fwUnit {
 	return out
 }
 
+// R-FW-12: ident(parts...): every character outside [A-Za-z0-9_] becomes _, parts joined with _
 func fwIdent(parts ...string) string {
 	out := make([]string, len(parts))
 	for i, p := range parts {
@@ -82,6 +83,7 @@ func fwIdent(parts ...string) string {
 // dhcpVIPSenderSet is the dynamic set that holds the senders a DHCP-to-VIP counter counted (R-DHCP-15): `<counter>_src`; metrics.DHCPVIPSets reads them.
 func dhcpVIPSenderSet(counter string) string { return counter + "_src" }
 
+// R-FW-13: a rule comment has every " replaced by '
 func fwQuote(s string) string { return strings.ReplaceAll(s, `"`, "'") }
 
 // fwClip shortens a comment to the 128 bytes nft accepts, ending in "..." (R-FW-5).
@@ -204,6 +206,7 @@ func (c *fwChain) render() []string {
 
 func fwSet(name string, nets []netip.Prefix) []string { return fwSetT(name, "ipv4_addr", nets) }
 
+// R-FW-10: an address set: type, flags interval, auto-merge, elements only when there are any
 func fwSetT(name, typ string, nets []netip.Prefix) []string {
 	out := []string{"    set " + name + " {", "        type " + typ, "        flags interval", "        auto-merge"}
 	if len(nets) > 0 {
@@ -213,6 +216,7 @@ func fwSetT(name, typ string, nets []netip.Prefix) []string {
 }
 
 // fwMeter is a per-source bucket: `add @name { ip saddr limit rate ... }` fills it, idle entries expire (R-SEC-14).
+// R-FW-11: a meter set (dynamic, with a timeout)
 func fwMeter(name, typ, timeout string) []string {
 	return []string{"    set " + name + " {", "        type " + typ, "        size 65535", "        flags dynamic,timeout",
 		"        timeout " + timeout, "    }"}
@@ -247,6 +251,7 @@ func fwUniq(l []string) []string {
 }
 
 // fwIfs is the nft interface match value: "a" for one name, { "a", "b" } for several.
+// R-FW-12: an interface list: "a" for one distinct name, { ... } for more
 func fwIfs(names []string) string {
 	names = fwUniq(names)
 	if len(names) == 1 {
@@ -317,6 +322,7 @@ func (u fwUnit) label() string {
 }
 
 // fwUnits lists, per tunnel, the peers with their own policy first, then the tunnel-level unit (R-VPN-15).
+// R-FW-30: the VPN units in order: per tunnel, each peer with its own policy, then the tunnel itself
 func fwUnits(m *model.Model) []fwUnit {
 	var out []fwUnit
 	for _, t := range m.Tunnels() {
@@ -333,6 +339,7 @@ func fwUnits(m *model.Model) []fwUnit {
 type labelled struct{ rule, label string }
 
 // intoTunnel hands a packet bound for another tunnel to that tunnel's inbound policy, peer policies first (R-VPN-20).
+// R-FW-32: tunnel to tunnel passes the source's outbound policy, then the destination's inbound
 func intoTunnel(units []fwUnit, dest *model.Tunnel, match string) []string {
 	var out []string
 	for _, u := range units {
@@ -384,6 +391,7 @@ func verdict(action string) string {
 }
 
 // outStepRules is the nft rules of one outbound step (R-VPN-17 to R-VPN-20).
+// R-FW-29, R-FW-31: a unit's outbound policy steps (a peer's own policy replaces the tunnel's)
 func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Policy, st policy.Step) []labelled {
 	var rules []string
 	if st.Default && st.InternalOnly {
@@ -660,6 +668,7 @@ func natSource(m *model.Model) string {
 }
 
 // buildFirewall renders /etc/dmz/nftables.nft (R-FW-2 to R-FW-35).
+// R-FW-9: inside table inet dmz, the sets, meters and chains in the order of the spec, each only under its condition
 func buildFirewall(m *model.Model) string {
 	wan := m.Wan.Name
 	tun := ""
@@ -747,6 +756,7 @@ func buildFirewall(m *model.Model) string {
 
 	// drop_log
 	cnt := m.Performance.RuleCounters
+	// R-FW-34: every default drop and explicit deny goes through drop_log
 	dl := newChain("drop_log", "", true)
 	rate := ""
 	if m.NflogRate != nil && *m.NflogRate != 0 {
@@ -757,6 +767,7 @@ func buildFirewall(m *model.Model) string {
 	dl.add("counter drop")
 
 	// antispoof: before conntrack, and before the input chain sees the box's own traffic (R-SEC-1, R-SEC-11)
+	// R-FW-15, R-FW-16: antispoof per interface; IPv6 by fib, IPv4 by the kernel's rp_filter (no IPv4 fib rule)
 	asp := newChain("antispoof", "type filter hook prerouting priority raw; policy accept;", cnt)
 	for _, l := range m.Lans {
 		if l.Mode == "bird" { // a routing daemon may learn prefixes behind this LAN: the routes decide
@@ -821,6 +832,7 @@ func buildFirewall(m *model.Model) string {
 	}
 	const icmp = "meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept"
 
+	// R-FW-18: service rules in the order of the configured list
 	svc := func(zone string, services []string, comment string, outside bool) {
 		for _, s := range services {
 			switch s {
@@ -860,6 +872,7 @@ func buildFirewall(m *model.Model) string {
 	}
 	if m.Ha != nil { // R-SEC-8: the peer gets what HA needs and nothing else
 		hl := fmt.Sprintf(`iifname "%s" ip saddr %s`, m.Ha.Link.Name, m.Ha.Peer)
+		// R-FW-19: the HA peer rules, in order
 		inp.add(hl+" ip protocol vrrp accept", "HA peer: vrrp")
 		if m.Ha.Overlay.Active() { // R-SW-43: Kea HA and state sync ride the overlay; the unauthenticated native ports are gone
 			inp.add(hl+" tcp dport 22 accept", "HA peer: ssh")
@@ -929,6 +942,7 @@ func buildFirewall(m *model.Model) string {
 	svc(fmt.Sprintf(`iifname "%s"`, wan), m.Firewall.WanToLocal, "wan", true)
 	if tun != "" {
 		t6 := m.Wan.IPv6.Tunnel
+		// R-FW-20: 6in4 from the broker and its reachability ping, before the tunnel's services
 		inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto 41 accept`, wan, t6.Server), "6in4 from the broker "+t6.Server.String())
 		inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto icmp icmp type echo-request limit rate 5/second accept`, wan, t6.Server),
 			"tunnel broker reachability ping")
@@ -940,6 +954,7 @@ func buildFirewall(m *model.Model) string {
 	}
 	if m.Wan.DHCP {
 		var src, why string
+		// R-FW-21: a DHCP WAN admits its server's answers (pinned to wan.dhcp_servers when set)
 		if len(m.Wan.DHCPServers) > 0 { // R-SEC-24: wan.dhcp_servers pins the answers to the named servers
 			src = "ip saddr " + "{ " + joinStr(m.Wan.DHCPServers) + " }" + " "
 			why = "wan dhcp client (pinned servers)"
@@ -969,6 +984,7 @@ func buildFirewall(m *model.Model) string {
 	for _, l := range m.Lans {
 		anyDNS = anyDNS || l.Dns.Enabled
 	}
+	// R-FW-22: per namespace, per tunnel: the rules from the namespace's veth
 	for _, ns := range m.Namespaces {
 		v := ns.VethHost()
 		for _, t := range ns.Tunnels {
@@ -995,6 +1011,7 @@ func buildFirewall(m *model.Model) string {
 	inp.add("jump drop_log")
 
 	// forward
+	// R-FW-28: the forward chain has no path from the wan group or the underlay to a LAN but port forwards and inbound pinholes
 	fwd := newChain("forward", "type filter hook forward priority filter; policy drop;", cnt)
 	fwd.add("ct state invalid drop")
 	if tun != "" { // a SYN through the tunnel must fit its MTU
@@ -1067,6 +1084,7 @@ func buildFirewall(m *model.Model) string {
 		}
 		polChains = append(polChains, c)
 	}
+	// R-FW-24: each firewall.zones entry renders its from/to/action rule
 	for _, z := range m.Firewall.Zones { // explicit zone-to-zone rules first: the first match wins
 		a, b := m.Zone(z.Src), m.Zone(z.Dst)
 		act := "counter jump drop_log"
@@ -1080,6 +1098,7 @@ func buildFirewall(m *model.Model) string {
 			fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(lanNames), fwIfs(lanNames)), "between lan zones")
 		} else { // R-SEC-9: a zone reaches another only where firewall.zones says allow
 			for _, n := range lanNames {
+				// R-FW-25: LAN to LAN after the zone rules
 				fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, n, n), "within one lan zone")
 			}
 		}
@@ -1092,10 +1111,12 @@ func buildFirewall(m *model.Model) string {
 	if len(toWan) > 0 {
 		fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(toWan), fwIfs(wanIfs)), "lan -> wan")
 	}
+	// R-FW-26: per port forward, the forward rule for the DNATed flow
 	for _, pf := range m.Firewall.PortForwards {
 		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s %sip daddr %s %s dport %s ct status dnat counter accept`,
 			wan, fwIfs(fwdOut(m, pf.To)), fromMatch(pf.From), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
 	}
+	// R-FW-27: per firewall.inbound pinhole
 	for _, ph := range m.Firewall.Inbound { // IPv6 is routed, not NATed: an explicit pinhole is the only way in from the WAN
 		src := ""
 		if ph.Src == "wan" {
@@ -1115,6 +1136,7 @@ func buildFirewall(m *model.Model) string {
 	}
 	fwd.add("jump drop_log")
 
+	// R-FW-33: output (policy accept) is empty except with its listed cases
 	out := newChain("output", "type filter hook output priority filter; policy accept;", true)
 	if shared != nil { // R-SW-2: no HA signalling ever leaves towards the ISP; a non-zero counter is a defect
 		leave := fwIfs([]string{wan, shared.Underlay})
@@ -1360,6 +1382,7 @@ func buildHold(m *model.Model) string {
 func renderFirewall(m *model.Model, p *plan.Plan) {
 	p.AddPackage("nftables")
 	p.AddFile(paths.NftHold, buildHold(m), plan.Component("hold"), plan.Mode(0o644), plan.Validate("/usr/bin/nft -c -f %s"))
+	// R-FW-7: the drop-in resets ExecStart= and loads the hold, then the main ruleset
 	p.AddFile(fwHoldUnit,
 		"# dmzd: the hold ruleset first, then the real one. A real ruleset that fails to load fails the\n"+
 			"# unit (systemctl --failed) and leaves the hold in force.\n"+
