@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package configcmd
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/backup"
+)
+
+type env struct {
+	root     string
+	out, err *bytes.Buffer
+}
+
+// newEnv is a scratch root with two NICs and the standalone example as the box's configuration (split into node.yml and dmzd.yml).
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	root := t.TempDir()
+	for _, n := range []struct{ name, mac string }{{"enp1s0", "52:54:00:00:00:01"}, {"enp2s0", "52:54:00:00:00:02"}} {
+		dir := filepath.Join(root, "sys/class/net", n.name)
+		for _, d := range []string{dir, filepath.Join(dir, "device")} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for k, v := range map[string]string{"address": n.mac + "\n", "carrier": "1\n", "operstate": "up\n"} {
+			if err := os.WriteFile(filepath.Join(dir, k), []byte(v), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, shared, err := config.Split(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "etc/dmz")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, config.NodeFile), node, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, config.MainFile), shared, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	return &env{root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+}
+
+func (e *env) ctl(spec *cli.Spec, args ...string) int {
+	e.out.Reset()
+	e.err.Reset()
+	vars := map[string]string{"DMZ_ROOT": e.root}
+	c := &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: &apply.FakeRunner{},
+		Now: time.Now, Ctx: context.Background()}
+	return cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{spec}}, args)
+}
+
+// TestExportImport_RCLI104_RoundTrip: export carries no NIC binding and no secret value; import binds each interface with --zone, writes node.yml and
+// dmzd.yml, and the result is the original document with the new MACs; an unbound interface, an unknown NIC, one NIC twice and a --zone that names nothing
+// are refused and write nothing.
+func TestExportImport_RCLI104_RoundTrip(t *testing.T) {
+	e := newEnv(t)
+	exp := filepath.Join(t.TempDir(), "export.yml")
+	if rc := e.ctl(Spec(), "config", "export", exp); rc != 0 {
+		t.Fatalf("export: %d %s", rc, e.err)
+	}
+	b, _ := os.ReadFile(exp)
+	if strings.Contains(string(b), "match:") || strings.Contains(string(b), "aa:bb:cc:dd:ee") {
+		t.Fatalf("the export carries a NIC binding:\n%s", b)
+	}
+	before, _ := os.ReadFile(filepath.Join(e.root, "etc/dmz", config.NodeFile))
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"unbound without a terminal", []string{"--zone", "wan0=enp1s0"}, "lan0 has no NIC: give --zone lan0=IFACE"},
+		{"a NIC that is not there", []string{"--zone", "wan0=enp1s0", "--zone", "lan0=eth9"}, `no NIC "eth9"`},
+		{"one NIC twice", []string{"--zone", "wan0=enp1s0", "--zone", "lan0=enp1s0"}, "already bound to wan0"},
+		{"a name of no interface", []string{"--zone", "wan0=enp1s0", "--zone", "lan0=enp2s0", "--zone", "dmz=enp2s0"}, "names no interface of the file: dmz"},
+	} {
+		if rc := e.ctl(Spec(), append([]string{"config", "import", exp, "--no-secrets"}, tc.args...)...); rc == 0 || !strings.Contains(e.err.String(), tc.want) {
+			t.Errorf("%s: rc %d, stderr %q", tc.name, rc, e.err)
+		}
+		if now, _ := os.ReadFile(filepath.Join(e.root, "etc/dmz", config.NodeFile)); !bytes.Equal(now, before) {
+			t.Fatalf("%s: node.yml changed", tc.name)
+		}
+	}
+	if rc := e.ctl(Spec(), "config", "import", exp, "--no-secrets", "--zone", "wan0=enp1s0", "--zone", "lan0=enp2s0"); rc != 0 {
+		t.Fatalf("import: %d %s", rc, e.err)
+	}
+	node, _ := os.ReadFile(filepath.Join(e.root, "etc/dmz", config.NodeFile))
+	if !strings.Contains(string(node), "52:54:00:00:00:01") || !strings.Contains(string(node), "52:54:00:00:00:02") {
+		t.Errorf("node.yml lacks the new MACs:\n%s", node)
+	}
+	merged, err := config.ReadFile(filepath.Join(e.root, "etc/dmz", config.MainFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig, _ := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
+	want := strings.NewReplacer("aa:bb:cc:dd:ee:01", "52:54:00:00:00:01", "aa:bb:cc:dd:ee:02", "52:54:00:00:00:02").Replace(string(orig))
+	d1, _ := config.Parse(merged)
+	d2, _ := config.Parse([]byte(want))
+	if config.Canonical(d1) != config.Canonical(d2) {
+		t.Errorf("the imported document is not the original with the new MACs:\n%s", merged)
+	}
+	if !strings.Contains(e.out.String(), "nothing applied") {
+		t.Errorf("stdout %q", e.out)
+	}
+}
+
+// TestConfigGroup_RCLI105_OldNamesAreAliases: the group holds backup, restore, import, export and migrate; the old top-level name runs the same command and
+// names the new form.
+func TestConfigGroup_RCLI105_OldNamesAreAliases(t *testing.T) {
+	var names []string
+	for _, s := range Spec().Subs {
+		names = append(names, s.Name)
+	}
+	if got := strings.Join(names, " "); got != "backup restore export import migrate" {
+		t.Errorf("config holds %s", got)
+	}
+	e := newEnv(t)
+	if rc := e.ctl(cli.AliasOf(backup.BackupSpec(), "dmzctl config backup"), "backup", "list"); rc != 0 {
+		t.Fatalf("backup list: %d %s", rc, e.err)
+	}
+	if !strings.Contains(e.err.String(), "this is now `dmzctl config backup list`") {
+		t.Errorf("no alias note: %q", e.err)
+	}
+	if rc := e.ctl(Spec(), "config", "backup", "list"); rc != 0 || strings.Contains(e.err.String(), "note:") {
+		t.Errorf("config backup list: %d %q", rc, e.err)
+	}
+}

@@ -29,7 +29,6 @@ func init() {
 		core[c.Name] = true
 	}
 	for _, n := range []struct{ name, help string }{
-		{"config", "print the config of the remote dmzd (needs --host)"},
 		{"plan", "show the change plan of the config against the host (needs --host)"},
 		{"confirm", "confirm a pending apply (needs --host)"},
 		{"rollback", "roll back a pending apply (needs --host)"},

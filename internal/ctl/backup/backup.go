@@ -21,8 +21,8 @@ import (
 )
 
 func init() {
-	cli.Register(BackupSpec())
-	cli.Register(RestoreSpec())
+	cli.Register(cli.AliasOf(BackupSpec(), "dmzctl config backup")) // R-CLI-105
+	cli.Register(cli.AliasOf(RestoreSpec(), "dmzctl config restore"))
 }
 
 // BackupSpec is the `backup` group.

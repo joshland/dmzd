@@ -9,6 +9,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/cfgfmtcmd"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/change"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/configcmd"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/conn"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ddns"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"

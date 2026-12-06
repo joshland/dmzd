@@ -20,7 +20,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
-func init() { cli.Register(Spec()) }
+func init() { cli.Register(cli.AliasOf(Spec(), "dmzctl config migrate")) } // R-CLI-105
 
 // Spec is the `migrate` command group.
 func Spec() *cli.Spec {

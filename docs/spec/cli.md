@@ -794,14 +794,14 @@ The three cheap fixes of [Q-CLI-19](../decision/Q-CLI-19.md) (option B, built fi
 
 **R-CLI-99** (built; TestList_RFW44_PerAddress; R-FW-44, Q-FW-17) `dmzctl ports [--address A] [--interface I] [--json]` (root need: config, R-CLI-89) prints the configured open ports per address (R-FW-44): configured state only, it does not read the live ruleset (`dmzctl fw show` does). Exit 0, also when nothing matches.
 
-**R-CLI-104** (planned; [Q-WEB-12](../decision/Q-WEB-12.md) points 5, 6 and 8) **`dmzctl config export` and `config import`: one portable document.** `dmzctl config export
+**R-CLI-104** (built; TestExportImport_RCLI104_RoundTrip; [Q-WEB-12](../decision/Q-WEB-12.md) points 5, 6 and 8; `internal/ctl/configcmd`) **`dmzctl config export` and `config import`: one portable document.** `dmzctl config export
 [FILE]` (root need: config) writes this box's configuration as **one file in the unified document format** (the `gateway.yml` shape: node.yml and dmzd.yml joined,
-R-CFG-59), with every interface binding (`match`, `link`) removed and no secret value, only the paths of the secret files; stdout without FILE. `dmzctl config import
-FILE [--zone NAME=IFACE ...] [--no-secrets]` (root) reads such a file or a webbs workstation document, binds every zone and the WAN to an interface of this box (a prompt per
-zone listing the NICs with name, MAC and link, or `--zone`; a zone left unbound refuses the import), prompts for each referenced secret with no echo (`--no-secrets` skips
-them: they stay missing and apply refuses until they are set, R-APPLY-63), validates the result, and writes node.yml and dmzd.yml (R-CFG-58) with a restore point
+R-CFG-59), with every NIC binding (`match` of the WAN, each LAN zone, the HA interface, each ethernet link and each link member) removed, `link` references kept, and no secret value, only the paths of the secret files; stdout without FILE. `dmzctl config import
+FILE [--zone NAME=IFACE ...] [--no-secrets]` (root) reads such a file or a webbs workstation document, binds every interface without a NIC to one of this box (a prompt per
+interface listing the NICs with name, MAC and link, or `--zone NAME=IFACE`, a bond member named `bond0#1`; one left unbound, a NIC that is not there, one NIC twice or a `--zone` that names nothing refuses the import and writes nothing), prompts for each referenced secret this box lacks with no echo, an empty answer leaving it (`--no-secrets` or no terminal skips
+them and lists the commands; apply warns until they are set, R-APPLY-63), validates the result, and writes node.yml and dmzd.yml (R-CFG-58) with a restore point
 (R-CLI-55). It applies nothing.
 
-**R-CLI-105** (planned; Q-WEB-12 point 8, owner 2026-12-04: "We may want config [backup, restore, import, export, migrate] instead of the routing we have now") **The
-`dmzctl config` group.** `dmzctl config backup`, `config restore` and `config migrate` are today's `dmzctl backup` (R-CLI-52), `restore` and `migrate`, unchanged;
+**R-CLI-105** (built; TestConfigGroup_RCLI105_OldNamesAreAliases; Q-WEB-12 point 8, owner 2026-12-04: "We may want config [backup, restore, import, export, migrate] instead of the routing we have now") **The
+`dmzctl config` group.** `dmzctl config backup`, `config restore` and `config migrate` are today's `dmzctl backup` (R-CLI-55), `restore` (R-CLI-56) and `migrate`, unchanged;
 `config import` and `config export` are R-CLI-104. The old top-level names stay as aliases that print one line naming the new form, until the owner removes them.

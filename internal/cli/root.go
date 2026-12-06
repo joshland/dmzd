@@ -2,6 +2,8 @@
 
 package cli
 
+import "fmt"
+
 // groups are the command groups of dmzctl, registered by their packages in init functions (cmd/dmzctl blank-imports them).
 var groups []*Spec
 
@@ -39,4 +41,23 @@ func Root(prog string) *Spec {
 			{Names: []string{"--identity"}, Dest: "remote_identity", Kind: String, Metavar: "FILE", Help: "the SSH key file for --host (default: ssh's own choice; also $DMZCTL_IDENTITY)"}},
 		Subs: subs,
 	})
+}
+
+// AliasOf marks s, registered under its old top-level name, as an alias of newForm (R-CLI-105): every command of the tree runs as before and first prints
+// one line naming the new form on stderr.
+func AliasOf(s *Spec, newForm string) *Spec {
+	var wrap func(x *Spec, form string)
+	wrap = func(x *Spec, form string) {
+		if run := x.Run; run != nil {
+			x.Run = func(c *Ctx, a *Args) int {
+				fmt.Fprintf(c.Stderr, "note: this is now `%s`; the old name stays for now\n", form)
+				return run(c, a)
+			}
+		}
+		for _, sub := range x.Subs {
+			wrap(sub, form+" "+sub.Name)
+		}
+	}
+	wrap(s, newForm)
+	return s
 }
