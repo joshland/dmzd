@@ -231,7 +231,7 @@ Decision records Q-FED-1 to Q-FED-7 (decided by the owner 2026-12-01; the table 
 | 10 | Stages 4 to 6 and the regression subset | L | 8, 9 |
 | 11 | SELinux: `host check` row (new requirement), fcontext rules, policy | M to L | 7, Q-FED-2 |
 | 12 | Knot Resolver 6 source | S to L | Q-FED-3 |
-| 13 | rpm finish (`%pre`, `%systemd_*`, twins), build in `fedora:43`, publish to `dmzd-testing`, install test in `testing.yml` | M | 5 |
+| 13 | rpm finish (`%pre`, `%systemd_*`, twins), build in `fedora:43`, publish to `dmzd-testing`, install test in `testing.yml` (built 2.1.21: jobs `fedora-testing`, `fedora-install`; CI proof pending) | M | 5 |
 | 14 | Debian 13 on the same table (apt names, `isc-kea-dhcp4-server`) | M | 4 |
 
 Rough total: items 1 to 8 give a Fedora box that applies and survives a reboot (2 to 3 weeks); a CI-covered supported platform (items 1 to 13) is 6
@@ -409,6 +409,10 @@ First run on the node (2026-12-02, master 9542788e): probe run 1095 pass (ens18 
 | 1107 | stage2 | time, dhcp (`kea-dhcp4 -t`, `/var/run/kea`, `dmzctl dhcp status`, udp 67), routing (`bird -p`, `birdc`) pass (38 pass); dns: `dnsdist --check-config` passes on the rendered file, the apply is refused (no `knot-resolver.service`, Q-FED-3) |
 
 Second series (2026-12-03, master 2.0.66 and harness fixes up to 3b19f0e8): proof run 1199 **31 pass, 0 fail**: dmzd's rollback of an unconfirmed first apply removes `table inet dmz` and the ens19 address (reports 87, 90, 95) and the external dead-man restores the node; stage1 run 1200 **32 pass** (including `dmzctl test`, report-94, and no failed unit, report-91/95); stage2 run 1201 **43 pass** (time, dhcp, dns through dnsdist only per R-DNS-31, routing). Reboot phases (runs 1180, 1183): all checks pass after the boot. Defects of the harness found on the way: the dead-man left `/etc/dmz/nftables.*` and the pending apply and snapshot behind (a restart of dmzd rolled into the old files), the apply started before the socket had a listener (in-process, no window), and `A.table` was judged before the rollback's last step. A proof run needs a node the previous dead-man has cleaned: run `proof` twice after a `stage` phase.
+
+Third series (2026-12-05, master 2.1.20): proof run 1275 29 pass, 2 fail (`A.table`, `A.addr`): not a dmzd regression. The node still carried stage2's state of 2026-12-03 (table, dmz network files, the LAN address, Kea, dnsdist and bird files), so the "first" apply was not a first one and dmzd's rollback rightly put that state back. The proof now restores the pre-dmzd baseline first with the dead-man's own script and records it (`FD.PROOF.clean`, tests/test_fed_stage.py `CleanSlate`).
+
+Work item 13 (2026-12-05, 2.1.21): `testing.yml` builds `packaging/rpm/dmzd.spec` in fedora:43 (job `fedora-testing`: the Kea hook links the build machine's glibc, so not in the Arch container), release `0.<run>` like the dmzd-tools rpm, uploads dmzd, dmzd-webbs and dmzd-features to the RPM group dmzd-testing, and `fedora-install` installs `dmzd dmzd-features` on a clean fedora:43 from the registry (every Requires resolved from Fedora's repositories). The spec gained the Arch install hooks' behaviour: the upgrade restore point (R-CLI-55, `%pre`), a try-restart after an upgrade, the first-install guidance. docs/install/INSTALL-OTHER.md "The daemon on Fedora". Per-package rpm signing stays the owner's release step (Q-FED-5).
 
 Not covered: SELinux (the nodes have it off; AVC collection is item 11), a DHCP client on isonet3 (no client node is taken over: rig-fed-cli), the BGP session (no core router on isonet3), HA (stage 3 needs rig-fed-1b taken over), Knot Resolver.
 

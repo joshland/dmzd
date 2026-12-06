@@ -2,7 +2,8 @@
 
 `dmzd-tools` is the workstation side of dmzd: `dmzctl`, `dmz-mcp` (the MCP server, [admin/MCP.md](../admin/MCP.md)), their bash completions,
 the docs and the `dmzd-gateway` skill. On these distributions it is built from the static binaries, so one package fits every release
-(amd64 and arm64). The firewall itself runs Arch ([INSTALL.md](INSTALL.md)); the daemon packages are not offered here.
+(amd64 and arm64). The firewall runs Arch ([INSTALL.md](INSTALL.md)) or Fedora (Q-FED-1, the second supported family): the daemon for Fedora is
+[below](#the-daemon-on-fedora); there is no daemon package for Debian, Ubuntu, CentOS or RHEL.
 
 **Channel.** Only `dmzd-testing` exists so far: every push to master builds it, and CI installs it on Debian 13 and 12, Ubuntu 24.04, Fedora 43
 and CentOS Stream 9 before it counts (`.forgejo/workflows/testing.yml`, jobs `tools-testing` and `tools-install`). There is no stable channel
@@ -33,6 +34,17 @@ themselves are not signed, so the dnf repository checks the index (`repo_gpgchec
     printf '[dmzd-testing]\nname=dmzd-testing\nbaseurl=https://git.ashbyte.com/api/packages/Firewallers/rpm/dmzd-testing\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=1\ngpgkey=https://git.ashbyte.com/api/packages/Firewallers/rpm/repository.key\n' \
       | sudo tee /etc/yum.repos.d/dmzd-testing.repo
     sudo dnf install -y dmzd-tools
+
+## The daemon on Fedora
+
+Fedora 43, amd64, testing channel only. With the repository added as above:
+
+    sudo dnf install -y dmzd dmzd-features    # dmzd pulls dmzd-tools; dmzd-features every feature's packages (Kea, dnsdist, keepalived, bird, ...)
+
+The packages are built in fedora:43 on every push to master and installed on a clean Fedora 43 by CI before they count (`testing.yml`, jobs
+`fedora-testing` and `fedora-install`). Then go on as on Arch from the first configuration ([INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTSTRAP.md)):
+`dmzctl host takeover` installs systemd-networkd's configuration and masks NetworkManager (Q-FED-4). On Fedora, DNS is dnsdist forwarding to the
+upstream servers, without Knot Resolver (R-DNS-31, Q-FED-3); SELinux must be permissive until the shipped policy exists (Q-FED-2).
 
 ## Then
 

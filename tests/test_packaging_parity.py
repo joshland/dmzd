@@ -21,7 +21,9 @@ DOCS = {"README.md", "INSTALL.md", "OBSERVABILITY.md"}
 
 
 def code(text):
-    """The text without comment lines (a comment may name `systemctl enable`)."""
+    """The text without comment lines and without the bodies of heredoc messages (a comment or the guidance printed to the admin may name
+    `systemctl enable`; neither runs it)."""
+    text = re.sub(r"<<'(\w+)'\n.*?^\1$", "", text, flags=re.S | re.M)
     return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
 
 
@@ -138,3 +140,16 @@ def test_RWEB63_dmzd_admin_is_a_daemonless_arch_meta_package():
         assert banned not in deps
     assert "install -D" not in f and "systemctl" not in f
     assert "dmzd-admin" in PKGBUILD.split("pkgname=(")[1].split(")")[0]
+
+
+def test_rpm_scriptlets_match_arch_install_RCLI55():
+    """R-CLI-55, R-SEC-41: the rpm does what packaging/arch/dmzd.install does: the upgrade restore point before the files are replaced (%pre, upgrade
+    only), the secret migration and a try-restart after an upgrade (%post), the first-install guidance once; and a testing build's release is settable
+    (dmz_rel) so the daemon's Requires meets the dmzd-tools rpm of the same run (testing.yml fedora-testing)."""
+    arch = (PKG / "arch/dmzd.install").read_text()
+    assert "backup create --reason upgrade" in arch
+    pre = re.search(r"^%pre\n(.*?)^%post\n", SPEC, re.M | re.S)
+    assert pre and '"$1" -ge 2' in pre.group(1) and "dmzctl backup create --reason upgrade" in pre.group(1)
+    post = re.search(r"^%post\n(.*?)^%postun\n", SPEC, re.M | re.S).group(1)
+    assert "dmzctl secret migrate" in post and "try-restart dmzd.service" in post and "dmzctl host takeover" in post
+    assert "Release:        %{dmz_rel}%{?dist}" in SPEC and "%{!?dmz_rel:%global dmz_rel 1}" in SPEC

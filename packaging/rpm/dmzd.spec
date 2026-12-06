@@ -13,10 +13,12 @@
 %{!?_unitdir:%global _unitdir %{_prefix}/lib/systemd/system}
 %{!?dmz_version:%global dmz_version %(grep '^var Version' internal/version/version.go | cut -d'"' -f2)}
 %{!?dmz_inc:%global dmz_inc %{_builddir}/dmzd-inc}
+# a release is 1; a testing build passes --define "dmz_rel 0.<run>" --define "dist %{nil}", the release of the dmzd-tools rpm of the same run (testing.yml)
+%{!?dmz_rel:%global dmz_rel 1}
 
 Name:           dmzd
 Version:        %{dmz_version}
-Release:        1%{?dist}
+Release:        %{dmz_rel}%{?dist}
 Summary:        Firewall and router configuration daemon
 License:        GPL-2.0-only
 URL:            https://git.ashbyte.com/Firewallers/dmzd
@@ -140,13 +142,41 @@ chmod 644 $cdir/*
 %dir %{_datadir}/dmzd
 %{_datadir}/dmzd/observability
 
+%pre
+# R-CLI-55: the restore point of an upgrade ($1 >= 2), taken by the installed dmzctl before the files are replaced, as the Arch pre_upgrade does.
+# A failure never fails the transaction.
+if [ "$1" -ge 2 ] && [ -x /usr/bin/dmzctl ]; then
+  /usr/bin/dmzctl backup create --reason upgrade >/dev/null 2>&1 || echo "dmzd: could not take the upgrade restore point (dmzctl backup create)" >&2
+fi
+:
+
 %post
-# the new units become known to systemd; nothing is enabled or started (a build image or chroot has no running systemd)
-if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || :; fi
+# the new units become known to systemd and /run/dmz exists now (tmpfiles); nothing is enabled or started (a build image or chroot has no running systemd)
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload >/dev/null 2>&1 || :
+  systemd-tmpfiles --create %{_tmpfilesdir}/dmzd.conf >/dev/null 2>&1 || :
+fi
 # R-SEC-41 (Q-SEC-3): install and upgrade move the old flat secret files into the per-kind directories and rewrite gateway.yml (idempotent; dmzctl is in dmzd-tools)
 if [ -x /usr/bin/dmzctl ]; then
   /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
 fi
+if [ "$1" -ge 2 ]; then
+  # an upgrade restarts a running daemon on the new binary, as the Arch post_upgrade does
+  if [ -d /run/systemd/system ]; then systemctl try-restart dmzd.service >/dev/null 2>&1 || :; fi
+else
+  cat <<'MSG'
+dmzd is installed. To let it manage this box's interfaces:
+
+  dmzctl host check                what stands in the way (NetworkManager, ...)
+  dmzctl host adopt --write        a draft /etc/dmz/node.yml and dmzd.yml from the current network; review them
+  dmzctl host takeover             stop NetworkManager, start systemd-networkd, apply the config (rolls back by itself)
+  dmzctl host confirm              keep it
+  systemctl enable --now dmzd      the management API on /run/dmz/dmzd.sock
+
+docs: /usr/share/doc/dmzd/INSTALL.md
+MSG
+fi
+:
 
 %postun
 if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || :; fi

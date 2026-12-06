@@ -5,7 +5,7 @@
 #
 #   sudo tools/dmzd-setup-fedora.sh                  the release channel (group `dmzd`), installs dmzd-tools
 #   sudo tools/dmzd-setup-fedora.sh --testing        the testing channel (group `dmzd-testing`, every push to master)
-#   options: --no-install   --package NAME (default dmzd-tools; the daemon packages are not on Fedora yet, Q-FED-1)
+#   options: --no-install   --package NAME (default dmzd-tools; on Fedora 43 the daemon is `dmzd`, testing channel only, Q-FED-1)
 #            --no-gpgcheck (package signatures not checked: only the repository index, as the docs say for unsigned rpms)   --dry-run
 #            --server URL (default https://git.ashbyte.com/api/packages/Firewallers/rpm)   --fingerprint FPR (default: the registry key in the docs)
 # The key fingerprint is checked before it is imported.

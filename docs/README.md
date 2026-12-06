@@ -24,7 +24,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 7 | [install/INSTALL.md](install/INSTALL.md) | Background: packages, what the install puts where |
 | 7 | [install/TWO-FILES.md](install/TWO-FILES.md) | The two configuration files: `node.yml` (this node) and `dmzd.yml` (the rest), who writes them, splitting an old `gateway.yml` |
 | 8 | [install/INSTALL-ARCH.md](install/INSTALL-ARCH.md) | Trusting the package signatures on Arch (`SigLevel = Required`) |
-| 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf |
+| 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf; the daemon on Fedora 43 (dnf, testing) |
 | 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
 | 10 | [install/PRODUCTION-FIRST-PAIR.md](install/PRODUCTION-FIRST-PAIR.md) | The plan for the first production pair (shared-HA, internal BGP, relay, DNS) |
 

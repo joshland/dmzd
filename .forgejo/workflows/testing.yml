@@ -166,3 +166,89 @@ jobs:
           command -v ssh
           test -f /usr/share/dmzd-tools/skills/dmzd-gateway/SKILL.md
           test -s /usr/share/bash-completion/completions/dmzctl
+
+  # The daemon for Fedora (Q-FED-1: a second supported family; FEDORA-PLAN work item 13): packaging/rpm/dmzd.spec built in fedora:43 itself, because
+  # the Kea hook (Zig, R-DNSN-13) links the build machine's glibc. Go and Zig are fetched as in packaging/docker/Dockerfile.fedora (Zig's sha256 checked).
+  # Release 0.<run> and no dist tag, the release of this run's dmzd-tools rpm, so `Requires: dmzd-tools = version-release` is met by the tools-testing
+  # upload; the spec's own dmzd-tools subpackage is the same name and version and is not uploaded. Into the RPM registry group dmzd-testing, unsigned
+  # packages under the registry's signed index, like dmzd-tools (Q-FED-5: per-package signing stays the owner's release step).
+  fedora-testing:
+    needs: tools-testing
+    runs-on: docker
+    container:
+      image: fedora:43
+    timeout-minutes: 40
+    env:
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+    steps:
+      - name: prepare the Fedora container (nodejs for checkout, rpm-build, Go and Zig as Dockerfile.fedora)
+        run: |
+          set -eu
+          dnf -y -q install nodejs git rpm-build make python3 tar gzip xz curl ca-certificates
+          go=1.27.0
+          curl -fsSL "https://go.dev/dl/go${go}.linux-amd64.tar.gz" | tar -C /usr/local -xz
+          zs=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+          curl -fsSL -o /tmp/zig.tar.xz "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"
+          echo "$zs  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 && ln -sf /opt/zig/zig /usr/local/bin/zig
+          /usr/local/go/bin/go version; zig version
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: build the dmzd rpms (dmzd, dmzd-webbs, dmzd-features)
+        run: |
+          set -eu
+          export PATH=/usr/local/go/bin:$PATH
+          git config --global --add safe.directory "$PWD"
+          inc=$(mktemp -d)
+          python3 packaging/gen-metadata.py fedora --rpm-dir "$inc"
+          rpmbuild -bb --build-in-place --define "_topdir $RUNNER_TEMP/rpmbuild" --define "dmz_inc $inc" \
+            --define "dmz_rel 0.${{ github.run_number }}" --define "dist %{nil}" packaging/rpm/dmzd.spec
+          mkdir -p dist/fedora
+          for f in "$RUNNER_TEMP"/rpmbuild/RPMS/*/*.rpm; do
+            case "$(basename "$f")" in dmzd-tools-*) echo "not uploaded (tools-testing has it): $(basename "$f")" ;; *) cp "$f" dist/fedora/ ;; esac
+          done
+          ls -l dist/fedora
+          rpm -qpR dist/fedora/dmzd-[0-9]*.rpm | grep -E 'dmzd-tools|GLIBC' || true
+      - name: upload to the RPM registry (dmzd-testing)
+        run: |
+          set -eu
+          [ -n "${DMZD_RELEASE_TOKEN:-}" ] || { echo "DMZD_RELEASE_TOKEN is not set" >&2; exit 1; }
+          umask 077; printf 'header = "Authorization: token %s"\n' "$DMZD_RELEASE_TOKEN" > "$RUNNER_TEMP/cfg"
+          PKG=${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+          for f in dist/fedora/*.rpm; do
+            c=$(curl -sS -m 120 -K "$RUNNER_TEMP/cfg" -o "$RUNNER_TEMP/body" -w '%{http_code}' --upload-file "$f" "$PKG/rpm/dmzd-testing/upload") || c=000
+            echo "upload $(basename "$f") -> $c"
+            [ "$c" = 201 ] || { head -c 300 "$RUNNER_TEMP/body"; echo; rm -f "$RUNNER_TEMP/cfg"; exit 1; }
+          done
+          rm -f "$RUNNER_TEMP/cfg"
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          echo "## dmzd for Fedora, testing build $ver-0.${{ github.run_number }}: \`dnf install dmzd\` (docs/install/INSTALL-OTHER.md)" >> "$GITHUB_STEP_SUMMARY"
+
+  # The daemon installed from the registry on a clean Fedora the way docs/install/INSTALL-OTHER.md says: dnf resolves every Requires from Fedora's
+  # own repositories (a missing package name in packaging/deps.tsv fails here), the files and units are where dmzd expects them.
+  fedora-install:
+    needs: fedora-testing
+    runs-on: docker
+    container:
+      image: fedora:43
+    timeout-minutes: 20
+    steps:
+      - name: dnf install dmzd from dmzd-testing
+        run: |
+          set -eu
+          PKG=${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+          want="${{ github.run_number }}"
+          dnf install -y -q gnupg2
+          curl -fsS "$PKG/rpm/repository.key" | gpg --show-keys --with-colons | grep -q '^fpr:*B926EB9AD7F790632467930577FF839B0B7E94C2:' \
+            || { echo "the RPM registry key is not B926EB9AD7F790632467930577FF839B0B7E94C2: update docs/install/INSTALL-OTHER.md" >&2; exit 1; }
+          printf '[dmzd-testing]\nname=dmzd-testing\nbaseurl=%s/rpm/dmzd-testing\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=1\ngpgkey=%s/rpm/repository.key\n' "$PKG" "$PKG" \
+            > /etc/yum.repos.d/dmzd-testing.repo
+          rpm --import "$PKG/rpm/repository.key"
+          dnf install -y -q dmzd dmzd-features
+          v=$(rpm -q --qf '%{VERSION}-%{RELEASE}' dmzd)
+          echo "installed dmzd $v, dmzd-tools $(rpm -q --qf '%{VERSION}-%{RELEASE}' dmzd-tools)"
+          case "$v" in *"-0.$want") ;; *) echo "expected the build $want, got $v" >&2; exit 1 ;; esac
+          for b in dmzd dmzctl dmz-ha-guard dmz-client dmzd-witness; do "$b" --version; done; command -v dmz-vpn
+          test -x /usr/share/kea/scripts/kea-leaselink
+          test -f /usr/lib/systemd/system/dmzd.service
+          test -f /usr/lib/tmpfiles.d/dmzd.conf
+          rpm -q systemd-networkd kea kea-hooks dnsdist keepalived bird nftables conntrack-tools
