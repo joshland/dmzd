@@ -766,6 +766,27 @@ def print_changes(out, label="second apply"):
 SPLIT_FILES = ("/etc/dmz/node.yml", "/etc/dmz/dmzd.yml")  # R-CFG-58: the two-file layout
 
 
+def zone_key(entry):
+    """The zone name of a lan entry, as config.zoneKeyOf: name, else link, else lan0."""
+    return entry.get("name") or entry.get("link") or "lan0"
+
+
+def fold_zones(doc):
+    """R-CFG-62 (Q-CFG-12): dmzd.yml's zones.<zone>.dhcp goes back into the lan entry of that zone, so the merged pair is one whole document again (run
+    1282: a shallow merge kept `zones:` and lost every lan dhcp, and each mutated document failed validate). dmzd.yml's dhcp wins, as in config.foldZones."""
+    zones = doc.pop("zones", None) or {}
+    lan = doc.get("lan")
+    entries = [lan] if isinstance(lan, dict) else [e for e in (lan or []) if isinstance(e, dict)]
+    for name, z in zones.items():
+        for e in entries:
+            if zone_key(e) == name and isinstance(z, dict) and "dhcp" in z:
+                e["dhcp"] = z["dhcp"]
+                break
+        else:
+            raise ValueError(f"dmzd.yml: zones.{name}: no lan zone named {name} in node.yml")
+    return doc
+
+
 class DUT:
     """A firewall node under test: save state, arm the dead-man timer, apply, mutate, roll back."""
 
@@ -993,7 +1014,7 @@ class DUT:
             for f in SPLIT_FILES:
                 with open(f) as fh:
                     doc.update(yaml.safe_load(fh) or {})
-            return doc
+            return fold_zones(doc)
         with open(self.legacy_path) as fh:
             return yaml.safe_load(fh)
 
