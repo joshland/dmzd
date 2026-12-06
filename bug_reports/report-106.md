@@ -1,12 +1,12 @@
-# report-106: a takeover rollback says "verified" and the default route is gone a moment later
+# report-106: a takeover rollback never restores a default route of protocol boot, and says "verified" anyway
 
-- **Status:** open. 2.1.26 (the verification looks a second time after 3 s; R-CLI-52 F2) did not cure it on rig 1b (run 1302); the cause is not yet known
+- **Status:** fixed in 2.1.27 (a route without a `protocol` key is protocol boot: saved, restored and checked). 2.1.26 had a wrong diagnosis (a networkd race) and is reverted in 2.1.27
 - **Found:** 2026-12-06, rig 1b run 1299 (rig-1b-takeover on 2.1.25), checks `T1.rollback` and `T2.rollback`
 - **Area:** `dmzctl host rollback` and the failed-step rollback of `dmzctl host takeover` (internal/ctl/host/restore.go `finishRollback`)
 - **Requirements:** R-CLI-52 (F2), R-CLI-53
 - **Severity:** high for a box that rolls back: the command reports success while the box has no default route; if networkd does not put one back the box is cut off
 
-## What happens
+## What happens (the first reading, from run 1299; the cause is below)
 
 The rollback script (R-CLI-52) puts the network manager back, then the saved addresses and routes (`ip route replace default ...`), then the services and the
 firewall. On a box where systemd-networkd ran before the takeover (`WAS_NETWORKD=1`, rig 1b) the network manager step is `networkctl reload`, which returns before
@@ -51,6 +51,29 @@ drops the route), the ens19 lease from rig 1's segment, or the second takeover s
 tests/rig/takeover_flow.py now records `ip -ts monitor route address link` from each rollback until 20 s after its check, and logs the WAN and
 default-route events to the job log and the journal (tag `rig-route-watch`, so Loki keeps them when the job log is lost). The next rig-1b-takeover
 run names what removes the route. The fix follows from that.
+
+## The cause (run 1307, the route monitor)
+
+The monitor recorded every route, address and link event of both rollbacks. It shows the address of ens18 coming back, flushed and added again by
+the live restore, and no default route event at all: the rollback never ran `ip route replace default`. The route was never removed by networkd; it
+was never restored.
+
+rig 1b's default route had been added by the rig's netheal service with `ip route add default via ...`, so its protocol is boot. `ip -j route`
+leaves the `protocol` key out for protocol boot (checked: `unshare -rn`, a dummy link, `ip route add default` prints
+`{"dst":"default","gateway":...,"dev":...,"flags":[]}`). takeSnapshot and liveRestore accepted only `"static"` or `"boot"`, so an empty protocol
+was neither saved nor restored, and the verification, with no default in the snapshot, skipped the route and still printed "verified: the default
+route ...". The test fixtures had `"protocol":"boot"`, which `ip` never prints.
+
+A field box whose default route was added by hand or by a script (not by networkd, NetworkManager or DHCP) loses it the same way when a takeover
+rolls back.
+
+## Fix (2.1.27)
+
+- `liveRoute.proto()` reads an absent protocol as boot; takeSnapshot and liveRestore use it.
+- "verified" names the default route only when one was recorded; otherwise it says none was recorded.
+- The 2.1.26 second look is removed: it rested on the wrong diagnosis and only added 3 s to every rollback.
+- Tests: TestRollback_RCLI52_ABootRouteWithoutProtocolIsSavedRestoredAndChecked and
+  TestRollback_RCLI52_VerifiedClaimsNoRouteItDidNotCheck, both failing on 2.1.26.
 
 ## Related
 

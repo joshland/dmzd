@@ -90,25 +90,6 @@ func TestRollbackNow_RCLI53_RetryRestoresTheMissingAddress(t *testing.T) {
 	}
 }
 
-// report-106, R-CLI-52 F2: the default route is there at the first look and gone at the second (networkd's reconfigure after `networkctl reload`
-// removed it, rig 1b run 1299): the rollback does not say "verified" on the first look; the live restore runs once more and puts it back.
-func TestRollbackNow_RCLI52_LooksAgainAfterTheNetworkManagerSettles(t *testing.T) {
-	e := newEnv(t)
-	timerActive(e)
-	snapshotFile(t, e)
-	e.run.On(`^ip -j addr show`, apply.Result{Stdout: liveAddrs})
-	e.run.On(`^ip -j route show default`, apply.Result{Stdout: routeStatic}, apply.Result{Stdout: "[]"}, apply.Result{Stdout: routeStatic})
-	if rc := e.ctl("rollback"); rc != 0 {
-		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
-	}
-	if e.run.Index("sh /usr/lib/dmz/takeover-live-restore.sh") < 0 {
-		t.Errorf("the default route gone at the second look runs the live restore:\n%s", strings.Join(e.run.Log, "\n"))
-	}
-	if !strings.Contains(e.err.String(), "default route via 203.0.113.1") || !strings.Contains(e.err.String(), "verified") {
-		t.Errorf("names the route it put back, then verifies:\n%s", e.err)
-	}
-}
-
 // R-CLI-53, R-CLI-52 F2: still wrong after the retry: the loud block, the manual commands, a non-zero exit and the state failed.
 func TestRollbackNow_RCLI53_StillMissingIsLoudAndFails(t *testing.T) {
 	e := newEnv(t)
@@ -190,5 +171,49 @@ func TestTakeover_RCLI52_F2RollbackIsSynchronousAndVerified(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(e2.root, "var/lib/dmz/takeover-status.json"))
 	if !strings.Contains(string(b), `"failed"`) {
 		t.Errorf("state failed:\n%s", b)
+	}
+}
+
+// report-106, R-CLI-52 F2, R-CLI-64: `ip -j route` prints no "protocol" for a route of protocol boot (one added by `ip route add` with no proto, as rig
+// 1b's default route was). The rollback saves it, restores it and checks it like a static one; before, it was skipped and "verified" was printed anyway.
+func TestRollback_RCLI52_ABootRouteWithoutProtocolIsSavedRestoredAndChecked(t *testing.T) {
+	boot := `[{"dst":"default","gateway":"203.0.113.1","dev":"enp1s0","flags":[]}]`
+	s := takeSnapshot(liveAddrs, boot)
+	if s.Default == nil || s.Default.Gateway != "203.0.113.1" || s.Default.Dev != "enp1s0" {
+		t.Errorf("the boot default route is saved: %+v", s.Default)
+	}
+	if lr := liveRestore(liveAddrs, boot, "[]"); !strings.Contains(lr, "ip route replace default via 203.0.113.1 dev enp1s0") {
+		t.Errorf("the live restore puts it back:\n%s", lr)
+	}
+
+	e := newEnv(t)
+	timerActive(e)
+	if err := writeSnapshot(newCtx(e), s); err != nil {
+		t.Fatal(err)
+	}
+	e.run.On(`^ip -j addr show`, apply.Result{Stdout: liveAddrs})
+	e.run.On(`^ip -j route show default`, apply.Result{Stdout: "[]"})
+	if rc := e.ctl("rollback"); rc == 0 {
+		t.Fatalf("a boot default route still missing after the retry fails the rollback\n%s", e.err)
+	}
+	if !strings.Contains(e.err.String(), "default route via 203.0.113.1 dev enp1s0") || strings.Contains(e.err.String(), "verified:") {
+		t.Errorf("names the missing route and does not say verified:\n%s", e.err)
+	}
+}
+
+// report-106: with no static default route recorded, "verified" does not claim one.
+func TestRollback_RCLI52_VerifiedClaimsNoRouteItDidNotCheck(t *testing.T) {
+	e := newEnv(t)
+	timerActive(e)
+	if err := writeSnapshot(newCtx(e), takeSnapshot(liveAddrs, "[]")); err != nil {
+		t.Fatal(err)
+	}
+	e.run.On(`^ip -j addr show`, apply.Result{Stdout: liveAddrs})
+	e.run.On(`^ip -j route show default`, apply.Result{Stdout: "[]"})
+	if rc := e.ctl("rollback"); rc != 0 {
+		t.Fatalf("rc %d\n%s", rc, e.err)
+	}
+	if strings.Contains(e.err.String(), "verified: the default route") || !strings.Contains(e.err.String(), "no static default route was recorded") {
+		t.Errorf("says what it checked:\n%s", e.err)
 	}
 }

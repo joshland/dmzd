@@ -26,10 +26,6 @@ const (
 // restoreWait is the pause before the retry of the live restore (a network manager that has just started may still be touching the links).
 var restoreWait = 3 * time.Second
 
-// settleWait is the pause before the second look of a verification that passed (report-106): `networkctl reload` returns before networkd has
-// reconfigured the links, and its reconfigure can remove the route the live restore has just put back (rig 1b run 1299: verified, then no default).
-var settleWait = 3 * time.Second
-
 // SnapAddr is one saved static address of a physical NIC.
 type SnapAddr struct {
 	Dev    string `json:"dev"`
@@ -77,7 +73,7 @@ func takeSnapshot(addrJSON, routes4 string) *Snapshot {
 	var rs []liveRoute
 	if json.Unmarshal([]byte(routes4), &rs) == nil {
 		for _, r := range rs {
-			if r.Dst == "default" && (r.Protocol == "static" || r.Protocol == "boot") && phys[r.Dev] {
+			if r.Dst == "default" && (r.proto() == "static" || r.proto() == "boot") && phys[r.Dev] {
 				if gw, err := netip.ParseAddr(r.Gateway); err == nil {
 					s.Default = &SnapRoute{Gateway: gw.String(), Dev: r.Dev}
 					break
@@ -178,15 +174,6 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 	if rb.Err != nil {
 		miss = append(miss, "the rollback script ended with an error: "+rb.Err.Error())
 	}
-	if len(miss) == 0 {
-		// report-106, R-CLI-52 F2: look again once the network manager has had time to finish; what it took away goes to the retry below
-		if settleWait > 0 {
-			time.Sleep(settleWait)
-		}
-		miss = missingNow(c, s)
-		sm, repair = sshMissing(c)
-		miss = append(miss, sm...)
-	}
 	var lr cli.Result
 	if len(miss) > 0 {
 		fmt.Fprintf(c.Stderr, "the way back is not complete yet (%s): running the address restore once more\n", strings.Join(miss, "; "))
@@ -209,7 +196,11 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 		printNotRestored(c, s, miss)
 		return false
 	}
-	fmt.Fprintf(c.Stderr, "verified: the default route and %d static address(es) of the previous network are in place, and ssh is as it was (sshd active, port 22 listening, no new drop-policy table)\n", len(s.Addrs))
+	what := "the default route and "
+	if s.Default == nil {
+		what = "no static default route was recorded before the takeover; " // report-106: never claim a route that was not checked
+	}
+	fmt.Fprintf(c.Stderr, "verified: %s%d static address(es) of the previous network are in place, and ssh is as it was (sshd active, port 22 listening, no new drop-policy table)\n", what, len(s.Addrs))
 	return true
 }
 

@@ -34,6 +34,15 @@ type liveRoute struct {
 	Protocol string `json:"protocol"`
 }
 
+// proto is the route's protocol. `ip -j route` leaves the key out for protocol boot, the kernel's default for a route added with `ip route add` and no
+// `proto` (report-106: rig 1b's default route, added that way, was neither saved nor restored nor checked by the rollback).
+func (r liveRoute) proto() string {
+	if r.Protocol == "" {
+		return "boot"
+	}
+	return r.Protocol
+}
+
 // liveRestore is the part of the rollback script that puts the box's own static addresses and routes back (R-CLI-64, report-39: a stopped networkd leaves the
 // addresses it set, and a box without a network manager would keep the migrated ones). addrJSON, routes4 and routes6 are the outputs of `ip -j addr show`,
 // `ip -j route show` and `ip -6 -j route show`, taken before the takeover changes anything.
@@ -78,7 +87,7 @@ func liveRestore(addrJSON, routes4, routes6 string) string {
 			continue
 		}
 		for _, rt := range rs {
-			if (rt.Protocol != "static" && rt.Protocol != "boot") || !restored[rt.Dev+r.fam] {
+			if (rt.proto() != "static" && rt.proto() != "boot") || !restored[rt.Dev+r.fam] {
 				continue
 			}
 			dst := "default"
