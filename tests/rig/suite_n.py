@@ -1021,7 +1021,7 @@ def n10(ctx):
         if rig:
             # run 1290: rig-sa's underlay is also the management network, and the main table, which every packet consults first (R-SW-35, R-SW-48),
             # holds the rig's own default; a field standby has none there. The lookups after main are checked table by table instead.
-            rc, own = L.sh("ip -4 route get 1.1.1.1 table 2000")
+            rc, own = L.sh("ip -4 route show table 2000 match 1.1.1.1")  # run 1297: the rig's iproute2 refuses `route get ... table`
             t.rec("N10.standby-own-traffic", "PASS" if rc == 0 and f"via {LAN} " in own + " " else "FAIL",
                   f"R-SW-35: table 2000 sends the node's own packet to 1.1.1.1 via {LAN} (the rig's own default {rig!r} in main comes first on this rig): {own.splitlines()[:1]}")
             _, rules = L.sh("ip -4 rule show")

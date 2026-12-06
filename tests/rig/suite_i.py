@@ -673,6 +673,9 @@ def i3_before(ctx):
     chain = L.sh("nft list chain inet dmz input")[1]
     ok, why = dhcp_rules_judge(chain)
     t.rec("I3.rules", "PASS" if ok else "FAIL", f"R-DHCP-15 {ctx.node}: the two counting rules sit after `iif lo accept`, before `ct state invalid drop`, and carry no verdict: {why}")
+    # The sets keep a sender for an hour (R-DHCP-15): a node that held the VIP earlier in the run (phase A's failovers) still lists what it saw then.
+    # Flush them so the standby's "lists nothing" judges this block only (run 1294: hostb listed cli1 from an earlier hold, counters +0).
+    L.sh("nft flush set inet dmz dhcp_relay_to_vip_src; nft flush set inet dmz dhcp_client_to_vip_src")
     ctx.data["dhcp0"] = dhcp_counts()
     if ctx.data["dhcp0"]["client"] is None:
         t.rec("I3.counters", "FAIL", f"{ctx.node}: the counters dhcp_relay_to_vip and dhcp_client_to_vip are not loaded")
