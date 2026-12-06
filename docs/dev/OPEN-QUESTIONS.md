@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CFG-12](../decision/Q-CFG-12.md) | open | DHCP and the other shared zone keys move from node.yml to dmzd.yml: the shape and what stays per node | the shape (A zones: map, B lan in both, C dhcp only), the keys that stay per node, both-files rule |
 
 ## Work lists that are not decisions
 

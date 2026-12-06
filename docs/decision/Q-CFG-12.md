@@ -1,0 +1,58 @@
+---
+id: Q-CFG-12
+title: "DHCP (and the other shared zone keys) move from node.yml to dmzd.yml: the shape in dmzd.yml and what stays per node"
+status: open
+raised: 2026-12-05
+decided:
+decider: owner
+blocks: [R-CFG-58, R-CFG-60, R-CFG-61]
+spec: [spec/config.md]
+related: [Q-CFG-11, Q-HA-38, Q-CLI-21]
+superseded_by:
+kind:
+---
+
+# Q-CFG-12: DHCP (and the other shared zone keys) move from node.yml to dmzd.yml
+
+Decision: Not decided. Direction given (owner, 2026-12-05): DHCP lives in dmzd.yml; node.yml copies are still read. The shape and the scope are open.
+
+## Question
+
+The owner, after running 2.1.15 on the field units (2026-12-05), verbatim: "The dhcp reservations, and most dhcp configuration belong in the dmzd.yml.
+I think that we should tolerate _reading_ them in node.yml, but we should move them to dmzd.yml. They are part of the shared configuration document
+since they affect the "cluster"."
+
+Today `lan` is a node key (R-CFG-58, `NodeKeys` in `internal/config/split.go`), so every zone's `dhcp` (pools, reservations, options, relay subnets)
+sits in node.yml. The split already knows that `dhcp`, `domain`, `dns`, `to_local`, `to_wan` and `ipv6.ra` are the same on both nodes
+(`SharedZoneKeys`): a change confined to them may rewrite node.yml without the node permission. To carry them in dmzd.yml, the shared document needs a
+way to name a zone whose interface, address and match stay in node.yml.
+
+## Options
+
+- **A. A `zones:` mapping in dmzd.yml, keyed by the zone name** (`zones: {lan: {dhcp: ..., domain: ..., dns: ...}}`); the merge puts each entry's keys
+  into the `lan` entry of the same `name`. node.yml's `lan[]` keeps `name`, `match`/`link`, `address`, `mode`, `secondary`, `ipv6` (without `ra`),
+  `ntp`, `remote_networks`, `lldp`. Cost: a new top-level key and a merge by name.
+- **B. `lan:` in both files, merged by `name`**: dmzd.yml's `lan` entries carry only the shared keys. Cost: the same key in two files, which the merge
+  refuses today, and a reader sees two `lan` lists.
+- **C. Only `dhcp` moves** (reservations, pools, options), the other shared zone keys stay in node.yml. Cost: the "shared keys" rule of the split stays
+  split across two files.
+
+Reading a shared key in node.yml (the tolerance asked for): accepted when dmzd.yml has none for that zone; when both have one, an error naming both
+files (or dmzd.yml wins with a warning). Writing: always into dmzd.yml; the first apply or `dmzctl migrate split` moves node.yml's copies over with a
+backup, as R-CFG-61 does for gateway.yml.
+
+## Recommendation
+
+A, with all the shared zone keys (not only `dhcp`): one rule ("what both nodes must agree on is in dmzd.yml"), the pair sync (Q-HA-38) replicates them
+whole, and node.yml becomes only the node's interfaces and addresses. Both-files is an error, so nothing is silently ignored. Per node within `dhcp`:
+nothing found so far (Kea's HA peers come from `ha`, not from `lan.dhcp`); the owner's "most" may name something to keep in node.yml.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] Owner: the shape (A, B or C), the scope ("most dhcp configuration": which keys stay per node), both-files error or dmzd.yml wins.
+- [ ] Spec: R-CFG-58 to 61 amended (the zone keys in dmzd.yml, the read tolerance, the move at the first apply).
+- [ ] Code with tests first: Split, Merge, WriteFile, the migration step; webbs and `dmzctl edit` write the shared document; FILE-INDEX rows.
