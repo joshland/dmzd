@@ -54,4 +54,4 @@ The "no timer" was an implementation choice of 2026-11-08 (Q-HA-8's "Implementat
 - [x] Spec: R-HA-21 (the retry), R-ALERT-5 and the alert catalogue (when it is a defect), the peer-sync contract.
 - [x] Code with tests first: `RunKeyPulls` (the start pull and the retry), `MissingTunnelKeys`, the engine's filter, the doctor row (2.1.20).
 - [x] report-100 closed with the commit.
-- [ ] Rig: a backup started while the primary is away takes the keys once the primary answers, and its doctor turns green.
+- [ ] Rig: a backup started while the primary is away takes the keys once the primary answers, and its doctor turns green. (Partial, run 1337 on 2.1.36: sa-b's doctor is green after both failovers, which report-100 kept red; the start-while-away case itself has not run.)

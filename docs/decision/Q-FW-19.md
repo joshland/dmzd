@@ -54,4 +54,4 @@ A new firewall requirement: before `lan -> wan`, the forward chain drops (and co
 
 - [x] Spec: R-FW-45 in firewall.md; R-NAT-9 and report-99 point at it (2.1.19).
 - [x] Code with the test first (TestForward_RFW45_TunnelNetworkNeverLeavesThroughTheWan), the 3 VPN goldens through the harness, golden review (2.1.19).
-- [ ] Rig: the failover suite shows no masqueraded entry towards a site network during a takeover.
+- [x] Rig: the failover suite shows no masqueraded entry towards a site network during a takeover (run 1337 on 2.1.36, phase F: `tunnel_leak` and `nat_leak` counted 0 packets on hosta, hostb, hostc, sa-a and sa-b across the manual failovers; every irtt stream through the tunnels survived).

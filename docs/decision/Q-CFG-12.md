@@ -64,4 +64,4 @@ files. The next write of the configuration (`dmzctl edit`, the API and webbs, th
 - [x] Code with tests first: `internal/config/split.go` (Split, MergeWarn, ReadFileWarn, foldZones), the doctor row `config.zones`, the apply warning.
 - [x] Pair sync, unit level: `TestPush_RCFG62_ZoneDhcpTravelsBetweenSplitNodes` (the push carries a zone's dhcp as the Q-HA-11 zone set and it lands in the peer's dmzd.yml, also from a peer that still had it in node.yml). The sync carries the zone keys, not dmzd.yml whole.
 - [x] Guides: QUICKSTART, PRODUCTION-FIRST-PAIR and HA-SETUP say where `lan.dhcp` goes (TWO-FILES has the section).
-- [ ] Rig or bed: a pair on 2.1.16 or later whose dhcp moved serves the same pool from both nodes after a push (rig block I4.dhcp-shared, 2026-12-06, checks where the dhcp sits; not run yet).
+- [x] Rig or bed: a pair on 2.1.16 or later whose dhcp moved serves the same pool from both nodes after a push (run 1338 on 2.1.36, rig-1 phase I 139/139: I4.dhcp-shared on hosta and hostb, each zone's dhcp in dmzd.yml and none in node.yml after the sync push; the phase's DHCP blocks serve from the pair).
