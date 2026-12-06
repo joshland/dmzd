@@ -36,4 +36,6 @@ To do: (1) route before REQUEST from the copied lease, test names R-SW-10/-11 an
 
 ## Related decisions
 
+- [Q-HA-47](../docs/decision/Q-HA-47.md) (raised 2026-12-06): the time left on the new master, the conntrackd commit on a VIP pair and the FAULT detour after a violent failover, measured in rig run 1274.
+
 Q-HA-39 (the native elector, which cuts the election to about 9 to 60 ms in the lab for planned handovers but does not touch this).

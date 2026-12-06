@@ -35,3 +35,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-06-0030](2026-12-06-0030.md) | 2.1.24 (master and dmzd-testing; Q-FW-19, Q-HA-45, Q-CFG-13, report-102/103, Fedora daemon rpm) | overnight regression on every rig; Q-HA-46 and Q-CFG-14 open |
 | [2026-12-05-1840](2026-12-05-1840.md) | 2.1.17 (master, pushed to b4051ae6; Q-CFG-12 dhcp in dmzd.yml, report-99 natleak tunnel networks, decision audit, citations) | run 1260 (failover, F/G pass but doctor sa-b, report-100); run 1265 stalled (sa-a runner) |
 | [2026-12-05-1700](2026-12-05-1700.md) | 2.1.15 (master, pushed to 9810be25; two-file configuration, explicit WAN/LAN takeover, FILE-INDEX) | 93e43f3d runs 1253, 1254 (failures: harness, K6, WT1); 9810be25 runs 1257, 1258 running |
+| [2026-12-06-1145](2026-12-06-1145.md) | 2.1.34 | 70818c56 (rig-1b provisioning, run 1328) |
