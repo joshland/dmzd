@@ -31,5 +31,6 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-11-27-0607](2026-11-27-0607.md) | 2.0.17 (master, pushed to 19b18d9; Proxmox campaign B and D, report-69) | 19b18d9 (runs 884 to 901); main chain lanes running |
 | [2026-11-27-2125](2026-11-27-2125.md) | 2.0.19 (master, pushed to 48de588; reports 70 and 71 fixed, Q-NET-7, Q-RTG-5) | 48de588 (runs 926 to 932); torture, recheck and soak chain running |
 | [2026-11-30-2300](2026-11-30-2300.md) | 2.0.47 (master, pushed to 98983901) | 37c3b22f run 1040 (129/131); 98983901 campaign running |
+| [2026-12-05-2015](2026-12-05-2015.md) | 2.1.17 (master, pushed with this summary; code citations 219 -> 8, Q-CFG-12 pair sync test, Q-HA-45 raised) | run 1265 stalled (sa-a runner), waiting for the owner to cancel |
 | [2026-12-05-1840](2026-12-05-1840.md) | 2.1.17 (master, pushed to b4051ae6; Q-CFG-12 dhcp in dmzd.yml, report-99 natleak tunnel networks, decision audit, citations) | run 1260 (failover, F/G pass but doctor sa-b, report-100); run 1265 stalled (sa-a runner) |
 | [2026-12-05-1700](2026-12-05-1700.md) | 2.1.15 (master, pushed to 9810be25; two-file configuration, explicit WAN/LAN takeover, FILE-INDEX) | 93e43f3d runs 1253, 1254 (failures: harness, K6, WT1); 9810be25 runs 1257, 1258 running |
