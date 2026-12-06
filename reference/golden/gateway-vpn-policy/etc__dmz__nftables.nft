@@ -40,6 +40,8 @@ table inet dmz {
     }
     counter nat_leak {
     }
+    counter tunnel_leak {
+    }
     chain antispoof {
         type filter hook prerouting priority raw; policy accept;
         iifname "lan0" ip saddr != { 10.20.0.0/24, 0.0.0.0/32 } drop comment "spoofed IPv4 source on lan0"
@@ -65,6 +67,9 @@ table inet dmz {
     chain forward {
         type filter hook forward priority filter; policy drop;
         ct state invalid drop
+        oifname "wan0" ip daddr @src_roam counter name tunnel_leak drop comment "R-FW-45: tunnel roam never through the wan"
+        oifname "wan0" ip daddr @src_sites counter name tunnel_leak drop comment "R-FW-45: tunnel sites never through the wan"
+        oifname "wan0" ip daddr @src_labwg counter name tunnel_leak drop comment "R-FW-45: tunnel labwg never through the wan"
         ct state established,related accept
         iifname "vh-remote" ip saddr @src_roam jump pol_roam comment "vpn roam policy"
         iifname "vh-remote" ip saddr { 172.31.2.2/32, 192.168.60.0/24 } jump pol_sites__site1 comment "vpn sites/site1 policy"

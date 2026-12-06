@@ -34,6 +34,8 @@ table inet dmz {
     }
     counter nat_leak {
     }
+    counter tunnel_leak {
+    }
     chain antispoof {
         type filter hook prerouting priority raw; policy accept;
         iifname "v20" ip saddr != { 10.20.0.0/24, 10.21.0.0/24, 0.0.0.0/32 } counter drop comment "spoofed IPv4 source on v20"
@@ -70,6 +72,7 @@ table inet dmz {
         ct state invalid drop
         oifname "he-wan0" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu comment "MSS clamp to the tunnel MTU"
         iifname "he-wan0" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu comment "MSS clamp to the tunnel MTU"
+        oifname { "wan0", "he-wan0" } ip daddr @src_hqwg counter name tunnel_leak drop comment "R-FW-45: tunnel hqwg never through the wan"
         ct state established,related accept
         meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept comment "icmpv6 errors (path MTU discovery)"
         iifname "vh-hq" ip saddr @src_hqwg jump pol_hqwg comment "vpn hqwg policy"

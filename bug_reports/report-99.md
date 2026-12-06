@@ -1,6 +1,6 @@
 # report-99: at a VIP-pair takeover nat-heal deletes the committed entries of tunnel flows before the tunnel routes are back, and their next packet is masqueraded out of the WAN
 
-- **Status:** fixed in 2.1.17 for the heal (the configured tunnel networks are never selected, R-NAT-9); open: a flow's *new* entry made while the tunnel route is missing is still masqueraded (step 3): decision Q-FW-19 (drop a tunnel network towards the WAN); rig check of 2.1.17 pending
+- **Status:** fixed in 2.1.17 for the heal (the configured tunnel networks are never selected, R-NAT-9); step 3 fixed in 2.1.19 (Q-FW-19, R-FW-45: the forward chain drops a tunnel network towards the WAN, so no masqueraded entry is made); rig check of both pending
 - **Found:** 2026-12-05, decision audit, while checking the claim in Q-HA-44 that "the VRRP-MASTER heal fired on rig-1 (VIP-HA, which has no standby route)"
 - **Area:** HA notify (`notify.sh`, the MASTER step), NAT heal (`internal/natleak`, R-NAT-9), site-to-site VPN and BIRD on a pair
 - **Requirements:** R-NAT-9 (the heal and its selection), R-HA-49 (the commit beside the pivot), R-VPN (the s2s namespace on a pair), R-NAT-3

@@ -1,9 +1,9 @@
 ---
 id: Q-FW-19
 title: "A configured tunnel network never leaves through the WAN: drop it in the forward chain instead of masquerading it while a tunnel route is missing?"
-status: open
+status: decided
 raised: 2026-12-05
-decided:
+decided: 2026-12-05
 decider: owner
 blocks: []
 spec: [firewall.md R-NAT-9, R-FW-28, vpn.md R-VPN-7]
@@ -14,7 +14,7 @@ kind:
 
 # Q-FW-19: A configured tunnel network never leaves through the WAN: drop it in the forward chain instead of masquerading it while a tunnel route is missing?
 
-Decision: Not decided.
+Decision: A. The forward chain drops a configured tunnel network towards the WAN, so no masqueraded entry is ever made for it.
 
 ## Question
 
@@ -46,10 +46,12 @@ tunnel must never be sent out of the WAN. It removes both the leak and the stale
 
 ## Decision
 
-Not decided.
+Owner (2026-12-05), verbatim: "q-fw-19: option A"
+
+A new firewall requirement: before `lan -> wan`, the forward chain drops (and counts) packets towards the WAN group whose destination is in a configured tunnel peer's networks. Every VPN golden's ruleset changes.
 
 ## Actions
 
-- [ ] Spec: a requirement in firewall.md (R-FW-n) for the drop and its counter; R-NAT-9 and report-99 point at it.
-- [ ] Code with tests first, then the VPN goldens through the harness (`make golden-update`) with a golden review.
+- [x] Spec: R-FW-45 in firewall.md; R-NAT-9 and report-99 point at it (2.1.19).
+- [x] Code with the test first (TestForward_RFW45_TunnelNetworkNeverLeavesThroughTheWan), the 3 VPN goldens through the harness, golden review (2.1.19).
 - [ ] Rig: the failover suite shows no masqueraded entry towards a site network during a takeover.

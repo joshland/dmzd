@@ -44,6 +44,7 @@ const (
 	fwDHCPRelayVIP  = "dhcp_relay_to_vip"  // named counter: DHCP a relay sent by unicast to a LAN VIP (R-DHCP-15)
 	fwDHCPClientVIP = "dhcp_client_to_vip" // named counter: DHCP a client sent by unicast to a LAN VIP (R-DHCP-15)
 	fwNatLeak       = "nat_leak"           // named counter: a packet that would have left the WAN with a LAN source after NAT (R-NAT-8)
+	fwTunnelLeak    = "tunnel_leak"        // named counter: a packet towards a tunnel network that would have left through the wan group (R-FW-45)
 	fwNatGuard      = "nat_guard"          // the chain after srcnat that drops it (R-NAT-8)
 	fwHAUDPPorts    = 3780                 // conntrackd
 	fwAPIPort       = 8443                 // the dmzd API listener (R-API-8); the service `api` in lan_to_local opens it
@@ -747,6 +748,9 @@ func buildFirewall(m *model.Model) string {
 	if natGuard {
 		lines = append(lines, "    counter "+fwNatLeak+" {", "    }")
 	}
+	if len(m.Tunnels()) > 0 { // R-FW-45: what the tunnel-network drops of the forward chain stopped
+		lines = append(lines, "    counter "+fwTunnelLeak+" {", "    }")
+	}
 	if m.Performance.TunnelCounters {
 		for _, u := range tunnelCounterUnits(units) {
 			for _, dir := range []string{"out", "in"} {
@@ -1021,6 +1025,17 @@ func buildFirewall(m *model.Model) string {
 		for _, d := range []string{"oifname", "iifname"} {
 			fwd.add(fmt.Sprintf(`%s "%s" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu`, d, tun),
 				"MSS clamp to the tunnel MTU")
+		}
+	}
+	// R-FW-45 (Q-FW-19): a tunnel's networks never leave through the wan group, new or established: while a namespace's route is missing the
+	// packet would take the default route, leave unencrypted and be masqueraded, and the entry would keep that NAT after the route returns
+	for _, tu := range m.Tunnels() {
+		set := fwIdent(tu.Name)
+		if len(model.Nets4(tu.Networks())) > 0 {
+			fwd.addNamed(fmt.Sprintf("oifname %s ip daddr @src_%s counter name %s drop", fwIfs(wanIfs), set, fwTunnelLeak), "R-FW-45: tunnel "+tu.Name+" never through the wan")
+		}
+		if len(model.Nets6(tu.Networks())) > 0 {
+			fwd.addNamed(fmt.Sprintf("oifname %s ip6 daddr @%s counter name %s drop", fwIfs(wanIfs), fwSrc6(tu.Name), fwTunnelLeak), "R-FW-45: tunnel "+tu.Name+" never through the wan")
 		}
 	}
 	if m.Performance.Flowtable {

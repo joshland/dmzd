@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-FW-19](../decision/Q-FW-19.md) | open | A configured tunnel network never leaves through the WAN: drop it instead of masquerading it while a tunnel route is missing (report-99 step 3)? | A choice of A to D; A recommended |
 | [Q-HA-45](../decision/Q-HA-45.md) | open | A failed tunnel-key pull stays a doctor defect after the backup holds every key (report-100): when does AL-HA-16 for keys clear? | A choice of A to D; C recommended |
 
 ## Work lists that are not decisions
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-05 | [Q-FW-19](../decision/Q-FW-19.md) | A configured tunnel network never leaves through the WAN (report-99 step 3) | A: the forward chain drops a tunnel network towards the WAN, so no masqueraded entry is made |
 | 2026-12-05 | [Q-CFG-12](../decision/Q-CFG-12.md) | DHCP moves from node.yml to dmzd.yml | C (owner): the whole `dhcp` of each zone in a `zones:` map in dmzd.yml; a node.yml copy is still read, dmzd.yml wins with a warning |
 | 2026-12-05 | [Q-CLI-21](../decision/Q-CLI-21.md) | dmzctl takeover: the admin names the WAN and the LAN, writes node.yml, disables every other network configuration source | Options 1, 2, 3 accepted (owner: "1. lan and wan can be explicit.  2. yes.  3. yes."); file paths wait on Q-CFG-11 questions 2-5 |
 | 2026-12-05 | [Q-CFG-11](../decision/Q-CFG-11.md) | node.yml and dmzd.yml, the end of schema 1, and docs/snippets | Paths /etc/dmz/node.yml and dmzd.yml; takeover is the only writer of node.yml; gateway.yml split automatically with a backup; the reference/ ownership rule removed |
