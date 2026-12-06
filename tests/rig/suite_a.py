@@ -1034,7 +1034,7 @@ def pending_change(ctx):
     if rc:
         ctx.t.rec("refusal.config", "ERROR", f"the pending config does not validate: {out[-200:]}")
         return False
-    shutil.copy(tmp, ctx.dut.cfg_path)
+    ctx.dut.put_doc(tmp)
     return True
 
 
@@ -1105,7 +1105,7 @@ def rename_lan(ctx, name):
     rc, out = d.validate(tmp)
     if rc:
         return rc, out
-    shutil.copy(tmp, d.cfg_path)
+    d.put_doc(tmp)
     rc, out, dt = d.ansible(extra=["-e", "dmz_rename_links=true"])
     print(out[-2500:], flush=True)
     time.sleep(6)
@@ -2014,7 +2014,9 @@ def d_tf_up(ctx):
     if not shutil.which("tofu") or not prov:
         return
     os.makedirs(TF_DIR, exist_ok=True)
-    shutil.copy(d.cfg_path, f"{TF_DIR}/base.yml")
+    import yaml  # the whole document, merged when the box has split (R-CFG-59)
+    with open(f"{TF_DIR}/base.yml", "w") as fh:
+        yaml.safe_dump(d.load(), fh, sort_keys=False)
     for name, text in (("main.tf", TF_MAIN), ("tofurc", TF_RC)):
         with open(f"{TF_DIR}/{name}", "w") as fh:
             fh.write(text)

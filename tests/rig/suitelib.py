@@ -771,9 +771,21 @@ class DUT:
 
     def __init__(self, node, tests):
         self.node, self.t = node, tests
-        self.cfg_path = "/etc/dmz/gateway.yml"
+        self.legacy_path = "/etc/dmz/gateway.yml"
         self.applied = False
         self.time_settled = False       # the first doctor after an apply waits (bounded) for chronyd to synchronise, see dmzctl()
+
+    @property
+    def cfg_path(self):
+        """The configuration path dmzd is given (`dmzd serve --config`): dmzd.yml once the box has split (R-CFG-58; it reads node.yml beside it), else gateway.yml."""
+        return SPLIT_FILES[1] if os.path.exists(SPLIT_FILES[0]) else self.legacy_path
+
+    def put_doc(self, src):
+        """Install src, a whole document, as the node's configuration: the pair goes (R-CFG-61: the next apply splits the one file again)."""
+        for f in SPLIT_FILES:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(f)
+        shutil.copy(src, self.legacy_path)
 
     # -- safety
     def install_netheal(self):
@@ -956,12 +968,8 @@ class DUT:
         for nic in ("ens19", "ens20", "ens21"):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(f"/etc/systemd/network/10-rig-{nic}.network")
-        # R-CFG-58: a box that has split (node.yml, dmzd.yml) reads the pair, never gateway.yml; the harness's document is the whole one, so the pair goes and the
-        # apply splits it again (R-CFG-61, the automatic split with a backup)
-        for f in SPLIT_FILES:
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(f)
-        shutil.copy(tmp, self.cfg_path)
+        # R-CFG-58: a box that has split reads the pair, never gateway.yml; the harness's document is the whole one (put_doc)
+        self.put_doc(tmp)
         runner_sockets(f"{tid}.before")
         rc, out, dt = self.ansible(tags=tags)
         runner_sockets(f"{tid}.after", kill=True)
@@ -986,7 +994,7 @@ class DUT:
                 with open(f) as fh:
                     doc.update(yaml.safe_load(fh) or {})
             return doc
-        with open(self.cfg_path) as fh:
+        with open(self.legacy_path) as fh:
             return yaml.safe_load(fh)
 
     def mutate(self, tid, fn, tags=None):
