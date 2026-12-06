@@ -550,6 +550,10 @@ func TestGuardSocket_RCLI36(t *testing.T) {
 		t.Skip(err)
 	}
 	defer ln.Close()
+	// CI 1263: under -race on a loaded runner the product's 2 s dial bound timed out; the test widens only the dial
+	old := Dial
+	Dial = func(path string) (net.Conn, error) { return net.DialTimeout("unix", path, 30*time.Second) }
+	defer func() { Dial = old }()
 	go func() {
 		c, err := ln.Accept()
 		if err != nil {
