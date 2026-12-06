@@ -1,0 +1,59 @@
+---
+id: Q-HA-47
+title: "Failover time: the conntrackd commit on a VIP pair, and the FAULT detour when the peer dies"
+status: open
+raised: 2026-12-06
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/ha.md R-HA-14 R-HA-49, docs/spec/ha-elector.md]
+related: [Q-HA-42, Q-HA-43]
+superseded_by:
+kind:
+---
+
+# Q-HA-47: Failover time: the conntrackd commit on a VIP pair, and the FAULT detour when the peer dies
+
+Decision: Not decided.
+
+## Question
+
+Rig run 1274 (2.1.20, irtt UDP streams through both pairs; docs/dev/summaries/2026-12-06-0030.md) split the failover outage into its steps. Two steps
+are design choices, not implementation cost, so Q-HA-43 (in-process, compiled) does not settle them:
+
+1. **vip-ha, manual failover, about 1.4 s:** 1.26 s of the 1.34 s notify MASTER is `conntrackd -c`, the commit of the external cache into the kernel.
+   On a VIP pair there is no WAN pivot for the commit to overlap (R-HA-49 runs it beside the pivot), and an established flow needs its committed entry,
+   so the commit is the outage.
+2. **violent failover (kill -9, forced reboot), about 9 s (vip-ha) and 12 s (shared-ha):** about 2 s to see the HA link down, then about 3 s in FAULT
+   ("ha link down, peer alive on lan": the dying peer still answers the LAN probe), then about 4 s of keepalived's fresh master-down timer after BACKUP,
+   although the guard already knows the peer is gone.
+
+## Options
+
+Part 1, the commit:
+
+- **1A: keep** the external cache and the commit (R-HA-14 as built). About 1.3 s on a pair with a few hundred flows, growing with the table.
+- **1B: no external cache** (`DisableExternalCache on`): the backup's conntrackd writes the peer's entries straight into its own kernel table as they
+  arrive, so a takeover has nothing to commit. Cost: the backup's kernel table holds the peer's flows all the time (more CPU on the backup); nat-heal
+  (R-NAT-9) and the report-81 role step, which are written around the commit, have to be re-checked on the bed (V21, V22) and the rig.
+- **1C: commit in the background** on a VIP pair too: notify MASTER returns at once and the heal waits for the commit, as on a shared-WAN pair. The
+  outage does not shrink for established flows (they still need the entry), only the notify ends sooner. Listed to be complete; not recommended.
+
+Part 2, the FAULT detour:
+
+- **2A: keep:** "peer alive on the LAN" holds the node in FAULT until the LAN probe stops answering (split-brain protection).
+- **2B: a guard that has declared the peer dead promotes at once:** leaving FAULT because the peer is gone, the guard tells the elector to take MASTER
+  without a fresh master-down timer (in-process with the keepalive-dmzd elector, Q-HA-43; with keepalived, a priority change on the track file).
+  Saves about 4 s. Cost: the split-brain protection then rests on the guard's evidence alone (the LAN probe and the HA link).
+- **2C: shorter LAN evidence:** count the peer alive on the LAN only while its probe answers within a shorter window (for example 1 s, today about 3 s).
+  Saves up to 2 s; a busy but healthy peer is then more often taken for dead.
+
+## Recommendation
+
+1B and 2B, each proven first on the KVM bed (V21, V22 and a kill -9 scenario) and then on rig-1 and rig-sa with the irtt streams, before any field unit
+gets it. Together they should bring a manual vip-ha failover under 0.3 s and a violent one to about 3 s.
+
+## Actions
+
+- [ ] When decided: the spec (R-HA-14, R-HA-49, the elector section), a bed scenario, the rig check with irtt, and the timing table in
+  docs/dev/FAILOVER-WHITEPAPER.md updated.

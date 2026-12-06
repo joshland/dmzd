@@ -11,8 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-12-06 | [Q-HA-46](../decision/Q-HA-46.md) | An apply on the active shared-WAN node interrupts the WAN: may the guard give the role away for it? (report-104) | A: no link yield while the apply lock is held, nor for 13 s after |
-| 2026-12-06 | [Q-CFG-14](../decision/Q-CFG-14.md) | May `dmzctl addr` change node.yml on a box with the two files? | A: `addr add|rm` write node.yml; through the daemon at the confirm, only for root on the box |
+| 2026-12-06 | [Q-HA-47](../decision/Q-HA-47.md) | Failover time: commit the conntrack entries on a VIP pair, or keep none to commit; promote at once when the guard knows the peer is dead | 1A/1B/1C and 2A/2B/2C; recommended 1B and 2B, bed then rig first |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,8 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-06 | [Q-HA-46](../decision/Q-HA-46.md) | An apply on the active shared-WAN node interrupts the WAN: may the guard give the role away for it? (report-104) | A: no link yield while the apply lock is held, nor for 13 s after |
+| 2026-12-06 | [Q-CFG-14](../decision/Q-CFG-14.md) | May `dmzctl addr` change node.yml on a box with the two files? | A: `addr add|rm` write node.yml; through the daemon at the confirm, only for root on the box |
 | 2026-12-05 | [Q-CFG-13](../decision/Q-CFG-13.md) | A `gateway.yml` beside `node.yml` is ignored without a word (report-101) | C: refuse while it is newer than `node.yml`, warn while it is older |
 | 2026-12-05 | [Q-HA-45](../decision/Q-HA-45.md) | A failed tunnel-key pull stays a doctor defect after the backup holds every key (report-100) | B, and the no-timer rule lifted: a defect only while a key is missing; a failed pull retries with backoff (30 s to 10 min) |
 | 2026-12-05 | [Q-FW-19](../decision/Q-FW-19.md) | A configured tunnel network never leaves through the WAN (report-99 step 3) | A: the forward chain drops a tunnel network towards the WAN, so no masqueraded entry is made |
