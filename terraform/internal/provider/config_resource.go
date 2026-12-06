@@ -150,7 +150,9 @@ func (r *configResource) Read(ctx context.Context, req resource.ReadRequest, res
 		resp.Diagnostics.AddError("cannot read the document from the box", err.Error())
 		return
 	}
-	m.Document = types.StringValue(doc)
+	if !sameDocument(m.Document.ValueString(), doc) { // report-105: the same document in another layout is not a change
+		m.Document = types.StringValue(doc)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 

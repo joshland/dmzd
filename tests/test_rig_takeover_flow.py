@@ -101,6 +101,10 @@ class Parts(unittest.TestCase):
         self.assertEqual(s, {"addrs": ["10.77.5.180/24"], "default": [("10.77.5.1", "ens18")]})
         self.assertTrue(F.same_net(s, F.net_snapshot(addr, rt)))
         self.assertFalse(F.same_net(s, F.net_snapshot(addr, "[]")))
+        # run 1293: a default on the LAN link (a lease from rig 1's Kea on the shared segment) is not the management path
+        lan = json.dumps([{"dst": "default", "gateway": "10.77.5.1", "dev": "ens18"}, {"dst": "default", "gateway": "192.168.17.1", "dev": "ens19"}])
+        self.assertTrue(F.same_net(s, F.net_snapshot(addr, lan)))
+        self.assertFalse(F.same_net(s, F.net_snapshot(addr, json.dumps([{"dst": "default", "gateway": "192.168.17.1", "dev": "ens19"}]))))
 
     def test_cmd_detail_keeps_the_last_300_chars(self):
         d = F.cmd_detail(["a", "b"], 3, "x" * 1000 + "END")

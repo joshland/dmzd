@@ -274,7 +274,11 @@ def net_snapshot(addr_json, route_json):
 
 
 def same_net(a, b):
-    return a["addrs"] == b["addrs"] and a["default"] == b["default"]
+    """The WAN (management) side is as it was: its addresses and its own default routes. A default on another link is not compared: rig 1b shares rig 1's
+    LAN segment, so a rig-1 node left serving DHCP there gives ens19 a lease and a default via 192.168.17.1 that comes and goes (run 1293)."""
+    def wan(d):
+        return [r for r in d["default"] if r[1] == WAN]
+    return a["addrs"] == b["addrs"] and wan(a) == wan(b)
 
 
 # T0: the field incident of 2026-11-21 (a takeover that failed at the apply for want of ha/sync.key, after NetworkManager was off). R-CLI-52 F1 refuses it now.
