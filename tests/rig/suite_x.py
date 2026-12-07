@@ -134,7 +134,8 @@ def master_of(ctx):
 
 
 # ------------------------------------------------------------------ apply
-def d_apply(ctx):
+def d_apply(ctx, build=None):
+    """build(node, macs) -> the configuration (default phase X's; phase IP gives its own)."""
     t, n = ctx.t, ctx.node
     d = ctx.dut = L.DUT(n, t)
     if not d.prepare():
@@ -155,7 +156,7 @@ def d_apply(ctx):
         blob = ctx.sy.get("keys-first", timeout=900)
         ok, why = install_keys(blob) if blob else (False, "hosta sent no keys")
         t.rec("HA.keys-first", "PASS" if ok else "FAIL", f"hostb carries hosta's tunnel keys before its first apply {why}")
-    cfg = ctx.data["base"] = rigcfg.xrig(n, macs)
+    cfg = ctx.data["base"] = (build or rigcfg.xrig)(n, macs)
     rc, _ = d.apply(cfg, "apply")
     if rc:
         ctx.broken = True

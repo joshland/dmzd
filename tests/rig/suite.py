@@ -23,6 +23,7 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     K  DHCP/DNS storm (docs/ci/TESTING.md "DHCP/DNS storm"; tests/rig/dhcpstorm.py): thousands of serialized leases in seconds on the vip-ha or shared-ha pair, then the lease names,
        dnsdist's counters, DNS latency, the standby, release and expiry (rig-suite.yml and rig-sa-suite.yml; ids K.<n>.*)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
+    IP Cross-rig IPsec (same workflow and profile as X, suite_ip.py): the sa pair <-IPsec site-to-site (route-based, strongSwan)-> hostc, rekey, failover, baseline perf (ids IP.<n>.*)
     T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the
        WAN-side simulator) probes the WAN side: daemon-path apply, S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
     U  VLAN on the single lane (same workflow and profile): hostc's LAN is VLAN 20 on ens19 (`links:`), cli2 tagged on it, clic as the "internet" (ids U.<n>)
@@ -71,6 +72,7 @@ SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"], "H": ["hosta", "hostb
 # agreeing with genwf.PHASES.
 XRIG_PHASE_NODES = {
     "X": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
+    "IP": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],   # cross-rig IPsec, the twin of X (suite_ip.py)
 }
 # Phase M: the integration mesh (rig-mesh-suite.yml, profile mesh: rig-1, rig-2 and rig-sa in one run, tests/rig/suite_m.py)
 MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
@@ -342,6 +344,8 @@ def load_phase(phase):
         import suite_wt as m
     elif phase == "X":
         import suite_x as m
+    elif phase == "IP":
+        import suite_ip as m
     elif phase == "M":
         import suite_m as m
     elif phase == "T":

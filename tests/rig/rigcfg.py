@@ -505,6 +505,29 @@ def xrig(node, macs):
     return {"schema_version": 2, **cfg}
 
 
+IPSEC_PSK = "/etc/dmz/ipsec/ip.psk"      # the pre-shared key of phase IP's tunnel: the suite writes the same file (mode 0600) on all three firewalls before the apply
+
+
+def ipsec(node, macs):
+    """Phase IP (cross-rig IPsec, R-IPSEC-20): phase X's configs plus an IPsec site-to-site tunnel `ip` between the pair (local: vip, the WAN VIP the peer dials,
+    R-IPSEC-15) and hostc (local: node, R-IPSEC-8). Same policy as the WireGuard site of phase X (tcp/80 and 9000 and icmp to the LAN; tcp/22 stays denied), so
+    the same probes judge both transports."""
+    cfg = xrig(node, macs)
+    pair = node != "hostc"
+    rules = [{"action": "permit", "to": "lan", "proto": "tcp", "ports": [80, 9000]}, {"action": "permit", "to": "lan", "proto": "icmp"}]
+    cfg["ipsec"] = {"tunnels": [{
+        "name": "ip",
+        "peer": L.ip_of("hostc") if pair else L.VIP_WAN,
+        "local": "vip" if pair else "node",
+        "auth": {"psk_file": IPSEC_PSK},
+        "local_networks": [f"{LAN[node]}.0/24"],
+        "peer_networks": [f"{LAN['hostc' if pair else 'hosta']}.0/24"],
+        "inbound": {"default": "deny", "rules": [{("from" if k == "to" else k): v for k, v in r.items()} for r in rules]},
+        "outbound": {"default": "deny", "rules": copy.deepcopy(rules)},
+    }]}
+    return cfg
+
+
 def all_configs():
     """(label, node, cfg) for every config the suite can generate, with dummy MACs: for validation only."""
     macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
@@ -545,6 +568,7 @@ def all_configs():
         out.append((f"ha-he-{n}", n, ha_he(n, macs)))
     for n in ("hosta", "hostb", "hostc"):
         out.append((f"xrig-{n}", n, xrig(n, macs)))
+        out.append((f"ipsec-{n}", n, ipsec(n, macs)))
     key = "iDKv07H1+QnigsJ6qbNXlWzd1nz19/ciDHZsjbgYiUk="
     for n in ("hosta", "hostc"):
         out.append((f"vpn-{n}", n, vpn(base(n, macs), n, rw_pubkeys=[("cli", key)])))

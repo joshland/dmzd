@@ -560,10 +560,484 @@ jobs:
           DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: xrig
+  ip-hosta:
+    runs-on: rig-sa-a
+    timeout-minutes: 300
+    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - hosta
+        run: cd src && python3 tests/rig/suite.py story --phase IP --node hosta
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-hostb:
+    runs-on: rig-sa-b
+    timeout-minutes: 300
+    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - hostb
+        run: cd src && python3 tests/rig/suite.py story --phase IP --node hostb
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-cli1:
+    runs-on: rig-sa-cli
+    timeout-minutes: 300
+    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - cli1
+        run: cd src && python3 tests/rig/suite.py story --phase IP --node cli1
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-hostc:
+    runs-on: rig2-host
+    timeout-minutes: 300
+    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - hostc
+        run: cd src && python3 tests/rig/suite.py story --phase IP --node hostc
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-cli2:
+    runs-on: rig2-cli
+    timeout-minutes: 300
+    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - cli2
+        run: cd src && python3 tests/rig/suite.py story --phase IP --node cli2
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-cliw:
+    runs-on: rig1-isp
+    timeout-minutes: 300
+    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - cliw
+        run: cd src && python3 tests/rig/suite.py story --phase IP --node cliw
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-clean-hosta:
+    runs-on: rig-sa-a
+    timeout-minutes: 20
+    needs: [ip-hosta, ip-hostb, ip-cli1, ip-hostc, ip-cli2, ip-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - clean up hosta
+        run: cd src && python3 tests/rig/suite.py cleanup --phase IP --node hosta
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-clean-hostb:
+    runs-on: rig-sa-b
+    timeout-minutes: 20
+    needs: [ip-hosta, ip-hostb, ip-cli1, ip-hostc, ip-cli2, ip-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - clean up hostb
+        run: cd src && python3 tests/rig/suite.py cleanup --phase IP --node hostb
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-clean-cli1:
+    runs-on: rig-sa-cli
+    timeout-minutes: 20
+    needs: [ip-hosta, ip-hostb, ip-cli1, ip-hostc, ip-cli2, ip-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - clean up cli1
+        run: cd src && python3 tests/rig/suite.py cleanup --phase IP --node cli1
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-clean-hostc:
+    runs-on: rig2-host
+    timeout-minutes: 20
+    needs: [ip-hosta, ip-hostb, ip-cli1, ip-hostc, ip-cli2, ip-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - clean up hostc
+        run: cd src && python3 tests/rig/suite.py cleanup --phase IP --node hostc
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-clean-cli2:
+    runs-on: rig2-cli
+    timeout-minutes: 20
+    needs: [ip-hosta, ip-hostb, ip-cli1, ip-hostc, ip-cli2, ip-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - clean up cli2
+        run: cd src && python3 tests/rig/suite.py cleanup --phase IP --node cli2
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
+  ip-clean-cliw:
+    runs-on: rig1-isp
+    timeout-minutes: 20
+    needs: [ip-hosta, ip-hostb, ip-cli1, ip-hostc, ip-cli2, ip-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase IP - clean up cliw
+        run: cd src && python3 tests/rig/suite.py cleanup --phase IP --node cliw
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
+          DMZ_RIG_PROFILE: xrig
   stop:
     runs-on: rig1-isp
     timeout-minutes: 10
-    needs: [x-clean-hosta, x-clean-hostb, x-clean-cli1, x-clean-hostc, x-clean-cli2, x-clean-cliw]
+    needs: [ip-clean-hosta, ip-clean-hostb, ip-clean-cli1, ip-clean-hostc, ip-clean-cli2, ip-clean-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit

@@ -64,7 +64,7 @@ class Profile(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_phase_x_is_not_in_the_main_workflow_tables(self):
         self.assertNotIn("X", suite.PHASE_NODES)
-        self.assertEqual(suite.XRIG_PHASE_NODES, {"X": NODES})
+        self.assertEqual(suite.XRIG_PHASE_NODES, {"X": NODES, "IP": NODES})
         self.assertEqual(suite.ALL_PHASE_NODES["X"], NODES)
         self.assertEqual({p: n for p, n, _ in genwf.XRIG_PHASES}, suite.XRIG_PHASE_NODES)
         self.assertEqual({p: n for p, n, _ in genwf.PHASES}, suite.PHASE_NODES)
@@ -149,7 +149,9 @@ class Workflow(unittest.TestCase):
             self.assertEqual(sorted(clean["needs"]), sorted(want))
         self.assertEqual(jobs["coord"]["runs-on"], "rig1-isp")
         self.assertEqual(jobs["stop"]["runs-on"], "rig1-isp")
-        self.assertEqual(sorted(jobs["stop"]["needs"]), sorted(f"x-clean-{n}" for n in NODES))
+        self.assertEqual(sorted(jobs["stop"]["needs"]), sorted(f"ip-clean-{n}" for n in NODES))       # phase IP (R-IPSEC-20) follows X in the same workflow
+        for n in NODES:
+            self.assertEqual(sorted(jobs[f"ip-{n}"]["needs"]), sorted(f"x-clean-{m}" for m in NODES), n)
 
     def test_every_job_runs_the_cross_rig_profile_and_the_main_coordinator(self):
         for name, job in self.wf["jobs"].items():

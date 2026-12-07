@@ -34,7 +34,7 @@ PHASES = [
     ("X", "xvpn", "cross-rig VPN through a failover"),
     ("Y", "bgp1", "BGP on the single node"),
     ("Z", "cold", "cold boots"),
-    ("IP", "ipsec", "IPsec and WireGuard side by side (planned)"),
+    ("IP", "ipsec", "cross-rig IPsec site-to-site through a failover (the twin of X)"),
 ]
 BY_NAME = {n: l for l, n, _ in PHASES}
 
