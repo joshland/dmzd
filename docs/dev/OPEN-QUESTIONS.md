@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-12-06 | [Q-CFG-15](../decision/Q-CFG-15.md) | HA timing settings in dmzd.yml: under which key, and which settings move | A (`ha_timing:`, as `zones:`) / B (`ha:` in both files) / C (only new ones); recommended A |
 
 ## Work lists that are not decisions
 
