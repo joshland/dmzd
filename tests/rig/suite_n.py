@@ -1064,7 +1064,11 @@ def n10_internet(ctx):
         # Q-DIAG-2: one window around the probe traffic. Leak: a packet leaving the LAN NIC with the shared WAN address as source (what the standby's kernel table
         # entry did, report-111). Control: the node's own packets to the target, so a blind capture is not read as clean.
         probe = evidence.Probe("lan-wan-src", LAN_IF, f"ip src {W.IP}", control=f"ip src {own} and dst host {target}", packets=20, seconds=20)
-        with evidence.window(t, run=os.environ.get("DMZ_RIG_RUN", "-"), block="N10", node=ctx.node, probes=[probe]) as w:
+        # the replies: do they arrive on this node's LAN NIC, and does the kernel's reverse-path filter drop them (report-111, run 1380: the active node forwarded all
+        # eight and sent the replies, the standby counted none)
+        back = evidence.Probe("reply-in", LAN_IF, f"icmp and src host {target} and dst host {own}", direction="in", packets=20, seconds=20, trace=True)
+        _, rpf0 = L.sh("nstat -az IPReversePathFilter 2>/dev/null | awk '/IPReversePathFilter/ {print $2}'")
+        with evidence.window(t, run=os.environ.get("DMZ_RIG_RUN", "-"), block="N10", node=ctx.node, probes=[probe, back]) as w:
             rc, ping = L.sh(f"ping -I {own} -c 8 -i 0.5 -W 2 {target}", timeout=60)
             sent, got = ping_received(ping)
             t.rec("N10.standby-internet-ping", "PASS" if sent and got == sent else "FAIL",
@@ -1074,6 +1078,11 @@ def n10_internet(ctx):
             t.rec("N10.standby-no-natted-own-entry", "PASS" if not bad else "FAIL",
                   f"report-111, R-HA-12: the standby's kernel table holds no entry of {own}'s own traffic with NAT (the active node does not send it): {bad[:2]}")
         w.record(t, "N10.standby-internet-evidence")
+        _, rpf1 = L.sh("nstat -az IPReversePathFilter 2>/dev/null | awk '/IPReversePathFilter/ {print $2}'")
+        rc, rev = L.sh(f"ip -4 route get {target} from {target} iif {LAN_IF} 2>&1")
+        _, sysc = L.sh(f"sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.{LAN_IF}.rp_filter 2>&1")
+        t.rec("N10.standby-internet-reverse", "SKIP",
+              f"report-111: reverse-path drops (IPReversePathFilter) {rpf0.strip() or '?'} -> {rpf1.strip() or '?'}; the kernel's reverse lookup of the reply's source: rc={rc} {' '.join(rev.split())[:200]!r}; {' '.join(sysc.split())}")
         ok = 0
         for _ in range(3):
             rc, _out = L.sh(f"curl -s -m 4 --interface {own} -o /dev/null http://{target}:8081/")
