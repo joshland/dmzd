@@ -69,3 +69,24 @@ func TestUnit_RSEC25_DmzdAllowsLuaJIT(t *testing.T) {
 		}
 	}
 }
+
+// R-SEC-25, report-110: the upgrade restarts dmzd on the new unit, not the old one. pacman reloads systemd only at the end of the transaction, after
+// post_upgrade, so the scriptlet reloads before its try-restart; report-108's unit change otherwise did not reach a running box. The rpm %post already does.
+func TestPackage_RSEC25_UpgradeReloadsBeforeRestart(t *testing.T) {
+	for _, tc := range []struct{ file, start string }{{"arch/dmzd.install", "post_upgrade()"}, {"rpm/dmzd.spec", "%post\n"}} {
+		b, err := os.ReadFile(tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		i := strings.Index(s, tc.start)
+		if i < 0 {
+			t.Fatalf("%s: no %q", tc.file, tc.start)
+		}
+		s = s[i:]
+		reload, restart := strings.Index(s, "systemctl daemon-reload"), strings.Index(s, "systemctl try-restart dmzd.service")
+		if restart < 0 || reload < 0 || reload > restart {
+			t.Errorf("%s: %s must run systemctl daemon-reload before systemctl try-restart dmzd.service (reload at %d, restart at %d)", tc.file, tc.start, reload, restart)
+		}
+	}
+}

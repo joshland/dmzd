@@ -35,5 +35,8 @@ EOF
 
 post_upgrade() {
   _dmz_secrets_migrate
+  # report-110: pacman reloads systemd only after the transaction (its hook), so without this reload the restart below brings dmzd back under the
+  # unit it had before the upgrade: a changed unit (report-108's sandbox) took effect only at the next boot
+  systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl try-restart dmzd.service >/dev/null 2>&1 || true
 }

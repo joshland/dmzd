@@ -1,6 +1,6 @@
 # report-108: an apply through the daemon cannot validate dnsdist.conf (LuaJIT under MemoryDenyWriteExecute)
 
-- **Status:** fixed in 2.1.47
+- **Status:** fixed in 2.1.47 (confirmed on the field unit 2026-12-06, after a daemon-reload and dmzd restart; report-110)
 - **Found:** 2026-12-06, a field unit (shared-WAN standby) on 2.1.46, `sudo dmzctl apply`
 - **Area:** packaging/arch/dmzd.service (also installed by the rpm)
 - **Requirements:** R-SEC-25 (unit confinement), R-FW-3 (a validated file is checked before it replaces the live one), R-DNS-11 (dmzReload)
