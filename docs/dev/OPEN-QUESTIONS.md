@@ -14,6 +14,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
 | [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
+| [Q-HA-48](../decision/Q-HA-48.md) | open (built provisionally) | split-ha, the initial LAN-side mode: a VIP slice per node, DHCP hands out the slice's VIP as gateway | confirm or change the recommended answers to SPLIT-HA.md section 7 |
 
 ## Work lists that are not decisions
 
