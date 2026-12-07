@@ -54,3 +54,18 @@ func TestUnit_RCFG58_DmzdStartsWithTheTwoFilesOrTheOldOne(t *testing.T) {
 		}
 	}
 }
+
+// R-SEC-25, report-108: dmzd.service must not forbid writable and executable memory. dmzd runs dnsdist (the apply's `dnsdist --check-config`, the
+// console client of dmzReload), dnsdist's LuaJIT needs such memory, and under MemoryDenyWriteExecute=yes it aborts ("lua_atpanic triggered"): field
+// unit on 2.1.46, every apply that changed dnsdist.conf failed to validate it.
+func TestUnit_RSEC25_DmzdAllowsLuaJIT(t *testing.T) {
+	b, err := os.ReadFile("arch/dmzd.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ln := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(ln), "MemoryDenyWriteExecute=") {
+			t.Errorf("dmzd.service sets %q: dnsdist's LuaJIT, run by dmzd, cannot start under it (report-108)", ln)
+		}
+	}
+}

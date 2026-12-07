@@ -24,7 +24,8 @@ ProtectControlGroups=yes
 ProtectHostname=yes
 RestrictRealtime=yes
 LockPersonality=yes
-MemoryDenyWriteExecute=yes
+# no MemoryDenyWriteExecute (report-108): dmzd runs dnsdist (the apply's `dnsdist --check-config`, the console client of dmzReload), and dnsdist's
+# LuaJIT needs memory that is writable and executable; under the ban it aborts with "lua_atpanic triggered" and every apply that changes dnsdist.conf fails
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
 SystemCallArchitectures=native
 ReadOnlyPaths=-/boot -/efi

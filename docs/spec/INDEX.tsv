@@ -650,7 +650,7 @@ R-SEC-21	SEC	built	Installing a rendered file shall not keep a backup copy of th
 R-SEC-22	SEC	built	dmzctl vpn key rotate shall delete private.key.prev once the new key is ...		0	unit	1,internal/ctl/vpn/key.go
 R-SEC-23	SEC	built	Kea's raw sockets bypass netfilter, so Kea shall serve only the LAN ...		0	unit	1,internal/model/model.go
 R-SEC-24	SEC	built	WAN DHCP answers shall be refused from loopback and the box's LAN ...		1,TestSEC_RSEC24_WanDhcpAnswers	unit	1,internal/render/firewall.go
-R-SEC-25	SEC	built	Units that run dmz code shall be confined as far as their ...		3,TestSEC_RSEC25_UnitHardening,TestDDNS_RDNS25_UpdateJob,TestUnit_RALERT11_DmzdMayProbeARP	rig+unit	2,packaging/arch/dmzd-witness.service,packaging/arch/dmzd.service
+R-SEC-25	SEC	built	Units that run dmz code shall be confined as far as their ...		4,TestSEC_RSEC25_UnitHardening,TestDDNS_RDNS25_UpdateJob,TestUnit_RSEC25_DmzdAllowsLuaJIT	rig+unit	2,packaging/arch/dmzd-witness.service,packaging/arch/dmzd.service
 R-SEC-26	SEC	built	The apply shall refuse to install the tools from a checkout that ...		0	none	1,internal/render/firewall.go
 R-SEC-27	SEC	built	Replacing a declared virtual device (links:) whose parameters differ deletes and recreates ...	Q-NET-2	0	none	1,internal/apply/links.go
 R-SEC-28	SEC	built	A user-supplied host passed to an external command (vpn ns ping, vpn ...		0	unit	1,internal/ctl/vpn/status.go
