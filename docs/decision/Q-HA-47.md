@@ -1,9 +1,9 @@
 ---
 id: Q-HA-47
 title: "Failover time: the conntrackd commit on a VIP pair, and the FAULT detour when the peer dies"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-06
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md R-HA-14 R-HA-49, docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-47: Failover time: the conntrackd commit on a VIP pair, and the FAULT detour when the peer dies
 
-Decision: Not decided.
+Decision: 1B (no external cache; entries kept in the kernel) and 2B (promote at once on a dead peer), 2B optional in dmzd.yml, not written by default.
 
 ## Question
 
@@ -53,7 +53,27 @@ Part 2, the FAULT detour:
 1B and 2B, each proven first on the KVM bed (V21, V22 and a kill -9 scenario) and then on rig-1 and rig-sa with the irtt streams, before any field unit
 gets it. Together they should bring a manual vip-ha failover under 0.3 s and a violent one to about 3 s.
 
+## Decision
+
+Owner (2026-12-06), verbatim: "q-ha-47: 1B. I think that we should keep them in memory, assuming that doesn't create the failed NAT problem that we had
+with shared-ha passive node - 2B - we could make it configurable though.  Optionally configurable."
+
+And: "HA timing entries belong in dmzd.yaml, but we should not supply them.  Put an example in snippets if people really want to tinker with them."
+
+What it means:
+
+- **1B:** conntrackd runs with `DisableExternalCache on`: the standby writes the peer's entries into its own kernel table as they arrive, and the
+  MASTER step has nothing to commit. The owner's condition is part of the proof: on a shared-WAN pair the passive node must hold no LAN entry without
+  NAT before or after a takeover (the report-84 / nat-heal failure), on the bed (V21, V22) and on rig-sa.
+- **2B:** the guard that has declared the peer dead promotes at once. It is a setting in dmzd.yml, off the file by default (the default is 2B); an
+  example goes in docs/snippets/.
+- **Finding (2026-12-06):** keepalived 2.4 has no input that skips its master-down timer when an instance leaves FAULT: the immediate MASTER at
+  priority 255 applies only to the start-up state of an address owner, and a tracked priority is capped at 254. 2B is therefore built with the
+  in-process elector (Q-HA-43, internal/ha/elector, not wired yet), not on keepalived.
+
 ## Actions
 
-- [ ] When decided: the spec (R-HA-14, R-HA-49, the elector section), a bed scenario, the rig check with irtt, and the timing table in
+- [ ] 1B: the spec (R-HA-14, R-HA-49, R-HA-36 readiness), conntrackd.conf and notify.sh, the bed (V21, V22, the passive node's NAT check), rig-1 and rig-sa with irtt.
+- [ ] 2B: with the elector (Q-HA-43); the dmzd.yml setting and its snippet then.
+- [ ] Both: the spec (R-HA-14, R-HA-49, the elector section), a bed scenario, the rig check with irtt, and the timing table in
   docs/dev/FAILOVER-WHITEPAPER.md updated.
