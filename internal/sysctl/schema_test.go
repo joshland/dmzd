@@ -41,6 +41,7 @@ func schemaV2() []byte {
 			"lan":  lan,
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
 				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment(), "witness_lease": HAWitnessLeaseSchemaFragment(), "damping": HADampingSchemaFragment(),
+					"mode": HASplitSchemaFragment()["mode"], "slices": HASplitSchemaFragment()["slices"],
 					"interface": map[string]any{"type": "object", "description": "Keys added to ha.interface.", "properties": map[string]any{"lldp": LLDPSchemaFragment(false)}}}},
 		},
 	}

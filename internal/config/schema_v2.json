@@ -292,10 +292,76 @@
           },
           "type": "object"
         },
+        "mode": {
+          "default": "active-standby",
+          "description": "active-standby (the default: one node carries the VIPs) or split (split-ha: every node carries its own slice of VIPs and each takes the other's when it fails; ha.slices instead of ha.vip).",
+          "enum": [
+            "active-standby",
+            "split"
+          ],
+          "type": "string"
+        },
         "peer_key": {
           "description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin, schema_version 2 only. It wins over the pin `dmzctl ha pair` stores.",
           "pattern": "^[A-Za-z0-9+/]{43}=$",
           "type": "string"
+        },
+        "slices": {
+          "description": "split-ha slices (ha.mode split): the unit of failover. Each is a VIP in every LAN zone (and optionally on the WAN) carried by one node, the owner, while both are up.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "lan": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "The slice's VIP (address with prefix) in each LAN zone, by the zone's name: the gateway its clients are given.",
+                "minProperties": 1,
+                "type": "object"
+              },
+              "name": {
+                "description": "The slice's name.",
+                "pattern": "^[a-z][a-z0-9-]{0,14}$",
+                "type": "string"
+              },
+              "owner": {
+                "description": "The node that carries the slice when both nodes are up.",
+                "enum": [
+                  "primary",
+                  "secondary"
+                ],
+                "type": "string"
+              },
+              "ranges": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "The slice's pool in each DHCP zone, \"\u003cfirst\u003e - \u003clast\u003e\", inside the zone's lan.dhcp.range: clients leased from it get this slice's VIP as router.",
+                "type": "object"
+              },
+              "reservations": {
+                "description": "Addresses of lan.dhcp.reservations entries whose router is this slice's VIP (a reservation inside the slice's range needs no entry).",
+                "items": {
+                  "format": "ipv4",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "wan": {
+                "description": "The slice's WAN VIP (address with prefix), on every slice or on none: its clients' source address toward the ISP.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "owner",
+              "lan"
+            ],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 2,
+          "type": "array"
         },
         "witness_lease": {
           "additionalProperties": false,

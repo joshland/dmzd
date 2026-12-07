@@ -233,6 +233,9 @@ func status(c *cli.Ctx, m *model.Model) error {
 			}
 		}
 	}
+	if m.Ha.IsSplit() {
+		splitStatus(c, m, addrs) // R-SPLIT-8
+	}
 	c.Println("shared addresses")
 	for _, v := range rows {
 		where := "not on this node"

@@ -33,6 +33,7 @@ func Resolve(doc any) (m *Model, err error) {
 			m, err = nil, fmt.Errorf("model: %v", p)
 		}
 	}()
+	doc, _ = validate.ExpandSplit(doc)  // R-SPLIT-1: the slices' VIPs as ha.vip
 	doc, _ = validate.ExpandRouted(doc) // lan ipv6.assign becomes the explicit prefix it names (R-V6-13)
 	return resolve(doc.(dict)), nil
 }
@@ -199,6 +200,9 @@ func resolve(cfg dict) *Model {
 	var ha *Ha
 	if h, ok := get(cfg, "ha").(dict); ok && truthy(get(h, "enabled")) {
 		ha = resolveHA(h, wan, lan)
+		if ha.Split = resolveSplit(h, lans); ha.Split != nil { // R-SPLIT-1, R-SPLIT-5: no preemption unless asked for (failback is manual)
+			ha.Preempt = truthy(getd(h, "preempt", false))
+		}
 		for _, z := range lans[1:] { // R-HA-19: the clients of a zone after the first use its first VIP as router and DNS server
 			if v := ha.VipZones[z.Name]; len(v) > 0 {
 				z.Vip = &v[0]

@@ -1243,6 +1243,10 @@ func buildFirewall(m *model.Model) string {
 		post.add(fmt.Sprintf(`oifname "%s" ip saddr %s counter %s`, wan, fwNets(nets), nat), why)
 	}
 	if len(toWan) > 0 {
+		sr, sw := splitSnatRules(m, wan) // R-SPLIT-6: a slice's clients leave from the slice's WAN VIP
+		for i := range sr {
+			post.add(sr[i], sw[i])
+		}
 		nat := "masquerade"
 		if s := natSource(m); s != "" {
 			nat = "snat ip to " + s

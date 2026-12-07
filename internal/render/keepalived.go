@@ -36,7 +36,7 @@ const (
 // vipGuarded is a VIP pair (no shared WAN) whose guard runs: it names ha.sync_key_file (Q-HA-18, R-HA-33). The key is the switch: a pair that has none
 // keeps the notify-script path alone, and a guard that cannot start must never hold a node in FAULT.
 func vipGuarded(m *model.Model) bool {
-	return m.Ha != nil && m.Ha.Shared == nil && m.Ha.SyncKeyFile != ""
+	return m.Ha != nil && m.Ha.Shared == nil && !m.Ha.IsSplit() && m.Ha.SyncKeyFile != "" // R-SPLIT-4: the guard does not run in split-ha yet
 }
 
 // kaGuarded is every pair whose keepalived follows the guard's hold file: a shared-WAN pair and a guarded VIP pair.
@@ -100,6 +100,9 @@ func kaVips(m *model.Model) []kaVip {
 }
 
 func kaConfText(m *model.Model) string {
+	if m.Ha.IsSplit() {
+		return kaSplitConfText(m) // R-SPLIT-4
+	}
 	ha := m.Ha
 	shared := ha.Shared != nil
 	preferMaster := ha.IsPrimary() && ha.Preempt && !shared
@@ -267,6 +270,9 @@ func kaV6Actions(m *model.Model) (up, down []string) {
 }
 
 func kaNotifyScript(m *model.Model) string {
+	if m.Ha.IsSplit() {
+		return kaSplitNotifyScript(m) // R-SPLIT-4, R-SPLIT-7
+	}
 	up, down := kaV6Actions(m)
 	gate, v6, wan := "", "", ""
 	if m.UsesBird() || (m.Routing != nil && m.Routing.BGP != nil) { // R-RTG-8: the role file follows the VRRP state (rig run 475: without the call a promoted standby kept its prepend)
@@ -403,8 +409,8 @@ func renderKeepalived(m *model.Model, p *plan.Plan) {
 	p.AddPackage("keepalived", "conntrack-tools")
 	own()
 	h := "restart keepalived"
-	if shared {
-		h = "reload keepalived" // a reload keeps the VRRP state; a restart would drop the WAN of the active node
+	if shared || m.Ha.IsSplit() {
+		h = "reload keepalived" // a reload keeps the VRRP state; a restart would drop the WAN of the active node (split-ha: the slices of both nodes)
 	}
 	p.AddFile(kaConf, kaConfText(m), plan.Mode(0o600), plan.Component("ha"), plan.Notify(h), plan.Validate("keepalived -t -f %s"))
 	p.AddFile(kaNotify, kaNotifyScript(m), plan.Mode(0o755), plan.Component("ha"))
@@ -412,7 +418,7 @@ func renderKeepalived(m *model.Model, p *plan.Plan) {
 		p.AddFile(kaIPv6, kaIPv6Script(m), plan.Mode(0o755), plan.Component("ha"))
 	}
 	n := []string{"daemon-reload", "restart keepalived"}
-	if shared {
+	if shared || m.Ha.IsSplit() {
 		n = []string{"daemon-reload"}
 	}
 	p.AddFile(kaDropin, kaDropinText(m), plan.Component("ha"), plan.Notify(n...))

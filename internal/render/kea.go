@@ -64,11 +64,16 @@ func keaHAHook(m *model.Model) jobj {
 // keaOptionData is the option-data of a zone's subnet (R-DHCP-5) or of one of its relay subnets (R-DHCP-12): router is option 3; relay, when set, replaces
 // options 6, 42 and 15 with its own lists where it has them. There is no "interface" key: interfaces-config binds the LANs.
 func keaOptionData(m *model.Model, l *model.Lan, router netip.Addr, relay *model.RelaySubnet) []any {
+	return keaOptionDataAt(m, l, router, l.ServiceIP(), relay)
+}
+
+// keaOptionDataAt is keaOptionData with the zone's service address given: split-ha (R-SPLIT-3) hands every slice's clients that slice's VIP as router, DNS and NTP server.
+func keaOptionDataAt(m *model.Model, l *model.Lan, router, svc netip.Addr, relay *model.RelaySubnet) []any {
 	d := l.Dhcp
 	options := []any{jobj{{"name", "routers"}, {"data", router.String()}}}
 	var dns []string
 	if l.Dns.Enabled {
-		dns = []string{l.ServiceIP().String()}
+		dns = []string{svc.String()}
 		if l.Dns.AdvertisePeer && m.Ha != nil && l.Vip != nil && m.Ha.PeerLanAddr.IsValid() {
 			// R-DNSN-6: the VIP, then both real LAN addresses in address order (the roles swap, so "master then backup" would differ per node)
 			real := []string{l.Addr.Addr.String(), m.Ha.PeerLanAddr.String()}
@@ -109,7 +114,7 @@ func keaOptionData(m *model.Model, l *model.Lan, router netip.Addr, relay *model
 		ntp = append(ntp, a.String())
 	}
 	if len(ntp) == 0 && m.ServesTime(l) {
-		ntp = []string{l.ServiceIP().String()}
+		ntp = []string{svc.String()}
 	}
 	if len(ntp) > 0 {
 		options = append(options, jobj{{"name", "ntp-servers"}, {"data", strings.Join(ntp, ", ")}})
@@ -125,12 +130,13 @@ func keaRelaySubnet(m *model.Model, l *model.Lan, r *model.RelaySubnet) jobj {
 		{"subnet", r.Net.String()},
 		{"pools", []any{jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}}}},
 		{"option-data", keaOptionData(m, l, r.Gateway, r)},
-		{"reservations", keaReservations(l.Dhcp.Reservations, r.Net)},
+		{"reservations", keaReservations(l.Dhcp.Reservations, r.Net, nil)},
 	}
 }
 
-// keaReservations are the reservations whose address is inside net, in document order (R-DHCP-13: each goes to the subnet that holds it).
-func keaReservations(rs []model.Reservation, net netip.Prefix) []any {
+// keaReservations are the reservations whose address is inside net, in document order (R-DHCP-13: each goes to the subnet that holds it). With sliceOpts (split-ha,
+// R-SPLIT-3) a reservation that belongs to a slice other than the zone's default carries that slice's options.
+func keaReservations(rs []model.Reservation, net netip.Prefix, sliceOpts func(netip.Addr) []any) []any {
 	out := []any{}
 	for _, r := range rs {
 		if !net.Contains(r.IP) {
@@ -139,6 +145,11 @@ func keaReservations(rs []model.Reservation, net netip.Prefix) []any {
 		e := jobj{{"hw-address", r.Mac}, {"ip-address", r.IP.String()}}
 		if r.Hostname != nil && *r.Hostname != "" {
 			e = append(e, jkv{"hostname", *r.Hostname})
+		}
+		if sliceOpts != nil {
+			if o := sliceOpts(r.IP); o != nil {
+				e = append(e, jkv{"option-data", o})
+			}
 		}
 		out = append(out, e)
 	}
@@ -149,11 +160,16 @@ func keaReservations(rs []model.Reservation, net netip.Prefix) []any {
 func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 	d := l.Dhcp
 	options := keaOptionData(m, l, l.ServiceIP(), nil)
-	reservations := keaReservations(d.Reservations, l.Addr.Net)
+	pools := []any{jobj{{"pool", fmt.Sprintf("%s - %s", d.Range.Lo, d.Range.Hi)}}}
+	var sliceOpts func(netip.Addr) []any
+	if m.Ha.IsSplit() {
+		pools, sliceOpts = keaSplitPools(m, l, pools)
+	}
+	reservations := keaReservations(d.Reservations, l.Addr.Net, sliceOpts)
 	return jobj{
 		{"id", id},
 		{"subnet", l.Addr.Net.String()},
-		{"pools", []any{jobj{{"pool", fmt.Sprintf("%s - %s", d.Range.Lo, d.Range.Hi)}}}},
+		{"pools", pools},
 		{"option-data", options},
 		{"reservations", reservations},
 	}
@@ -241,9 +257,37 @@ func renderKea(m *model.Model, p *plan.Plan) {
 // keaHeldUnpaired is true for the standby of a pair that is not paired yet, on a host (Overlay.Consulted): its Kea is configured but not running, so a new
 // pair answers DHCP from the primary only (Q-HA-28 option Z). The apply after pairing starts it.
 func keaHeldUnpaired(m *model.Model) bool {
-	if m.Ha == nil || m.Ha.IsPrimary() {
+	if m.Ha == nil || m.Ha.IsPrimary() || m.Ha.IsSplit() { // R-SPLIT-7: both nodes of a split-ha pair answer (hot-standby over the HA address); there is no pairing step
 		return false
 	}
 	o := m.Ha.Overlay
 	return o != nil && o.Consulted && !o.Active()
+}
+
+// keaSplitPools is the pools of a zone in split-ha (R-SPLIT-3): when slices divide the zone's range, one pool per slice range, each with its slice's router, DNS and NTP
+// server in its own option-data; otherwise the zone's pool as it is. The returned function gives the options of a reservation that belongs to a slice other than the
+// first (the zone's default, whose VIP is the subnet's own option-data), nil for the others.
+func keaSplitPools(m *model.Model, l *model.Lan, whole []any) ([]any, func(netip.Addr) []any) {
+	sp := m.Ha.Split
+	var pools []any
+	for _, s := range sp.Slices {
+		for _, r := range s.Ranges {
+			if r.Zone != l.Name {
+				continue
+			}
+			v, _ := s.VipIn(l.Name)
+			pools = append(pools, jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}, {"option-data", keaOptionDataAt(m, l, v.Addr, v.Addr, nil)}})
+		}
+	}
+	if len(pools) == 0 {
+		pools = whole
+	}
+	return pools, func(ip netip.Addr) []any {
+		s := sp.SliceOf(l.Name, ip)
+		if s == sp.Slices[0] {
+			return nil
+		}
+		v, _ := s.VipIn(l.Name)
+		return keaOptionDataAt(m, l, v.Addr, v.Addr, nil)
+	}
 }

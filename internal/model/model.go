@@ -428,6 +428,9 @@ type Ha struct {
 	WitnessLease *WitnessLease `json:"-"`
 	// Overlay is the WireGuard overlay over the link-local link (Q-HA-9 layers 2 and 3); nil unless mode linklocal.
 	Overlay *LinkOverlay `json:"overlay,omitempty"`
+	// Split is ha.slices with ha.mode split (R-SPLIT-1, Q-HA-48); nil otherwise. In split mode VipLan, VipWan, VipSecondary and VipZones hold every slice's VIPs, so each
+	// consumer that treats them as "the addresses a client may name" (the firewall's destination match, conntrackd's ignore list) sees all of them.
+	Split *Split `json:"split,omitempty"`
 }
 
 // WitnessLease is ha.witness_lease: where the pair's lease witness listens (dmzd-witness, UDP, default port 7947).

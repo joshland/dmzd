@@ -34,7 +34,7 @@ var keySets = map[string][]string{
 	// R-CFG-15: lan.dns
 	"lan.dns": {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
 	// R-CFG-17: ha
-	"ha":      {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key", "damping", "wan_check", "witness_lease"},
+	"ha":      {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key", "damping", "wan_check", "witness_lease", "mode", "slices"},
 	"ha.link": {"mode", "kind", "vlan", "heartbeat_interfaces", "overlay"},
 	// R-CFG-19: ha.wan and ha.takeback
 	"ha.wan":       {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
@@ -85,6 +85,10 @@ func Validate(doc any) (errs []string) {
 	}()
 	if _, isMap := doc.(dict); !isMap {
 		return []string{"config must be a YAML mapping"}
+	}
+	var splitErrs []string
+	if doc, splitErrs = ExpandSplit(doc); len(splitErrs) > 0 { // R-SPLIT-1 to R-SPLIT-4: ha.slices, validated and desugared into ha.vip
+		return splitErrs
 	}
 	var routedErrs []string
 	doc, routedErrs = ExpandRouted(doc) // R-VAL-445 to R-VAL-448: assign becomes the explicit prefix it names

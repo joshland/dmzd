@@ -105,7 +105,9 @@ func (r *run) checkHA() {
 			r.err("wan.address", "HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true for one shared DHCP address, SPEC 9.9)")
 		}
 		if !truthy(get(vip, "wan")) {
-			r.err("ha.vip.wan", "required for HA with a gateway-mode WAN")
+			if !isStr(get(ha, "mode"), SplitMode) { // R-SPLIT-6: a WAN VIP per slice is optional, the slice's clients are then masqueraded to the node's own address
+				r.err("ha.vip.wan", "required for HA with a gateway-mode WAN")
+			}
 		} else {
 			r.vipWan = chkIface(r, "ha.vip.wan", parseIface4(get(vip, "wan")))
 			if r.vipWan != nil && r.wanAddr != nil {
