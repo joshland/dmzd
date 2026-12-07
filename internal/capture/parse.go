@@ -58,6 +58,8 @@ func ParseLine(line, iface, dir string) (Packet, bool) {
 		}
 	case strings.HasPrefix(rest, "tcp"):
 		p.Proto = "tcp"
+	case strings.HasPrefix(rest, "BOOTP/DHCP"): // tcpdump decodes UDP 67/68 as BOOTP/DHCP: still a UDP packet with ports (R-DHCP-15)
+		p.Proto = "udp"
 	case strings.HasPrefix(rest, "UDP"), strings.HasPrefix(rest, "udp"):
 		p.Proto = "udp"
 	default:

@@ -85,10 +85,24 @@ func capEvidence(e []string) []string {
 	return e
 }
 
+// Context is what the analyser knows of the box besides the packets.
+type Context struct {
+	Roles     map[string]Role // an interface name to its role; an interface not in the map is neither WAN nor LAN
+	VIPs      []netip.Addr    // the LAN VIPs of the zones Kea serves (R-DHCP-15); none without HA
+	Conntrack []ConntrackEntry
+}
+
 // Analyse turns packets and the roles of the interfaces into findings, most
 // serious first. roles maps an interface name to its role; an interface not
 // in the map is analysed as neither WAN nor LAN.
 func Analyse(pkts []Packet, roles map[string]Role) []Finding {
+	return AnalyseCtx(pkts, Context{Roles: roles})
+}
+
+// AnalyseCtx is Analyse with what the box knows: the LAN VIPs (the dhcp-to-vip finding, R-DHCP-15) and the conntrack entries of the captured flows
+// (conntrack-no-nat and conntrack-unreplied, R-AI-12).
+func AnalyseCtx(pkts []Packet, cx Context) []Finding {
+	roles := cx.Roles
 	var out []Finding
 
 	// missing-nat: a private source leaving the WAN (R-NAT-8).
@@ -226,6 +240,9 @@ func Analyse(pkts []Packet, roles map[string]Role) []Finding {
 			Hint:     "The destination, port or route is refused or missing: a closed port or filter at the far end, no route on a router on the path, or an MTU problem (fragmentation needed).",
 		})
 	}
+	out = append(out, dhcpToVIP(pkts, cx.VIPs)...)
+	out = append(out, inboundNotForwarded(pkts, roles)...)
+	out = append(out, conntrackFindings(cx.Conntrack)...)
 	rank := map[string]int{"defect": 0, "warn": 1, "info": 2}
 	sort.SliceStable(out, func(i, j int) bool { return rank[out[i].Severity] < rank[out[j].Severity] })
 	return out

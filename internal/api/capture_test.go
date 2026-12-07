@@ -119,7 +119,7 @@ func TestCapture_RAI13_RunsAnalysesAndAudits(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %v", code, out)
 	}
-	if len(run.cmds) != 1 {
+	if len(run.cmds) != 4 || run.cmds[1].Argv[0] != "conntrack" { // tcpdump, then the three read-only conntrack lookups of the one flow (R-AI-12 item 5)
 		t.Fatalf("commands: %v", run.cmds)
 	}
 	got := strings.Join(run.cmds[0].Argv, " ")
@@ -193,7 +193,7 @@ func TestCapture_RAI13_OneAtATime(t *testing.T) {
 	if code, _ := postCapture(h, "", `{"interface":"wan0","ports":[82]}`); code != 200 {
 		t.Errorf("a capture after the first ended: %d", code)
 	}
-	if len(run.cmds) != 2 {
+	if len(run.cmds) != 2 { // tcpdump only: the fake's output holds no TCP or UDP flow to look up
 		t.Errorf("commands: %d", len(run.cmds))
 	}
 }

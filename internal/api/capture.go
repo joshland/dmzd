@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/capture"
@@ -58,6 +59,10 @@ type CaptureAnswer struct {
 	Packets     []CapturePacket   `json:"packets"`      // at most CaptureMaxReturned
 	Truncated   bool              `json:"truncated"`    // more packets were read than are returned
 	Findings    []capture.Finding `json:"findings"`
+	// Conntrack holds the kernel's entries for the first flows of the capture (R-AI-12 item 5): read-only, `conntrack -L` with filters. Empty when
+	// none matched, conntrack is not installed (ConntrackError says so) or the capture saw no TCP or UDP flow.
+	Conntrack      []capture.ConntrackEntry `json:"conntrack"`
+	ConntrackError string                   `json:"conntrack_error,omitempty"`
 }
 
 // CaptureError is a refusal with the status that says whose fault it is.
@@ -69,10 +74,13 @@ type CaptureError struct {
 func (e *CaptureError) Error() string { return e.Msg }
 
 // captureRoles are the interfaces of the model by role: the WAN and every LAN zone.
-func (s *Service) captureRoles() (known []string, roles map[string]capture.Role, err error) {
+func (s *Service) captureRoles() (known []string, roles map[string]capture.Role, vips []netip.Addr, err error) {
 	m, err := s.currentModel()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	for _, v := range m.DhcpVips() { // R-DHCP-15: DHCP sent to one of these is never answered
+		vips = append(vips, v.VIP)
 	}
 	roles = map[string]capture.Role{}
 	if m.Wan != nil && m.Wan.Name != "" {
@@ -86,7 +94,7 @@ func (s *Service) captureRoles() (known []string, roles map[string]capture.Role,
 	for n := range roles {
 		known = append(known, n)
 	}
-	return known, roles, nil
+	return known, roles, vips, nil
 }
 
 // Capture validates the request against the model's interfaces, runs the capture and analyses it. fields receives what the audit line records.
@@ -103,7 +111,7 @@ func (s *Service) Capture(ctx context.Context, req CaptureRequest, fields map[st
 	fields["capture_interface"], fields["capture_hosts"], fields["capture_ports"] = req.Interface, req.Hosts, req.Ports
 	fields["capture_proto"], fields["capture_direction"] = spec.Proto, spec.Direction
 	fields["capture_max_packets"], fields["capture_max_seconds"], fields["capture_snap_len"] = spec.MaxPackets, spec.MaxSeconds, spec.SnapLen
-	known, roles, err := s.captureRoles()
+	known, roles, vips, err := s.captureRoles()
 	if err != nil {
 		return nil, err
 	}
@@ -133,11 +141,12 @@ func (s *Service) Capture(ctx context.Context, req CaptureRequest, fields map[st
 		return nil, &CaptureError{http.StatusBadGateway, fmt.Sprintf("tcpdump failed (exit %d): %s", res.Code, msg)}
 	}
 	pkts := capture.ParseOutput(strings.NewReader(res.Stdout), spec.Interface, req.Direction, capture.MaxPackets)
-	findings := capture.Analyse(pkts, roles)
+	cts, ctErr := s.captureConntrack(ctx, run, pkts)
+	findings := capture.AnalyseCtx(pkts, capture.Context{Roles: roles, VIPs: vips, Conntrack: cts})
 	if findings == nil {
 		findings = []capture.Finding{}
 	}
-	ans := &CaptureAnswer{Interface: spec.Interface, Role: string(roles[spec.Interface]), PacketCount: len(pkts), Findings: findings, Packets: []CapturePacket{}}
+	ans := &CaptureAnswer{Interface: spec.Interface, Role: string(roles[spec.Interface]), PacketCount: len(pkts), Findings: findings, Packets: []CapturePacket{}, Conntrack: cts, ConntrackError: ctErr}
 	for i, p := range pkts {
 		if i >= CaptureMaxReturned {
 			ans.Truncated = true
@@ -152,6 +161,26 @@ func (s *Service) Capture(ctx context.Context, req CaptureRequest, fields map[st
 	}
 	fields["capture_packets"], fields["capture_findings"] = len(pkts), ids
 	return ans, nil
+}
+
+// captureConntrack looks the captured flows up in conntrack (R-AI-12 item 5): read-only `conntrack -L` with filters, at most capture.MaxFlows flows, bounded
+// to 5 s in all. A missing conntrack tool is reported in the answer, never an error of the capture.
+func (s *Service) captureConntrack(ctx context.Context, run apply.Runner, pkts []capture.Packet) ([]capture.ConntrackEntry, string) {
+	cts := []capture.ConntrackEntry{}
+	qs := capture.ConntrackQueries(pkts)
+	if len(qs) == 0 {
+		return cts, ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for _, argv := range qs {
+		res := run.Run(cctx, apply.Cmd{Argv: argv})
+		if res.Err != nil {
+			return capture.DedupeConntrack(cts), "conntrack could not be run: " + res.Err.Error()
+		}
+		cts = append(cts, capture.ParseConntrack(res.Stdout)...)
+	}
+	return capture.DedupeConntrack(cts), ""
 }
 
 func captureRoute(mux *router, s *Service, reply func(http.ResponseWriter, int, any), body func(*http.Request) []byte) {

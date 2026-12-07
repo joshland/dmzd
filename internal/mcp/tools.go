@@ -130,7 +130,7 @@ var allTools = []*tool{
 		Name: "dmz_capture",
 		Description: "One bounded, targeted packet capture on the firewall, run by dmzd (capture token): headers only, no payload, one at a time, at most 500 packets, 30 s and 128 bytes per packet. " +
 			"Give an interface of the configuration and at least one host or port; the client never sends a tcpdump expression. The answer is the first 100 packets and the findings, " +
-			"each with a hint (for example missing-nat: a private source leaving the WAN, see R-NAT-8 to R-NAT-10, dmzctl doctor, dmzctl conn nat-heal). Read the hints and follow them. " +
+			"each with a hint (for example missing-nat: a private source leaving the WAN, see R-NAT-8 to R-NAT-10, dmzctl doctor, dmzctl conn nat-heal). The answer also holds the conntrack entries of the first flows (read-only: is the flow translated, is it unreplied) and findings such as dhcp-to-vip (DHCP sent to the VIP, R-DHCP-15) and inbound-not-forwarded (a missing port forward). Read the hints and follow them. " +
 			"To follow one flow, capture BOTH sides: the LAN interface and then the WAN interface (direction out on the WAN), and compare what leaves with what arrives. " +
 			"Capture only what the question needs: a capture sees other people's traffic.",
 		Schema: map[string]any{
