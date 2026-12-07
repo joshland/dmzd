@@ -5,6 +5,7 @@
 package skills
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,16 @@ import (
 )
 
 const skillDir = "dmzd-gateway"
+
+// readExample is an example's node file joined with its dmzd.yml (R-CFG-58, R-CFG-59): a template is the one merged document.
+func readExample(t *testing.T, p string) string {
+	t.Helper()
+	b, err := testutil.ReadExample(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
 
 func read(t *testing.T, p string) string {
 	t.Helper()
@@ -54,12 +65,12 @@ func TestSkill_ReferencedFilesExist(t *testing.T) {
 // TestSkill_TemplatesAreTheExamples: a template is a copy of an example (so it validates and renders with the same tests) and itself validates.
 func TestSkill_TemplatesAreTheExamples(t *testing.T) {
 	for tmpl, ex := range map[string]string{
-		"single.yml":           "../examples/standalone/gateway.yml",
+		"single.yml":           "../examples/standalone/node.yml",
 		"vip-ha-node-a.yml":    "../examples/vip-ha/node-a.yml",
 		"shared-ha-node-a.yml": "../examples/shared-ha/node-a.yml",
 	} {
 		got := read(t, filepath.Join(skillDir, "references/templates", tmpl))
-		if got != read(t, ex) {
+		if got != readExample(t, ex) {
 			t.Errorf("%s differs from %s: copy it again", tmpl, ex)
 		}
 		doc, err := config.Parse([]byte(got))

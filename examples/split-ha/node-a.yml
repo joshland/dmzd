@@ -1,0 +1,46 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it, /etc/dmz/dmzd.yml, the same text on both nodes.
+# split-ha (R-SPLIT, Q-HA-48), the PRIMARY node: both nodes carry traffic, each its own slice of VIPs, and each takes the other's slice when the other fails.
+# A slice is one VIP per LAN zone (and here one WAN VIP). DHCP hands every client its slice's VIP as router: clients leased from slice a's range, and the reservation
+# named for slice a, use 10.30.0.2; those of slice b use 10.30.0.3. The peer's file is node-b.yml: the same ha.slices, role: secondary and its own
+# addresses. The slice's owner carries it while both nodes are up; a returning node does not take its slice back by itself (ha.preempt false, the default).
+schema_version: 2
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.30.0.1/24
+  dns:
+    enabled: true
+ha:
+  enabled: true
+  mode: split
+  role: primary
+  interface:
+    match: {mac: "aa:bb:cc:dd:ee:03"}
+    name: ha0
+    address: 192.168.255.1/30
+  peer: 192.168.255.2
+  vrid: 20 # slice a is VRID 20, slice b VRID 21
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key # named (every schema 2 pair names it); the guard that would use it does not run in split-ha yet (R-SPLIT-4)
+  slices:
+    - name: a
+      owner: primary
+      lan: {lan0: 10.30.0.2/24}
+      wan: 203.0.113.3/29
+      ranges: {lan0: 10.30.0.100 - 10.30.0.149}
+      reservations: [10.30.0.20]
+    - name: b
+      owner: secondary
+      lan: {lan0: 10.30.0.3/24}
+      wan: 203.0.113.4/29
+      ranges: {lan0: 10.30.0.150 - 10.30.0.199}
+      reservations: [10.30.0.21]

@@ -3,6 +3,7 @@
 package secretfiles
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,11 +31,11 @@ func TestNeeded_RAI4_Examples(t *testing.T) {
 	}{
 		{"../../examples/shared-ha/node-a-he.yml", []string{"ha.auth_pass_file", "ha.sync_key_file", "wan.ipv6.tunnel.update.password_file"}},
 		{"../../examples/vip-ha/node-a.yml", []string{"ha.auth_pass_file", "ha.sync_key_file"}},
-		{"../../examples/standalone/gateway.yml", nil},
+		{"../../examples/standalone/node.yml", nil},
 	}
 	for _, tc := range cases {
 		t.Run(filepath.Base(tc.file), func(t *testing.T) {
-			b, err := os.ReadFile(tc.file)
+			b, err := testutil.ReadExample(tc.file)
 			if err != nil {
 				t.Fatal(err)
 			}

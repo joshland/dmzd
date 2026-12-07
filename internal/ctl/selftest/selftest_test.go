@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"net"
 	"os"
 	"path/filepath"
@@ -82,7 +83,7 @@ const nftJSON = `{"nftables":[{"metainfo":{}},{"table":{"name":"dmz"}},
 // newBox is a healthy node: the rendered nftables file on disk, every tool answering as it should.
 func newBox(t *testing.T, cfgPath string) *box {
 	t.Helper()
-	b, err := os.ReadFile(cfgPath)
+	b, err := testutil.ReadExample(cfgPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +284,7 @@ func TestAPILan_RAPI14_FollowsApiListen(t *testing.T) {
 
 func TestHA_RCLI46_RoleAndVIP(t *testing.T) {
 	cfg := filepath.Join("..", "..", "..", "examples", "vip-ha", "node-a.yml")
-	m, err := status.LoadModel(cfg)
+	m, err := status.LoadModel(newBox(t, cfg).cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

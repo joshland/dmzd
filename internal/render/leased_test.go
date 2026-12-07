@@ -3,6 +3,7 @@
 package render
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"os/exec"
 	"strings"
@@ -139,7 +140,7 @@ func TestLeased_GatedByV2AndRegister(t *testing.T) {
 
 func exampleKea(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := testutil.ReadExample(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,7 @@ func TestAdvertisePeer_RDNSN6(t *testing.T) {
 		})
 	}
 	// off: the VIP only
-	b, _ := os.ReadFile("../../examples/vip-ha/node-a.yml")
+	b, _ := testutil.ReadExample("../../examples/vip-ha/node-a.yml")
 	off := strings.Replace(string(b), ", advertise_peer: true", "", 1)
 	doc, _ := config.Parse([]byte(off))
 	m, err := model.Resolve(doc)

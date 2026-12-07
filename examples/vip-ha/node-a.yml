@@ -1,3 +1,4 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it, /etc/dmz/dmzd.yml, the same text on both nodes.
 # vip-ha, node A (the primary). Two firewalls share one WAN address and one LAN gateway address (the VIPs) with VRRP. Each node also has its own addresses.
 # The WAN needs a second address range entry for the VIP: here 203.0.113.0/29 holds the gateway (.1), node A (.2), the VIP (.3) and node B (.4).
 # Node B's file is node-b.yml: role secondary, its own addresses, its own NIC MACs. The VIPs, vrid, secret and firewall are the same on both.
@@ -14,27 +15,22 @@ wan:
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
-  address: 10.20.0.2/24                              # this node's own LAN address; clients use the VIP 10.20.0.1
+  address: 10.20.0.2/24 # this node's own LAN address; clients use the VIP 10.20.0.1
   domain: lan.example.net
-  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
-  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (needs ha.peer_lan)
+  dns: {enabled: true, advertise_peer: true} # R-DNSN-6: clients also get both real LAN addresses (needs ha.peer_lan)
 ha:
   enabled: true
   role: primary
-  interface:                                          # a direct cable between the nodes: VRRP, state sync, the heartbeat
+  interface: # a direct cable between the nodes: VRRP, state sync, the heartbeat
     match: {mac: "aa:bb:cc:dd:ee:03"}
     name: ha0
     address: 192.168.255.1/30
   peer: 192.168.255.2
   vip:
-    wan: 203.0.113.3/29                               # the address the world sees; it moves with the master
-    lan: 10.20.0.1/24                                 # the gateway of the LAN; it moves with the master
-  peer_lan: 10.20.0.3                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
+    wan: 203.0.113.3/29 # the address the world sees; it moves with the master
+    lan: 10.20.0.1/24 # the gateway of the LAN; it moves with the master
+  peer_lan: 10.20.0.3 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
   sync_key_file: /etc/dmz/ha/sync.key
-  preempt: true                                       # the primary takes the VIPs back when it returns
-firewall:
-  lan_to_wan: allow
-  wan_to_local: [icmp]
-  lan_to_local: [ssh, dhcp, dns, icmp]
+  preempt: true # the primary takes the VIPs back when it returns

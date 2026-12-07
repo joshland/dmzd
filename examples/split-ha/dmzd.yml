@@ -1,0 +1,15 @@
+# split-ha: shared policy, the same file on both nodes.
+# Install as /etc/dmz/dmzd.yml: the policy, the DHCP pools and the reservations that do not change from node to node. Edit it, then: dmzctl validate && dmzctl apply
+schema_version: 2
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+zones:
+  lan0:
+    dhcp:
+      enabled: true
+      range: 10.30.0.100 - 10.30.0.199
+      reservations:
+        - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.30.0.20}
+        - {hostname: camera, mac: "aa:bb:cc:00:00:02", ip: 10.30.0.21}

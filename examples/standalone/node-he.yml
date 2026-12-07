@@ -1,3 +1,4 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it, /etc/dmz/dmzd.yml, the same text on both nodes.
 # The same firewall with a Hurricane Electric (HE) 6in4 tunnel, for IPv6 on a connection that has none.
 # Take the values from the tunnel's page at tunnelbroker.net. The WAN has a DHCP address here, so dmzd tells the broker whenever it changes.
 #   install -m 0600 /dev/null /etc/dmz/he/update.secret && $EDITOR /etc/dmz/he/update.secret     # the "update key", one line
@@ -13,9 +14,9 @@ wan:
     mode: tunnel
     tunnel:
       type: he
-      server_ipv4: 216.66.22.2                       # "Server IPv4 Address"
-      client_ipv6: "2001:470:1f0e:abc::2/64"         # "Client IPv6 Address"
-      server_ipv6: "2001:470:1f0e:abc::1"            # "Server IPv6 Address"
+      server_ipv4: 216.66.22.2 # "Server IPv4 Address"
+      client_ipv6: "2001:470:1f0e:abc::2/64" # "Client IPv6 Address"
+      server_ipv6: "2001:470:1f0e:abc::1" # "Server IPv6 Address"
       mtu: 1480
       update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}
 lan:
@@ -23,10 +24,5 @@ lan:
   name: lan0
   address: 10.20.0.1/24
   domain: lan.example.net
-  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
   dns: {enabled: true}
-  ipv6: {prefix: "2001:470:1f0f:abc::/64"}           # "Routed /64": the LAN's IPv6 network, announced by router advertisements
-firewall:
-  lan_to_wan: allow
-  wan_to_local: [icmp]
-  lan_to_local: [ssh, dhcp, dns, icmp]
+  ipv6: {prefix: "2001:470:1f0f:abc::/64"} # "Routed /64": the LAN's IPv6 network, announced by router advertisements

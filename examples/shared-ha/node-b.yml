@@ -1,3 +1,4 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it, /etc/dmz/dmzd.yml, the same text on both nodes.
 # shared-ha, node B (the secondary): node-a.yml with role secondary and this node's own addresses and NIC MACs. ha.wan.mac, vrid, the VIP and both key files are the same.
 schema_version: 2
 hostname: fw-b
@@ -12,28 +13,22 @@ lan:
   name: lan0
   address: 10.20.0.3/24
   domain: lan.example.net
-  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
-  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (ha.peer_lan below)
+  dns: {enabled: true, advertise_peer: true} # R-DNSN-6: clients also get both real LAN addresses (ha.peer_lan below)
 ha:
   enabled: true
   role: secondary
   interface: {match: {mac: "aa:bb:cc:dd:ee:13"}, name: ha0, address: 192.168.255.2/30}
   peer: 192.168.255.1
   vip:
-    lan: 10.20.0.1/24                                 # no vip.wan: the DHCP address is the shared WAN address
+    lan: 10.20.0.1/24 # no vip.wan: the DHCP address is the shared WAN address
   vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
   wan:
     shared: true
-    mac: "02:dd:7a:00:0a:99"                          # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
-  peer_lan: 10.20.0.2                                 # the peer's own LAN address: the second heartbeat path
-  witness: 10.20.0.5                                  # optional tie-breaker host on the LAN (it only has to answer ping)
+    mac: "02:dd:7a:00:0a:99" # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
+  peer_lan: 10.20.0.2 # the peer's own LAN address: the second heartbeat path
+  witness: 10.20.0.5 # optional tie-breaker host on the LAN (it only has to answer ping)
   takeback:
-    mode: delay                                       # delay | manual | window: when the primary takes the WAN back after it returns
-    delay: 300
+    mode: delay # delay | manual | window: when the primary takes the WAN back after it returns
   sync_port: 7307
   sync_key_file: /etc/dmz/ha/sync.key
-firewall:
-  lan_to_wan: allow
-  wan_to_local: [icmp]
-  lan_to_local: [ssh, dhcp, dns, icmp]

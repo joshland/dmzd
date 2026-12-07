@@ -7,6 +7,7 @@ package examples
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -16,11 +17,24 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
+// sharedFor names the dmzd.yml that goes with a node file: dmzd-he.yml beside a standalone node-he.yml, else dmzd.yml (R-CFG-58).
+func sharedFor(node string) string {
+	if filepath.Base(node) == "node-he.yml" {
+		return "dmzd-he.yml"
+	}
+	return "dmzd.yml"
+}
+
 func load(t *testing.T, path string) (any, string) {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if shared, e := os.ReadFile(filepath.Join(filepath.Dir(path), sharedFor(path))); e == nil {
+		if b, err = config.Merge(b, shared); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
 	}
 	doc, err := config.Parse(b)
 	if err != nil {
@@ -30,7 +44,7 @@ func load(t *testing.T, path string) (any, string) {
 }
 
 func TestEveryExampleValidatesAndRenders(t *testing.T) {
-	files, _ := filepath.Glob("*/*.yml")
+	files, _ := filepath.Glob("*/node*.yml")
 	var n int
 	for _, f := range files {
 		if strings.HasPrefix(f, "rig"+string(filepath.Separator)) {
@@ -51,14 +65,14 @@ func TestEveryExampleValidatesAndRenders(t *testing.T) {
 			t.Errorf("%s renders nothing", f)
 		}
 	}
-	if n != 10 {
-		t.Errorf("expected 10 examples (standalone 2, vip-ha 4, shared-ha 4), found %d", n)
+	if n != 12 {
+		t.Errorf("expected 12 node files (standalone 2, vip-ha 4, shared-ha 4, split-ha 2), found %d", n)
 	}
 }
 
 // pair: the settings the two nodes must agree on, and the ones that must differ.
 func TestPairsAgree(t *testing.T) {
-	for _, dir := range [][2]string{{"vip-ha/node-a.yml", "vip-ha/node-b.yml"}, {"vip-ha/node-a-he.yml", "vip-ha/node-b-he.yml"}, {"shared-ha/node-a.yml", "shared-ha/node-b.yml"}, {"shared-ha/node-a-he.yml", "shared-ha/node-b-he.yml"}} {
+	for _, dir := range [][2]string{{"vip-ha/node-a.yml", "vip-ha/node-b.yml"}, {"vip-ha/node-a-he.yml", "vip-ha/node-b-he.yml"}, {"shared-ha/node-a.yml", "shared-ha/node-b.yml"}, {"shared-ha/node-a-he.yml", "shared-ha/node-b-he.yml"}, {"split-ha/node-a.yml", "split-ha/node-b.yml"}} {
 		da, _ := load(t, dir[0])
 		db, _ := load(t, dir[1])
 		a, err := model.Resolve(da)
@@ -105,7 +119,7 @@ func TestSharedWANTunnelNeedsSchemaV2(t *testing.T) {
 	}
 	for name, edit := range map[string]func(string) string{
 		"no update job": func(s string) string {
-			return strings.Replace(s, "      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}   # required here: the DHCP address can change\n", "", 1)
+			return regexp.MustCompile(`(?m)^ +update: \{.*\n`).ReplaceAllString(s, "")
 		},
 		"a fixed local address": func(s string) string {
 			return strings.Replace(s, "      type: he\n", "      type: he\n      local_ipv4: 198.51.100.7\n", 1)

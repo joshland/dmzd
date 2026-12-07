@@ -5,6 +5,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,7 +16,7 @@ import (
 func TestPublicKeyDigests(t *testing.T) {
 	root := t.TempDir()
 	cfg := filepath.Join(root, "gateway.yml")
-	example, err := os.ReadFile(filepath.Join("..", "..", "examples", "vip-ha", "node-a.yml"))
+	example, err := testutil.ReadExample(filepath.Join("..", "..", "examples", "vip-ha", "node-a.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

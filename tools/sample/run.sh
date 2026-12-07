@@ -25,6 +25,7 @@ go build -o "$out/bin/dmzctl" ./cmd/dmzctl
 
 cfg="$out/root/etc/dmz/gateway.yml"
 cp examples/vip-ha/node-a.yml "$cfg"
+grep -v '^schema_version' examples/vip-ha/dmzd.yml >> "$cfg"   # one file for the sample: node.yml then dmzd.yml (R-CFG-58)
 cat >> "$cfg" <<'YAML'
 vpn:
   remote:

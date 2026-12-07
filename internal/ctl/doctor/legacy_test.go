@@ -3,6 +3,7 @@
 package doctor
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,7 @@ import (
 // Q-CFG-13 (option C), report-101: the doctor shows a gateway.yml beside node.yml as the row config.legacy: a defect while it is newer than node.yml
 // (every apply refuses), a warning while it is older (a leftover), nothing without one.
 func TestCheckZones_QCFG13_LegacyRow(t *testing.T) {
-	one, err := os.ReadFile(filepath.Join(exampleDir(t), "vip-ha", "node-a.yml"))
+	one, err := testutil.ReadExample(filepath.Join(exampleDir(t), "vip-ha", "node-a.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,7 +32,7 @@ const (
 func haNode(t *testing.T, example string) (*Service, string) {
 	t.Helper()
 	root := t.TempDir()
-	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "vip-ha", example))
+	b, err := testutil.ReadExample(filepath.Join("..", "..", "examples", "vip-ha", example))
 	if err != nil {
 		t.Fatal(err)
 	}

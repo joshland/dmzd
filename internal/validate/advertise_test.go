@@ -3,7 +3,7 @@
 package validate
 
 import (
-	"os"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"strings"
 	"testing"
 
@@ -12,7 +12,7 @@ import (
 
 // TestAdvertisePeer_RDNSN6: dns.advertise_peer is schema v2, a boolean, and needs ha, the DNS service and the peer's LAN address.
 func TestAdvertisePeer_RDNSN6(t *testing.T) {
-	b, err := os.ReadFile("../../examples/vip-ha/node-a.yml")
+	b, err := testutil.ReadExample("../../examples/vip-ha/node-a.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestAdvertisePeer_RDNSN6(t *testing.T) {
 
 // A v2 peer_lan without the shared WAN and without advertise_peer is still only valid with the checks above (R-DNSN-6); in v1 it stays refused.
 func TestPeerLanV1StillNeedsShared(t *testing.T) {
-	b, _ := os.ReadFile("../../examples/vip-ha/node-a.yml")
+	b, _ := testutil.ReadExample("../../examples/vip-ha/node-a.yml")
 	s := strings.Replace(strings.Replace(string(b), "schema_version: 2", "schema_version: 1", 1), ", advertise_peer: true", "", 1)
 	doc, _ := config.Parse([]byte(s))
 	if errs := strings.Join(Validate(doc), "\n"); !strings.Contains(errs, "ha.peer_lan: only with ha.wan.shared: true") {

@@ -1,13 +1,14 @@
 # Examples: configuring dmzd
 
-Arch Linux only. Every file here is a complete `gateway.yml`, validated by `go test ./examples` (and so by the same validator `dmzctl validate` uses). Copy one, change the MAC addresses and the addresses, and apply it.
+Arch Linux only. Every example is the two files of R-CFG-58: a `node.yml` (this node only: hostname, WAN, LAN, HA) and a `dmzd.yml` (the shared policy: firewall, DHCP pools and reservations), validated, merged, by `go test ./examples` (and so by the same validator `dmzctl validate` uses). Copy one, change the MAC addresses and the addresses, and apply it.
 All of them are `schema_version: 2`, the standard. `schema_version: 1` is the legacy format: still read, and `dmzctl migrate upgrade FILE` changes its version line to 2.
 
-| You want | Start from | With an HE IPv6 tunnel |
-|---|---|---|
-| one firewall | [standalone/gateway.yml](standalone/gateway.yml) | [standalone/gateway-he.yml](standalone/gateway-he.yml) |
-| two firewalls sharing a WAN address and a LAN gateway (VRRP) | [vip-ha/node-a.yml](vip-ha/node-a.yml) and [node-b.yml](vip-ha/node-b.yml) | [vip-ha/node-a-he.yml](vip-ha/node-a-he.yml) and [node-b-he.yml](vip-ha/node-b-he.yml) |
-| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml) and [node-b.yml](shared-ha/node-b.yml) | [shared-ha/node-a-he.yml](shared-ha/node-a-he.yml) and [node-b-he.yml](shared-ha/node-b-he.yml) |
+| You want | Node file(s) | Shared `dmzd.yml` | With an HE IPv6 tunnel |
+|---|---|---|---|
+| one firewall | [standalone/node.yml](standalone/node.yml) | [standalone/dmzd.yml](standalone/dmzd.yml) | [node-he.yml](standalone/node-he.yml) with [dmzd-he.yml](standalone/dmzd-he.yml) |
+| two firewalls sharing a WAN address and a LAN gateway (VRRP) | [vip-ha/node-a.yml](vip-ha/node-a.yml), [node-b.yml](vip-ha/node-b.yml) | [vip-ha/dmzd.yml](vip-ha/dmzd.yml) | [node-a-he.yml](vip-ha/node-a-he.yml), [node-b-he.yml](vip-ha/node-b-he.yml) |
+| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml), [node-b.yml](shared-ha/node-b.yml) | [shared-ha/dmzd.yml](shared-ha/dmzd.yml) | [node-a-he.yml](shared-ha/node-a-he.yml), [node-b-he.yml](shared-ha/node-b-he.yml) |
+| two firewalls that both carry traffic, each its own slice of VIPs (provisional, R-SPLIT, Q-HA-48) | [split-ha/node-a.yml](split-ha/node-a.yml), [node-b.yml](split-ha/node-b.yml) | [split-ha/dmzd.yml](split-ha/dmzd.yml) | none |
 
 ## 1. Download
 
@@ -36,8 +37,8 @@ Find the MAC address of every NIC: `ip -br link`. The `match: {mac: ...}` lines 
 Then, on the firewall (the same for all three modes; for a pair do it on both nodes, with each node's own file):
 
     install -d /etc/dmz
-    cp standalone/gateway.yml /etc/dmz/gateway.yml                  # or the node's file, as /etc/dmz/gateway.yml
-    $EDITOR /etc/dmz/gateway.yml                                    # MACs, addresses, hostname
+    cp standalone/node.yml standalone/dmzd.yml /etc/dmz/            # a pair: the node's own file (node-a.yml or node-b.yml) as /etc/dmz/node.yml, and the same dmzd.yml on both
+    $EDITOR /etc/dmz/node.yml /etc/dmz/dmzd.yml                     # node.yml: MACs, addresses, hostname; dmzd.yml: policy, DHCP
     dmzctl validate
     dmzctl host takeover                                            # first time on a box that runs NetworkManager: hands the interfaces over, rolls back by itself
     dmzctl host confirm                                             # within 10 minutes
@@ -58,11 +59,15 @@ as their gateway and DNS server. Each node has its own addresses too (`.2` and `
 
     # on both nodes: the VRRP secret, the same file
     install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret      # on node A; copy the file to node B
-    # node A: /etc/dmz/gateway.yml = vip-ha/node-a.yml     node B: /etc/dmz/gateway.yml = vip-ha/node-b.yml
+    # node A: /etc/dmz/node.yml = vip-ha/node-a.yml     node B: /etc/dmz/node.yml = vip-ha/node-b.yml     both: /etc/dmz/dmzd.yml = vip-ha/dmzd.yml
     dmzctl apply          # on node B first (it becomes the standby), then on node A
     dmzctl ha status      # on either node: who is MASTER, the VIPs, conntrackd sync
 
 The primary has `preempt: true`: it takes the VIPs back after it returns.
+
+### split-ha (provisional)
+
+Two firewalls that both carry traffic: each owns a slice of VIPs (its own LAN and WAN VIP and half of the DHCP range) and takes the other's slice when the other fails (R-SPLIT, Q-HA-48). Set up like vip-ha: the same `dmzd.yml` and the same `ha.slices` on both nodes, `role` and the own addresses differ. The design is not final: expect it to change.
 
 ### shared-ha
 

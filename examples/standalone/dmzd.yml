@@ -1,0 +1,17 @@
+# Standalone firewall: shared policy.
+# Install as /etc/dmz/dmzd.yml: the policy, the DHCP pools and the reservations that do not change from node to node. Edit it, then: dmzctl validate && dmzctl apply
+schema_version: 2
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp] # the WAN side answers ping and nothing else
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.20.0.21, to_port: 443}
+zones:
+  lan0:
+    dhcp:
+      enabled: true
+      range: 10.20.0.100 - 10.20.0.199
+      reservations:
+        - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.20.0.20}
+        - {hostname: nas, mac: "aa:bb:cc:00:00:02", ip: 10.20.0.21}

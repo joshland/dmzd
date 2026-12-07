@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +30,7 @@ var (
 // load reads, validates and resolves a config the way dmzctl does (the validator's lines are a test failure here).
 func load(t *testing.T, path string) *model.Model {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := testutil.ReadExample(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func allConfigs(t *testing.T) []string {
 			if err != nil {
 				return err
 			}
-			if !info.IsDir() && strings.HasSuffix(p, ".yml") {
+			if !info.IsDir() && strings.HasSuffix(p, ".yml") && !strings.HasPrefix(filepath.Base(p), "dmzd") { // a dmzd.yml is half of a node file (R-CFG-58)
 				out = append(out, p)
 			}
 			return nil
@@ -187,7 +188,7 @@ func TestDiagram_RAI6_Deterministic(t *testing.T) {
 // TestDiagram_RAI6_Golden holds the diagrams of the two reference topologies (testdata/*.architecture.json).
 func TestDiagram_RAI6_Golden(t *testing.T) {
 	cases := []struct{ name, config, golden string }{
-		{"standalone", "../../examples/standalone/gateway.yml", "standalone.architecture.json"},
+		{"standalone", "../../examples/standalone/node.yml", "standalone.architecture.json"},
 		{"vip-ha node-a", "../../examples/vip-ha/node-a.yml", "vip-ha-node-a.architecture.json"},
 	}
 	for _, tc := range cases {

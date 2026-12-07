@@ -3,6 +3,7 @@
 package host
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"sort"
@@ -117,8 +118,8 @@ func TestSuppress_RCLI68_TableByFeature(t *testing.T) {
 		})
 	}
 	// the time feature follows the model: m.Time is set exactly in a schema 2 document
-	for _, f := range []string{"standalone/gateway.yml", "vip-ha/node-a.yml"} {
-		b, _ := os.ReadFile(filepath.Join("../../../examples", f))
+	for _, f := range []string{"standalone/node.yml", "vip-ha/node-a.yml"} {
+		b, _ := testutil.ReadExample(filepath.Join("../../../examples", f))
 		m := modelOf(t, string(b))
 		if got := Features(m)["time"]; got != (m.Time != nil) {
 			t.Errorf("%s: time feature %v, Time %v", f, got, m.Time)
@@ -407,13 +408,13 @@ func TestSuppress_RCLI68_ResolvedSocketsComeBeforeTheService(t *testing.T) {
 // KVM test 2026-11-22: the box came back without ssh). It is suppressed together with timesyncd, and only when the time service is on.
 func TestSuppress_RCLI68_TimeWaitSyncGoesWithTimesyncd(t *testing.T) {
 	const tws = "systemd-time-wait-sync.service"
-	b, err := os.ReadFile("../../../examples/standalone/gateway.yml")
+	b, err := testutil.ReadExample("../../../examples/standalone/node.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	on := modelOf(t, string(b))
 	if on.Time == nil {
-		t.Fatal("examples/standalone/gateway.yml should have the time service on")
+		t.Fatal("examples/standalone/node.yml should have the time service on")
 	}
 	e := adopted(t)
 	activeUnits(e, "systemd-timesyncd.service", tws)

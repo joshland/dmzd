@@ -3,6 +3,7 @@
 package validate
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func TestSEC_RSEC5_NamesRejectTrailingNewline(t *testing.T) {
 // R-SEC-41. TestSecretFileConfinement_RSEC41: every *_file key is a file directly in its kind's directory; a path in another kind's directory, a subdirectory,
 // a `..`, an uncleaned path and the file of another known secret are refused.
 func TestSecretFileConfinement_RSEC41(t *testing.T) {
-	ha, err := os.ReadFile(filepath.Join("..", "..", "examples", "shared-ha", "node-a-he.yml"))
+	ha, err := testutil.ReadExample(filepath.Join("..", "..", "examples", "shared-ha", "node-a-he.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

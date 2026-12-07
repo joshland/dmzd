@@ -1,3 +1,4 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it, /etc/dmz/dmzd.yml, the same text on both nodes.
 # vip-ha with an HE 6in4 tunnel, node B (the secondary): node-a-he.yml with its own addresses, MACs and role. The tunnel ends on the shared WAN address (the VIP), so it is up on the master only and moves with it.
 # The LAN's IPv6 gateway is a shared address too (vip.lan6); router advertisements come from the master only.
 # With HA the WAN address must be static (the tunnel's local address is the VIP). The HE secret is the same file on both nodes.
@@ -24,9 +25,8 @@ lan:
   name: lan0
   address: 10.20.0.3/24
   domain: lan.example.net
-  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
-  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (needs ha.peer_lan)
-  ipv6: {prefix: "2001:470:1f0f:abc::/64", address: "2001:470:1f0f:abc::3/64"}   # this node's own IPv6 address on the LAN
+  dns: {enabled: true, advertise_peer: true} # R-DNSN-6: clients also get both real LAN addresses (needs ha.peer_lan)
+  ipv6: {prefix: "2001:470:1f0f:abc::/64", address: "2001:470:1f0f:abc::3/64"} # this node's own IPv6 address on the LAN
 ha:
   enabled: true
   role: secondary
@@ -35,13 +35,9 @@ ha:
   vip:
     wan: 203.0.113.3/29
     lan: 10.20.0.1/24
-    lan6: "2001:470:1f0f:abc::1/64"                   # the shared IPv6 gateway of the LAN
-  peer_lan: 10.20.0.2                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
+    lan6: "2001:470:1f0f:abc::1/64" # the shared IPv6 gateway of the LAN
+  peer_lan: 10.20.0.2 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
   sync_key_file: /etc/dmz/ha/sync.key
   preempt: true
-firewall:
-  lan_to_wan: allow
-  wan_to_local: [icmp]
-  lan_to_local: [ssh, dhcp, dns, icmp]

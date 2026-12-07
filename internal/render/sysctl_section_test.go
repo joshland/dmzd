@@ -3,6 +3,7 @@
 package render
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,7 +19,7 @@ const sysctlConf = "/etc/sysctl.d/90-dmz.conf"
 // sysctlBase is a complete standalone document at the given schema version, without a sysctl section.
 func sysctlBase(t *testing.T, v int) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "standalone", "gateway.yml"))
+	b, err := testutil.ReadExample(filepath.Join("..", "..", "examples", "standalone", "node.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

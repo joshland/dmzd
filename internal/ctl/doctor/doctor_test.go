@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -48,7 +49,7 @@ type fixture struct {
 func newFixture(t *testing.T, cfgExtra string) fixture {
 	t.Helper()
 	root := t.TempDir()
-	example, err := os.ReadFile(filepath.Join(exampleDir(t), "vip-ha", "node-a.yml"))
+	example, err := testutil.ReadExample(filepath.Join(exampleDir(t), "vip-ha", "node-a.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +267,7 @@ func TestDiagnose_RSEC41_FlatSecretPathIsNamed(t *testing.T) {
 
 func TestStandaloneSkipsHA(t *testing.T) {
 	root := t.TempDir()
-	example, err := os.ReadFile(filepath.Join(exampleDir(t), "standalone", "gateway.yml"))
+	example, err := testutil.ReadExample(filepath.Join(exampleDir(t), "standalone", "node.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

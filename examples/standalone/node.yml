@@ -1,0 +1,18 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it, /etc/dmz/dmzd.yml, the same text on both nodes.
+# A single firewall (no HA): static WAN, one LAN with DHCP and DNS, a port forward and two reservations.
+# Copy node.yml and dmzd.yml to /etc/dmz/, change the MAC addresses (ip -br link) and the addresses, then: dmzctl validate && dmzctl apply
+schema_version: 2
+hostname: fw
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"} # the NIC facing the internet; it is renamed to `name`
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112] # for the box itself; clients get the box as their resolver
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"} # the NIC facing your network
+  name: lan0
+  address: 10.20.0.1/24
+  domain: lan.example.net
+  dns: {enabled: true}

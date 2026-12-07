@@ -3,7 +3,7 @@
 package render
 
 import (
-	"os"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"strings"
 	"testing"
 
@@ -14,7 +14,7 @@ import (
 
 func sharedTunnelModel(t *testing.T, file string) *model.Model {
 	t.Helper()
-	b, err := os.ReadFile("../../examples/shared-ha/" + file)
+	b, err := testutil.ReadExample("../../examples/shared-ha/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}

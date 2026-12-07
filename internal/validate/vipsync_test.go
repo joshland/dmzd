@@ -3,7 +3,7 @@
 package validate
 
 import (
-	"os"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 	"strings"
 	"testing"
 
@@ -13,7 +13,7 @@ import (
 // TestSyncKey_QHA18_VipPairV2: a schema 2 VIP pair may name ha.sync_key_file and ha.sync_port (the guard runs in every pair); the same checks apply as
 // with a shared WAN, and a schema 1 document keeps the refusal.
 func TestSyncKey_QHA18_VipPairV2(t *testing.T) {
-	b, err := os.ReadFile("../../examples/vip-ha/node-a.yml")
+	b, err := testutil.ReadExample("../../examples/vip-ha/node-a.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestSyncKey_QHA18_VipPairV2(t *testing.T) {
 
 // R-VAL-441 (Q-HA-27, option B): every schema 2 HA pair names ha.sync_key_file; a VIP pair without it is refused, there is no default path.
 func TestSyncKey_RVAL441_RequiredInEverySchema2Pair(t *testing.T) {
-	b, err := os.ReadFile("../../examples/vip-ha/node-a.yml")
+	b, err := testutil.ReadExample("../../examples/vip-ha/node-a.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

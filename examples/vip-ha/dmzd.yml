@@ -1,0 +1,10 @@
+# vip-ha: shared policy, the same file on both nodes (and with or without the HE tunnel).
+# Install as /etc/dmz/dmzd.yml: the policy, the DHCP pools and the reservations that do not change from node to node. Edit it, then: dmzctl validate && dmzctl apply
+schema_version: 2
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+zones:
+  lan0:
+    dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
