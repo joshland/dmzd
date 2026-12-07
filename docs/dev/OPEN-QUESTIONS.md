@@ -15,6 +15,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
 | [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
 | [Q-HA-48](../decision/Q-HA-48.md) | open (built provisionally) | split-ha, the initial LAN-side mode: a VIP slice per node, DHCP hands out the slice's VIP as gateway | confirm or change the recommended answers to SPLIT-HA.md section 7 |
+| [Q-VPN-4](../decision/Q-VPN-4.md) | open | IPsec stage 1: namespace default, transit pool, outbound policy key, if_id, missing secrets | Recommended a1, b1, c1, d, e1; built provisionally |
 
 ## Work lists that are not decisions
 
