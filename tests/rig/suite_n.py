@@ -1003,6 +1003,70 @@ def blackhole_last(rules, t2001):
     return rule and route
 
 
+def ping_received(text):
+    """(sent, received) from the summary line of ping."""
+    m = re.search(r"(\d+) packets transmitted, (\d+) (?:packets )?received", text or "")
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+def natted_own_entries(conntrack_text, own):
+    """report-111: entries of `conntrack -L -o extended` whose original source is the node's own LAN address and whose reply is addressed to another address
+    (an entry with NAT). On a standby such an entry is the active node's translation of this node's own traffic, held in its kernel table by the sync (no external
+    cache, Q-HA-47 1B); it rewrites the node's next packet of the flow to the shared WAN address, which the active node drops. The node must hold none."""
+    bad = []
+    for ln in (conntrack_text or "").splitlines():
+        src = re.findall(r"\bsrc=(\S+)", ln)
+        dst = re.findall(r"\bdst=(\S+)", ln)
+        if len(src) >= 2 and len(dst) >= 2 and src[0] == own and dst[1] != own:
+            bad.append(ln.strip())
+    return bad
+
+
+def wire_sources(tcpdump_text):
+    """The source addresses of the IP lines of a `tcpdump -n` capture."""
+    return sorted(set(re.findall(r"\bIP (\d+\.\d+\.\d+\.\d+)(?:\.\d+)? >", tcpdump_text or "")))
+
+
+def n10_internet(ctx):
+    """N10.standby-internet (R-SW-35, R-SW-48, Q-HA-4, Q-HA-44, R-HA-12, report-111): the BACKUP's own packets reach the internet through the active node, every
+    one of a flow, not only the first. A ping keeps one id for all its packets (the flow); the replicated NAT entry of the first packet must not rewrite the
+    second. The rig's main table holds the rig's own management default, which every packet consults first, so the probe is bound to the node's LAN address and a
+    temporary rule `from <lan address> lookup 2000` (test only) sends it the way a field standby's own traffic goes."""
+    t = ctx.t
+    own = REAL[ctx.node]
+    target = W.TARGET
+    L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null")
+    rc, out = L.sh(f"ip rule add from {own} lookup 2000 pref 100")
+    if rc != 0:
+        t.rec("N10.standby-internet", "FAIL", f"could not add the probe rule: {out.strip()[:120]}")
+        return
+    try:
+        rc, route = L.sh(f"ip -4 route get {target} from {own}")
+        t.rec("N10.standby-internet-route", "PASS" if f"via {LAN} " in route + " " else "FAIL", f"{ctx.node} (BACKUP): a packet from {own} to {target} goes via {LAN}: {route.strip()[:120]!r}")
+        L.sh(f"timeout 12 tcpdump -n -i {LAN_IF} -Q out icmp and host {target} -w /tmp/n10-internet.pcap >/dev/null 2>&1 &")
+        time.sleep(1)
+        rc, ping = L.sh(f"ping -I {own} -c 8 -i 0.5 -W 2 {target}", timeout=60)
+        sent, got = ping_received(ping)
+        t.rec("N10.standby-internet-ping", "PASS" if sent and got == sent else "FAIL",
+              f"report-111: {got} of {sent} echo requests of one ping (one flow) from {own} to {target} through the active node were answered")
+        _, ct = L.sh("conntrack -L -o extended 2>/dev/null")
+        bad = natted_own_entries(ct, own)
+        t.rec("N10.standby-no-natted-own-entry", "PASS" if not bad else "FAIL",
+              f"report-111, R-HA-12: the standby's kernel table holds no entry of {own}'s own traffic with NAT (the active node does not send it): {bad[:2]}")
+        time.sleep(2)
+        _, cap = L.sh("tcpdump -n -r /tmp/n10-internet.pcap 2>/dev/null; rm -f /tmp/n10-internet.pcap")
+        srcs = wire_sources(cap)
+        t.rec("N10.standby-internet-source", "PASS" if srcs == [own] else "FAIL",
+              f"report-111: on {LAN_IF} the standby's packets to {target} leave with source {own} only (not the shared WAN address): {srcs}")
+        ok = 0
+        for _ in range(3):
+            rc, _out = L.sh(f"curl -s -m 4 --interface {own} -o /dev/null http://{target}:8081/")
+            ok += rc == 0
+        t.rec("N10.standby-internet-tcp", "PASS" if ok == 3 else "FAIL", f"report-111: {ok} of 3 TCP requests from {own} to {target}:8081 through the active node succeeded")
+    finally:
+        L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null; pkill -f n10-internet.pcap 2>/dev/null; rm -f /tmp/n10-internet.pcap")
+
+
 def n10(ctx):
     t = ctx.t
     if not SA:
@@ -1035,6 +1099,7 @@ def n10(ctx):
             t.rec("N10.standby-own-traffic", "PASS" if rc == 0 and f"via {LAN} " in own + " " else "FAIL", f"R-SW-35: the node's own packet to 1.1.1.1 goes via {LAN}: {own.splitlines()[:1]}")
             rc, fwd = L.sh(f"ip -4 route get 1.1.1.1 from {src} iif {lan_if}")
             t.rec("N10.transit-blackholed", "PASS" if blackholed(rc, fwd) else "FAIL", f"R-SW-48, Q-HA-44: a packet from {src} to 1.1.1.1 arriving on {lan_if} has no route out of a node without a WAN (silent drop): rc={rc} {fwd.strip()[:120]!r}")
+        n10_internet(ctx)
         rc, ctl = L.sh(f"ip -4 route get {LAN} from {src} iif {lan_if}")
         t.rec("N10.transit-control", "PASS" if rc == 0 else "FAIL", f"R-SW-48: the control, a packet from {src} to a LAN address, still routes (the blackhole is a default only): rc={rc} {ctl.strip()[:120]!r}")
     elif st == "MASTER":

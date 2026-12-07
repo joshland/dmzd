@@ -783,6 +783,22 @@ class PhaseN(unittest.TestCase):
         self.assertFalse(suite_n.standby_route("default via 192.168.17.10 dev ens19\n", "192.168.17.1")[0])  # another address that merely starts like the VIP
         self.assertIn("n10", [b.name for b in suite_n.blocks(True)])
 
+    def test_standby_internet_judges_report111(self):
+        import suite_n
+        own = "192.168.17.3"
+        leaked = ("icmp     1 29 src=192.168.17.3 dst=203.0.113.10 type=8 code=0 id=7 src=203.0.113.10 dst=100.64.77.10 type=0 code=0 id=7 mark=0 use=1\n")
+        plain = ("icmp     1 29 src=192.168.17.3 dst=203.0.113.10 type=8 code=0 id=7 src=203.0.113.10 dst=192.168.17.3 type=0 code=0 id=7 mark=0 use=1\n")
+        other = ("tcp      6 99 ESTABLISHED src=192.168.17.50 dst=203.0.113.10 sport=1 dport=2 src=203.0.113.10 dst=100.64.77.10 sport=2 dport=1 [ASSURED]\n")
+        self.assertEqual(len(suite_n.natted_own_entries(leaked, own)), 1)   # the entry that rewrites the standby's next packet
+        self.assertEqual(suite_n.natted_own_entries(plain, own), [])        # its own traffic without NAT is no fault
+        self.assertEqual(suite_n.natted_own_entries(other, own), [])        # a client's NATed flow, replicated from the active node, is the normal content
+        self.assertEqual(suite_n.ping_received("8 packets transmitted, 8 received, 0% packet loss, time 3500ms\n"), (8, 8))
+        self.assertEqual(suite_n.ping_received("2 packets transmitted, 0 received, 100% packet loss, time 1036ms\n"), (2, 0))
+        self.assertEqual(suite_n.ping_received(""), (0, 0))
+        field = "10:24:48.45 IP 50.39.184.114 > 4.2.2.2: ICMP echo request, id 21489, seq 26, length 64\n"
+        self.assertEqual(suite_n.wire_sources(field), ["50.39.184.114"])   # the field capture of dmzd-1: not the node's own address
+        self.assertEqual(suite_n.wire_sources(field.replace("50.39.184.114", own)), [own])
+
     def test_standby_route_is_never_in_main_QHA44(self):
         import suite_n
         # the standby route moved out of the main table (it forwarded a client's packets between the nodes, Q-HA-44): any default via the VIP there is a failure

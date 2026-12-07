@@ -96,3 +96,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-96](report-96.md) | A shared-WAN failover takes 1.3 to 2.5 s of which more than half is dhcpcd's start-up, and the new active node drops replies of flows it just committed | open |
 | [report-97](report-97.md) | A data race between the guard's reload (SIGHUP) and its tick on the WAN device name | fixed in 2.1.2 |
 | [report-98](report-98.md) | Egress pinned to the VIP: during a hard failover the peer sees the node's own address as the source | open |
+| [report-111](report-111.md) | The standby of a shared-WAN pair cannot reach the internet: the sync puts the active node's NAT entry of the standby's own traffic into the standby's kernel table | fixed in 2.1.55 (rig proof pending: N10.standby-internet) |

@@ -45,3 +45,23 @@ func TestNotify_RHA48_HealHasItsMark(t *testing.T) {
 		}
 	}
 }
+
+// TestConntrackd_RHA12_PeerOwnLanAddressIgnored: with no external cache (Q-HA-47 1B) the standby's conntrackd writes the active node's entries into the standby's
+// own kernel table. The standby's own traffic through the active node (R-SW-35) is such an entry, with its NAT, and a table entry rewrites the next packet of the same
+// flow where it leaves the standby: the ping and every TCP retry left the standby's LAN port with the shared WAN address as source, and the active node dropped it
+// (field unit dmzd-1 on 2.1.48; report-111). The active node therefore never sends an entry whose address is the peer's own LAN address (ha.peer_lan), beside its own.
+func TestConntrackd_RHA12_PeerOwnLanAddressIgnored(t *testing.T) {
+	for _, tc := range []struct{ ex, own, peer string }{
+		{"gateway-ha-shared-wan", "10.20.0.2", "10.20.0.3"},
+		{"gateway-ha-shared-wan-secondary", "10.20.0.3", "10.20.0.2"},
+		{"gateway-ha-shared-wan-lab", "10.20.0.2", "10.20.0.3"},
+	} {
+		conf := ctConfText(renderExampleModel(t, tc.ex))
+		ign := conf[strings.Index(conf, "Address Ignore"):]
+		for _, a := range []string{tc.own, tc.peer} {
+			if !strings.Contains(ign, "IPv4_address "+a+"\n") {
+				t.Errorf("%s: Address Ignore lacks %s (own %s, peer %s):\n%s", tc.ex, a, tc.own, tc.peer, ign)
+			}
+		}
+	}
+}

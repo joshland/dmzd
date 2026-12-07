@@ -131,14 +131,14 @@ every apply with the state in `/run/dmz/ha.state` (when the file is non-empty), 
 
 ## 10.5 conntrackd
 
-**R-HA-12** (built; TestHA_RHA12_Conntrackd, TestConntrackd_RHA12_NoExternalCache; [Q-HA-47](../decision/Q-HA-47.md) 1B; goldens `*/etc__conntrackd__conntrackd.conf`; rig B.L.conntrackd, B.L.conntrackd-sync, B.L.session)
+**R-HA-12** (built; TestHA_RHA12_Conntrackd, TestConntrackd_RHA12_NoExternalCache, TestConntrackd_RHA12_PeerOwnLanAddressIgnored; [Q-HA-47](../decision/Q-HA-47.md) 1B; goldens `*/etc__conntrackd__conntrackd.conf`; rig B.L.conntrackd, B.L.conntrackd-sync, B.L.session)
 `/etc/conntrackd/conntrackd.conf` is the golden byte for byte (FTFW over UDP, conntrack-tools' `doc/sync/ftfw/conntrackd.conf`). Its variable parts:
 - `Sync { Mode FTFW { DisableExternalCache on } UDP { IPv4_address <this node's HA address>; IPv4_Destination_Address <ha.peer>; Port 3780; Interface <ha link name>; SndSocketBuffer 1249280;
   RcvSocketBuffer 1249280; Checksum on } }`;
 - `General` fixed values (Nice -1, HashSize 32768, HashLimit 131072, LogFile off, Syslog on, LockFile `/var/lock/conntrack.lock`, UNIX socket `/var/run/conntrackd.ctl` backlog
   20, NetlinkBufferSize 2097152, NetlinkBufferSizeMaxGrowth 8388608);
 - `Filter From Userspace`: `Protocol Accept` TCP, UDP, ICMP, plus `IPv6-ICMP` when IPv6 is on; `Address Ignore`: the addresses the box owns, so its own traffic is not
-  replicated: `IPv4_address` for 127.0.0.1, this node's HA address, the peer, the first LAN's address, `vip.lan`, the WAN address (when static), `vip.wan`, every LAN and WAN
+  replicated: `IPv4_address` for 127.0.0.1, this node's HA address, the peer, the first LAN's address, **the peer's own LAN address** (`ha.peer_lan`, when the document gives one: its own traffic through this node, R-SW-35, is an entry the peer's kernel must never hold, because with no external cache it would translate the peer's next packet to the shared WAN address; report-111, `TestConntrackd_RHA12_PeerOwnLanAddressIgnored`), `vip.lan`, the WAN address (when static), `vip.wan`, every LAN and WAN
   secondary address, every `vip.secondary`, without duplicates and **sorted as strings** (byte order, not numeric); then `IPv6_address` for every LAN's IPv6 address and IPv6
   VIP and the 6in4 tunnel's client address, sorted as strings.
 

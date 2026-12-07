@@ -80,6 +80,13 @@ func ctConfText(m *model.Model) string {
 	set[ha.Peer.String()] = true
 	set[m.Lan0().Addr.Addr.String()] = true
 	set[ha.VipLan.Addr.String()] = true
+	// The peer's own LAN address too (R-HA-12, report-111): its traffic through this node (R-SW-35) is an entry the peer's kernel must never hold, because with no
+	// external cache (Q-HA-47 1B) it is written into the table at once and rewrites the peer's own next packet to the shared WAN address.
+	if peer := ha.PeerLanAddr; peer.IsValid() {
+		set[peer.String()] = true
+	} else if ha.Shared != nil && ha.Shared.PeerLan.IsValid() {
+		set[ha.Shared.PeerLan.String()] = true
+	}
 	if m.Wan.Addr != nil {
 		set[m.Wan.Addr.Addr.String()] = true
 	}
