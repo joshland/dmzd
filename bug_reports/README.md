@@ -98,4 +98,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-98](report-98.md) | Egress pinned to the VIP: during a hard failover the peer sees the node's own address as the source | open |
 | [report-111](report-111.md) | The standby of a shared-WAN pair cannot reach the internet: the sync puts the active node's NAT entry of the standby's own traffic into the standby's kernel table | fixed in 2.1.55 (rig proof pending: N10.standby-internet) |
 | [report-112](report-112.md) | The replies to a shared-WAN standby's own traffic are dropped on the standby (antispoof, and the reverse-path check where no routing daemon runs) | fixed in 2.1.56 (rig proof pending: N10.standby-internet) |
-| [report-113](report-113.md) | A static route to 10.0.0.0/8 is refused when the LAN is inside it | fixed in 2.1.57 (Q-RT-2; field proof pending) |
+| [report-113](report-113.md) | A static route to 10.0.0.0/8 is refused when the LAN is inside it | fixed in 2.1.57 (Q-RT-2; field proof: confirmed by the owner 2026-12-07) |

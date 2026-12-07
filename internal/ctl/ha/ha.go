@@ -201,6 +201,7 @@ func status(c *cli.Ctx, m *model.Model) error {
 	}
 	c.Printf("role         %s\n", m.Ha.Role)
 	c.Printf("state        %s%s\n", state, note)
+	printSince(c) // R-HA-51: since when, and how long the last takeover took
 	if maintenanceOn(c) {
 		c.Println("maintenance  ON (this node is demoted; `dmzctl ha maintenance off` to clear)")
 	} else {

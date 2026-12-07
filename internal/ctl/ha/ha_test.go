@@ -111,6 +111,7 @@ func TestStatus_RCLI26(t *testing.T) {
 	e.write("run/dmz/ha.state", "MASTER\n")
 	want := "role         primary\n" +
 		"state        MASTER\n" +
+		"since        no role change recorded since boot\n" +
 		"maintenance  off\n" +
 		"keepalived   active\n" +
 		"peer         192.168.255.2 reachable on ha0\n" +
@@ -665,5 +666,24 @@ func TestStatus_RHA27_NotPaired(t *testing.T) {
 	e.write("run/dmz/ha.state", "MASTER\n")
 	if e.ctl("status"); !strings.Contains(e.out.String(), "pairing      not paired: Kea HA and state sync are on the HA address\n") {
 		t.Errorf("no not-paired line:\n%s", e.out)
+	}
+}
+
+// TestStatus_RHA51_SinceLines: with a role history and a steps line in the journal, `ha status` says since when the node has its state and how long the takeover took.
+func TestStatus_RHA51_SinceLines(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.write("run/dmz/ha.state", "MASTER\n")
+	e.write("run/dmz/ha.history", `{"ts":1700000000,"src":"ha","ev":"role","from":"none","to":"BACKUP","cause":"vrrp"}`+"\n"+
+		`{"ts":1700003000,"src":"ha","ev":"role","from":"BACKUP","to":"MASTER","cause":"vrrp"}`+"\n")
+	e.run.On(`^journalctl -t dmz-ha `, apply.Result{Stdout: "1700003002.4 h dmz-ha[2]: notify MASTER steps (ms after start, uptime 9.1): start=+0 wan=+800 done=+812\n"})
+	if rc := e.ctl("status"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	out := e.out.String()
+	for _, w := range []string{"since        ", "failover: BACKUP -> MASTER", "takeover     this node became MASTER at ", "its steps took 812 ms (VRRP MASTER to done)"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("want %q in:\n%s", w, out)
+		}
 	}
 }
