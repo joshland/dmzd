@@ -1,0 +1,52 @@
+---
+id: Q-RTG-7
+title: "How does an admin filter BGP without writing filters? (loop protection defaults and the allow/deny scheme)"
+status: open
+raised: 2026-12-06
+decided:
+decider: owner
+blocks: [R-BGP-15, R-RTG-15, R-RTG-16]
+spec: [docs/spec/bird.md, docs/spec/routing.md]
+related: [Q-RTG-1, Q-RTG-2, Q-VPN-1]
+superseded_by:
+kind:
+---
+
+# Q-RTG-7: How does an admin filter BGP without writing filters? (loop protection defaults and the allow/deny scheme)
+
+Decision: Not decided.
+
+## Question
+
+Owner, 2026-12-06: "Do what you can about loop protection with bgp. See if you can find a scheme for allowing the admin to apply bgp filters without insane configuration requirements."
+The design is in [../dev/design/bgp-filters.md](../dev/design/bgp-filters.md). Two things are asked: (1) which loop-protection defaults every BGP session gets (built provisionally,
+R-BGP-11 to R-BGP-14, R-RTG-12 to R-RTG-14); (2) the admin vocabulary above those defaults (planned, R-BGP-15, R-RTG-15, R-RTG-16).
+
+## Context
+
+Before this work a `routing.bgp` neighbor with no `import:` ran `import all` (a peer could announce 0/0, martians, or this box's own LAN and be believed), no session had a prefix
+limit, and an `export:` filter whose default was `accept` re-exported BGP-learned routes to the next neighbor. A VPN site peer (R-BGP-3) already imported only its
+`remote_prefixes`, but a broad remote prefix (10.0.0.0/8) let it announce this box's own LAN back (the colo-wg case of NEXT-RELEASE "Future development").
+Writing a BIRD filter per neighbor is exactly the "insane configuration" the owner wants to avoid.
+
+## Options
+
+- A: guards only, no new vocabulary. The admin who wants more writes `routing.filters` (today's language). Cheapest; the admin still writes filters for the common case "this peer may only announce 10.20.0.0/16".
+- B: the agreed `remote_networks: {allow, deny, learn: bgp}` of a zone is the trust bound; per neighbor a small vocabulary: `accept:` / `announce:` (a prefix list, a named `prefix_sets:` entry, or `any` / `none` / `connected` / `static`), `max_prefixes`, `allow_default`;
+  deny beats allow, a neighbor can only narrow what the zone allows, implicit denies are the box's own networks; validate and plan print the effective accepted and announced sets per neighbor. `routing.filters` stays for the rare case and is applied after the guards. (recommended)
+- C: a route-map style policy language (match/set/continue per neighbor). Most powerful; the configuration the owner does not want.
+
+## Recommendation
+
+B. The zero-config result is safe (guards, limit, no re-export, nothing announced); the common case is one line (`accept: [10.20.0.0/16]`); the owner's own trust bound is the single source for who may be believed.
+Sub-question for the owner: a neighbor with no `accept:` and no zone `remote_networks` today imports everything the guards allow (permissive, provisional). The strict alternative imports **nothing** until a set is declared. Recommended: permissive with a
+validate warning ("neighbor X accepts any prefix"), strict once the zone has `remote_networks` (the owner already wrote a bound).
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] Owner: option, and the sub-question (permissive or strict zero-config).
+- [ ] Build R-BGP-15, R-RTG-15, R-RTG-16 (planned in the spec) when decided.
