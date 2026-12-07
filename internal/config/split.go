@@ -85,7 +85,7 @@ func Split(doc []byte) (node, shared []byte, err error) {
 	}
 	nd, nm := mk()
 	sd, sm := mk()
-	var zones *yaml.Node
+	var zones, timing *yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		k, v := root.Content[i], root.Content[i+1]
 		switch {
@@ -94,6 +94,8 @@ func Split(doc []byte) (node, shared []byte, err error) {
 			sm.Content = append(sm.Content, k, v)
 		case k.Value == "lan":
 			nm.Content = append(nm.Content, k, cutDhcp(v, &zones))
+		case k.Value == "ha":
+			nm.Content = append(nm.Content, k, cutHATiming(v, &timing))
 		case isNodeKey(k.Value):
 			nm.Content = append(nm.Content, k, v)
 		default:
@@ -102,6 +104,9 @@ func Split(doc []byte) (node, shared []byte, err error) {
 	}
 	if zones != nil { // R-CFG-62: every zone's dhcp, last in dmzd.yml
 		sm.Content = append(sm.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: ZonesKey}, zones)
+	}
+	if timing != nil { // R-CFG-63: the pair's HA timing values, after zones
+		sm.Content = append(sm.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: HATimingKey}, timing)
 	}
 	if node, err = encode(nd); err != nil {
 		return nil, nil, err
@@ -149,10 +154,18 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "schema_version"}, sv)
 	}
 	seen := map[string]string{}
+	folded := map[string]bool{}
 	add := func(r *yaml.Node, file string, wantNode bool) error {
 		for i := 0; i+1 < len(r.Content); i += 2 {
 			k, v := r.Content[i], r.Content[i+1]
-			if k.Value == "schema_version" || (!wantNode && k.Value == ZonesKey) {
+			if !wantNode && (k.Value == ZonesKey || k.Value == HATimingKey) {
+				if folded[k.Value] { // folded below from the first one: a second would be lost without a word
+					return fmt.Errorf("%s has the key %s twice", file, k.Value)
+				}
+				folded[k.Value] = true
+				continue
+			}
+			if k.Value == "schema_version" {
 				continue
 			}
 			if isNodeKey(k.Value) != wantNode {
@@ -163,6 +176,9 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 				return fmt.Errorf("%s has the key %s: it belongs in %s", file, k.Value, other)
 			}
 			if f, dup := seen[k.Value]; dup {
+				if f == file {
+					return fmt.Errorf("%s has the key %s twice", file, k.Value)
+				}
 				return fmt.Errorf("the key %s is in both %s and %s", k.Value, f, file)
 			}
 			seen[k.Value] = file
@@ -180,6 +196,11 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	tw, err := foldHATiming(out, keyValue(sr, HATimingKey))
+	if err != nil {
+		return nil, nil, err
+	}
+	warns = append(warns, tw...)
 	b, err := encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}})
 	return b, warns, err
 }
@@ -412,11 +433,27 @@ func WritePair(dir string, doc []byte, mode os.FileMode) (nodePath, mainPath str
 var SharedZoneKeys = []string{"dhcp", "domain", "dns", "to_local", "to_wan"}
 
 // withoutSharedZoneKeys is doc with the shared keys of each lan entry removed (a copy), to tell a change of the node's own keys from one of the shared ones.
+// The HA timing values (R-CFG-63: ha.damping, ha.takeback.delay and .period) are shared too and go the same way.
 func withoutSharedZoneKeys(doc any) any {
 	c := Clone(doc)
 	m, ok := c.(*Map)
 	if !ok {
 		return c
+	}
+	if ha, ok := m.Get("ha"); ok {
+		if hm, ok := ha.(*Map); ok {
+			hm.Delete("damping")
+			if tb, ok := hm.Get("takeback"); ok {
+				if tbm, ok := tb.(*Map); ok {
+					for _, k := range haTimingTakeback {
+						tbm.Delete(k)
+					}
+					if len(tbm.Keys()) == 0 {
+						hm.Delete("takeback")
+					}
+				}
+			}
+		}
 	}
 	lan, ok := m.Get("lan")
 	if !ok {

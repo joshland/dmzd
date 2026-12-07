@@ -50,5 +50,5 @@ goes in docs/snippets/. The Q-CFG-12 rules apply.
 
 ## Actions
 
-- [ ] When decided: R-CFG-58/R-CFG-62 and R-SW-21/R-SW-22, R-HA-25, the schema, the split and merge, the warning, a snippet with every timing key, the
-  goldens unchanged (the rendered output does not depend on which file holds a value).
+- [x] R-CFG-63: the split and merge, the warning (doctor `config.ha_timing`), the write without the node permission, the snippet `docs/snippets/ha-timing.yml` and its test, TWO-FILES.md; the goldens unchanged (2.1.46).
+- [ ] The pair sync carries `ha_timing` (an optional field, as the zones of Q-HA-11).

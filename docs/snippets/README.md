@@ -12,7 +12,11 @@ An index of small, working configuration examples: one shape, one file, each wit
 
 ## Snippets
 
-None yet. The first ones follow the open questions: a port entry bound to an address (Q-FW-17), a per-zone NAT policy (Q-FW-15), an IPsec tunnel (Q-VPN-3).
+| Snippet | File | What it shows |
+|---|---|---|
+| [ha-timing.yml](ha-timing.yml) | dmzd.yml part | The pair's HA timing values under `ha_timing:` (takeback delay and period, damping), every value the default (R-CFG-63, Q-CFG-15) |
+
+Next: a port entry bound to an address (Q-FW-17), a per-zone NAT policy (Q-FW-15), an IPsec tunnel (Q-VPN-3).
 
 ## Whole-document examples that exist today
 

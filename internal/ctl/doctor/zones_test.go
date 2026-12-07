@@ -41,3 +41,14 @@ func TestCheckZones_RCFG62_DhcpInBothFilesIsAWarning(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckZones_RCFG63_HATimingInBothFilesIsAWarning: an HA timing value in both node.yml and dmzd.yml's ha_timing is a warning on its own row.
+func TestCheckZones_RCFG63_HATimingInBothFilesIsAWarning(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "node.yml"), []byte("schema_version: 2\nha:\n  role: primary\n  takeback: {mode: delay, delay: 300}\n"), 0o640)
+	_ = os.WriteFile(filepath.Join(dir, "dmzd.yml"), []byte("schema_version: 2\nha_timing:\n  takeback: {delay: 120}\n"), 0o640)
+	got := checkZones(filepath.Join(dir, "dmzd.yml"))
+	if len(got) != 1 || got[0].Check != "config.ha_timing" || got[0].Level != Warn || !strings.Contains(got[0].Text, "ha.takeback.delay") {
+		t.Errorf("findings %+v", got)
+	}
+}

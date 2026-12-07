@@ -29,6 +29,12 @@ it to `dmzd.yml`. If both files have one, `dmzd.yml`'s is used and `dmzctl apply
 zone keys (`dns`, `domain`, `to_local`, `to_wan`, `ipv6.ra`) stay inside `lan` in `node.yml`; a change confined to them is written without `dmzctl edit node`.
 `dmzctl validate`, `plan`, `apply` and every other tool read the pair **merged**, as one document.
 
+**HA timing is in `dmzd.yml` too** (R-CFG-63, 2.1.46): `ha.damping` and `ha.takeback.delay` and `.period` belong under `ha_timing:` in `dmzd.yml`.
+dmzd writes none of them; the defaults hold until you set one, and [docs/snippets/ha-timing.yml](../snippets/ha-timing.yml) shows every one with its
+default. A copy still under `ha:` in `node.yml` is read as before; if both files have a value, `dmzd.yml`'s is used and the doctor warns
+(`config.ha_timing`); the next write moves it. The rest of `ha` (the role, the peer, the addresses, `takeback.mode` and `.max`) stays in `node.yml`.
+The pair sync does not carry `ha_timing` yet: set it on both nodes.
+
 ## Who writes them
 
 | Writer | File |

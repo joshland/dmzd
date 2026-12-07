@@ -288,8 +288,11 @@ func checkZones(cfgPath string) []Finding {
 	var out []Finding
 	for _, w := range warns {
 		check := "config.zones"
-		if config.IsLegacyWarning(w) { // Q-CFG-13: a leftover gateway.yml
+		switch {
+		case config.IsLegacyWarning(w): // Q-CFG-13: a leftover gateway.yml
 			check = "config.legacy"
+		case strings.Contains(w, "("+config.HATimingKey+")"): // R-CFG-63: an HA timing value in both files
+			check = "config.ha_timing"
 		}
 		out = append(out, Finding{Check: check, Level: Warn, Text: w})
 	}

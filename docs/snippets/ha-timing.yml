@@ -1,0 +1,14 @@
+# dmzd.yml part: the pair's HA timing values (R-CFG-63, Q-CFG-15). dmzd writes none: every value below is the default, shown to be changed.
+# Put the block in dmzd.yml (it is the same on both nodes); a copy under ha: in node.yml is still read, and dmzd.yml's wins with a warning.
+ha_timing:
+  takeback:
+    delay: 300            # seconds the primary waits, after its WAN is back, before it takes the role back (takeback mode delay; R-SW-21)
+    period: 3600          # seconds: at most takeback.max automatic takebacks in this period (R-SW-22)
+  damping:                # R-HA-25: how a flapping path is damped before the guard acts on it
+    pivot_min_interval: 5 # seconds between two WAN pivots of a shared-WAN pair (0 off)
+    ha_link:              # one block per class: heartbeat, ha_link, overlay, wan
+      penalty: 1000
+      suppress: 2000
+      reuse: 1000
+      half_life: 15       # seconds
+      hold_up: 5          # seconds a path must stay up before it counts as up
