@@ -76,6 +76,11 @@ V23 WITNESS-PLAN c2, b1, f1 (contract ha-lease 9): V13's shared-WAN pair with `h
    the WAN; the HA link and the LAN heartbeat are cut with both nodes reaching the witness: exactly one node keeps the WAN; a planned handover
    (`ha failover`) and a takeback work with the witness; the active guard stops (SIGTERM): the node is fenced, the lease released, the peer told, the standby takes
    over; the witness down and the active node dead: the standby stays dark until `dmzctl ha takeover --force`. Own hubs 12408 to 12410.
+S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw-b (WAN segment, LAN, a direct HA link) with `ha.mode: split` and two slices (a owned
+   by fw-a, b by fw-b), and two LAN clients with DHCP reservations, one per slice. Each node holds only its own slice's VIPs; each client gets its slice's VIP as
+   gateway and reaches the ISP from its slice's WAN VIP; one client keeps a TCP connection open to the ISP. keepalived is stopped on fw-a: its slice moves to fw-b,
+   the client keeps its gateway address, its connection (conntrackd's two-way sync, R-SPLIT-7) and its source address at the ISP (per-slice SNAT, R-SPLIT-6); fw-a
+   comes back and does not take the slice back (no preemption, R-SPLIT-5). Placement of the slices at start is an election of both nodes together (both keepalived restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -1362,6 +1367,199 @@ def v22():
     stop_("v22c", "v22b", "v22a", "v22i")
 
 
+S1_HUBS = (12420, 12421, 12422)   # the WAN segment, the LAN, the HA link: own hubs
+TCP_ECHO = """import socketserver
+class H(socketserver.StreamRequestHandler):
+    def handle(self):
+        for line in self.rfile:
+            self.wfile.write(line)
+            self.wfile.flush()
+            with open('/root/tcp-flow.log', 'a') as f:
+                f.write('%s:%s %s\\n' % (self.client_address[0], self.client_address[1], line.decode().strip()))
+socketserver.ThreadingTCPServer.allow_reuse_address = True
+socketserver.ThreadingTCPServer(('0.0.0.0', 9100), H).serve_forever()
+"""
+TCP_FLOW = """import socket, time
+s = socket.create_connection(('203.0.113.1', 9100), 5)
+s.settimeout(4)
+i = 0
+f = open('/root/flow.log', 'a', buffering=1)
+while True:
+    i += 1
+    try:
+        s.sendall(('%d\\n' % i).encode())
+        if not s.recv(64):
+            raise OSError('closed')
+        f.write('%d ok %s\\n' % (i, time.time()))
+    except OSError as e:
+        f.write('%d fail %s %s\\n' % (i, time.time(), e))
+        if 'timed out' not in str(e):
+            break
+    time.sleep(1)
+"""
+
+
+def split_cfg(node):
+    """S1: the split-ha document of one node: nodes 10.20.0.2 / .3, slices a (VIPs 10.20.0.11, WAN .3, owner fw-a) and b (10.20.0.12, WAN .5, owner fw-b)."""
+    me, peer = (1, 2) if node == "a" else (2, 1)
+    return f"""schema_version: 2
+hostname: fw-{node}
+wan:
+  match: {{mac: "52:54:00:aa:00:0{me}"}}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.{2 if me == 1 else 4}/29
+  gateway: 203.0.113.1
+  dns: [10.0.2.3]
+lan:
+  match: {{mac: "52:54:00:bb:00:0{me}"}}
+  name: lan0
+  address: 10.20.0.{me + 1}/24
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.149
+    reservations:
+      - {{hostname: ca, mac: "52:54:00:aa:00:04", ip: 10.20.0.150}}
+      - {{hostname: cb, mac: "52:54:00:aa:00:06", ip: 10.20.0.151}}
+  dns: {{enabled: true}}
+ha:
+  enabled: true
+  mode: split
+  role: {"primary" if node == "a" else "secondary"}
+  interface:
+    match: {{mac: "52:54:00:cc:00:0{me}"}}
+    name: ha0
+    address: 192.168.255.{me}/30
+  peer: 192.168.255.{peer}
+  vrid: 30
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
+  slices:
+    - name: a
+      owner: primary
+      lan: {{lan0: 10.20.0.11/24}}
+      wan: 203.0.113.3/29
+      ranges: {{lan0: 10.20.0.100 - 10.20.0.124}}
+      reservations: [10.20.0.150]
+    - name: b
+      owner: secondary
+      lan: {{lan0: 10.20.0.12/24}}
+      wan: 203.0.113.5/29
+      ranges: {{lan0: 10.20.0.125 - 10.20.0.149}}
+      reservations: [10.20.0.151]
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+"""
+
+
+def s1():
+    hubs = S1_HUBS
+    boot("s1i", idx=5, push=False, lans=(hubs[0],))
+    sh("s1i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+              "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+              "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > /etc/systemd/network/31-wan.network; "
+              "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+              "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade; "
+              "mkdir -p /srv && cd /srv && (nohup python3 -m http.server 9000 > /root/isp-http.log 2>&1 &)")
+    sh("s1i", "cat > /root/tcp-echo.py <<'X'\n" + TCP_ECHO + "X\n(nohup python3 /root/tcp-echo.py > /dev/null 2>&1 &)")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "s1" + n
+        boot(name, idx=idx, wan=False, lans=hubs)
+        sh(name, f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\nDNS=10.0.2.3\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + split_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        if not rec(f"S1.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:])):
+            stop_("s1b", "s1a", "s1i")
+            return
+    # fw-a was alone when it came up and took both slices; fw-b's return does not take its own back (no preemption, R-SPLIT-5). Placing the slices is an
+    # election of both nodes at once: both keepalived restart together and each wins its own slice by priority.
+    import threading
+    ts = [threading.Thread(target=sh, args=(n, "systemctl restart keepalived")) for n in ("s1a", "s1b")]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    time.sleep(15)
+
+    def addrs(n):
+        return " ".join(sh(n, "ip -br addr show wan0; ip -br addr show lan0")[1].split())
+
+    a, b = addrs("s1a"), addrs("s1b")
+    rec("S1.own-slices", "10.20.0.11/24" in a and "203.0.113.3/29" in a and "10.20.0.12/24" not in a and "203.0.113.5/29" not in a
+        and "10.20.0.12/24" in b and "203.0.113.5/29" in b and "10.20.0.11/24" not in b and "203.0.113.3/29" not in b,
+        f"each node holds only its own slice's VIPs; a: {a} b: {b}")
+    _, sa = sh("s1a", "dmzctl ha status 2>&1")
+    _, sb = sh("s1b", "dmzctl ha status 2>&1")
+    rec("S1.status-owners", "a        owner primary   carried here" in sa and "b        owner secondary carried by the peer" in sa
+        and "b        owner secondary carried here" in sb and "a        owner primary   carried by the peer" in sb, " ".join((sa + sb).split())[-400:])
+    # the clients: ca (reservation in slice a), cb (reservation in slice b)
+    for cn, idx, hub_idx in (("s1ca", 4, 0), ("s1cb", 6, 0)):
+        boot(cn, idx=idx, push=False, wan=False, lans=(hubs[1],))
+        sh(cn, "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd")
+    got = {}
+    for cn, ip, gw in (("s1ca", "10.20.0.150", "10.20.0.11"), ("s1cb", "10.20.0.151", "10.20.0.12")):
+        r = ""
+        for _ in range(40):
+            _, r = sh(cn, "ip -4 -br addr show eth0; ip route show default")
+            if ip in r and f"via {gw}" in r:
+                break
+            time.sleep(3)
+        got[cn] = r
+        rec(f"S1.{cn}-lease", ip in r and f"via {gw}" in r, f"the reserved lease {ip} with its slice's VIP {gw} as gateway: " + r.replace("\n", " | "))
+    sh("s1ca", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
+    sh("s1cb", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
+    _, log = sh("s1i", "cat /root/isp-http.log")
+    rec("S1.snat-per-slice", "203.0.113.3" in log and "203.0.113.5" in log, "the ISP sees ca from 203.0.113.3 and cb from 203.0.113.5 (R-SPLIT-6): " + " ".join(log.split())[-200:])
+    sh("s1ca", "cat > /root/tcp-flow.py <<'X'\n" + TCP_FLOW + "X\n(nohup python3 /root/tcp-flow.py > /dev/null 2>&1 &)")
+    time.sleep(6)
+    _, n0 = sh("s1ca", "grep -c ' ok ' /root/flow.log")
+    rec("S1.flow-before", int(n0.strip() or 0) >= 3, f"{n0.strip()} round trips of the open connection before the failover")
+
+    # the failover of slice a: keepalived stops on fw-a
+    sh("s1a", "systemctl stop keepalived")
+    moved = ""
+    for _ in range(20):
+        moved = addrs("s1b")
+        if "10.20.0.11/24" in moved and "203.0.113.3/29" in moved:
+            break
+        time.sleep(2)
+    rec("S1.slice-moved", "10.20.0.11/24" in moved and "203.0.113.3/29" in moved and "10.20.0.12/24" in moved and "203.0.113.5/29" in moved,
+        "fw-b carries both slices: " + moved)
+    _, sb = sh("s1b", "dmzctl ha status 2>&1")
+    rec("S1.status-after", "a        owner primary   carried here" in sb and "the peer's slice, carried here: failback is manual" in sb, " ".join(sb.split())[-300:])
+    time.sleep(10)
+    _, r = sh("s1ca", "ip route show default")
+    rec("S1.client-gateway-kept", "via 10.20.0.11" in r, "ca keeps the gateway address of its slice: " + r.strip())
+    rc, _ = sh("s1ca", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
+    rec("S1.client-internet", rc == 0, "ca reaches the ISP through fw-b")
+    _, log = sh("s1i", "tail -2 /root/isp-http.log")
+    rec("S1.snat-kept", "203.0.113.3" in log, "the ISP still sees ca from the slice's WAN VIP 203.0.113.3, now sent by fw-b: " + " ".join(log.split())[-120:])
+    _, fl = sh("s1ca", "tail -4 /root/flow.log")
+    _, n1 = sh("s1ca", "grep -c ' ok ' /root/flow.log")
+    alive = sh("s1ca", "pgrep -f '[t]cp-flow.py'")[0] == 0
+    rec("S1.connection-survives", alive and int(n1.strip() or 0) > int(n0.strip() or 0) + 5 and "fail" not in fl.split("\n")[-2],
+        f"the same TCP connection to the ISP is alive ({n0.strip()} -> {n1.strip()} round trips): " + " ".join(fl.split())[-160:])
+    _, fm = sh("s1i", "awk '{print $1}' /root/tcp-flow.log | sort -u")
+    rec("S1.one-source-port", len(fm.split()) == 1 and fm.split()[0].startswith("203.0.113.3:"), "the ISP saw one source, the slice's WAN VIP and one port: " + " ".join(fm.split()))
+
+    # fw-a comes back: no preemption
+    sh("s1a", "systemctl start keepalived")
+    time.sleep(20)
+    a, b = addrs("s1a"), addrs("s1b")
+    rec("S1.no-preempt", "10.20.0.11/24" in b and "10.20.0.11/24" not in a and "10.20.0.12/24" not in a, f"fw-a back, fw-b keeps both slices; a: {a} b: {b}")
+    _, sa = sh("s1a", "dmzctl ha status 2>&1")
+    rec("S1.status-owner-away", "this node's own slice, carried by the peer: failback is manual" in sa, " ".join(sa.split())[-300:])
+    sh("s1ca", "pkill -f '[t]cp-flow.py'")
+    stop_("s1cb", "s1ca", "s1b", "s1a", "s1i")
+
+
 def v16():
     """`dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is standalone again at once, the client works."""
     bed = ha_add_bed("v16")
@@ -1861,7 +2059,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

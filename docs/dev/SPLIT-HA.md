@@ -1,6 +1,6 @@
 # split-ha: two dedicated nodes, each carrying its own addresses, each able to carry both
 
-Architecture write-up. **Not built, not scheduled** (owner, 2026-12-03: "We don't want to implement this today, but I will eventually want to implement it"). Nothing in the spec or the code depends on it. It is written down now so that the decisions in flight (Q-HA-39, Q-FW-17, Q-FW-18, Q-CFG-11) do not close the door on it.
+Architecture write-up. **The initial LAN-side mode is built** ([spec/split-ha.md](../spec/split-ha.md), R-SPLIT-1 to R-SPLIT-8; [Q-HA-48](../decision/Q-HA-48.md), owner, 2026-12-06: "If you can, write the initial split-ha mode - in this mode, we have live vips on each node in a cluster, which fail over to each other. In our current working plan, we'll be working with nodes in a local lan and using DHCP to hand out default gateways associated with one of the VIPs."). It was "not built, not scheduled" on 2026-12-03 (owner: "We don't want to implement this today, but I will eventually want to implement it"). **What is built is only the LAN-side step**: keepalived with one instance per slice, Kea handing each client its slice's VIP, per-slice source NAT and two-way conntrack sync. **Sections 3 to 5 below (the guard as elector, the WAN side with a per-slice virtual MAC, steering beyond DHCP) are still design**, and the answers to section 7 are the provisional recommendations of Q-HA-48 (section 7 says which).
 
 Source: the owner's description of 2026-12-03, quoted where it matters. Filed under future work ([FUTURE-PLANS.md](FUTURE-PLANS.md) section 2): the owner will bring the configuration directories of the manual implementation as evidence; until then this is design from the description alone.
 
@@ -91,7 +91,9 @@ The honest answer: for "these hosts through this node" the mechanism is the clie
 
 **The endpoint.** A per-node management and services address outside routing ([Q-NET-9](../decision/Q-NET-9.md), the owner's idea of 2026-12-03) is the natural way to reach and monitor each node as itself while the VIPs move: Prometheus scrapes it, the peer and the admin reach it when a slice has moved, and it can carry an extra heartbeat path independent of the data plane.
 
-## 7. Questions for the owner (when the work is wanted)
+## 7. Questions for the owner (answered provisionally by Q-HA-48, 2026-12-06; built so, to be confirmed)
+
+Recommended answers, built: **1** a slice is one VIP per LAN zone plus an optional WAN VIP, owned by one node (two nodes, two or more slices); **2** failback is manual by default (`ha.preempt: false`), automatic after a 300 s hold-down with `ha.preempt: true`; **3** gratuitous ARP only; **4** unchanged (each node keeps its own address per interface); **5** its own mode, `ha.mode: split`, refused beside the shared WAN; **6** the proof is the local bed (`tests/vm/flow.py S1`), then rig-1 with a second client. Clients are assigned by pool range, by reservation, or both (R-SPLIT-3). The elector is keepalived, one VRRP instance per slice (Q-HA-39 "A now"; the guard electing, B, is still the direction). The questions as first asked:
 
 1. Is a slice exactly {one WAN VIP, the LAN VIPs}, or can a node serve several slices (three or more nodes, later)?
 2. Failback: manual by default, or automatic after a hold-down?
@@ -102,4 +104,4 @@ The honest answer: for "these hosts through this node" the mechanism is the clie
 
 ## 8. A first step that is safe to take now
 
-None in the code. Two things to keep true while the other work goes ahead: the guard's decisions stay free of an "only one active" assumption where it is cheap (state per address group rather than per node), and no new requirement says "the standby carries no traffic".
+Superseded: the first step was taken, on the LAN side (R-SPLIT). What follows is the 2026-12-03 caution, which still holds for the WAN side. None in the code then. Two things to keep true while the other work goes ahead: the guard's decisions stay free of an "only one active" assumption where it is cheap (state per address group rather than per node), and no new requirement says "the standby carries no traffic".

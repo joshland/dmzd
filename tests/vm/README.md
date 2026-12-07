@@ -10,7 +10,7 @@ gone, and every run starts from a fresh overlay.
 | `setup.sh` | once per machine: qemu unpacked from the Arch packages into `~/.local/qemu`, the Arch cloud image (SHA256 checked), and `base.qcow2` built from it with `dmzd-all` from the dmzd-testing registry (the runbook's step 1) |
 | `setup-fedora.sh` | optional, after `setup.sh`: the newest Fedora Cloud Base image (SHA256 checked) as `base-fedora.qcow2`, guest agent and ssh installed, SELinux off as on the rig-fedora nodes; used with `vm.py start NAME --base ~/.local/dmzvm/base-fedora.qcow2` or `DMZVM_BASE=base-fedora.qcow2` (the V1 to V22 scenarios are Arch scenarios). The rehearsal of the NetworkManager to networkd move is in [FEDORA-PLAN.md](../../docs/dev/FEDORA-PLAN.md) section 9 |
 | `vm.py` | start, stop, run a command in a guest (`vm.py sh NAME 'SCRIPT'`), copy a file in |
-| `flow.py` | the scenarios V1 to V22 with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
+| `flow.py` | the scenarios V1 to V24 and S1 (split-ha, R-SPLIT) with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
 
     tests/vm/setup.sh                 # about 5 minutes the first time
     python3 tests/vm/flow.py          # V1 to V22, about 3 hours

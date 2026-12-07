@@ -17,7 +17,8 @@ Plain files in `/run/dmz`, root-owned; a reader needs only read access. The noti
 
 ## 3. Messages
 
-- `ha.state`: one line, `MASTER`, `BACKUP`, `FAULT` or `STOP`, then a newline.
+- `ha.state`: one line, `MASTER`, `BACKUP`, `FAULT` or `STOP`, then a newline. In split-ha ([split-ha.md](../spec/split-ha.md) R-SPLIT-4) it is the **aggregate** over the node's slices: `MASTER` while the node carries any slice, `FAULT` when it carries none and a slice is in `FAULT`, else `BACKUP`; every reader above keeps its meaning.
+- `ha.slice.<name>` (split-ha only): one line, the state of that slice's VRRP instance on this node (`MASTER`, `BACKUP`, `FAULT` or `STOP`). Written by the notify script (`notify.sh <slice> <STATE>`) with the same temp-file-and-rename, read by `dmzctl ha status`. The role history (`ha.history`) has a `slice` field on every line of a split-ha node.
 - `ha.maint`: one integer. `0` is normal; any other integer is maintenance (keepalived's weight applies: -80 with static VIPs, 0 with a shared WAN, where the hold file does the work).
 - The notify script's order (R-HA-9): write the state file (atomically), log it (`logger -t dmz-ha "VRRP state: <STATE>"`), the shared-WAN pivot, conntrackd, `ipv6.sh`, `bird-gate.sh`, `exit 0`.
 

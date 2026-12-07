@@ -22,6 +22,7 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 | DNSN (lease names for dnsdist) | [dns-names.md](dns-names.md) | [lease-event](../contracts/lease-event.md), [names-socket](../contracts/names-socket.md), [dnsdist-console](../contracts/dnsdist-console.md), [dns-events-api](../contracts/dns-events-api.md) |
 | HA (static-VIP high availability) | [ha.md](ha.md) | [ha-state](../contracts/ha-state.md), [peer-sync](../contracts/peer-sync.md) |
 | ELECT (keepalive-dmzd: the native HA elector that replaces keepalived for a dmzd-only pair; planned) | [ha-elector.md](ha-elector.md) | [ha-lease](../contracts/ha-lease.md), [ha-guard](../contracts/ha-guard.md), [ha-state](../contracts/ha-state.md) |
+| SPLIT (split-ha: a live VIP slice on each node, DHCP hands each client its slice's VIP as gateway; the initial LAN-side mode) | [split-ha.md](split-ha.md) | [ha-state](../contracts/ha-state.md) |
 | SW (HA with a shared WAN port: config, guard, pivots, takeback) | [shared-wan.md](shared-wan.md) | [ha-guard](../contracts/ha-guard.md), [ha-state](../contracts/ha-state.md) |
 | SW (the single-ip lease, the witness, the link-local transport and pairing) | [shared-wan-lease.md](shared-wan-lease.md) | [ha-lease](../contracts/ha-lease.md), [ha-guard](../contracts/ha-guard.md) |
 | DHCP (Kea DHCPv4 per LAN zone) | [dhcp.md](dhcp.md) | [lease-event](../contracts/lease-event.md) (schema 2 lease names) |
