@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-8
 title: "May the provisioning webbs token write secrets on the device (PUT /v1/secrets), so the page takes them as Q-WEB-12 says?"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-06
 decider: owner
 blocks: [R-WEB-71]
 spec: [docs/spec/security.md R-SEC-48, docs/spec/webbs.md R-WEB-71, docs/spec/api.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-SEC-8: May the provisioning webbs token write secrets on the device?
 
-Decision: Not decided.
+Decision: A: the provisioning token may write a referenced secret, on the provisioning listener only, while the window is open.
 
 ## Question
 
@@ -39,7 +39,11 @@ A: it gives the device flow Q-WEB-12 asked for, with the narrowest widening (one
 
 ## Decision
 
-Not decided.
+Owner (2026-12-06), verbatim: "q-web-12: option a"
+
+Given as Q-WEB-12, which had no open options; read as this record (the secret write Q-WEB-12 point 2 needs), the only open question with option A
+tied to Q-WEB-12. Option A: on the provisioning listener only, while the window is open, the webbs token may `PUT /v1/secrets/{key}` for a key the
+configuration references; nothing else of admin.
 
 ## Actions
 

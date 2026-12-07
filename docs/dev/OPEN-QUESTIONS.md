@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | 2026-12-06 | [Q-HA-47](../decision/Q-HA-47.md) | Failover time: commit the conntrack entries on a VIP pair, or keep none to commit; promote at once when the guard knows the peer is dead | 1A/1B/1C and 2A/2B/2C; recommended 1B and 2B, bed then rig first |
-| 2026-12-06 | [Q-SEC-8](../decision/Q-SEC-8.md) | May the provisioning webbs token write secrets on the device, so the page takes them (Q-WEB-12)? | A (that one path, on the provisioning listener, for referenced keys) / B (console, as now) / C (an admin token); recommended A |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-06 | [Q-SEC-8](../decision/Q-SEC-8.md) | May the provisioning webbs token write secrets on the device? | A: only `PUT /v1/secrets/{key}` for referenced keys, on the provisioning listener, while the window is open |
 | 2026-12-06 | [Q-HA-46](../decision/Q-HA-46.md) | An apply on the active shared-WAN node interrupts the WAN: may the guard give the role away for it? (report-104) | A: no link yield while the apply lock is held, nor for 13 s after |
 | 2026-12-06 | [Q-CFG-14](../decision/Q-CFG-14.md) | May `dmzctl addr` change node.yml on a box with the two files? | A: `addr add|rm` write node.yml; through the daemon at the confirm, only for root on the box |
 | 2026-12-05 | [Q-CFG-13](../decision/Q-CFG-13.md) | A `gateway.yml` beside `node.yml` is ignored without a word (report-101) | C: refuse while it is newer than `node.yml`, warn while it is older |
