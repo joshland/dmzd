@@ -56,6 +56,7 @@ const (
 
 	dmzctlPath     = "/usr/bin/dmzctl"
 	passwdPath     = "/etc/passwd"
+	groupPath      = "/etc/group"
 	configPath     = "/etc/dmz/gateway.yml"
 	nodeConfigPath = "/etc/dmz/node.yml"
 	shellsPath     = "/etc/shells"
@@ -68,6 +69,22 @@ var geteuid = os.Geteuid
 // AccountExists reports whether name has a line in /etc/passwd below root (R-DOC-7).
 func AccountExists(root, name string) bool {
 	f, err := os.Open(rp(root, passwdPath))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		if n, _, _ := strings.Cut(sc.Text(), ":"); n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// GroupExists reports a group of that name in the box's /etc/group (below root in tests).
+func GroupExists(root, name string) bool {
+	f, err := os.Open(rp(root, groupPath))
 	if err != nil {
 		return false
 	}
@@ -259,7 +276,12 @@ func ScheduleRemoval(c *cli.Ctx, delay time.Duration) {
 	}
 }
 
+// userAdd runs useradd; the last argument is the user. A group of the user's name left without its user (an earlier account removed while the
+// group stayed, rig 1b run 1358) makes a plain useradd refuse ("group installer exists"), so the account joins that group as its primary one (R-SEC-44).
 func userAdd(c *cli.Ctx, args ...string) error {
+	if n := len(args); n > 0 && GroupExists(c.Root(), args[n-1]) {
+		args = append(append(append([]string{}, args[:n-1]...), "-g", args[n-1]), args[n-1])
+	}
 	r := c.ExecRaw(cmdTimeout, cmd(append([]string{"useradd"}, args...)...))
 	if r.Err != nil {
 		return cli.Errorf("useradd: %s", strings.TrimSpace(r.Stderr+" "+r.Err.Error()))

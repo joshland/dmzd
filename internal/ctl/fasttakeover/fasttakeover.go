@@ -388,6 +388,8 @@ func startProvisioning(c *cli.Ctx, m *model.Model) {
 	addr := m.Lans[0].Addr.Addr.String()
 	c.Journal.Event("step", "takeover: provision start --address "+addr)
 	if rc := provisionStart(c, addr); rc != 0 {
+		// the unit's output is not where an admin looks: the journal holds the step and its result (rig 1b run 1358, report-109)
+		c.Journal.Event("step", fmt.Sprintf("takeover: provisioning did not start (exit %d): run dmzctl provision start --address %s", rc, addr))
 		c.Printf("provisioning did not start: run dmzctl provision start --address %s\n", addr)
 	}
 }

@@ -361,3 +361,30 @@ func TestInstaller_RSEC44_ShellIsListedInEtcShells(t *testing.T) {
 		})
 	}
 }
+
+// R-SEC-44, report-109: a group "installer" left without its user (rig 1b run 1358) made `useradd installer` refuse, and provisioning never came on
+// after the takeover. The account joins the leftover group as its primary group; without such a group useradd runs as before.
+func TestInstaller_RSEC44_EnableJoinsALeftoverGroup(t *testing.T) {
+	for _, tc := range []struct {
+		name, group, want string
+	}{
+		{"leftover group", "installer:x:1001:\n", "useradd -m -s " + InstallerShell + " -g installer installer"},
+		{"no such group", "wheel:x:998:\n", "useradd -m -s " + InstallerShell + " installer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			p := filepath.Join(root, "etc/group")
+			_ = os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.WriteFile(p, []byte("root:x:0:\n"+tc.group), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			rc, _, errb, run := runIt(t, root, "", "installer", "enable", "--for", "2d")
+			if rc != 0 {
+				t.Fatalf("%d %s", rc, errb)
+			}
+			if got := run.Ran("useradd"); len(got) != 1 || !strings.HasPrefix(got[0], tc.want) || strings.TrimSpace(got[0]) != tc.want {
+				t.Errorf("useradd ran as %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
