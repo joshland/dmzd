@@ -6,7 +6,7 @@ raised: 2026-12-06
 decided:
 decider: owner
 blocks: []
-spec: [docs/spec/config.md R-CFG-58 R-CFG-62, docs/spec/ha.md R-HA-25]
+spec: [docs/spec/config.md R-CFG-58 R-CFG-62, docs/spec/ha.md R-HA-25, docs/spec/shared-wan.md R-SW-21 R-SW-22]
 related: [Q-CFG-12, Q-HA-47, Q-HA-43]
 superseded_by:
 kind:
@@ -21,7 +21,7 @@ Decision: Not decided.
 The owner (2026-12-06): "HA timing entries belong in dmzd.yaml, but we should not supply them. Put an example in snippets if people really want to
 tinker with them." Today every HA setting is under `ha:`, which R-CFG-58 puts wholly in node.yml. The timing settings that exist:
 
-- `ha.takeback.delay`, `ha.takeback.period` (seconds; R-HA-22);
+- `ha.takeback.delay`, `ha.takeback.period` (seconds; R-SW-21, R-SW-22);
 - `ha.damping.<class>.{penalty, suppress, reuse, half_life, ...}` and `ha.damping.pivot_min_interval` (R-HA-25).
 
 Q-HA-47's 2B switch (promote at once on a dead peer) joins them when the elector is wired.
@@ -47,5 +47,5 @@ Not decided.
 
 ## Actions
 
-- [ ] When decided: R-CFG-58/R-CFG-62 and R-HA-22/R-HA-25, the schema, the split and merge, the warning, a snippet with every timing key, the
+- [ ] When decided: R-CFG-58/R-CFG-62 and R-SW-21/R-SW-22, R-HA-25, the schema, the split and merge, the warning, a snippet with every timing key, the
   goldens unchanged (the rendered output does not depend on which file holds a value).
