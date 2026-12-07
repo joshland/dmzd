@@ -16,6 +16,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
 | [Q-HA-48](../decision/Q-HA-48.md) | open (built provisionally) | split-ha, the initial LAN-side mode: a VIP slice per node, DHCP hands out the slice's VIP as gateway | confirm or change the recommended answers to SPLIT-HA.md section 7 |
 | [Q-VPN-4](../decision/Q-VPN-4.md) | open | IPsec stage 1: namespace default, transit pool, outbound policy key, if_id, missing secrets, a peer given as a name, weak_override | Recommended a1, b1, c1, d, e1, f1, g1; built provisionally |
+| [Q-DIAG-2](../decision/Q-DIAG-2.md) | open | Evidence windows: bounded, tagged packet captures for leaks and wrong mangling around a change; the rig helper is built first, the field command is wanted (raised 2026-12-07) | Owner: A or B, the command's name and the default bounds (recommended A) |
 
 ## Work lists that are not decisions
 
