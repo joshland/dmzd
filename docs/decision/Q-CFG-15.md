@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-15
 title: "HA timing settings in dmzd.yml: under which key, and which settings move"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-06
 decider: owner
 blocks: []
 spec: [docs/spec/config.md R-CFG-58 R-CFG-62, docs/spec/ha.md R-HA-25, docs/spec/shared-wan.md R-SW-21 R-SW-22]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CFG-15: HA timing settings in dmzd.yml: under which key, and which settings move
 
-Decision: Not decided.
+Decision: A: a separate `ha_timing:` key in dmzd.yml for every pair-wide HA timing value; a node.yml copy is still read, dmzd.yml wins with a warning.
 
 ## Question
 
@@ -43,7 +43,10 @@ A: one place for every pair-wide timing value, the same pattern as Q-CFG-12, and
 
 ## Decision
 
-Not decided.
+Owner (2026-12-06), verbatim: "A: ha_timing: (Recommended)"
+
+A separate key, `ha_timing:` in dmzd.yml: `takeback.{delay, period}`, `damping.*`, later the 2B switch. Nothing is written by default; an example
+goes in docs/snippets/. The Q-CFG-12 rules apply.
 
 ## Actions
 

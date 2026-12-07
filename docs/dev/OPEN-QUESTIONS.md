@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-12-06 | [Q-CFG-15](../decision/Q-CFG-15.md) | HA timing settings in dmzd.yml: under which key, and which settings move | A (`ha_timing:`, as `zones:`) / B (`ha:` in both files) / C (only new ones); recommended A |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-06 | [Q-CFG-15](../decision/Q-CFG-15.md) | HA timing settings in dmzd.yml: under which key | A: `ha_timing:` in dmzd.yml; a node.yml copy still read, dmzd.yml wins with a warning |
 | 2026-12-06 | [Q-HA-47](../decision/Q-HA-47.md) | Failover time: the conntrackd commit, the FAULT detour | 1B (no external cache), 2B (promote on a dead peer) optional in dmzd.yml; 2B waits for the elector |
 | 2026-12-06 | [Q-SEC-8](../decision/Q-SEC-8.md) | May the provisioning webbs token write secrets on the device? | A: only `PUT /v1/secrets/{key}` for referenced keys, on the provisioning listener, while the window is open |
 | 2026-12-06 | [Q-HA-46](../decision/Q-HA-46.md) | An apply on the active shared-WAN node interrupts the WAN: may the guard give the role away for it? (report-104) | A: no link yield while the apply lock is held, nor for 13 s after |

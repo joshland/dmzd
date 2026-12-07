@@ -317,3 +317,48 @@ func TestScopeOf_RNAT9_RoutedHoldsTheTunnelPeersNetworks(t *testing.T) {
 		t.Errorf("an internet address is in Routed: %v", s.Routed)
 	}
 }
+
+// TestHeal_RNAT9_LogsWhereTheTimeWent is the Q-HA-47 measurement: the journal line of a heal that found something ends with the split of the run (the
+// caller's load, the dump and its size, the route lookups and their count, the deletes); LogTiming writes the line for a run that found nothing.
+func TestHeal_RNAT9_LogsWhereTheTimeWent(t *testing.T) {
+	s := Scope{Nets: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}, Wan: "wan0"}
+	table := "ipv4     2 udp      17 29 src=10.20.0.150 dst=203.0.113.1 sport=51820 dport=9200 src=203.0.113.1 dst=10.20.0.150 sport=9200 dport=51820 mark=0 use=1\n"
+	var logs []string
+	run := func(_ context.Context, argv ...string) (string, error) {
+		switch argv[0] {
+		case "conntrack":
+			if argv[1] == "-L" {
+				return table, nil
+			}
+			return "", nil
+		case "ip":
+			return `[{"dst":"203.0.113.1","dev":"wan0"}]`, nil
+		case "logger":
+			logs = append(logs, strings.Join(argv[3:], " "))
+		}
+		return "", nil
+	}
+	if _, err := HealTimed(context.Background(), run, s, "VRRP MASTER", 7*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "(load 7 ms, dump ") || !strings.Contains(logs[0], "for 1 entries, routes ") || !strings.Contains(logs[0], "for 1 destinations, delete ") {
+		t.Errorf("the heal's line: %q", logs)
+	}
+	logs = nil
+	r, err := HealTimed(context.Background(), func(_ context.Context, argv ...string) (string, error) {
+		if argv[0] == "logger" {
+			logs = append(logs, strings.Join(argv[3:], " "))
+		}
+		return "", nil
+	}, s, "VRRP MASTER", 0)
+	if err != nil || len(logs) != 0 {
+		t.Fatalf("a run that found nothing logged by itself: %v %q", err, logs)
+	}
+	LogTiming(context.Background(), func(_ context.Context, argv ...string) (string, error) {
+		logs = append(logs, strings.Join(argv[3:], " "))
+		return "", nil
+	}, r)
+	if len(logs) != 1 || !strings.Contains(logs[0], "no conntrack entry leaves the WAN without NAT (load 0 ms") {
+		t.Errorf("LogTiming: %q", logs)
+	}
+}

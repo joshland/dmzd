@@ -33,3 +33,15 @@ func TestConntrackd_RHA12_NoExternalCache(t *testing.T) {
 		}
 	}
 }
+
+// TestNotify_RHA48_HealHasItsMark is the Q-HA-47 measurement: on an example with a lan -> wan NAT rule the MASTER step marks the end of the heal
+// (`tm heal`) between the pivot's mark and the conntrackd mark, so the steps line splits the heal from conntrackd's -f, -R and -B.
+func TestNotify_RHA48_HealHasItsMark(t *testing.T) {
+	for _, ex := range []string{"gateway-ha-vpn", "gateway-ha-shared-wan"} {
+		n := kaNotifyScript(renderExampleModel(t, ex))
+		heal, mark, ct := strings.Index(n, "nat-heal --why"), strings.Index(n, "\n    tm heal\n"), strings.Index(n, "\ntm conntrackd\n")
+		if heal < 0 || mark < heal || ct < mark {
+			t.Errorf("%s: want the heal (%d), then tm heal (%d), then tm conntrackd (%d)", ex, heal, mark, ct)
+		}
+	}
+}

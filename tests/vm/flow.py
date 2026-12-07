@@ -1130,7 +1130,9 @@ def v21():
     """report-81, R-HA-35: an idle TCP flow survives a failover after a conntrackd restart on the standby. V10's VIP pair; the client opens a flow to
     the ISP that then stays idle (no keepalive), the server speaks first after the failover (a packet from the WAN side that the new master can only
     pass if it holds the flow). Part A, the step disabled (chmod -x, as a release before R-HA-35): conntrackd restarted on the standby holds no copy
-    of the flow and the flow dies at the failover. Part B, with the step: the restart asks for a resync, the copy is there, the flow survives."""
+    of the flow and the flow dies at the failover. Part B, with the step: the restart asks for a resync, the copy is there, the flow survives.
+    Since Q-HA-47 1B (no external cache) the peer's entries live in the standby's kernel table, which a conntrackd restart does not touch: the copy
+    is there and the flow survives in both parts (report-81's loss cannot happen any more; part A is the proof)."""
     boot("v21i", idx=5, push=False, lans=(12390,))
     sh("v21i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
                "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
@@ -1171,8 +1173,8 @@ def v21():
             time.sleep(1)
         return False
 
-    def ext_has_flow(n):   # the standby's external cache holds a copy of the client's flow to the ISP's port 9100
-        return sh(n, "conntrackd -C /etc/conntrackd/conntrackd.conf -e 2>/dev/null | grep -c 'dport=9100'")[1].strip() not in ("", "0")
+    def ext_has_flow(n):   # the standby holds a copy of the client's flow to the ISP's port 9100: its kernel table (Q-HA-47 1B, no external cache)
+        return sh(n, "conntrack -L 2>/dev/null | grep -c 'dport=9100'")[1].strip() not in ("", "0")
 
     def part(tag, step_on):
         sh("v21i", "rm -f /root/push")
@@ -1186,7 +1188,7 @@ def v21():
         sh("v21b", (f"cp /root/role.sh {role}" if step_on else f"cp -n {role} /root/role.sh; printf '#!/bin/sh\\nexit 0\\n' > {role}") + "; systemctl restart conntrackd")
         time.sleep(8)
         has = ext_has_flow("v21b")
-        rec(f"V21.{tag}-standby-copy", has == step_on, ("after the restart the standby holds a copy of the idle flow" if has else
+        rec(f"V21.{tag}-standby-copy", has, ("after the restart the standby holds a copy of the idle flow" if has else
             "after the restart the standby holds no copy of the idle flow") + (" (the step ran)" if step_on else " (the step disabled)"))
         if step_on:
             _, j = sh("v21b", "journalctl -t dmz-ha --no-pager -n 20 | grep 'conntrackd role step'")
@@ -1200,8 +1202,8 @@ def v21():
         time.sleep(6)
         _, got = sh("v21c", f"cat {log}")
         survived = "got pushed" in got
-        rec(f"V21.{tag}-flow", survived == step_on, ("the idle flow survived the failover" if survived else "the idle flow was lost at the failover") +
-            (" (the step ran: it must survive)" if step_on else " (the step disabled: report-81, it is lost)") + ": " + " ".join(got.split()))
+        rec(f"V21.{tag}-flow", survived, ("the idle flow survived the failover" if survived else "the idle flow was lost at the failover") +
+            (" (the step ran)" if step_on else " (the step disabled: the kernel kept the entry, Q-HA-47 1B)") + ": " + " ".join(got.split()))
         sh("v21a", "dmzctl ha maintenance off")   # preempt: fw-a takes the VIPs back
         wait_state("v21a", "MASTER", 30)
         wait_state("v21b", "BACKUP", 30)
@@ -1321,8 +1323,8 @@ def v22():
         m = isp_mark()
         inject(frm)
         time.sleep(4)
-        _, ext = sh(to, "conntrackd -C /etc/conntrackd/conntrackd.conf -e 2>/dev/null | grep 'dport=9200'")
-        rec(f"V22.{tag}-replicated", cip in ext, "the standby's external cache holds the flow: " + " ".join(ext.split())[-200:])
+        _, ext = sh(to, "conntrack -L 2>/dev/null | grep 'dport=9200'")
+        rec(f"V22.{tag}-replicated", cip in ext, "the standby's kernel table holds the flow (Q-HA-47 1B): " + " ".join(ext.split())[-200:])
         if tag == "failover":
             rc, out = sh(frm, "dmzctl ha failover 2>&1")
         else:

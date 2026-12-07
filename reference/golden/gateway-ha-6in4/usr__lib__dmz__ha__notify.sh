@@ -25,6 +25,7 @@ tm wan
 case "$STATE" in
 MASTER)
     out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"
+    tm heal
     $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
     $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
     $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"

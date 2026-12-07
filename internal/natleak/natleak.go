@@ -233,6 +233,17 @@ type Report struct {
 	Deleted   int
 	Failed    []string // one line per delete that failed
 	Truncated bool     // more than MaxDelete entries or MaxRoutes destinations: the rest waits for the next run
+	// Where the time of the run went (Q-HA-47 correction: the heal is the long step of a takeover): the table dump and its size, the route lookups and
+	// how many destinations, the deletes. Load is the caller's (dmzctl reads and resolves the configuration first); 0 when it did not measure.
+	Load, Dump, Routes, Delete time.Duration
+	Entries, Lookups           int
+}
+
+// Timing is the split of the run, for the journal line: "(load 12 ms, dump 3 ms for 410 entries, routes 40 ms for 12 destinations, delete 1 ms)".
+func (r Report) Timing() string {
+	ms := func(d time.Duration) int64 { return d.Milliseconds() }
+	return fmt.Sprintf("(load %d ms, dump %d ms for %d entries, routes %d ms for %d destinations, delete %d ms)",
+		ms(r.Load), ms(r.Dump), r.Entries, ms(r.Routes), r.Lookups, ms(r.Delete))
 }
 
 // Names is up to MaxNamed flows, then "and N more".
@@ -273,23 +284,39 @@ func Select(ctx context.Context, run Exec, s Scope, cands []Flow) (found []Flow,
 
 // Find reads the conntrack table and selects the entries; it changes nothing (the self-test and the doctor use it).
 func Find(ctx context.Context, run Exec, s Scope) (Report, error) {
+	t0 := time.Now()
 	out, err := run(ctx, "conntrack", "-L", "-o", "extended")
+	dump := time.Since(t0)
 	if err != nil {
-		return Report{}, fmt.Errorf("conntrack -L: %w", err)
+		return Report{Dump: dump}, fmt.Errorf("conntrack -L: %w", err)
 	}
-	found, trunc := Select(ctx, run, s, Candidates(out, s))
-	return Report{Found: found, Truncated: trunc}, nil
+	cands := Candidates(out, s)
+	t1 := time.Now()
+	found, trunc := Select(ctx, run, s, cands)
+	r := Report{Found: found, Truncated: trunc, Dump: dump, Routes: time.Since(t1), Entries: strings.Count(out, "\n")}
+	dst := map[netip.Addr]bool{}
+	for _, f := range cands {
+		dst[f.Dst] = true
+	}
+	r.Lookups = min(len(dst), MaxRoutes)
+	return r, nil
 }
 
 // Heal finds the entries and deletes them (at most MaxDelete), then writes one journal line (tag dmz-nat) when it found any: why it ran, how many it
 // deleted, the flows (MaxNamed of them). It writes nothing when there was nothing to do, so a caller may run it at every event.
 func Heal(ctx context.Context, run Exec, s Scope, why string) (Report, error) {
+	return HealTimed(ctx, run, s, why, 0)
+}
+
+// HealTimed is Heal for a caller that measured its own load time first (dmzctl reads the configuration), so the journal line carries it.
+func HealTimed(ctx context.Context, run Exec, s Scope, why string, load time.Duration) (Report, error) {
 	r, err := Find(ctx, run, s)
-	r.Why = why
+	r.Why, r.Load = why, load
 	if err != nil {
 		logLine(ctx, run, fmt.Sprintf("nat-heal (%s): the conntrack table cannot be read: %v", why, err))
 		return r, err
 	}
+	t0 := time.Now()
 	for i, f := range r.Found {
 		if i == MaxDelete {
 			r.Truncated = true
@@ -305,9 +332,18 @@ func Heal(ctx context.Context, run Exec, s Scope, why string) (Report, error) {
 		r.Deleted++
 	}
 	if len(r.Found) > 0 {
-		logLine(ctx, run, r.Summary())
+		r.Delete = time.Since(t0)
+		logLine(ctx, run, r.Summary()+" "+r.Timing())
 	}
 	return r, nil
+}
+
+// LogTiming writes the summary and the split to the journal whatever was found: the HA notify step and the dhcpcd hook ask for it (`--why`), so the
+// time of every heal on a takeover path is on record. The daemon's own heal, which runs at every counter look, does not.
+func LogTiming(ctx context.Context, run Exec, r Report) {
+	if len(r.Found) == 0 {
+		logLine(ctx, run, r.Summary()+" "+r.Timing())
+	}
 }
 
 // Summary is the one line a run reports.

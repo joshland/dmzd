@@ -81,8 +81,12 @@ dhcpcd). So 1B removes almost no outage. On the KVM bed (V21, V22 on 2.1.43) it 
 port, no entry without NAT is left, and an idle flow also survives a conntrackd restart on the standby (report-81's failure no longer exists); the
 checks that read the external cache fail as expected. Not pushed: put back to the owner with the correction.
 
+Owner (2026-12-06), on the correction: keep 1B and prove it on the rigs ("Keep 1B, prove on rigs"); for the outage, "Measure, then decide": a
+timing mark between the heal and the cache steps, the failover suite, then a split with a proposal.
+
 ## Actions
 
+- [ ] Measure: a `tm heal` mark in notify.sh and the heal's own split in its journal line (2.1.45); the failover suite; the split and a proposal.
 - [ ] 1B: the spec (R-HA-14, R-HA-49, R-HA-36 readiness), conntrackd.conf and notify.sh, the bed (V21, V22, the passive node's NAT check), rig-1 and rig-sa with irtt.
 - [ ] 2B: with the elector (Q-HA-43); the dmzd.yml setting and its snippet then.
 - [ ] Both: the spec (R-HA-14, R-HA-49, the elector section), a bed scenario, the rig check with irtt, and the timing table in

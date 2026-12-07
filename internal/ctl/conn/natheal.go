@@ -28,7 +28,9 @@ func NatExec(c *cli.Ctx, timeout time.Duration) natleak.Exec {
 // deleted (with --check only listed). The HA notify script, the shared WAN's dhcpcd hook and the apply run it; it prints one summary line and logs it
 // (tag dmz-nat) when it found something.
 func cmdNatHeal(c *cli.Ctx, a *cli.Args) int {
+	t0 := time.Now()
 	m, err := ctlnet.LoadModel(c, a)
+	load := time.Since(t0)
 	if err != nil {
 		return c.Fail(err)
 	}
@@ -56,11 +58,14 @@ func cmdNatHeal(c *cli.Ctx, a *cli.Args) int {
 		}
 		return 0
 	}
-	r, err := natleak.Heal(c.Ctx, run, s, why)
+	r, err := natleak.HealTimed(c.Ctx, run, s, why, load)
 	if err != nil {
 		return c.Fail(cli.Errorf("%v (need root?)", err))
 	}
-	c.Println(r.Summary())
+	if a.Str("why") != "" { // the HA notify step and the dhcpcd hook: every heal on a takeover path is timed in the journal (Q-HA-47)
+		natleak.LogTiming(c.Ctx, run, r)
+	}
+	c.Println(r.Summary() + " " + r.Timing())
 	if len(r.Failed) > 0 {
 		return c.Fail(errors.New("some entries could not be deleted"))
 	}
