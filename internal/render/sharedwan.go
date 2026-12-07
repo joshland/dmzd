@@ -30,7 +30,11 @@ const (
 	// node's own packets (the kernel does not apply suppress_prefixlength to an error route; checked in a network namespace, 2026-12-04).
 	SharedWanBlackholeTable = 2001
 	// The policy rules sit after the main table (32766): the node's own packets (iif lo) take the standby route, everything else the blackhole.
-	SharedWanOwnRulePref       = 32770
+	SharedWanOwnRulePref = 32770
+	// SharedWanReplyRulePref is the rule `from <own LAN address> lookup 2000`: the kernel's reverse-path check of a reply that comes back through the VIP looks
+	// up the reply's source with the node's own address as the "source" of the lookup, so this rule gives it the road back (report-112). A forwarded packet has a
+	// client's source and never matches it.
+	SharedWanReplyRulePref     = 32769
 	SharedWanBlackholeRulePref = 32771
 )
 
@@ -98,7 +102,7 @@ func sharedwanWanScript(m *model.Model) string {
 	// R-SW-35 (Q-HA-4, schema 2 only: a v1 document keeps the formula's script byte for byte): while standby the node has a default route through the LAN VIP, so its own
 	// DNS, NTP, package and alert traffic leaves through the active node; the MASTER pivot removes it before the shared WAN comes up.
 	routeUp, routeDown, standbyNet := "", "", ""
-	if m.V2 && m.Ha.VipLan.Addr.IsValid() {
+	if m.StandbyRoute() {
 		// Q-HA-44 (failover8): in the main table the route forwarded a client's packets between the two nodes at a takeover (a 62-hop loop, 3 ms), out of the
 		// LAN with no NAT. It now lives in its own table that only the node's OWN packets consult (rule `iif lo`, after the main table's specific routes), and
 		// the main table gets a silent blackhole default instead, so what the node would forward without a WAN is dropped before conntrack confirms it.
@@ -106,11 +110,14 @@ func sharedwanWanScript(m *model.Model) string {
 		via := "default via " + m.Ha.VipLan.Addr.String() + " dev " + m.Lan0().Name + " table " + tbl
 		routeUp = "    ip route del " + via + " 2>/dev/null    # leaving standby (R-SW-35)\n"
 		bh := strconv.Itoa(SharedWanBlackholeTable)
-		own, blk := strconv.Itoa(SharedWanOwnRulePref), strconv.Itoa(SharedWanBlackholeRulePref)
+		own, blk, rep := strconv.Itoa(SharedWanOwnRulePref), strconv.Itoa(SharedWanBlackholeRulePref), strconv.Itoa(SharedWanReplyRulePref)
+		lan := m.Lan0().Addr.Addr.String()
 		standbyNet = "    case \"$STATE\" in BACKUP|FAULT)    # before the WAN goes: no window in which a forwarded packet has no route; one ip call, idempotent (Q-HA-44, R-SW-48)\n" +
 			"        ip -force -batch - 2>/dev/null <<EOF\n" +
 			"rule del pref " + own + "\n" +
 			"rule add iif lo lookup " + tbl + " pref " + own + "\n" +
+			"rule del pref " + rep + "\n" +
+			"rule add from " + lan + " lookup " + tbl + " pref " + rep + "\n" +
 			"rule del pref " + blk + "\n" +
 			"rule add lookup " + bh + " pref " + blk + "\n" +
 			"route replace " + via + "\n" +

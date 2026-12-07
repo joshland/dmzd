@@ -44,7 +44,11 @@ table inet dmz {
     }
     chain antispoof {
         type filter hook prerouting priority raw; policy accept;
-        iifname "lan0" ip saddr != { 10.20.0.0/24, 0.0.0.0/32 } counter drop comment "spoofed IPv4 source on lan0"
+        iifname "lan0" ip saddr != { 10.20.0.0/24, 0.0.0.0/32 } ip daddr != 10.20.0.2 counter drop comment "spoofed IPv4 source on lan0 (not a reply to this node, report-112)"
+    }
+    chain antispoof_new {
+        type filter hook prerouting priority mangle; policy accept;
+        iifname "lan0" ip daddr 10.20.0.2 ip saddr != { 10.20.0.0/24, 0.0.0.0/32 } ct state new counter drop comment "spoofed IPv4 source to this node: only a reply (an established flow) may come from outside the LAN (report-112, R-SW-35)"
     }
     chain input {
         type filter hook input priority filter; policy drop;

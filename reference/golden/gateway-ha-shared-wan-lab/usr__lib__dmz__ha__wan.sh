@@ -216,6 +216,8 @@ down() {
         ip -force -batch - 2>/dev/null <<EOF
 rule del pref 32770
 rule add iif lo lookup 2000 pref 32770
+rule del pref 32769
+rule add from 10.20.0.2 lookup 2000 pref 32769
 rule del pref 32771
 rule add lookup 2001 pref 32771
 route replace default via 10.20.0.1 dev lan0 table 2000

@@ -774,6 +774,7 @@ func buildFirewall(m *model.Model) string {
 	// antispoof: before conntrack, and before the input chain sees the box's own traffic (R-SEC-1, R-SEC-11)
 	// R-FW-15, R-FW-16: antispoof per interface; IPv6 by fib, IPv4 by the kernel's rp_filter (no IPv4 fib rule)
 	asp := newChain("antispoof", "type filter hook prerouting priority raw; policy accept;", cnt)
+	var late *fwChain
 	for _, l := range m.Lans {
 		if l.Mode == "bird" { // a routing daemon may learn prefixes behind this LAN: the routes decide
 			continue
@@ -785,6 +786,15 @@ func buildFirewall(m *model.Model) string {
 		// spoofed); R-NAT-7: so is a remote network of the zone. ClientNets lists each once: a remote network may equal a relay subnet (Q-VAL-11).
 		nets := m.ClientNets(l)
 		nets = append(nets, netip.MustParsePrefix("0.0.0.0/32"))
+		if m.StandbyRoute() && l == m.Lans[0] {
+			// report-112, R-SW-35: the replies to the standby's own traffic come back through the VIP with the internet's addresses. Raw is before conntrack, so a
+			// packet addressed to the node itself is left to antispoof_new below, which drops only a NEW flow with a foreign source.
+			own := l.Addr.Addr.String()
+			asp.add(fmt.Sprintf(`iifname "%s" ip saddr != %s ip daddr != %s counter drop`, l.Name, fwNets(nets), own), "spoofed IPv4 source on "+l.Name+" (not a reply to this node, report-112)")
+			late = newChain("antispoof_new", "type filter hook prerouting priority mangle; policy accept;", cnt)
+			late.add(fmt.Sprintf(`iifname "%s" ip daddr %s ip saddr != %s ct state new counter drop`, l.Name, own, fwNets(nets)), "spoofed IPv4 source to this node: only a reply (an established flow) may come from outside the LAN (report-112, R-SW-35)")
+			continue
+		}
 		asp.add(fmt.Sprintf(`iifname "%s" ip saddr != %s counter drop`, l.Name, fwNets(nets)), "spoofed IPv4 source on "+l.Name)
 	}
 	if ipv6 {
@@ -1268,6 +1278,9 @@ func buildFirewall(m *model.Model) string {
 	var chains []*fwChain
 	if len(asp.rules) > 0 {
 		chains = append(chains, asp)
+	}
+	if late != nil {
+		chains = append(chains, late)
 	}
 	chains = append(chains, inp, fwd, out, dl)
 	chains = append(chains, polChains...)

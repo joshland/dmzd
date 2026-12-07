@@ -69,3 +69,38 @@ func TestSharedWAN_RSW48_QHA44_TransitWithoutAWANIsBlackholed(t *testing.T) {
 		}
 	}
 }
+
+// TestSharedWAN_RSW35_StandbyReplyIsNotSpoofed is report-112: the standby's own traffic leaves through the active node (R-SW-35), and the replies come back on the
+// LAN NIC with the internet's addresses. The antispoof rule dropped every one of them (rig run 1386: its counter went 0 to 8 for eight echoes that the active node
+// had forwarded and answered), and the kernel's reverse-path check would do the same where no routing daemon puts a route in the main table: the reverse lookup
+// of the reply's source ends in the blackhole of table 2001. So: a reply, addressed to the node's own LAN address, is no spoof (raw antispoof leaves it to a
+// second chain after conntrack, which drops only a NEW flow), and a rule `from <own LAN address> lookup 2000` gives the reverse lookup the road back through
+// the VIP. A forwarded packet never matches it (its source is a client's), so Q-HA-44's loop stays closed.
+func TestSharedWAN_RSW35_StandbyReplyIsNotSpoofed(t *testing.T) {
+	for _, tc := range []struct{ ex, own string }{
+		{"gateway-ha-shared-wan", "10.20.0.2"},
+		{"gateway-ha-shared-wan-secondary", "10.20.0.3"},
+		{"gateway-ha-shared-wan-lab", "10.20.0.2"},
+	} {
+		out := Render(renderExampleModel(t, tc.ex))
+		nft := out.File("/etc/dmz/nftables.nft").Content
+		raw := nft[strings.Index(nft, "chain antispoof {"):]
+		raw = raw[:strings.Index(raw, "\n    }")]
+		if !strings.Contains(raw, "ip daddr != "+tc.own+" counter drop") {
+			t.Errorf("%s: antispoof drops a reply to the node's own address %s:\n%s", tc.ex, tc.own, raw)
+		}
+		late := nft[strings.Index(nft, "chain antispoof_new {"):]
+		late = late[:strings.Index(late, "\n    }")]
+		if !strings.Contains(late, "ct state new") || !strings.Contains(late, "ip daddr "+tc.own) || !strings.Contains(late, "priority mangle") {
+			t.Errorf("%s: no after-conntrack chain that drops a NEW flow with a foreign source to %s:\n%s", tc.ex, tc.own, late)
+		}
+		wan := out.File("/usr/lib/dmz/ha/wan.sh").Content
+		if want := "rule add from " + tc.own + " lookup 2000 pref 32769"; !strings.Contains(wan, want) {
+			t.Errorf("%s: wan.sh lacks %q:\n%s", tc.ex, want, wan)
+		}
+	}
+	// a static-VIP pair has a WAN on both nodes and no standby route: its antispoof is as before
+	if nft := Render(renderExampleModel(t, "gateway-ha-vpn")).File("/etc/dmz/nftables.nft").Content; strings.Contains(nft, "antispoof_new") || strings.Contains(nft, "ip daddr != 10.20.0.2 counter drop") {
+		t.Errorf("gateway-ha-vpn: a pair with a WAN on both nodes must keep the plain antispoof rule")
+	}
+}
