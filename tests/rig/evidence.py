@@ -35,6 +35,7 @@ class Probe:
     leak: str                  # BPF filter of the traffic that must not appear
     control: str = ""          # BPF filter of traffic that must appear while the window is open; empty: the probe cannot tell blind from clean
     direction: str = "out"     # tcpdump -Q: in, out or inout
+    trace: bool = False        # a trace shows where a flow goes (no judgement): `leak` is the filter of the traffic to show, the verdict is `trace`
     packets: int = 50
     seconds: int = 30
 
@@ -83,6 +84,7 @@ class Window:
         self.run, self.block, self.node, self.probes = run, block, node, list(probes)
         self.verdicts = {}
         self.counts = {}
+        self.firsts = {}
         self.id = f"{block}-{int(time.time())}"
 
     def path(self, p, which):
@@ -106,21 +108,25 @@ class Window:
             L.sh(f"pkill -f {shlex.quote('[' + pat[0] + ']' + pat[1:])} 2>/dev/null; true")  # the bracket keeps pkill from matching its own shell
             leak = packet_lines(L.sh(f"cat {shlex.quote(self.path(p, 'leak'))} 2>/dev/null")[1])
             ctl = packet_lines(L.sh(f"cat {shlex.quote(self.path(p, 'control'))} 2>/dev/null")[1]) if p.control else []
+            self.firsts[p.name] = leak[0][:140] if leak else ""
             for ln in leak[:10]:
-                self.log(event="packet", probe=p.name, iface=p.iface, kind="leak", pkt=ln)
+                self.log(event="packet", probe=p.name, iface=p.iface, kind="trace" if p.trace else "leak", pkt=ln)
             for ln in ctl[:2]:
                 self.log(event="packet", probe=p.name, iface=p.iface, kind="control", pkt=ln)
-            v = verdict(bool(leak), bool(ctl), bool(p.control))
+            v = "trace" if p.trace else verdict(bool(leak), bool(ctl), bool(p.control))
             self.verdicts[p.name] = v
             self.counts[p.name] = (len(leak), len(ctl))
             self.log(event="verdict", probe=p.name, iface=p.iface, matched=len(leak), control=len(ctl), verdict=v)
             L.sh(f"rm -f {shlex.quote(self.path(p, 'leak'))} {shlex.quote(self.path(p, 'control'))}")
 
     def record(self, t, tid_prefix):
-        """One rig result per probe: PASS only for `clean`; `blind` fails too (the capture proves nothing)."""
+        """One rig result per probe: PASS only for `clean`; `blind` fails too (the capture proves nothing). A trace is not a judgement: SKIP, with what it saw."""
         for p in self.probes:
             v = self.verdicts.get(p.name, "blind")
             n, c = self.counts.get(p.name, (0, 0))
+            if p.trace:
+                t.rec(f"{tid_prefix}.{p.name}", "SKIP", f"trace on {p.iface} ({p.direction}) {p.leak!r}: {n} packets {self.firsts.get(p.name, '')}")
+                continue
             t.rec(f"{tid_prefix}.{p.name}", "PASS" if v == "clean" else "FAIL",
                   f"evidence on {p.iface} ({p.direction}): {v}; leak filter {p.leak!r} matched {n}, control {p.control or 'none'!r} matched {c}")
 

@@ -1023,6 +1023,25 @@ def natted_own_entries(conntrack_text, own):
     return bad
 
 
+def n10_trace_master(ctx):
+    """N10.trace-*: the active node's view of the standby's probe (report-111): the packet in on the LAN NIC, out on the WAN, the reply in on the WAN and out on the LAN, so a
+    run that fails shows where the flow stops. Not a judgement (SKIP). Both nodes meet at two barriers, the standby probes in between."""
+    standby, target = REAL["hostb"], W.TARGET
+    tr = lambda name, iface, d, flt: evidence.Probe(name, iface, flt, direction=d, packets=20, seconds=30, trace=True)  # noqa: E731
+    probes = [tr("lan-in", LAN_IF, "in", f"icmp and src host {standby} and dst host {target}"),
+              tr("wan-out", "wan0", "out", f"icmp and dst host {target}"),
+              tr("wan-in", "wan0", "in", f"icmp and src host {target}"),
+              tr("lan-out", LAN_IF, "out", f"icmp and src host {target} and dst host {standby}")]
+    with evidence.window(ctx.t, run=os.environ.get("DMZ_RIG_RUN", "-"), block="N10", node=ctx.node, probes=probes) as w:
+        ctx.sy.barrier("n10-trace-ready", 120)
+        ctx.sy.barrier("n10-trace-done", 120)
+        _, ct = L.sh(f"conntrack -L -o extended 2>/dev/null | grep -F {standby}")
+        _, rp = L.sh(f"sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.{LAN_IF}.rp_filter net.ipv4.conf.wan0.rp_filter net.ipv4.ip_forward 2>&1")
+        w.log(event="state", conntrack=" | ".join(ct.strip().splitlines()[:4]) or "none", sysctl=" ".join(rp.split()))
+        ctx.t.rec("N10.trace-state", "SKIP", f"active node: conntrack of {standby}: {ct.strip()[:300] or 'none'}; {' '.join(rp.split())}")
+    w.record(ctx.t, "N10.trace")
+
+
 def n10_internet(ctx):
     """N10.standby-internet (R-SW-35, R-SW-48, Q-HA-4, Q-HA-44, R-HA-12, report-111): the BACKUP's own packets reach the internet through the active node, every
     one of a flow, not only the first. A ping keeps one id for all its packets (the flow); the replicated NAT entry of the first packet must not rewrite the
@@ -1031,10 +1050,12 @@ def n10_internet(ctx):
     t = ctx.t
     own = REAL[ctx.node]
     target = W.TARGET
+    ctx.sy.barrier("n10-trace-ready", 120)  # the active node's trace window is open
     L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null")
     rc, out = L.sh(f"ip rule add from {own} lookup 2000 pref 100")
     if rc != 0:
         t.rec("N10.standby-internet", "FAIL", f"could not add the probe rule: {out.strip()[:120]}")
+        ctx.sy.barrier("n10-trace-done", 120)
         return
     try:
         rc, route = L.sh(f"ip -4 route get {target} from {own}")
@@ -1059,6 +1080,7 @@ def n10_internet(ctx):
         t.rec("N10.standby-internet-tcp", "PASS" if ok == 3 else "FAIL", f"report-111: {ok} of 3 TCP requests from {own} to {target}:8081 through the active node succeeded")
     finally:
         L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null")
+        ctx.sy.barrier("n10-trace-done", 120)
 
 
 def n10(ctx):
@@ -1102,6 +1124,7 @@ def n10(ctx):
         t.rec("N10.master-no-standby-route", "PASS" if not has else "FAIL", f"R-SW-35: {ctx.node} is MASTER and has no default via the VIP in table 2000: {rows}")
         rc, fwd = L.sh(f"ip -4 route get 1.1.1.1 from {src} iif {lan_if}")
         t.rec("N10.master-forwards", "PASS" if rc == 0 and "wan0" in fwd else "FAIL", f"R-SW-48: {ctx.node} is MASTER and a packet from {src} to 1.1.1.1 leaves by the WAN, not the blackhole: rc={rc} {fwd.strip()[:120]!r}")
+        n10_trace_master(ctx)
     else:
         t.rec("N10.state", "FAIL", f"{ctx.node} is {st}, want {want}")
 
