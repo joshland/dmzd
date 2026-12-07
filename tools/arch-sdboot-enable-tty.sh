@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Make tty0 (the screen and keyboard) the kernel console of a systemd-boot Arch box, with unified kernel images (UKI,
-# /boot/EFI/Linux/*.efi) or classic loader entries, and start a login on tty1. Run it ON the box.
+# Make tty0 (the screen and keyboard) and ttyS0 (the serial port) the kernel consoles of a systemd-boot Arch box, with unified kernel images (UKI,
+# /boot/EFI/Linux/*.efi) or classic loader entries, and start a login on tty1 and on ttyS0. Run it ON the box.
 #
 #   tools/arch-sdboot-enable-tty.sh              review: print what would change, change nothing
 #   sudo tools/arch-sdboot-enable-tty.sh --apply     make the change (a timestamped backup of each changed file is kept)
@@ -9,10 +9,11 @@
 # What it does:
 #   - UKI: the command line is inside the image, built from the --cmdline file of a mkinitcpio preset, else /etc/cmdline.d/*.conf
 #     and /etc/kernel/cmdline; with none of them mkinitcpio copies /proc/cmdline, so /etc/kernel/cmdline is created from it.
-#     Every console=... is taken out and console=tty0 added; then `mkinitcpio -P` (or kernel-install) rebuilds the images and
-#     each image is checked for console=tty0. With sbctl installed its mkinitcpio hook signs them, and `sbctl verify` is shown.
+#     Every console=... is taken out and console=ttyS0,115200 console=tty0 added (tty0 last, so it stays /dev/console); then `mkinitcpio -P` (or kernel-install) rebuilds the images and
+#     each image is checked for both consoles. With sbctl installed its mkinitcpio hook signs them, and `sbctl verify` is shown.
 #   - Classic entries (ESP/loader/entries/*.conf): the same for each `options` line.
-#   - getty@tty1.service is enabled and started, so the screen has a login prompt now and after a reboot.
+#   - getty@tty1.service and serial-getty@ttyS0.service are enabled and started, so the screen and the serial port have a login
+#     prompt now and after a reboot.
 # The kernel console changes at the next boot. Running it twice changes nothing the second time.
 set -euo pipefail
 set -f # no globbing while command lines are split into words
@@ -21,7 +22,7 @@ APPLY=0
 case "${1:-}" in
 	--apply) APPLY=1 ;;
 	"") ;;
-	-h | --help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "usage: $0 [--apply]" >&2; exit 2 ;;
 esac
 
@@ -33,13 +34,14 @@ ETC=${ETC:-/etc}           # for tests
 PROC_CMDLINE=${PROC_CMDLINE:-/proc/cmdline}
 [ -d "$ESP/loader" ] || die "$ESP/loader not found: is this a systemd-boot install? (set ESP=path)"
 
-# fixwords WORDS [add]: the words without console=... (and the boot loader's BOOT_IMAGE= and initrd=), plus console=tty0 when add.
+# fixwords WORDS [add]: the words without console=... (and the boot loader's BOOT_IMAGE= and initrd=), plus the consoles when add.
+# The last console= is the one /dev/console follows, so tty0 comes after the serial port.
 fixwords() {
 	local out=() w
 	for w in $1; do
 		case $w in console=* | BOOT_IMAGE=* | initrd=*) ;; *) out+=("$w") ;; esac
 	done
-	[ "${2:-}" = add ] && out+=(console=tty0)
+	[ "${2:-}" = add ] && out+=(console=ttyS0,115200 console=tty0)
 	printf '%s' "${out[*]}"
 }
 
@@ -49,7 +51,7 @@ changed=() # pairs: file, new content file
 plan() {   # plan FILE NEWFILE: show the diff and remember it
 	local f=$1 n=$2
 	if [ -f "$f" ] && cmp -s "$f" "$n"; then
-		echo "$f: already uses console=tty0, nothing to change"
+		echo "$f: already has console=ttyS0 and console=tty0, nothing to change"
 		return
 	fi
 	echo "$f:"
@@ -91,7 +93,7 @@ if [ "${#ukis[@]}" -gt 0 ]; then
 		fixwords "$(cat "$PROC_CMDLINE")" add >"$n"; echo >>"$n"
 		plan "$ETC/kernel/cmdline" "$n"
 	else
-		# console=tty0 goes into the last source (read last, so it is not overridden); console=... leaves all of them
+		# the consoles go into the last source (read last, so they are not overridden); console=... leaves all of them
 		last=$((${#sources[@]} - 1))
 		for i in "${!sources[@]}"; do
 			f=${sources[$i]} n=$(newfile)
@@ -130,9 +132,14 @@ if [[ $sb == enabled* ]] && [ "${#ukis[@]}" -gt 0 ] && ! command -v sbctl >/dev/
 	echo "warning: Secure Boot is on and sbctl is not installed: sign the rebuilt images yourself, or the box will not boot them"
 fi
 
-getty_on=0
-systemctl is-enabled --quiet getty@tty1.service 2>/dev/null && systemctl is-active --quiet getty@tty1.service 2>/dev/null && getty_on=1
-[ "$getty_on" = 1 ] && echo "getty@tty1: already enabled and running" || echo "getty@tty1: would be enabled and started"
+gettys=(getty@tty1.service serial-getty@ttyS0.service)
+for g in "${gettys[@]}"; do
+	if systemctl is-enabled --quiet "$g" 2>/dev/null && systemctl is-active --quiet "$g" 2>/dev/null; then
+		echo "$g: already enabled and running"
+	else
+		echo "$g: would be enabled and started"
+	fi
+done
 
 if [ "$APPLY" = 0 ]; then
 	echo
@@ -159,10 +166,10 @@ if [ "${#ukis[@]}" -gt 0 ]; then
 	esac
 	set +f
 	for u in "$ESP"/EFI/Linux/*.efi; do
-		if grep -aq 'console=tty0' "$u"; then echo "$u: has console=tty0"; else echo "warning: $u has no console=tty0"; fi
+		if grep -aq 'console=tty0' "$u" && grep -aq 'console=ttyS0' "$u"; then echo "$u: has console=ttyS0 and console=tty0"; else echo "warning: $u lacks console=ttyS0 or console=tty0"; fi
 	done
 	set -f
 	command -v sbctl >/dev/null && sbctl verify || true
 fi
-systemctl enable --now getty@tty1.service
-echo "done: tty1 has a login now; the kernel console is tty0 from the next boot"
+systemctl enable --now "${gettys[@]}"
+echo "done: tty1 and ttyS0 have a login now; the kernel consoles are ttyS0 and tty0 from the next boot"
