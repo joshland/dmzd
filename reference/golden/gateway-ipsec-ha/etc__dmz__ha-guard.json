@@ -1,0 +1,11 @@
+{
+  "dhcp": true,
+  "ha_address": "192.168.255.1",
+  "lan": "lan0",
+  "peer": "192.168.255.2",
+  "peer_lan": null,
+  "role": "primary",
+  "sync_key_file": "/etc/dmz/ha/sync.key",
+  "sync_port": 7307,
+  "wan": "wan0"
+}

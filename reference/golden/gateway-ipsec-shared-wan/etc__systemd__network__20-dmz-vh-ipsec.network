@@ -1,0 +1,16 @@
+# dmzd (vpn namespace veth, host end).
+[Match]
+Name=vh-ipsec
+
+[Network]
+Address=10.99.254.1/30
+ConfigureWithoutCarrier=yes
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[Link]
+RequiredForOnline=no
+
+[Route]
+Destination=10.30.0.0/24
+Gateway=10.99.254.2

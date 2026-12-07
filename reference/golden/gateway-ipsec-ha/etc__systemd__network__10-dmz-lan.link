@@ -1,0 +1,6 @@
+# dmzd (lan).
+[Match]
+MACAddress=aa:bb:cc:dd:ee:02
+
+[Link]
+Name=lan0

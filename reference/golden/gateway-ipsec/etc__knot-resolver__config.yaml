@@ -1,0 +1,12 @@
+# dmzd from /etc/dmz/gateway.yml - do not edit.
+# The private backend behind dnsdist: loopback only. DNSSEC validation is on by default in Knot Resolver 6.
+logging:
+  level: notice
+  target: syslog
+network:
+  listen:
+  - interface:
+    - 127.0.0.1@5301
+local-data:
+  addresses:
+    dmz-health.invalid: 127.0.0.1

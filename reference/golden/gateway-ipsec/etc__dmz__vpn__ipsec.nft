@@ -1,0 +1,26 @@
+# dmzd (namespace firewall).
+table inet dmz_ns
+delete table inet dmz_ns
+table inet dmz_ns {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state invalid drop
+        ct state established,related accept
+        meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } limit rate 20/second accept
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state invalid drop
+        oifname "hq" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu
+        oifname "branch" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu
+        ct state established,related accept
+        iifname "hq" oifname "host0" accept
+        iifname "host0" oifname "hq" accept
+        iifname "branch" oifname "host0" accept
+        iifname "host0" oifname "branch" accept
+    }
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}

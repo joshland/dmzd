@@ -1,0 +1,7 @@
+# dmzd (link v20).
+[NetDev]
+Name=v20
+Kind=vlan
+
+[VLAN]
+Id=20

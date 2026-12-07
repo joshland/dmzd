@@ -1,0 +1,12 @@
+# dmzd (lan).
+[Match]
+Name=v20
+
+[Network]
+Address=10.20.0.1/24
+ConfigureWithoutCarrier=yes
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[Link]
+RequiredForOnline=no

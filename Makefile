@@ -51,7 +51,7 @@ golden:
 
 # Rewrite reference/golden/ from dmzd's renderer; review `git status reference/golden` against the change you predicted (CLAUDE.md).
 golden-update:
-	GOLDEN_UPDATE=1 go test -run TestGoldenRender -v ./internal/golden/ | grep -E 'golden (updated|removed)' || true
+	GOLDEN_UPDATE=1 go test -run TestGoldenRender -v ./internal/golden/ | grep -E 'golden (updated|removed|directory created)' || true
 
 packages:
 	packaging/build.sh all

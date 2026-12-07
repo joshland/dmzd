@@ -38,6 +38,11 @@ func TestExamplesApply_RAPPLY47(t *testing.T) {
 			if x.HASyncKeyFile != "" {
 				fsys.Put(x.HASyncKeyFile, strings.Repeat("k", 48), 0o600)
 			}
+			for _, pf := range p.Files { // R-IPSEC-11: a file that takes a secret from another file gets that file's text at install
+				for _, path := range secretPaths(pf) {
+					fsys.Put(path, "secret-of-"+filepath.Base(path)+"\n", 0o600)
+				}
+			}
 			run := &FakeRunner{}
 			run.On(`^wg genkey$`, Result{Stdout: "cHJpdmF0ZS1rZXktZm9yLXRlc3Rz\n"})
 			run.On(`^wg pubkey$`, Result{Stdout: "cHVibGljLWtleS1mb3ItdGVzdHM=\n"})
@@ -67,6 +72,9 @@ func TestExamplesApply_RAPPLY47(t *testing.T) {
 				if strings.Contains(want, "@@HA_SECRET@@") {
 					want = strings.ReplaceAll(want, "@@HA_SECRET@@", "pw1234")
 				}
+				want = secretToken.ReplaceAllStringFunc(want, func(tok string) string {
+					return "secret-of-" + filepath.Base(secretToken.FindStringSubmatch(tok)[1])
+				})
 				if got != want {
 					t.Errorf("%s differs from the plan", pf.Path)
 				}

@@ -1,0 +1,17 @@
+# dmzd (link eth-x).
+[Match]
+Name=eth-x
+
+[Network]
+Bridge=br0
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+LLDP=yes
+
+[BridgeVLAN]
+VLAN=20
+PVID=20
+EgressUntagged=20
+
+[Link]
+RequiredForOnline=no

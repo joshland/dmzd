@@ -1,0 +1,6 @@
+# dmzd (ha).
+[Match]
+MACAddress=aa:bb:cc:dd:ee:03
+
+[Link]
+Name=ha0

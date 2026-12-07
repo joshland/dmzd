@@ -1,0 +1,580 @@
+{
+  "files": {
+    "/etc/chrony.conf": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart chrony"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/conntrackd/conntrackd.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart conntrackd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/dhcpcd-wan.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart dhcpcd-wan"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/dns-client.lua": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o600",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/dns-overrides.lua": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload dnsdist"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/ha-guard.json": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload dmz-ha-guard"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/nftables.hold": {
+      "component": "hold",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": "/usr/bin/nft -c -f %s"
+    },
+    "/etc/dmz/nftables.nft": {
+      "component": "firewall",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload nftables"
+      ],
+      "owner": "root",
+      "validate": "/usr/bin/nft -c -f %s"
+    },
+    "/etc/dmz/time/active.sources": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart chrony"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/time/follower.sources": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart chrony"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/vpn/ipsec.json": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o640",
+      "notify": [
+        "vpn:ipsec"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/vpn/ipsec.nft": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o640",
+      "notify": [
+        "vpn:ipsec"
+      ],
+      "owner": "root",
+      "validate": "/usr/bin/nft -c -f %s"
+    },
+    "/etc/dnsdist.conf": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart dnsdist"
+      ],
+      "owner": "root",
+      "validate": "dnsdist --check-config -C %s"
+    },
+    "/etc/kea/kea-dhcp4.conf": {
+      "component": "dhcp",
+      "group": "kea",
+      "mode": "0o640",
+      "notify": [
+        "restart kea"
+      ],
+      "owner": "root",
+      "validate": "kea-dhcp4 -t %s"
+    },
+    "/etc/keepalived/keepalived.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o600",
+      "notify": [
+        "reload keepalived"
+      ],
+      "owner": "root",
+      "validate": "keepalived -t -f %s"
+    },
+    "/etc/knot-resolver/config.yaml": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart knot-resolver"
+      ],
+      "owner": "root",
+      "validate": "kresctl validate %s"
+    },
+    "/etc/modules-load.d/dmz.conf": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/nftables.conf": {
+      "component": "firewall",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload nftables"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/strongswan.d/zz-dmzd.conf": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart strongswan"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/swanctl/conf.d/dmzd-secrets.conf": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o600",
+      "notify": [
+        "reload swanctl"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/swanctl/swanctl.conf": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload swanctl"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/sysctl.d/90-dmz.conf": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload sysctl"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-ha.link": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-ha.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-lan.link": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-lan.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-wan-shared.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-wan.link": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-wan.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/20-dmz-vh-ipsec.network": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/chronyd.service.d/dmz-time.conf": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart chrony"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart conntrackd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/dmz-ha-guard.service": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart dmz-ha-guard"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/dmz-nic-tune.service": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart dmz-nic-tune"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/dmz-vpn@.service": {
+      "component": "vpn",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/keepalived.service.d/dmz-ha.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/nftables.service.d/dmz.conf": {
+      "component": "hold",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/systemd-networkd-wait-online.service.d/dmz-online.conf": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/conntrackd-role.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/dhcpcd-hook.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/notify.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/wan-check.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/wan.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/time/role.sh": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    }
+  },
+  "owned_globs": [
+    "/etc/bird/dmz-example.conf",
+    "/etc/bird/dmz-routing.conf",
+    "/etc/bird/dmz-vpn.conf",
+    "/etc/conntrackd/conntrackd.conf",
+    "/etc/dmz/dhcpcd-wan.conf",
+    "/etc/dmz/dns-client.lua",
+    "/etc/dmz/dns-overrides.lua",
+    "/etc/dmz/ha-guard.json",
+    "/etc/dmz/he-update.json",
+    "/etc/dmz/leased.json",
+    "/etc/dmz/nftables.hold",
+    "/etc/dmz/nftables.nft",
+    "/etc/dmz/time/*",
+    "/etc/dmz/vpn/*.json",
+    "/etc/dmz/vpn/*.nft",
+    "/etc/dnsdist.conf",
+    "/etc/kea/kea-dhcp4.conf",
+    "/etc/keepalived/keepalived.conf",
+    "/etc/knot-resolver/config.yaml",
+    "/etc/modules-load.d/dmz.conf",
+    "/etc/radvd.conf",
+    "/etc/sysctl.d/90-dmz.conf",
+    "/etc/systemd/journald@dmz-dns.conf",
+    "/etc/systemd/network/*-dmz-*",
+    "/etc/systemd/network/*-dmz-vh-*.network",
+    "/etc/systemd/network/*-dmz-wgadm-*.netdev",
+    "/etc/systemd/network/*-dmz-wgadm-*.network",
+    "/etc/systemd/network/*-dmz-wgha.netdev",
+    "/etc/systemd/network/*-dmz-wgha.network",
+    "/etc/systemd/system/bird.service.d/dmz-ha.conf",
+    "/etc/systemd/system/chronyd.service.d/dmz-time.conf",
+    "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf",
+    "/etc/systemd/system/dmz-dnsnames.service",
+    "/etc/systemd/system/dmz-ha-guard.service",
+    "/etc/systemd/system/dmz-he-update.service",
+    "/etc/systemd/system/dmz-he-update.timer",
+    "/etc/systemd/system/dmz-nic-tune.service",
+    "/etc/systemd/system/dnsdist.service.d/dmz-logns.conf",
+    "/etc/systemd/system/dnsdist.service.d/dmz-names.conf",
+    "/etc/systemd/system/keepalived.service.d/dmz-*.conf",
+    "/etc/systemd/system/knot-resolver.service.d/dmz-*.conf",
+    "/etc/systemd/system/nftables.service.d/dmz.conf",
+    "/usr/lib/dmz/ha/*",
+    "/usr/lib/dmz/time/*"
+  ],
+  "packages": [
+    "chrony",
+    "conntrack-tools",
+    "dhcpcd",
+    "dnsdist",
+    "ethtool",
+    "iproute2",
+    "iputils",
+    "kea",
+    "keepalived",
+    "knot-resolver",
+    "nftables",
+    "strongswan",
+    "wireguard-tools"
+  ],
+  "services": [
+    {
+      "component": "network",
+      "enabled": true,
+      "name": "dmz-nic-tune.service",
+      "state": "started"
+    },
+    {
+      "component": "network",
+      "enabled": true,
+      "name": "systemd-networkd.service",
+      "state": "started"
+    },
+    {
+      "component": "hold",
+      "enabled": true,
+      "name": "nftables.service",
+      "state": null
+    },
+    {
+      "component": "firewall",
+      "enabled": true,
+      "name": "nftables.service",
+      "state": null
+    },
+    {
+      "component": "dhcp",
+      "enabled": true,
+      "name": "kea-dhcp4.service",
+      "state": "started"
+    },
+    {
+      "component": "dns",
+      "enabled": true,
+      "name": "dnsdist.service",
+      "state": "started"
+    },
+    {
+      "component": "dns",
+      "enabled": true,
+      "name": "knot-resolver.service",
+      "state": "started"
+    },
+    {
+      "component": "dns",
+      "enabled": false,
+      "name": "dmz-dnsnames.service",
+      "state": "stopped"
+    },
+    {
+      "component": "time",
+      "enabled": true,
+      "name": "chronyd.service",
+      "state": "started"
+    },
+    {
+      "component": "ha",
+      "enabled": true,
+      "name": "keepalived.service",
+      "state": "started"
+    },
+    {
+      "component": "ha",
+      "enabled": true,
+      "name": "dmz-ha-guard.service",
+      "state": "started"
+    },
+    {
+      "component": "ha",
+      "enabled": true,
+      "name": "conntrackd.service",
+      "state": "started"
+    },
+    {
+      "component": "vpn",
+      "enabled": true,
+      "name": "dmz-vpn@ipsec.service",
+      "state": "started"
+    },
+    {
+      "component": "vpn",
+      "enabled": false,
+      "name": "strongswan.service",
+      "state": null
+    }
+  ],
+  "vpn_namespaces": [
+    "ipsec"
+  ]
+}

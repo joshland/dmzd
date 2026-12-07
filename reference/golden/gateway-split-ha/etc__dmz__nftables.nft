@@ -1,0 +1,94 @@
+# dmzd. Do not edit; change /etc/dmz/gateway.yml.
+table inet dmz
+delete table inet dmz
+table inet dmz {
+    set lan_nets {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 10.30.0.0/24 }
+    }
+    set bogons {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8 }
+    }
+    set icmp4_src {
+        type ipv4_addr
+        size 65535
+        flags dynamic,timeout
+        timeout 1m
+    }
+    counter dhcp_relay_to_vip {
+    }
+    set dhcp_relay_to_vip_src {
+        type ipv4_addr
+        size 1024
+        flags dynamic,timeout
+        timeout 1h
+    }
+    counter dhcp_client_to_vip {
+    }
+    set dhcp_client_to_vip_src {
+        type ipv4_addr
+        size 1024
+        flags dynamic,timeout
+        timeout 1h
+    }
+    counter nat_leak {
+    }
+    chain antispoof {
+        type filter hook prerouting priority raw; policy accept;
+        iifname "lan0" ip saddr != { 10.30.0.0/24, 0.0.0.0/32 } counter drop comment "spoofed IPv4 source on lan0"
+    }
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        meta pkttype host ip daddr { 10.30.0.2, 10.30.0.3 } udp sport 67 udp dport 67 counter name dhcp_relay_to_vip update @dhcp_relay_to_vip_src { ip saddr } comment "R-DHCP-15: a relay sends DHCP to the VIP; count only, point it at the nodes' own addresses"
+        meta pkttype host ip daddr { 10.30.0.2, 10.30.0.3 } udp sport 68 udp dport 67 counter name dhcp_client_to_vip update @dhcp_client_to_vip_src { ip saddr } comment "R-DHCP-15: a client sends DHCP to the VIP; count only"
+        ct state invalid drop
+        meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } add @icmp4_src { ip saddr limit rate over 10/second burst 10 packets } counter drop comment "ICMP flood limit per source (established ICMP flows included)"
+        ct state established,related accept
+        iifname "ha0" ip saddr 192.168.255.2 ip protocol vrrp accept comment "HA peer: vrrp"
+        iifname "ha0" ip saddr 192.168.255.2 udp dport 3780 accept comment "HA peer: conntrackd state sync"
+        iifname "ha0" ip saddr 192.168.255.2 tcp dport { 22, 8000 } accept comment "HA peer: ssh, kea ha api"
+        iifname "ha0" ip saddr 192.168.255.2 tcp dport 7307 accept comment "HA peer: guard sync channel"
+        iifname "ha0" ip saddr 192.168.255.2 meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept comment "HA peer: ping"
+        iifname "ha0" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept comment "HA link-local (Q-HA-9) ha0: neighbour discovery"
+        iifname "ha0" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport 7946 accept comment "HA link-local (Q-HA-9) ha0: heartbeat"
+        iifname "lan0" tcp dport 22 accept comment "lan ssh"
+        iifname "lan0" udp dport 67 accept comment "lan dhcp server"
+        iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"
+        iifname "lan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "lan icmp"
+        iifname "lan0" udp dport 123 accept comment "lan ntp server"
+        iifname "wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan icmp"
+        meta pkttype { broadcast, multicast } drop
+        jump drop_log
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state invalid drop
+        ct state established,related accept
+        iifname "lan0" oifname "wan0" accept comment "lan -> wan"
+        jump drop_log
+    }
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+    chain drop_log {
+        limit rate 100/second log prefix "dmz-drop: " group 1 comment "copy to netlink monitor (nflog)"
+        limit rate 10/second log prefix "dmz-drop: " comment "kernel log, rate limited, for dmzctl"
+        counter drop
+    }
+    chain postrouting {
+        type nat hook postrouting priority srcnat;
+        oifname "wan0" ip saddr { 10.30.0.100-10.30.0.149, 10.30.0.20 } counter snat ip to 203.0.113.3 comment "lan -> wan, slice a"
+        oifname "wan0" ip saddr { 10.30.0.150-10.30.0.199, 10.30.0.21 } counter snat ip to 203.0.113.4 comment "lan -> wan, slice b"
+        oifname "wan0" ip saddr @lan_nets counter snat ip to 203.0.113.3 comment "lan -> wan"
+    }
+    chain nat_guard {
+        type filter hook postrouting priority srcnat + 10; policy accept;
+        oifname "wan0" ip saddr @lan_nets counter name nat_leak drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"
+    }
+}

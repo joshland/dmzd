@@ -1,0 +1,29 @@
+# LLDP on a bonded, bridged box (R-LINK-11 to R-LINK-16, Q-LINK-1 to Q-LINK-3): the gateway-bond-bridge layout on schema 2 with
+# `lldp: {enabled: true}`. networkd listens for neighbours on every physical port: the WAN NIC is excluded by default (R-LINK-14),
+# the bond members, eth-x and the spare ethernet port eth-a (a declared link with no interface) get LLDP=yes; the bond, the bridge
+# and the VLAN never do. Nothing is advertised (`advertise` is off by default).
+schema_version: 2
+hostname: fw-a
+lldp: {enabled: true}
+links:
+  - {name: bond0, kind: bond, mode: 802.3ad, lacp_rate: fast, hash: layer3+4, miimon: 100,
+     members: [{match: {mac: "aa:bb:cc:dd:ee:10"}}, {match: {mac: "aa:bb:cc:dd:ee:11"}}]}
+  - {name: eth-x, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:12"}, mtu: 1500}
+  - {name: eth-a, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:13"}}
+  - {name: br0, kind: bridge, stp: false, vlan_filtering: true,
+     members: [{link: bond0, vlans: [20, 30]}, {link: eth-x, pvid: 20, untagged: [20]}]}
+  - {name: v20, kind: vlan, parent: br0, id: 20}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+lan:
+  link: v20
+  address: 10.20.0.1/24
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.253
+  dns:
+    enabled: true

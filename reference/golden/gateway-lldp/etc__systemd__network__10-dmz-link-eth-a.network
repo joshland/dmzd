@@ -1,0 +1,12 @@
+# dmzd (link eth-a).
+[Match]
+Name=eth-a
+
+[Network]
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+ConfigureWithoutCarrier=yes
+LLDP=yes
+
+[Link]
+RequiredForOnline=no

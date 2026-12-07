@@ -1,0 +1,16 @@
+# dmzd (vpn namespace veth, host end).
+[Match]
+Name=vh-cloud
+
+[Network]
+Address=10.99.254.5/30
+ConfigureWithoutCarrier=yes
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[Link]
+RequiredForOnline=no
+
+[Route]
+Destination=172.20.0.0/16
+Gateway=10.99.254.6

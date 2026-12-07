@@ -1,0 +1,6 @@
+# dmzd (link eth-a).
+[Match]
+MACAddress=aa:bb:cc:dd:ee:13
+
+[Link]
+Name=eth-a

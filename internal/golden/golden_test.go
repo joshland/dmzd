@@ -212,7 +212,15 @@ func TestGoldenRender(t *testing.T) {
 			if RenderFunc == nil || len(Implemented) == 0 {
 				t.Skip("renderer not implemented")
 			}
-			want, err := readDir(filepath.Join(refDir(), "golden", name))
+			dir := filepath.Join(refDir(), "golden", name)
+			if _, serr := os.Stat(dir); os.IsNotExist(serr) && os.Getenv("GOLDEN_UPDATE") == "1" && allImplemented() {
+				// A new example: its golden directory is made here and filled by updateGolden below, from the renderer only.
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("golden directory created: %s", dir)
+			}
+			want, err := readDir(dir)
 			if err != nil {
 				t.Fatal(err)
 			}

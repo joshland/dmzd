@@ -1,0 +1,12 @@
+# dmzd (wan).
+[Match]
+Name=wan0
+
+[Network]
+Address=203.0.113.5/29
+Gateway=203.0.113.1
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[Link]
+RequiredForOnline=routable

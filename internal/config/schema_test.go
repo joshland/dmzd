@@ -68,6 +68,10 @@ const refDir = "../../reference"
 // reference/gateway.schema.json (JSON Schema 2020-12).
 func TestExamplesValidate_RCFG46(t *testing.T) {
 	s := compileSchema(t)
+	v2, err := jsonschema.NewCompiler().Compile("schema_v2.json") // a document that says schema_version: 2 is checked against dmzd's own v2 schema (Q-CFG-10)
+	if err != nil {
+		t.Fatalf("compile schema_v2.json: %v", err)
+	}
 	var files []string
 	for _, g := range []string{"examples/*.yml", "examples/rig/*.yml"} {
 		m, _ := filepath.Glob(filepath.Join(refDir, g))
@@ -86,7 +90,13 @@ func TestExamplesValidate_RCFG46(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := s.Validate(j); err != nil {
+			schema := s
+			if m, ok := j.(map[string]any); ok {
+				if fmt.Sprint(m["schema_version"]) == "2" {
+					schema = v2
+				}
+			}
+			if err := schema.Validate(j); err != nil {
 				t.Errorf("does not validate: %v", err)
 			}
 		})

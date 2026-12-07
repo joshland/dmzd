@@ -1,0 +1,8 @@
+# dmzd (link br0).
+[NetDev]
+Name=br0
+Kind=bridge
+
+[Bridge]
+STP=no
+VLANFiltering=yes
