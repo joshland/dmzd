@@ -109,7 +109,7 @@ func TestNeeded_RAI4_NotReferences(t *testing.T) {
 }
 
 func TestKeyNames_RAI4(t *testing.T) {
-	want := []string{"api_token_file", "auth_pass_file", "key_file", "password_file", "secret_file", "sync_key_file"}
+	want := []string{"api_token_file", "auth_pass_file", "key", "key_file", "password_file", "psk_file", "secret_file", "sync_key_file"}
 	if got := KeyNames(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("KeyNames = %v, want %v", got, want)
 	}

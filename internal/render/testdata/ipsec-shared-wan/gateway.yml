@@ -1,0 +1,51 @@
+# A shared-WAN pair (the primary) behind an ISP device that lets one MAC through, with one IPsec tunnel on the shared WAN address (local: wan; R-IPSEC-8,
+# R-IPSEC-14): the node that holds the WAN runs charon, the other holds no SAs. The WAN address is the ISP's lease, so charon is not told one and the identity
+# is given (local_id). The peer's file is the same with role: secondary and its own addresses.
+schema_version: 2
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    lan: 10.20.0.1/24
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  wan:
+    shared: true
+    mac: "02:dd:7a:00:0a:99"
+  peer_lan: 10.20.0.3
+  witness: 10.20.0.5
+  takeback:
+    mode: delay
+    delay: 300
+  sync_port: 7307
+  sync_key_file: /etc/dmz/ha/sync.key
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+ipsec:
+  tunnels:
+    - name: hq
+      local: wan
+      local_id: fw.example.net
+      peer: 198.51.100.7
+      auth: {psk_file: /etc/dmz/ipsec/hq.psk}
+      local_networks: [10.20.0.0/24]
+      peer_networks: [10.30.0.0/24]
+      inbound: {default: allow}

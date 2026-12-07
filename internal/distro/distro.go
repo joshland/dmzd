@@ -31,6 +31,8 @@ type Family struct {
 
 	KeaControlDir string // the directory the Kea build accepts for its control socket (kea-dhcp4 -t refuses any other)
 	DnsdistConf   string // the file dnsdist.service reads
+	// StrongswanDir is where the strongSwan package keeps its configuration: swanctl/ and strongswan.d/ are in it (R-IPSEC-5). Arch: /etc; Fedora: /etc/strongswan.
+	StrongswanDir string
 	// DnsForwardOnly: the DNS path is dnsdist forwarding to the configured upstream servers and no Knot Resolver (R-DNS-31, Q-FED-3). Set where the
 	// distribution has no Knot Resolver 6; the knot renderer, its package, its unit and its validator are then absent from the plan.
 	DnsForwardOnly bool
@@ -66,6 +68,7 @@ var Arch = &Family{
 	},
 	KeaControlDir: "/run/kea",
 	DnsdistConf:   "/etc/dnsdist.conf",
+	StrongswanDir: "/etc",
 }
 
 // Fedora is Fedora Linux (Q-FED-1; checked on Fedora 45, FEDORA-PLAN section 9).
@@ -102,6 +105,7 @@ var Fedora = &Family{
 	NetworkdSockets: []string{"systemd-networkd-varlink.socket", "systemd-networkd-varlink-metrics.socket", "systemd-networkd-resolve-hook.socket"},
 	KeaControlDir:   "/var/run/kea", // Fedora's Kea build refuses /run/kea
 	DnsdistConf:     "/etc/dnsdist/dnsdist.conf",
+	StrongswanDir:   "/etc/strongswan",
 	DnsForwardOnly:  true, // Fedora 43 and 45 ship Knot Resolver 5.x (kresd@N), not 6: Q-FED-3, decided 2026-12-02
 }
 
@@ -202,4 +206,8 @@ func Attach(m *model.Model, rp func(string) string) {
 
 // KeaSocket is the path of Kea's control socket in the configuration this family's Kea accepts (it is the same socket as paths.KeaSocket: /var/run is a
 // link to /run on Fedora, so the readers keep the short path).
+// SwanctlDir is the directory of swanctl.conf and its conf.d; StrongswanD the one of the charon drop-ins.
+func (f *Family) SwanctlDir() string  { return f.StrongswanDir + "/swanctl" }
+func (f *Family) StrongswanD() string { return f.StrongswanDir + "/strongswan.d" }
+
 func (f *Family) KeaSocket() string { return f.KeaControlDir + "/kea4-ctrl-socket" }

@@ -123,6 +123,12 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 	if len(m.Tunnels()) > 0 {
 		mods = append(mods, "wireguard", "veth")
 	}
+	if len(m.IPsecTunnels()) > 0 { // R-IPSEC-6: the XFRM interface and ESP
+		if len(m.Tunnels()) == 0 {
+			mods = append(mods, "veth")
+		}
+		mods = append(mods, "xfrm_interface", "esp4")
+	}
 	if m.Wan.IPv6 != nil && m.Wan.IPv6.Mode == "tunnel" {
 		mods = append(mods, "sit", "tunnel4")
 	}

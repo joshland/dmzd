@@ -309,3 +309,32 @@ func TestHAGuard_ALHA30_OperatorIsAWarning(t *testing.T) {
 		}
 	}
 }
+
+// R-IPSEC-18, AL-VPN-1: a down IPsec tunnel or WireGuard site raises a critical problem with a 120 s hold; a road warrior (no site label) and an up tunnel are quiet.
+func TestTunnelDown_ALVPN1(t *testing.T) {
+	l := func(kv ...string) []metrics.Label {
+		var o []metrics.Label
+		for i := 0; i < len(kv); i += 2 {
+			o = append(o, metrics.Label{K: kv[i], V: kv[i+1]})
+		}
+		return o
+	}
+	sn := &metrics.Snapshot{Samples: []metrics.Sample{
+		{Name: "dmz_vpn_tunnel_up", Labels: l("tunnel", "hq", "kind", "ipsec", "site", "true"), Value: 0},
+		{Name: "dmz_vpn_tunnel_up", Labels: l("tunnel", "wg0", "kind", "wireguard", "peer", "branch", "site", "true"), Value: 0},
+		{Name: "dmz_vpn_tunnel_up", Labels: l("tunnel", "wg0", "kind", "wireguard", "peer", "laptop"), Value: 0},
+		{Name: "dmz_vpn_tunnel_up", Labels: l("tunnel", "up", "kind", "ipsec", "site", "true"), Value: 1},
+	}}
+	got := TunnelDown(sn, nil)
+	if len(got) != 2 {
+		t.Fatalf("want two conditions, got %+v", got)
+	}
+	if got[0].Subject != "hq" || got[1].Subject != "wg0/branch" {
+		t.Errorf("subjects: %+v", got)
+	}
+	for _, c := range got {
+		if c.ID != "AL-VPN-1" || c.Severity != "critical" || c.For != 120*time.Second || c.Class != Problem {
+			t.Errorf("shape: %+v", c)
+		}
+	}
+}

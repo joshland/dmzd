@@ -48,6 +48,32 @@ func (s *Service) Observe(run apply.Runner, root, node string) {
 			}
 			return m.LLDPLinks()
 		},
+		SitePeers: func() []string { // R-IPSEC-18
+			m, err := s.currentModel()
+			if err != nil {
+				return nil
+			}
+			var out []string
+			for _, t := range m.Tunnels() {
+				for _, p := range t.Peers {
+					if p.Site() && len(p.PublicKey) >= 8 {
+						out = append(out, p.PublicKey[:8])
+					}
+				}
+			}
+			return out
+		},
+		IPsec: func() []metrics.IPsecTunnel { // R-IPSEC-17
+			m, err := s.currentModel()
+			if err != nil {
+				return nil
+			}
+			var out []metrics.IPsecTunnel
+			for _, t := range m.IPsecTunnels() {
+				out = append(out, metrics.IPsecTunnel{Name: t.Name, Namespace: t.Namespace})
+			}
+			return out
+		},
 		BGP: func() bool {
 			m, err := s.currentModel()
 			return err == nil && m.Routing != nil && m.Routing.BGP != nil

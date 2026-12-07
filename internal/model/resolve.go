@@ -240,6 +240,9 @@ func resolve(cfg dict) *Model {
 		m.Links = append(m.Links, resolveNetlink(x.(dict)))
 	}
 	m.Namespaces = resolveVPN(cfg)
+	if has(cfg, "ipsec") {
+		m.Namespaces = resolveIPsec(cfg, m.Namespaces) // R-IPSEC-5
+	}
 	m.DnsConf = resolveDNS(get(cfg, "dns"), lans)
 	m.Admin = resolveAdmin(cfg, ha, lan)
 	if len(items(cfg, "routes")) > 0 {

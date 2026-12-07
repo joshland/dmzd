@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/vici"
 )
 
 // Label is one label of a sample.
@@ -62,21 +63,25 @@ func (s *Snapshot) Get(name string, kv ...string) (float64, bool) {
 
 // Source is where the numbers come from.
 type Source struct {
-	Run     apply.Runner
-	Root    string // prefix of /sys, /proc and /run (tests)
-	Version string
-	Links   func() []string       // interface names worth reporting (the configured ones)
-	Units   func() []string       // systemd units that should be active
-	Pending func() *apply.Pending // the apply that waits for its confirm
-	BGP     func() bool           // the configuration has internal BGP: ask BIRD for the sessions (R-RTG-5)
-	OSPF    func() int            // the number of interfaces the configuration runs OSPF on, 0 for none (R-RTG-1)
-	Chrony  func() bool           // the configuration has a time section: ask chronyd (R-TIME-13)
-	LLDP    func() []string       // the interfaces networkd receives LLDP on, none for off: ask networkctl for the neighbours (R-LINK-16)
-	Blocked func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
-	Now     func() time.Time
+	Run       apply.Runner
+	Root      string // prefix of /sys, /proc and /run (tests)
+	Version   string
+	Links     func() []string       // interface names worth reporting (the configured ones)
+	Units     func() []string       // systemd units that should be active
+	Pending   func() *apply.Pending // the apply that waits for its confirm
+	BGP       func() bool           // the configuration has internal BGP: ask BIRD for the sessions (R-RTG-5)
+	OSPF      func() int            // the number of interfaces the configuration runs OSPF on, 0 for none (R-RTG-1)
+	Chrony    func() bool           // the configuration has a time section: ask chronyd (R-TIME-13)
+	LLDP      func() []string       // the interfaces networkd receives LLDP on, none for off: ask networkctl for the neighbours (R-LINK-16)
+	Blocked   func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
+	Now       func() time.Time
+	SitePeers func() []string           // the first 8 characters of the public key of each WireGuard site peer (R-IPSEC-18: only a site is expected to be up)
+	IPsec     func() []IPsecTunnel      // the configured IPsec tunnels (R-IPSEC-17); nil or empty: none
+	SAs       func() ([]vici.SA, error) // the SAs charon holds; nil: read them over VICI at Root+vici.Socket
 
-	store storageCache // the directory sizes, refreshed every storageEvery (R-API-16)
-	wg    wgState      // rekey counts and tunnel round trips (R-IPSEC-17)
+	store  storageCache // the directory sizes, refreshed every storageEvery (R-API-16)
+	wg     wgState      // rekey counts and tunnel round trips (R-IPSEC-17)
+	ipsecs ipsecState   // the child SA last seen per IPsec tunnel (R-IPSEC-17)
 }
 
 func (s *Source) path(p string) string { return filepath.Join(s.Root, p) }
@@ -172,6 +177,7 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		s.nftCounters(ctx, add)
 		s.nftRuleCounters(ctx, add)
 		s.wireguard(ctx, sn.Time, add)
+		s.ipsec(sn.Time, add) // R-IPSEC-17
 		if s.BGP != nil && s.BGP() {
 			s.bgp(ctx, add)
 		}
@@ -311,7 +317,11 @@ func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, 
 					up = 1
 				}
 			}
-			add("dmz_vpn_tunnel_up", up, t...)
+			upl := t
+			if s.isSitePeer(p.peer) { // R-IPSEC-18: marked, so the alert is raised for a site and not for a road warrior that is away
+				upl = append(append([]string{}, t...), "site", "true")
+			}
+			add("dmz_vpn_tunnel_up", up, upl...)
 			add("dmz_vpn_tunnel_rekeys_total", s.wg.rekeys(ns, p.iface, p.peer, p.handshake), t...)
 			if rtt, ok := s.wg.rtt(ns, p.iface, p.peer); ok {
 				add("dmz_vpn_tunnel_rtt_seconds", rtt, t...)
@@ -329,6 +339,18 @@ func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, 
 		}
 	}
 	s.wg.refresh(s.Run, probes)
+}
+
+func (s *Source) isSitePeer(peer string) bool {
+	if s.SitePeers == nil {
+		return false
+	}
+	for _, k := range s.SitePeers() {
+		if k == peer {
+			return true
+		}
+	}
+	return false
 }
 
 // Text writes the snapshot in the Prometheus text exposition format, grouped by metric name.

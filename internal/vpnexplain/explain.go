@@ -24,7 +24,7 @@ type Source struct {
 // FindSource resolves the PEER argument (R-VPN-22): a peer by name (an error when two tunnels have one), else a tunnel name, else an error.
 func FindSource(m *model.Model, name string) (Source, error) {
 	var hits []Source
-	for _, t := range m.Tunnels() {
+	for _, t := range m.PolicyTunnels() {
 		for _, p := range t.Peers {
 			if p.Name == name {
 				hits = append(hits, Source{t, p})
@@ -33,7 +33,7 @@ func FindSource(m *model.Model, name string) (Source, error) {
 	}
 	switch {
 	case len(hits) == 0:
-		if t := m.Tunnel(name); t != nil {
+		if t := m.PolicyTunnel(name); t != nil {
 			return Source{Tunnel: t}, nil
 		}
 		return Source{}, fmt.Errorf("no peer or tunnel named '%s'", name)
@@ -292,7 +292,7 @@ func Explain(m *model.Model, src Source, q Query) (Result, error) {
 		return res, nil
 	}
 	if strings.HasPrefix(dclass, "tunnel:") {
-		if o := m.Tunnel(dclass[7:]); m.NsOf(o) == ns {
+		if o := m.PolicyTunnel(dclass[7:]); m.NsOf(o) == ns {
 			d.Notes = append(d.Notes, fmt.Sprintf("destination is on tunnel %s, which shares netns %s: tunnels of one namespace are not forwarded to each other (dropped inside the namespace)", o.Name, ns.Name))
 			d.Path = fmt.Sprintf("%s -> netns %s (dropped)", t.Name, ns.Name)
 			res.Decision = d
@@ -330,7 +330,7 @@ steps:
 				break steps
 			}
 			if !t.Isolated {
-				for _, o := range m.Tunnels() {
+				for _, o := range m.PolicyTunnels() {
 					if o.Name != t.Name && !o.Isolated && jump(o) {
 						break steps
 					}
@@ -358,14 +358,14 @@ steps:
 					continue
 				}
 				if r.Action == "permit" {
-					for _, o := range m.Tunnels() { // R-VPN-26 case 1
+					for _, o := range m.PolicyTunnels() { // R-VPN-26 case 1
 						if o != t && inAny(o.Networks(), q.To) && jump(o) {
 							break steps
 						}
 					}
 				}
 			case "tunnel":
-				o := m.Tunnel(fmt.Sprint(r.Value))
+				o := m.PolicyTunnel(fmt.Sprint(r.Value))
 				if o == nil || !inAny(o.Networks(), q.To) {
 					continue
 				}
@@ -413,7 +413,7 @@ steps:
 		}
 		d.Path = fmt.Sprintf("%s -> netns %s -> %s -> main -> %s", t.Name, ns.Name, ns.VethHost(), out)
 	default:
-		o := m.Tunnel(dclass[7:])
+		o := m.PolicyTunnel(dclass[7:])
 		d.Path = fmt.Sprintf("%s -> netns %s -> %s -> main -> %s -> %s", t.Name, ns.Name, ns.VethHost(), m.NsOf(o).VethHost(), o.Name)
 	}
 	res.Decision = d

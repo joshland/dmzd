@@ -326,7 +326,7 @@ func (u fwUnit) label() string {
 // R-FW-30: the VPN units in order: per tunnel, each peer with its own policy, then the tunnel itself
 func fwUnits(m *model.Model) []fwUnit {
 	var out []fwUnit
-	for _, t := range m.Tunnels() {
+	for _, t := range m.PolicyTunnels() {
 		for _, p := range t.Peers {
 			if p.Policy != nil {
 				out = append(out, fwUnit{t, p, p.Policy, fwIdent("pol", t.Name, "", p.Name), fwIdent("inb", t.Name, "", p.Name)})
@@ -398,7 +398,7 @@ func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Poli
 	if st.Default && st.InternalOnly {
 		rules = []string{"ip daddr @lan_nets counter accept"}
 		if !t.Isolated {
-			for _, o := range m.Tunnels() {
+			for _, o := range m.PolicyTunnels() {
 				if o.Name != t.Name && !o.Isolated {
 					rules = append(rules, intoTunnel(units, o, "")...)
 				}
@@ -427,7 +427,7 @@ func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Poli
 		}
 		parts = append(parts, fwProto(r)...)
 		if r.Kind == "tunnel" && r.Action == "permit" {
-			rules = intoTunnel(units, m.Tunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
+			rules = intoTunnel(units, m.PolicyTunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
 		} else if r.Kind == "net" && r.Action == "permit" {
 			// R-VPN-26 case 1 (Q-FW-7): a destination that is a peer network of another tunnel goes through that tunnel's inbound
 			// chain; the rest of the cidr is accepted directly.
@@ -463,7 +463,7 @@ func outStepRules6(m *model.Model, units []fwUnit, u fwUnit, st policy.Step) []l
 			rules = append(rules, "ip6 daddr "+fwNets(lan6)+" counter accept")
 		}
 		if !t.Isolated {
-			for _, o := range m.Tunnels() {
+			for _, o := range m.PolicyTunnels() {
 				if o.Name != t.Name && !o.Isolated {
 					rules = append(rules, intoTunnel6(units, o, "")...)
 				}
@@ -485,7 +485,7 @@ func outStepRules6(m *model.Model, units []fwUnit, u fwUnit, st policy.Step) []l
 			}
 			parts = append(parts, fmt.Sprintf("ip6 daddr %v", pf))
 		case "tunnel":
-			if len(model.Nets6(m.Tunnel(fmt.Sprint(r.Value)).Networks())) == 0 {
+			if len(model.Nets6(m.PolicyTunnel(fmt.Sprint(r.Value)).Networks())) == 0 {
 				return nil
 			}
 			parts = append(parts, "ip6 daddr @"+fwSrc6(fmt.Sprint(r.Value)))
@@ -495,7 +495,7 @@ func outStepRules6(m *model.Model, units []fwUnit, u fwUnit, st policy.Step) []l
 		parts = append(parts, fwProto(r)...)
 		switch {
 		case r.Kind == "tunnel" && r.Action == "permit":
-			rules = intoTunnel6(units, m.Tunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
+			rules = intoTunnel6(units, m.PolicyTunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
 		case r.Kind == "net" && r.Action == "permit":
 			pf, _ := r.Value.(netip.Prefix)
 			for _, o := range units {
@@ -536,7 +536,7 @@ func inStepRules6(m *model.Model, st policy.Step) []labelled {
 		}
 		parts = append(parts, fmt.Sprintf("ip6 saddr %v", pf))
 	case "tunnel":
-		if len(model.Nets6(m.Tunnel(fmt.Sprint(r.Value)).Networks())) == 0 {
+		if len(model.Nets6(m.PolicyTunnel(fmt.Sprint(r.Value)).Networks())) == 0 {
 			return nil
 		}
 		parts = append(parts, "ip6 saddr @"+fwSrc6(fmt.Sprint(r.Value)))
@@ -701,7 +701,7 @@ func buildFirewall(m *model.Model) string {
 	lines = append(lines, fwSet("lan_nets", m.AllClientNets())...) // R-NAT-7: the zones, their routes and relay subnets, their remote networks
 	lines = append(lines, fwSet("bogons", policy.PrivateNets())...)
 	units := fwUnits(m)
-	for _, t := range m.Tunnels() {
+	for _, t := range m.PolicyTunnels() {
 		lines = append(lines, fwSet("src_"+fwIdent(t.Name), model.Nets4(t.Networks()))...)
 		if n6 := model.Nets6(t.Networks()); len(n6) > 0 { // R-VPN-32
 			lines = append(lines, fwSetT(fwSrc6(t.Name), "ipv6_addr", n6)...)
@@ -748,7 +748,7 @@ func buildFirewall(m *model.Model) string {
 	if natGuard {
 		lines = append(lines, "    counter "+fwNatLeak+" {", "    }")
 	}
-	if len(m.Tunnels()) > 0 { // R-FW-45: what the tunnel-network drops of the forward chain stopped
+	if len(m.PolicyTunnels()) > 0 { // R-FW-45: what the tunnel-network drops of the forward chain stopped
 		lines = append(lines, "    counter "+fwTunnelLeak+" {", "    }")
 	}
 	if m.Performance.TunnelCounters {
@@ -987,6 +987,17 @@ func buildFirewall(m *model.Model) string {
 		}
 		inp.add(fmt.Sprintf(`iifname "%s" udp dport { %s } accept`, wan, strings.Join(ps, ", ")), "wireguard")
 	}
+	for _, t := range m.IPsecTunnels() { // R-IPSEC-10: IKE, NAT-T and ESP from the configured peer to the tunnel's local address, and nothing else for IPsec
+		match := fmt.Sprintf(`iifname "%s" `, wan)
+		if t.IPsec.PeerAddr.IsValid() {
+			match += "ip saddr " + t.IPsec.PeerAddr.String() + " "
+		}
+		if la, ok := m.IPsecLocalAddr(t); ok {
+			match += "ip daddr " + la.String() + " "
+		}
+		inp.add(match+"udp dport { 500, 4500 } accept", "ipsec "+t.Name+" ike")
+		inp.add(match+"meta l4proto esp accept", "ipsec "+t.Name+" esp")
+	}
 	anyDNS := false
 	for _, l := range m.Lans {
 		anyDNS = anyDNS || l.Dns.Enabled
@@ -994,7 +1005,7 @@ func buildFirewall(m *model.Model) string {
 	// R-FW-22: per namespace, per tunnel: the rules from the namespace's veth
 	for _, ns := range m.Namespaces {
 		v := ns.VethHost()
-		for _, t := range ns.Tunnels {
+		for _, t := range ns.PolicyTunnels() {
 			sset := "@src_" + fwIdent(t.Name)
 			inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s %s`, v, sset, icmp), "vpn "+t.Name+" icmp")
 			if len(t.Dns) > 0 && anyDNS {
@@ -1029,7 +1040,7 @@ func buildFirewall(m *model.Model) string {
 	}
 	// R-FW-45 (Q-FW-19): a tunnel's networks never leave through the wan group, new or established: while a namespace's route is missing the
 	// packet would take the default route, leave unencrypted and be masqueraded, and the entry would keep that NAT after the route returns
-	for _, tu := range m.Tunnels() {
+	for _, tu := range m.PolicyTunnels() {
 		set := fwIdent(tu.Name)
 		if len(model.Nets4(tu.Networks())) > 0 {
 			fwd.addNamed(fmt.Sprintf("oifname %s ip daddr @src_%s counter name %s drop", fwIfs(wanIfs), set, fwTunnelLeak), "R-FW-45: tunnel "+tu.Name+" never through the wan")

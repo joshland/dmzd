@@ -62,6 +62,15 @@ type Tunnel struct {
 	Peers      []Peer   `json:"peers"`
 }
 
+// Xfrm is an IPsec tunnel's XFRM interface (R-IPSEC-6): created beside charon (in the main namespace, on Dev, carrying IfID) and moved into the namespace.
+type Xfrm struct {
+	Name   string   `json:"name"`
+	IfID   uint32   `json:"if_id"`
+	Dev    string   `json:"dev"`
+	MTU    int      `json:"mtu"`
+	Routes []string `json:"routes"`
+}
+
 type State struct {
 	Namespace  string   `json:"namespace"`
 	VethHost   string   `json:"veth_host"`
@@ -74,6 +83,7 @@ type State struct {
 	NftFile    string   `json:"nft_file"`
 	HAState    string   `json:"ha_state_file"` // Q-HA-6: the VRRP state file that gates the peers marked ha_gated
 	Tunnels    []Tunnel `json:"tunnels"`
+	Xfrm       []Xfrm   `json:"xfrm"` // R-IPSEC-6
 }
 
 // strerror is Python's OSError.strerror: the errno text with a capital.
@@ -349,6 +359,82 @@ func (r *Runtime) ensureTunnel(t *Tunnel) error {
 	return err
 }
 
+// ensureXfrm is R-IPSEC-6 for one tunnel: the interface is made where charon runs (the main namespace: its SAs and policies are there), carries the tunnel's if_id,
+// and is moved into the namespace, where the decrypted traffic appears and where it is addressed by the routes. An interface with another if_id is made again.
+func (r *Runtime) ensureXfrm(x *Xfrm) error {
+	in, err := r.linkExists(x.Name, true)
+	if err != nil {
+		return err
+	}
+	if in {
+		res, _ := r.nsr(false, "-d", "link", "show", x.Name)
+		if !strings.Contains(res.Stdout, "if_id "+strconv.FormatUint(uint64(x.IfID), 10)+" ") && !strings.Contains(res.Stdout, "if_id 0x"+strconv.FormatUint(uint64(x.IfID), 16)) {
+			r.Env.Logf("recreating xfrm " + x.Name + ": another if_id")
+			if _, err := r.nsr(true, "link", "del", x.Name); err != nil {
+				return err
+			}
+			in = false
+		}
+	}
+	if !in {
+		main, err := r.linkExists(x.Name, false)
+		if err != nil {
+			return err
+		}
+		if main {
+			if _, err := r.run(true, "ip", "link", "del", x.Name); err != nil {
+				return err
+			}
+		}
+		r.Env.Logf(fmt.Sprintf("creating xfrm %s (if_id %d) in the main namespace, moving it into %s", x.Name, x.IfID, r.ns))
+		if _, err := r.run(true, "ip", "link", "add", x.Name, "type", "xfrm", "dev", x.Dev, "if_id", strconv.FormatUint(uint64(x.IfID), 10)); err != nil {
+			return err
+		}
+		if _, err := r.run(true, "ip", "link", "set", x.Name, "netns", r.ns); err != nil {
+			return err
+		}
+	}
+	mtu := x.MTU
+	if mtu == 0 {
+		mtu = 1400
+	}
+	_, err = r.nsr(true, "link", "set", x.Name, "mtu", strconv.Itoa(mtu), "up")
+	return err
+}
+
+// removeStaleXfrm deletes the XFRM interfaces of the namespace the state no longer names, in name order.
+func (r *Runtime) removeStaleXfrm() error {
+	want := map[string]bool{}
+	for _, x := range r.S.Xfrm {
+		want[x.Name] = true
+	}
+	res, err := r.nsr(false, "-j", "link", "show", "type", "xfrm")
+	if err != nil {
+		return err
+	}
+	var l []map[string]any
+	out := res.Stdout
+	if strings.TrimSpace(out) == "" {
+		out = "[]"
+	}
+	var stale []string
+	if json.Unmarshal([]byte(out), &l) == nil {
+		for _, e := range l {
+			if n, ok := e["ifname"].(string); ok && !want[n] {
+				stale = append(stale, n)
+			}
+		}
+	}
+	sort.Strings(stale)
+	for _, n := range stale {
+		r.Env.Logf("removing stale xfrm " + n)
+		if _, err := r.nsr(true, "link", "del", n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *Runtime) removeStaleTunnels() error {
 	want := map[string]bool{}
 	for _, t := range r.S.Tunnels {
@@ -401,6 +487,14 @@ func (r *Runtime) ensureRoutes() error {
 				order = append(order, dst)
 			}
 			want[dst] = []string{"dev", t.Name}
+		}
+	}
+	for _, x := range s.Xfrm { // R-IPSEC-6: the far networks of an IPsec tunnel
+		for _, dst := range x.Routes {
+			if _, ok := want[dst]; !ok {
+				order = append(order, dst)
+			}
+			want[dst] = []string{"dev", x.Name}
 		}
 	}
 	for _, dst := range order {
@@ -465,6 +559,14 @@ func (r *Runtime) Converge() error {
 		}
 	}
 	if err := r.removeStaleTunnels(); err != nil {
+		return err
+	}
+	for i := range r.S.Xfrm {
+		if err := r.ensureXfrm(&r.S.Xfrm[i]); err != nil {
+			return err
+		}
+	}
+	if err := r.removeStaleXfrm(); err != nil {
 		return err
 	}
 	if err := r.ensureRoutes(); err != nil {

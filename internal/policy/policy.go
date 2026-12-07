@@ -75,7 +75,7 @@ func Classify(m *model.Model, dst netip.Addr) string {
 			return "lan"
 		}
 	}
-	for _, t := range m.Tunnels() {
+	for _, t := range m.PolicyTunnels() {
 		for _, n := range t.Networks() {
 			if n.Contains(dst) {
 				return "tunnel:" + t.Name
@@ -128,7 +128,7 @@ func ruleMatchesDst(m *model.Model, r *model.Rule, dst netip.Addr, dclass string
 		return pf.Contains(dst)
 	case "tunnel":
 		name, _ := r.Value.(string)
-		t := m.Tunnel(name)
+		t := m.PolicyTunnel(name)
 		return t != nil && inAny(t.Networks(), dst)
 	case "internet":
 		if dclass != "internet" {
@@ -175,7 +175,7 @@ func Evaluate(m *model.Model, t *model.Tunnel, peer *model.Peer, dst netip.Addr,
 			if st.InternalOnly {
 				ok := dclass == "lan"
 				if len(dclass) > 7 && dclass[:7] == "tunnel:" {
-					ok = !t.Isolated && !m.Tunnel(dclass[7:]).Isolated
+					ok = !t.Isolated && !m.PolicyTunnel(dclass[7:]).Isolated
 				}
 				hit = ok
 			}
@@ -194,7 +194,7 @@ func Evaluate(m *model.Model, t *model.Tunnel, peer *model.Peer, dst netip.Addr,
 	}
 
 	if d.Allowed && len(dclass) > 7 && dclass[:7] == "tunnel:" { // R-VPN-20: the destination tunnel's inbound policy has its say too
-		other := m.Tunnel(dclass[7:])
+		other := m.PolicyTunnel(dclass[7:])
 		var dpeer *model.Peer
 		for _, q := range other.Peers {
 			if q.Policy != nil && inAny(q.Networks(), dst) {
@@ -264,7 +264,7 @@ func Evaluate(m *model.Model, t *model.Tunnel, peer *model.Peer, dst netip.Addr,
 		default:
 			other := dclass[7:]
 			d.Path = fmt.Sprintf("%s -> netns %s -> %s -> main -> %s -> %s", t.Name, ns.Name, ns.VethHost(),
-				m.Namespace(m.Tunnel(other).Namespace).VethHost(), other)
+				m.Namespace(m.PolicyTunnel(other).Namespace).VethHost(), other)
 		}
 	} else {
 		d.Path = fmt.Sprintf("%s -> netns %s -> %s -> main (dropped, logged)", t.Name, ns.Name, ns.VethHost())

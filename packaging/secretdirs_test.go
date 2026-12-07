@@ -29,7 +29,7 @@ func TestSecretDirs_RSEC41_HADirTraversableByNetworkd(t *testing.T) {
 		}
 	}
 	want := map[string]string{"/etc/dmz/ha": "0750 root systemd-network", "/etc/dmz/he": "0700 root root", "/etc/dmz/peer": "0700 root root",
-		"/etc/dmz/ospf": "0700 root root", "/etc/dmz/ddns": "0700 root root"}
+		"/etc/dmz/ospf": "0700 root root", "/etc/dmz/ddns": "0700 root root", "/etc/dmz/ipsec": "0700 root root"}
 	for d, w := range want {
 		if lines[d] != w {
 			t.Errorf("tmpfiles %s: %q, want %q", d, lines[d], w)

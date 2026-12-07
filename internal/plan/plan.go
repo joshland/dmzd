@@ -170,6 +170,8 @@ var Handlers = map[string]string{
 	"restart conntrackd":       "systemctl restart conntrackd",
 	"reload bird":              "systemctl reload bird",
 	"restart journald@dmz-dns": "systemctl restart systemd-journald@dmz-dns.service",
+	"restart strongswan":       "systemctl try-restart strongswan.service   (charon's own settings changed, R-IPSEC-5)",
+	"reload swanctl":           "swanctl --load-all --noprompt   (when strongswan runs: the connections and secrets are read again, after the namespaces, R-IPSEC-6)",
 	"restart chrony":           "systemctl restart chronyd.service",
 	"update ddns":              "systemctl start dmz-ddns-update.service   (the ddns names now, not at the next timer run; never fails the apply, R-DNS-30)",
 }

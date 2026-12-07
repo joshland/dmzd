@@ -4,17 +4,91 @@ package validate
 
 import (
 	"fmt"
+	"hash/crc32"
 	"net/netip"
 	"path"
 	"regexp"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
+
+// IPsecIfID is the XFRM interface id of an IPsec tunnel (R-IPSEC-5, Q-VPN-4 d): a stable hash of the name, 1 to 16777215, so reordering the tunnels renumbers
+// nothing. The validator refuses two names that hash alike.
+func IPsecIfID(name string) uint32 { return crc32.ChecksumIEEE([]byte(name))%0xFFFFFF + 1 }
+
+// IPsecDefaultNamespace is the namespace of a tunnel that names none (Q-VPN-4 a).
+const IPsecDefaultNamespace = "ipsec"
+
+// IPsecWeakSuite reports a proposal the allow list refuses without an override (R-IPSEC-12).
+func IPsecWeakSuite(p string) bool { return weakProposal.MatchString(p) }
+
+// vpnNames collects the tunnel names and the namespace names of the `vpn` section (R-VPN-1, R-VPN-2).
+func vpnNames(cfg dict) (tunnels, namespaces map[string]bool) {
+	tunnels, namespaces = map[string]bool{}, map[string]bool{}
+	vpn, _ := get(cfg, "vpn").(dict)
+	if vpn == nil {
+		return
+	}
+	for _, k := range vpn.Keys() {
+		g, _ := k.(string)
+		nsd, _ := get(vpn, g).(dict)
+		if nsd == nil {
+			continue
+		}
+		shared := false
+		list, _ := get(nsd, "tunnels").([]any)
+		for _, tv := range list {
+			t, _ := tv.(dict)
+			if t == nil {
+				continue
+			}
+			n, _ := get(t, "name").(string)
+			tunnels[n] = true
+			if truthy(get(t, "isolate")) {
+				namespaces[g+"-"+n] = true
+			} else {
+				shared = true
+			}
+		}
+		if shared || len(list) == 0 {
+			namespaces[g] = true
+		}
+	}
+	return
+}
+
+// ipsecPolicy checks one half of a tunnel's policy with the WireGuard rule checker (R-IPSEC-9): "outbound" is default and rules with to:, "inbound" is
+// default and rules with from:.
+func ipsecPolicy(cfg, t dict, key, p string, tunnels map[string]*vtunnel) []string {
+	d, ok := get(t, key).(dict)
+	if !ok {
+		return []string{p + "." + key + ": must be a mapping"}
+	}
+	r := &run{cfg: cfg}
+	pol := config.NewMap()
+	path := p + "." + key
+	if key == "inbound" {
+		pol.Set("inbound", d)
+		path = p
+	} else {
+		r.unknown(path, d, inboundKeys)
+		for _, k := range []string{"default", "rules"} {
+			if x, ok := d.Get(k); ok {
+				pol.Set(k, x)
+			}
+		}
+	}
+	r.checkPolicy(path, pol, "", tunnels, nil)
+	return r.errs
+}
 
 // The top-level `ipsec` section (schema 2; R-IPSEC-3, R-IPSEC-4, Q-VPN-3 option A). This checks the shape of the document: it does not look at the files named
 // (a later requirement does that at apply time) and it does not decide the allocation of interfaces (planned, ipsec.md).
 
 var (
-	ipsecTunnelKeys = []string{"name", "peer", "local", "local_id", "remote_id", "auth", "ike", "esp", "weak_override", "local_networks", "peer_networks", "namespace", "inbound"}
+	ipsecTunnelKeys = []string{"name", "peer", "local", "local_id", "remote_id", "auth", "ike", "esp", "weak_override", "local_networks", "peer_networks", "namespace", "inbound", "outbound"}
 	// reIPsecName is a tunnel name: the XFRM interface is xfrm-<name>, and an interface name has 15 characters at most.
 	reIPsecName = regexp.MustCompile(`\A[a-z][a-z0-9-]{0,9}\z`)
 	reDNSName   = regexp.MustCompile(`\A[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z`)
@@ -54,6 +128,19 @@ func checkIPsec(cfg dict) []string {
 		}
 	}
 	names := map[string]bool{}
+	vpnTunnels, vpnNS := vpnNames(cfg)
+	known := map[string]*vtunnel{}
+	for n := range vpnTunnels {
+		known[n] = &vtunnel{}
+	}
+	for _, tv := range list {
+		if t, ok := tv.(dict); ok {
+			if n, ok := get(t, "name").(string); ok {
+				known[n] = &vtunnel{}
+			}
+		}
+	}
+	ids := map[uint32]string{}
 	type claim struct {
 		tunnel string
 		net    netip.Prefix
@@ -79,8 +166,15 @@ func checkIPsec(cfg dict) []string {
 			err(p+".name", "invalid tunnel name "+reprStr(pystr(get(t, "name")))+" (lowercase letters, digits and hyphen, 1 to 10 characters, starting with a letter, not a reserved word)")
 		case names[name]:
 			err(p+".name", "'"+name+"' is already used by another IPsec tunnel")
+		case vpnTunnels[name]:
+			err(p+".name", "'"+name+"' is already the name of a WireGuard tunnel in vpn (a tunnel name is unique across both kinds)")
+		case vpnNS[name]:
+			err(p+".name", "'"+name+"' is already the name of a vpn namespace")
+		case ids[IPsecIfID(name)] != "":
+			err(p+".name", "'"+name+"' has the same XFRM interface id as '"+ids[IPsecIfID(name)]+"': rename one of them")
 		default:
 			names[name] = true
+			ids[IPsecIfID(name)] = name
 		}
 		if peer, ok := get(t, "peer").(string); !has(t, "peer") {
 			err(p+".peer", "is required")
@@ -157,19 +251,9 @@ func checkIPsec(cfg dict) []string {
 		for _, b := range peer {
 			byNS[ns] = append(byNS[ns], claim{name, b})
 		}
-		if has(t, "inbound") {
-			inb, ok := get(t, "inbound").(dict)
-			if !ok {
-				err(p+".inbound", "must be a mapping")
-				continue
-			}
-			for _, k := range inb.Keys() {
-				if !inKeys(inboundKeys, k) {
-					err(p+".inbound."+pystr(k), "unknown key")
-				}
-			}
-			if has(inb, "default") && !isStr(get(inb, "default"), "allow", "deny") {
-				err(p+".inbound.default", "must be 'allow' or 'deny'")
+		for _, key := range []string{"inbound", "outbound"} {
+			if has(t, key) {
+				errs = append(errs, ipsecPolicy(cfg, t, key, "ipsec"+p, known)...)
 			}
 		}
 	}
@@ -198,6 +282,13 @@ func ipsecAuth(t dict, p string, err func(string, string)) {
 		if has(a, k) {
 			if s, ok := get(a, k).(string); !ok || !path.IsAbs(s) {
 				err(p+".auth."+k, "must be an absolute file path (a secret is never written inline)")
+			}
+		}
+	}
+	for k, key := range map[string]string{"psk_file": secretfiles.KeyIPsecPSK, "key": secretfiles.KeyIPsecKey} { // R-SEC-41
+		if s, ok := get(a, k).(string); ok && path.IsAbs(s) {
+			if why := secretfiles.Confine(key, s); why != "" {
+				err(p+".auth."+k, why)
 			}
 		}
 	}

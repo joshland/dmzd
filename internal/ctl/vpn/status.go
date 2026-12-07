@@ -130,11 +130,14 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 				}
 			}
 		}
-		if len(rows) == 1 {
+		if len(rows) == 1 && len(m.IPsecTunnels()) == 0 {
 			c.Println("no VPN tunnels configured")
 			return 0
 		}
-		c.Printf("%s", cli.Table(rows))
+		if len(rows) > 1 {
+			c.Printf("%s", cli.Table(rows))
+		}
+		printIPsec(c, m, a.Str("ns")) // R-IPSEC-16
 		return 0
 	})
 }

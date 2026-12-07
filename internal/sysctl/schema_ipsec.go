@@ -32,7 +32,9 @@ func IPsecSchemaFragment() map[string]any {
 			"local_networks": netList("IPv4 networks this side sends into the tunnel."),
 			"peer_networks":  netList("IPv4 networks behind the peer; may not overlap another tunnel's in the same namespace."),
 			"namespace":      str("The vpn namespace the tunnel is delivered into; created when it does not exist."),
-			"inbound": map[string]any{"type": "object", "additionalProperties": false, "description": "Inbound policy, the vocabulary of a WireGuard site.",
+			"inbound": map[string]any{"type": "object", "additionalProperties": false, "description": "What the LAN may send to the peer's networks (the inbound policy of a WireGuard site, R-VPN-16): default and rules with from:.",
+				"properties": map[string]any{"default": map[string]any{"enum": []any{"allow", "deny"}}, "rules": map[string]any{"type": "array"}}},
+			"outbound": map[string]any{"type": "object", "additionalProperties": false, "description": "What the peer's networks may reach (the policy default and rules of a WireGuard site, R-VPN-16): default (deny) and rules with to: (Q-VPN-4 c).",
 				"properties": map[string]any{"default": map[string]any{"enum": []any{"allow", "deny"}}, "rules": map[string]any{"type": "array"}}},
 		},
 	}

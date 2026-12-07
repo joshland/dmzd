@@ -1,0 +1,28 @@
+{
+  "group": "ipsec",
+  "host_config": "networkd",
+  "host_ip": "10.99.254.1",
+  "host_routes": [
+    "10.30.0.0/24"
+  ],
+  "isolated": false,
+  "namespace": "ipsec",
+  "nft_file": "/etc/dmz/vpn/ipsec.nft",
+  "ns_ip": "10.99.254.2",
+  "prefixlen": 30,
+  "tunnels": [],
+  "version": 1,
+  "veth_host": "vh-ipsec",
+  "veth_ns": "host0",
+  "xfrm": [
+    {
+      "dev": "lo",
+      "if_id": 16757702,
+      "mtu": 1400,
+      "name": "hq",
+      "routes": [
+        "10.30.0.0/24"
+      ]
+    }
+  ]
+}

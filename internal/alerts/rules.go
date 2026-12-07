@@ -136,6 +136,25 @@ func BGPSessionDown(cur, _ *metrics.Snapshot) []Cond {
 	return out
 }
 
+// TunnelDown: a site-to-site tunnel, IPsec or WireGuard, has had no live session for the hold time (AL-VPN-1, R-IPSEC-18). A WireGuard road warrior is not a site and never
+// raises it (the metric carries site="true" for a site only); an IPsec tunnel is always one. The subject is the tunnel, with the peer for WireGuard.
+func TunnelDown(cur, _ *metrics.Snapshot) []Cond {
+	var out []Cond
+	for _, s := range cur.Samples {
+		if s.Name != "dmz_vpn_tunnel_up" || s.Value != 0 || label(s, "site") != "true" {
+			continue
+		}
+		t, kind, peer := label(s, "tunnel"), label(s, "kind"), label(s, "peer")
+		subject, how := t, "IPsec: charon holds no IKE SA and child SA for it (dmzctl vpn status; the peer's address and identity, the secret and the proposals are the usual causes)"
+		if kind == "wireguard" {
+			subject, how = t+"/"+peer, "WireGuard: no handshake within 3 minutes (dmzctl vpn status; the peer's endpoint, its key and the firewall in front of it)"
+		}
+		out = append(out, Cond{ID: "AL-VPN-1", Subject: subject, Class: Problem, Severity: "critical", For: 120 * time.Second, Req: "R-IPSEC-18",
+			Reason: fmt.Sprintf("the site tunnel %s to %s is down; %s", t, peer, how)})
+	}
+	return out
+}
+
 // ExpiryOverdue: a runtime switch is past its deadline and has not been reverted (AL-EXP-1, R-CLI-38): the daemon's expiry loop is not working.
 func ExpiryOverdue(cur, _ *metrics.Snapshot) []Cond {
 	var out []Cond
@@ -243,7 +262,7 @@ func OSPFNeighbors(cur, _ *metrics.Snapshot) []Cond {
 
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, NATLeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors, APICert}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, NATLeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, TunnelDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors, APICert}
 }
 
 func label(s metrics.Sample, k string) string {

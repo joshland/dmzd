@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -17,7 +18,22 @@ import (
 
 const haPlaceholder = "@@HA_SECRET@@"
 
-func hasSecret(f *plan.File) bool { return strings.Contains(f.Content, haPlaceholder) }
+// secretToken is a file's reference to another file whose content goes into it when it is installed (R-IPSEC-11): @@SECRET:<absolute path>@@. The plan holds the
+// token, never the secret; the file that carries it is mode 0600.
+var secretToken = regexp.MustCompile(`@@SECRET:([^@\s]+)@@`)
+
+func hasHASecret(f *plan.File) bool { return strings.Contains(f.Content, haPlaceholder) }
+
+func hasSecret(f *plan.File) bool { return hasHASecret(f) || secretToken.MatchString(f.Content) }
+
+// secretPaths are the files a plan file takes secrets from.
+func secretPaths(f *plan.File) []string {
+	var out []string
+	for _, m := range secretToken.FindAllStringSubmatch(f.Content, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
 
 // compFiles and compServices select a component's entries; "other" is everything that is not a known component (R-APPLY-23).
 func (e *Engine) compFiles(comp string) []*plan.File {
@@ -188,6 +204,19 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 			services = append(services, plan.Service{Name: "dmz-ha-guard.service", Component: "ha", Enabled: false, State: strp("stopped")})
 		}
 	}
+	// R-IPSEC-5: the last IPsec tunnel is gone (its swanctl.conf is stale): charon stops, so no SA outlives its configuration
+	if comp == "vpn" && !e.Opt.Check {
+		have := false
+		for _, s := range services {
+			have = have || s.Name == "strongswan.service"
+		}
+		for _, p := range e.stale {
+			if !have && strings.HasSuffix(p, "/swanctl/swanctl.conf") {
+				services = append(services, plan.Service{Name: "strongswan.service", Component: "vpn", Enabled: false, State: strp("stopped")})
+				have = true
+			}
+		}
+	}
 	return e.convergeServices(ctx, services)
 }
 
@@ -206,10 +235,18 @@ func (e *Engine) notify(h string) { e.notified[h] = true }
 
 // content is the file's final content (R-APPLY-26: the secret substituted).
 func (e *Engine) content(f *plan.File) []byte {
-	if hasSecret(f) {
-		return []byte(strings.ReplaceAll(f.Content, haPlaceholder, e.secret))
+	c := f.Content
+	if hasHASecret(f) {
+		c = strings.ReplaceAll(c, haPlaceholder, e.secret)
 	}
-	return []byte(f.Content)
+	c = secretToken.ReplaceAllStringFunc(c, func(tok string) string { // R-IPSEC-11: read at install; a missing file is a warning elsewhere (R-APPLY-63) and an empty value here
+		b, _, err := e.FS.ReadSecret(secretToken.FindStringSubmatch(tok)[1])
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(b))
+	})
+	return []byte(c)
 }
 
 // install is R-APPLY-25. It reports whether the file changed.

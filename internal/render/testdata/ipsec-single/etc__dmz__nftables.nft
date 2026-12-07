@@ -1,0 +1,124 @@
+# dmzd. Do not edit; change /etc/dmz/gateway.yml.
+table inet dmz
+delete table inet dmz
+table inet dmz {
+    set lan_nets {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 10.10.0.0/24 }
+    }
+    set bogons {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8 }
+    }
+    set src_hq {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 10.20.0.0/24 }
+    }
+    set src_branch {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 10.30.0.0/24, 10.31.0.0/24 }
+    }
+    set src_cloud {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { 172.20.0.0/16 }
+    }
+    set icmp4_src {
+        type ipv4_addr
+        size 65535
+        flags dynamic,timeout
+        timeout 1m
+    }
+    counter nat_leak {
+    }
+    counter tunnel_leak {
+    }
+    chain antispoof {
+        type filter hook prerouting priority raw; policy accept;
+        iifname "lan0" ip saddr != { 10.10.0.0/24, 0.0.0.0/32 } counter drop comment "spoofed IPv4 source on lan0"
+    }
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state invalid drop
+        meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } add @icmp4_src { ip saddr limit rate over 10/second burst 10 packets } counter drop comment "ICMP flood limit per source (established ICMP flows included)"
+        ct state established,related accept
+        iifname "lan0" tcp dport 22 accept comment "lan ssh"
+        iifname "lan0" udp dport 67 accept comment "lan dhcp server"
+        iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"
+        iifname "lan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "lan icmp"
+        iifname "lan0" udp dport 123 accept comment "lan ntp server"
+        iifname "wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan icmp"
+        iifname "wan0" ip saddr 198.51.100.7 ip daddr 203.0.113.2 udp dport { 500, 4500 } accept comment "ipsec hq ike"
+        iifname "wan0" ip saddr 198.51.100.7 ip daddr 203.0.113.2 meta l4proto esp accept comment "ipsec hq esp"
+        iifname "wan0" ip saddr 198.51.100.9 ip daddr 203.0.113.2 udp dport { 500, 4500 } accept comment "ipsec branch ike"
+        iifname "wan0" ip saddr 198.51.100.9 ip daddr 203.0.113.2 meta l4proto esp accept comment "ipsec branch esp"
+        iifname "wan0" ip saddr 198.51.100.20 ip daddr 203.0.113.2 udp dport { 500, 4500 } accept comment "ipsec cloud ike"
+        iifname "wan0" ip saddr 198.51.100.20 ip daddr 203.0.113.2 meta l4proto esp accept comment "ipsec cloud esp"
+        iifname "vh-ipsec" ip saddr @src_hq meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "vpn hq icmp"
+        iifname "vh-ipsec" ip saddr @src_branch meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "vpn branch icmp"
+        iifname "vh-cloud" ip saddr @src_cloud meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "vpn cloud icmp"
+        meta pkttype { broadcast, multicast } drop
+        jump drop_log
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state invalid drop
+        oifname "wan0" ip daddr @src_hq counter name tunnel_leak drop comment "R-FW-45: tunnel hq never through the wan"
+        oifname "wan0" ip daddr @src_branch counter name tunnel_leak drop comment "R-FW-45: tunnel branch never through the wan"
+        oifname "wan0" ip daddr @src_cloud counter name tunnel_leak drop comment "R-FW-45: tunnel cloud never through the wan"
+        ct state established,related accept
+        iifname "vh-ipsec" ip saddr @src_hq jump pol_hq comment "vpn hq policy"
+        iifname "vh-ipsec" ip saddr @src_branch jump pol_branch comment "vpn branch policy"
+        iifname "vh-cloud" ip saddr @src_cloud jump pol_cloud comment "vpn cloud policy"
+        iifname "lan0" oifname "vh-ipsec" ip daddr @src_hq jump inb_hq comment "lan -> vpn hq"
+        iifname "lan0" oifname "vh-ipsec" ip daddr @src_branch jump inb_branch comment "lan -> vpn branch"
+        iifname "lan0" oifname "vh-cloud" ip daddr @src_cloud jump inb_cloud comment "lan -> vpn cloud"
+        iifname "lan0" oifname "wan0" accept comment "lan -> wan"
+        jump drop_log
+    }
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+    chain drop_log {
+        limit rate 100/second log prefix "dmz-drop: " group 1 comment "copy to netlink monitor (nflog)"
+        limit rate 10/second log prefix "dmz-drop: " comment "kernel log, rate limited, for dmzctl"
+        counter drop
+    }
+    chain pol_hq {
+        ip daddr @lan_nets tcp dport { 443 } counter accept comment "hq: permit lan tcp/443"
+        counter jump drop_log comment "hq: default deny"
+    }
+    chain pol_branch {
+        counter jump drop_log comment "branch: default deny"
+    }
+    chain pol_cloud {
+        counter jump drop_log comment "cloud: default deny"
+    }
+    chain inb_hq {
+        counter accept comment "inbound hq: default allow"
+    }
+    chain inb_branch {
+        counter accept comment "inbound branch: default allow"
+    }
+    chain inb_cloud {
+        counter jump drop_log comment "inbound cloud: default deny"
+    }
+    chain postrouting {
+        type nat hook postrouting priority srcnat;
+        oifname "wan0" ip saddr @lan_nets counter masquerade comment "lan -> wan"
+    }
+    chain nat_guard {
+        type filter hook postrouting priority srcnat + 10; policy accept;
+        oifname "wan0" ip saddr @lan_nets counter name nat_leak drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"
+    }
+}

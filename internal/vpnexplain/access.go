@@ -117,7 +117,7 @@ func AccessSummary(m *model.Model, t *model.Tunnel, peer *model.Peer) Summary {
 		case r.Kind == "internet" && r.Action == "permit":
 			inet = append(inet, fmtPorts(r))
 		case r.Kind == "tunnel" && r.Action == "permit":
-			if o := m.Tunnel(fmt.Sprint(r.Value)); o != nil && InboundReaches(t, o) {
+			if o := m.PolicyTunnel(fmt.Sprint(r.Value)); o != nil && InboundReaches(t, o) {
 				tuns = append(tuns, o.Name)
 			}
 		case r.Kind == "net" && r.Action == "permit":
@@ -134,7 +134,7 @@ func AccessSummary(m *model.Model, t *model.Tunnel, peer *model.Peer) Summary {
 			}
 			s.LAN += " (not " + strings.Join(labels, ", ") + ")"
 		}
-		for _, o := range m.Tunnels() {
+		for _, o := range m.PolicyTunnels() {
 			if o.Name != t.Name && !o.Isolated && !t.Isolated && InboundReaches(t, o) {
 				tuns = append(tuns, o.Name)
 			}
@@ -187,7 +187,7 @@ type AccessRow struct {
 // AccessRows lists every peer of every tunnel in model order; onlyInternet keeps those with internet egress (R-VPN-24, 13).
 func AccessRows(m *model.Model, onlyInternet bool) []AccessRow {
 	var rows []AccessRow
-	for _, t := range m.Tunnels() {
+	for _, t := range m.PolicyTunnels() {
 		for _, p := range t.Peers {
 			s := AccessSummary(m, t, p)
 			if onlyInternet && s.NatIP == "" {

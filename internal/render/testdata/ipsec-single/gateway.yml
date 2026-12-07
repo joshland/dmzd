@@ -1,0 +1,58 @@
+# Standalone firewall with three route-based IPsec site-to-site tunnels (strongSwan; R-IPSEC-*, Q-VPN-2, Q-VPN-3, Q-VPN-4):
+# - hq: a pre-shared key; the namespace `ipsec` (the default); the site may reach tcp/443 on the LAN, the LAN may reach it all;
+# - branch: a certificate; the same namespace (tunnels in one namespace do not forward to each other); identities given;
+# - cloud: a vendor gateway that only speaks SHA-1: a weak suite, named in weak_override on purpose; its own namespace `cloud`, no access to the LAN.
+# The secrets are files (mode 0600, root) in /etc/dmz/ipsec/: dmzctl secret set /etc/dmz/ipsec/hq.psk
+schema_version: 2
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.10.0.1/24
+  domain: lan.example.net
+  dhcp:
+    enabled: true
+    range: 10.10.0.100 - 10.10.0.253
+  dns:
+    enabled: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+ipsec:
+  tunnels:
+    - name: hq
+      peer: 198.51.100.7
+      auth: {psk_file: /etc/dmz/ipsec/hq.psk}
+      local_networks: [10.10.0.0/24]
+      peer_networks: [10.20.0.0/24]
+      outbound:
+        default: deny
+        rules:
+          - {action: permit, to: lan, proto: tcp, ports: [443]}
+      inbound: {default: allow}
+    - name: branch
+      peer: 198.51.100.9
+      local_id: fw-a.example.net
+      remote_id: branch.example.net
+      auth: {cert: /etc/swanctl/x509/fw-a.pem, key: /etc/dmz/ipsec/fw-a.key, ca: /etc/swanctl/x509ca/partner-ca.pem}
+      local_networks: [10.10.0.0/24]
+      peer_networks: [10.30.0.0/24, 10.31.0.0/24]
+      ike: [aes256gcm16-prfsha384-ecp384, aes256-sha384-ecp384]
+      inbound: {default: allow}
+    - name: cloud
+      namespace: cloud
+      peer: 198.51.100.20
+      auth: {psk_file: /etc/dmz/ipsec/cloud.psk}
+      local_networks: [10.10.0.0/24]
+      peer_networks: [172.20.0.0/16]
+      ike: aes256-sha1-modp2048
+      weak_override: aes256-sha1-modp2048

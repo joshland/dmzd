@@ -114,7 +114,7 @@ func TestUp_RVPN10_FreshSequence(t *testing.T) {
 		"ip link add vh-hq type veth peer name host0 netns hq", "ip -n hq addr replace 10.200.0.2/30 dev host0", "ip -n hq link set host0 up", "ip link set vh-hq up",
 		"ip -n hq link show wg-hq", "ip link show wg-hq", "ip link add wg-hq type wireguard", "ip link set wg-hq netns hq",
 		"ip -n hq addr replace 10.8.0.1/24 dev wg-hq", "ip -n hq link set wg-hq mtu 1420 up", "ip netns exec hq wg syncconf wg-hq <WGCONF>",
-		"ip -n hq -j link show type wireguard",
+		"ip -n hq -j link show type wireguard", "ip -n hq -j link show type xfrm",
 		"ip -n hq route replace default via 10.200.0.1 dev host0", "ip -n hq route replace 10.8.0.0/24 dev wg-hq", "ip -n hq route replace 10.9.0.0/24 dev wg-hq",
 		"ip -n hq -j -4 route show proto boot", "ip netns exec hq sysctl -qw net.ipv4.ip_forward=1",
 	}

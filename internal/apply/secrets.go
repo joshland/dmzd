@@ -17,9 +17,12 @@ func (e *Engine) checkSecrets() error {
 	e.warnUnsetSecrets()
 	needs := false
 	for _, f := range e.in.Plan.Files {
-		if hasSecret(f) {
+		if hasHASecret(f) {
 			needs = true
 		}
+	}
+	if err := e.checkFileSecrets(); err != nil {
+		return err
 	}
 	if needs {
 		file := e.in.Extras.HASecretFile
@@ -40,6 +43,30 @@ func (e *Engine) checkSecrets() error {
 		}
 		if len(strings.TrimSpace(string(b))) < 32 {
 			return fail("The HA sync key in %s must be at least 32 bytes (the HMAC key of the guard's channel; the VRRP secret is too short for that).", k)
+		}
+	}
+	return nil
+}
+
+// checkFileSecrets is R-IPSEC-11: a secret file a plan file takes content from (an IPsec PSK or private key) must be a regular file of root with no group or
+// other bits; a missing one is the warning of R-APPLY-63 and not an error here.
+func (e *Engine) checkFileSecrets() error {
+	seen := map[string]bool{}
+	for _, f := range e.in.Plan.Files {
+		for _, p := range secretPaths(f) {
+			if seen[p] {
+				continue
+			}
+			seen[p] = true
+			_, fi, err := e.FS.ReadSecret(p)
+			switch {
+			case err != nil && errors.Is(err, fs.ErrNotExist):
+				continue
+			case err != nil:
+				return fail("secret file %s (used by %s) cannot be read: %v (a regular file, not a symbolic link)", p, f.Path, err)
+			case fi.Mode&0o077 != 0 || (e.Opt.Root == "" && fi.Owner != "root"):
+				return fail("secret file %s (used by %s) must be owned by root with mode 0600 (chown root: %s; chmod 600 %s).", p, f.Path, p, p)
+			}
 		}
 	}
 	return nil

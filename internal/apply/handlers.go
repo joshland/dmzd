@@ -17,7 +17,7 @@ import (
 var handlerOrder = []string{
 	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
-	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart chrony", "update ddns",
+	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart strongswan", "reload swanctl", "restart chrony", "update ddns",
 }
 
 // dnsdistDiagnostics is what is printed when dnsdist does not start (R-APPLY-29 row 8, R-APPLY-32).
@@ -155,6 +155,18 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 			if r := e.run(ctx, "systemctl", "reload-or-restart", "dmz-vpn@"+ns+".service"); !r.OK() {
 				return fail("handler %q failed: dmz-vpn@%s.service: %s", name, ns, strings.TrimSpace(r.Stderr))
 			}
+		}
+	case "restart strongswan": // R-IPSEC-5: charon's own settings (strongswan.d) changed; a stopped charon is not started here (the service step does)
+		if r := e.run(ctx, "systemctl", "try-restart", "strongswan.service"); !r.OK() {
+			return fail("handler %q failed: systemctl try-restart strongswan.service: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
+		}
+	case "reload swanctl": // R-IPSEC-5, R-IPSEC-6: after the namespaces (the XFRM interfaces exist), charon loads connections and secrets; a charon that is not running reads them when it starts
+		if r := e.run(ctx, "systemctl", "is-active", "--quiet", "strongswan.service"); !r.OK() {
+			e.say("swanctl: strongswan is not running here, it loads the configuration when it starts")
+			return nil
+		}
+		if r := e.run(ctx, "swanctl", "--load-all", "--noprompt"); !r.OK() {
+			return fail("handler %q failed: swanctl --load-all: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
 		}
 	default:
 		return fail("unknown handler %q", name)

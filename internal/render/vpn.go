@@ -62,11 +62,11 @@ func vpnNsNft(ns *model.Namespace) string {
 		"    chain forward {",
 		"        type filter hook forward priority filter; policy drop;",
 		"        ct state invalid drop")
-	for _, t := range ns.Tunnels { // R-FW-36, Q-FW-6: as the main ruleset, before established accept and with the SYN mask
+	for _, t := range ns.PolicyTunnels() { // R-FW-36, Q-FW-6: as the main ruleset, before established accept and with the SYN mask
 		lines = append(lines, `        oifname "`+t.Name+`" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu`)
 	}
 	lines = append(lines, "        ct state established,related accept")
-	for _, t := range ns.Tunnels {
+	for _, t := range ns.PolicyTunnels() {
 		lines = append(lines, `        iifname "`+t.Name+`" oifname "`+ns.VethNS()+`" accept`)
 		lines = append(lines, `        iifname "`+ns.VethNS()+`" oifname "`+t.Name+`" accept`)
 		if !t.ClientIsolation {
@@ -93,8 +93,10 @@ func vpnDedup(l []string) []string {
 // R-VPN-7
 func vpnHostRoutes(ns *model.Namespace) []string {
 	var out []string
-	for _, t := range ns.Tunnels {
-		out = append(out, t.Addr.Net.String())
+	for _, t := range ns.PolicyTunnels() {
+		if t.IPsec == nil { // an XFRM interface has no tunnel subnet (R-IPSEC-5)
+			out = append(out, t.Addr.Net.String())
+		}
 		for _, p := range t.Peers {
 			if p.Routing != "bird" {
 				for _, n := range p.Prefixes {
@@ -156,6 +158,17 @@ func vpnState(m *model.Model, ns *model.Namespace) map[string]any {
 	if gatedAny {
 		st["ha_state_file"] = paths.HAStateFile
 	}
+	if len(ns.IPsec) > 0 { // R-IPSEC-6: the XFRM interfaces dmz-vpn creates beside charon and moves into the namespace
+		xf := []any{}
+		for _, t := range ns.IPsec {
+			routes := []string{}
+			for _, n := range t.IPsec.PeerNets {
+				routes = append(routes, n.String())
+			}
+			xf = append(xf, map[string]any{"name": t.Name, "if_id": int(t.IPsec.IfID), "dev": ipsecXfrmDev, "mtu": ipsecXfrmMTU, "routes": routes})
+		}
+		st["xfrm"] = xf
+	}
 	return st
 }
 
@@ -200,6 +213,7 @@ func vpnHostNetwork(ns *model.Namespace) string {
 
 // renderVPN: one state file, one ruleset and one veth .network per namespace, a unit template once (R-VPN-*).
 func renderVPN(m *model.Model, p *plan.Plan) {
+	defer renderIPsec(m, p) // R-IPSEC-5: after the namespaces: charon loads the connections once the XFRM interfaces exist
 	// R-VPN-5: owned even without vpn:
 	p.Own(paths.VPNStateDir+"/*.json", paths.VPNStateDir+"/*.nft", "/etc/systemd/network/*-dmz-vh-*.network")
 	if len(m.Namespaces) == 0 {

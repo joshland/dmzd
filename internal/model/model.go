@@ -683,6 +683,7 @@ type Tunnel struct {
 	Isolated        bool         `json:"isolated"`
 	Policy          Policy       `json:"policy"`
 	Peers           []*Peer      `json:"peers"`
+	IPsec           *IPsecSpec   `json:"ipsec,omitempty"` // set for an IPsec tunnel (R-IPSEC-3); such a tunnel is in Namespace.IPsec, not Namespace.Tunnels
 }
 
 // KeyDir is the directory of the tunnel's WireGuard keys.
@@ -711,6 +712,7 @@ type Namespace struct {
 	Transit  netip.Prefix `json:"transit"`
 	Isolated bool         `json:"isolated"`
 	Tunnels  []*Tunnel    `json:"tunnels"`
+	IPsec    []*Tunnel    `json:"ipsec,omitempty"` // R-IPSEC-5: the IPsec tunnels delivered into the namespace (ipsec.go)
 }
 
 // HostIP is the first host of the transit /30, NsIP the second (R-CFG-40).

@@ -468,7 +468,7 @@
               },
               "inbound": {
                 "additionalProperties": false,
-                "description": "Inbound policy, the vocabulary of a WireGuard site.",
+                "description": "What the LAN may send to the peer's networks (the inbound policy of a WireGuard site, R-VPN-16): default and rules with from:.",
                 "properties": {
                   "default": {
                     "enum": [
@@ -511,6 +511,22 @@
               "namespace": {
                 "description": "The vpn namespace the tunnel is delivered into; created when it does not exist.",
                 "type": "string"
+              },
+              "outbound": {
+                "additionalProperties": false,
+                "description": "What the peer's networks may reach (the policy default and rules of a WireGuard site, R-VPN-16): default (deny) and rules with to: (Q-VPN-4 c).",
+                "properties": {
+                  "default": {
+                    "enum": [
+                      "allow",
+                      "deny"
+                    ]
+                  },
+                  "rules": {
+                    "type": "array"
+                  }
+                },
+                "type": "object"
               },
               "peer": {
                 "description": "The peer's address or DNS name.",

@@ -11,3 +11,4 @@ d /etc/dmz/he 0700 root root -
 d /etc/dmz/peer 0700 root root -
 d /etc/dmz/ospf 0700 root root -
 d /etc/dmz/ddns 0700 root root -
+d /etc/dmz/ipsec 0700 root root -

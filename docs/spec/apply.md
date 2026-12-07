@@ -303,6 +303,8 @@ handlers are skipped and the unit handlers report a change without acting.
 | 15 | `restart journald@dmz-dns` | `systemctl restart systemd-journald@dmz-dns.service` |
 | 16 | `reload bird` | `systemctl reload-or-restart bird.service` |
 | 17 | `reload vpn namespaces` | for each pending namespace (R-APPLY-27), in order: `systemctl reload-or-restart dmz-vpn@<ns>.service` |
+| 17a | `restart strongswan` | `systemctl try-restart strongswan.service` (R-IPSEC-5: a change of `strongswan.d/zz-dmzd.conf`; appended after 17, the rows below keep their numbers) |
+| 17b | `reload swanctl` | when `strongswan.service` is active: `swanctl --load-all --noprompt` (fails the apply when it fails); when it is not: a note, nothing else (R-IPSEC-5, R-IPSEC-6: after row 17, so the XFRM interfaces exist) |
 | 18 | `restart chrony` | `systemctl restart chronyd.service` (R-TIME-14; the handler table is a total order and this row was appended) |
 | 19 | `update ddns` | `systemctl start dmz-ddns-update.service`, then each name's result from `/var/lib/dmz/ddns.json` is printed; never fails (R-DNS-30, Q-DNS-13; appended, runs last) |
 

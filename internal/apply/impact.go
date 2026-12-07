@@ -26,6 +26,8 @@ var handlerImpact = map[string]string{
 	"apply shaping":            ImpactFlows,
 	"reload bird":              ImpactFlows,
 	"reload vpn namespaces":    ImpactFlows,
+	"restart strongswan":       ImpactFlows, // R-IPSEC-5: the IKE and child SAs are negotiated again
+	"reload swanctl":           ImpactFlows, // a changed connection renegotiates; the others keep their SAs
 	"restart dhcpcd-wan":       ImpactFlows, // R-SW-46: the active node's WAN is down until dhcpcd has the lease again
 	"restart kea":              ImpactControlPlane,
 	"restart chrony":           ImpactControlPlane,

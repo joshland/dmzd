@@ -285,6 +285,10 @@ func kaNotifyScript(m *model.Model) string {
 	for _, ns := range m.HASiteNamespaces() { // Q-HA-6: the site peers follow the VRRP state; dmz-vpn reads the state file written above
 		vpn += fmt.Sprintf("systemctl --no-block reload dmz-vpn@%s.service 2>/dev/null || logger -t dmz-ha \"cannot reload dmz-vpn@%s\"\n", ns, ns)
 	}
+	if m.IPsecGated() { // R-IPSEC-14, R-IPSEC-15: charon runs on the node that holds the tunnels' local address and nowhere else: the role starts and stops it, after the WAN pivot above
+		vpn += "case \"$STATE\" in\nMASTER) systemctl --no-block start strongswan.service || logger -t dmz-ha \"cannot start strongswan\" ;;\n" +
+			"*) systemctl --no-block stop strongswan.service 2>/dev/null || true ;;\nesac\ntm ipsec\n"
+	}
 	if m.Ha.Shared != nil {
 		if gate != "" { // R-RTG-8: off MASTER the pivot can wait out its rate limit and systemd kills this script once keepalived has stopped (rig SA run 585): the gate goes first there
 			wan = fmt.Sprintf("if [ \"$STATE\" != MASTER ]; then %s; fi     # the role file must follow a STOP before the slow pivot (it may be killed)\n", strings.TrimSuffix(gate, "\n"))

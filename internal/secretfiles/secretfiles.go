@@ -40,21 +40,24 @@ var Table = []Entry{
 	{Pattern: "admin.peer.api_token_file", Purpose: "API token (scope peer) of the peer, for config sync", Default: "/etc/dmz/peer/api.token", Kind: "token"},
 	{Pattern: "routing.ospf.areas[].interfaces[].auth.key_file", Purpose: "OSPF authentication key of an interface", Default: "/etc/dmz/ospf/ospf.key", Kind: "password"},
 	{Pattern: "ddns[].secret_file", Purpose: "credentials of a dynamic DNS provider (Route53: ACCESS_KEY_ID:SECRET_ACCESS_KEY on one line; Cloudflare: the API token; the others: docs/admin/DDNS.md)", Default: "/etc/dmz/ddns/route53.secret", Kind: "password"},
+	{Pattern: "ipsec.tunnels[].auth.psk_file", Purpose: "pre-shared key of an IPsec tunnel (R-IPSEC-11; the same text on both ends)", Default: "/etc/dmz/ipsec/site.psk", Kind: "password"},
+	{Pattern: "ipsec.tunnels[].auth.key", Purpose: "private key (PEM) of an IPsec tunnel with a certificate (R-IPSEC-11)", Default: "/etc/dmz/ipsec/site.key", Kind: "password"},
 	{Pattern: KeyDDNSMap, Purpose: "credentials of a dynamic DNS provider, in the map form of ddns (Q-DNS-13)", Default: "/etc/dmz/ddns/route53.secret", Kind: "password"},
 }
 
 // The per-kind directories of the secret files (R-SEC-41, Q-SEC-3): every `*_file` key names a file directly inside its
 // kind's directory, which the package creates with mode 0700, except DirHA (DirMode).
 const (
-	DirHA   = "/etc/dmz/ha"
-	DirHE   = "/etc/dmz/he"
-	DirPeer = "/etc/dmz/peer"
-	DirOSPF = "/etc/dmz/ospf"
-	DirDDNS = "/etc/dmz/ddns"
+	DirHA    = "/etc/dmz/ha"
+	DirHE    = "/etc/dmz/he"
+	DirPeer  = "/etc/dmz/peer"
+	DirOSPF  = "/etc/dmz/ospf"
+	DirDDNS  = "/etc/dmz/ddns"
+	DirIPsec = "/etc/dmz/ipsec" // R-IPSEC-11: the pre-shared keys and private keys of IPsec tunnels
 )
 
 // Dirs is every confinement directory.
-var Dirs = []string{DirHA, DirHE, DirPeer, DirOSPF, DirDDNS}
+var Dirs = []string{DirHA, DirHE, DirPeer, DirOSPF, DirDDNS, DirIPsec}
 
 // HADirGroup is the group of DirHA: systemd-networkd runs as the user systemd-network and reads the HA overlay key (/etc/dmz/ha/wgha0.key, mode 0640
 // group systemd-network, R-SW-43) there, so it must traverse the directory (R-SEC-41, report-80). Every other file in it stays 0600 root.
@@ -104,6 +107,8 @@ const (
 	KeyOSPFAuth = "routing.ospf.areas[].interfaces[].auth.key_file"
 	KeyDDNS     = "ddns[].secret_file"
 	KeyDDNSMap  = "ddns.names[].secret_file" // the map form of ddns (Q-DNS-13)
+	KeyIPsecPSK = "ipsec.tunnels[].auth.psk_file"
+	KeyIPsecKey = "ipsec.tunnels[].auth.key"
 )
 
 // perNode are the Table keys whose file belongs to one node of a pair and is never copied to the other (R-SEC-47; owner, 2026-11-29: "per-node
@@ -116,7 +121,7 @@ var perNode = map[string]bool{KeyPeer: true}
 func PerNode(pattern string) bool { return perNode[pattern] }
 
 // confined is, per Table pattern, the directory its value must lie in.
-var confined = map[string]string{KeyHAAuth: DirHA, KeyHASync: DirHA, KeyHAWit: DirHA, KeyHE: DirHE, KeyPeer: DirPeer, KeyOSPFAuth: DirOSPF, KeyDDNS: DirDDNS, KeyDDNSMap: DirDDNS}
+var confined = map[string]string{KeyHAAuth: DirHA, KeyHASync: DirHA, KeyHAWit: DirHA, KeyHE: DirHE, KeyPeer: DirPeer, KeyOSPFAuth: DirOSPF, KeyDDNS: DirDDNS, KeyDDNSMap: DirDDNS, KeyIPsecPSK: DirIPsec, KeyIPsecKey: DirIPsec}
 
 // fixedNames are the known secrets with a fixed file name (the Table defaults): a key may not name the file that is
 // the default of another key, even inside its own directory (R-SEC-41).
