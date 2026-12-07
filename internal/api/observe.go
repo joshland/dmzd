@@ -41,6 +41,13 @@ func (s *Service) Observe(run apply.Runner, root, node string) {
 			m, err := s.currentModel()
 			return err == nil && m.Time != nil
 		},
+		LLDP: func() []string { // R-LINK-16: the links networkd receives LLDP on
+			m, err := s.currentModel()
+			if err != nil {
+				return nil
+			}
+			return m.LLDPLinks()
+		},
 		BGP: func() bool {
 			m, err := s.currentModel()
 			return err == nil && m.Routing != nil && m.Routing.BGP != nil
@@ -101,7 +108,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn.Samples = append(sn.Samples, s.uplink.Samples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.uplinkRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
+			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), alerts.LLDPNoNeighbour(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.uplinkRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
 			if v := m.DhcpVips(); len(v) > 0 { // R-DHCP-15: an HA node with DHCP counts what is sent to its LAN VIPs
 				rules = append(rules, alerts.DHCPToVIP(alerts.DHCPVIPAddresses(v)))
 			}

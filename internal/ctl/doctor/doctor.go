@@ -33,6 +33,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
+	"git.ashbyte.com/Firewallers/dmzd/internal/lldp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -84,6 +85,8 @@ type Env struct {
 	PeerZones      func() (api.ZoneSet, error)                      // the peer's shared zone keys (Q-HA-11); nil skips the comparison
 	PeerFacts      func() (pairing.PairFacts, error)                // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
 	MTU            *MTUEnv                                          // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
+	LLDP           func() ([]lldp.Neighbour, error)                 // R-LINK-16: this node's LLDP neighbours; nil skips the neighbour lines
+	PeerLLDP       func() ([]lldp.Neighbour, error)                 // the peer's, to compare the two nodes' cabling (AL-LINK-3); nil skips the comparison
 	PeerClock      func() (offset, rtt float64, err error)          // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
 	Chronyc        Chronyc                                          // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
 	InputChain     func() (string, error)                           // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
@@ -156,7 +159,8 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkUplink(env, m)...)
 	out = append(out, checkDuplicates(env, m)...)
 	out = append(out, checkDDNS(env.Root, m)...)
-	out = append(out, checkLLDPWan(m)...) // R-LINK-14, AL-LINK-1
+	out = append(out, checkLLDPWan(m)...)             // R-LINK-14, AL-LINK-1
+	out = append(out, checkLLDPNeighbours(env, m)...) // R-LINK-16, AL-LINK-2, AL-LINK-3
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -909,7 +913,7 @@ func PeerKeysFrom(root, configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(root, configPath string) any {
-		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), InputChain: ExecInputChain, Replication: ReplicationFrom(root, configPath), DHCPVIPSenders: ExecDHCPVIPSenders, NatLeaks: ExecNatLeaks})
+		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), LLDP: ExecLLDP, PeerLLDP: PeerLLDPFrom(root, configPath), InputChain: ExecInputChain, Replication: ReplicationFrom(root, configPath), DHCPVIPSenders: ExecDHCPVIPSenders, NatLeaks: ExecNatLeaks})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -917,7 +921,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path), Replication: ReplicationFrom(c.Root(), path),
+	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path), LLDP: ExecLLDP, PeerLLDP: PeerLLDPFrom(c.Root(), path), Replication: ReplicationFrom(c.Root(), path),
 		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain, DHCPVIPSenders: ExecDHCPVIPSenders, NatLeaks: ExecNatLeaks,
 		ResolvedActive: func() bool {
 			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "systemd-resolved.service"}}).Stdout) == "active"

@@ -71,6 +71,7 @@ type Source struct {
 	BGP     func() bool           // the configuration has internal BGP: ask BIRD for the sessions (R-RTG-5)
 	OSPF    func() int            // the number of interfaces the configuration runs OSPF on, 0 for none (R-RTG-1)
 	Chrony  func() bool           // the configuration has a time section: ask chronyd (R-TIME-13)
+	LLDP    func() []string       // the interfaces networkd receives LLDP on, none for off: ask networkctl for the neighbours (R-LINK-16)
 	Blocked func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
 	Now     func() time.Time
 
@@ -181,6 +182,11 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		}
 		if s.Chrony != nil && s.Chrony() {
 			s.chrony(ctx, add)
+		}
+		if s.LLDP != nil {
+			if links := s.LLDP(); len(links) > 0 {
+				s.lldp(ctx, links, add)
+			}
 		}
 	}
 	if s.Pending != nil {
@@ -395,6 +401,9 @@ var help = map[string]string{
 	"dmz_dir_files":                           "regular files in that directory",
 	"dmz_nft_counter_packets_total":           "packets counted by a named nftables counter",
 	"dmz_nft_counter_bytes_total":             "bytes counted by a named nftables counter",
+	"dmz_lldp_up":                             "networkctl answered the LLDP query (only on a box with LLDP enabled on a link, R-LINK-16)",
+	"dmz_lldp_link_enabled":                   "a link networkd receives LLDP on (R-LINK-14)",
+	"dmz_lldp_neighbor":                       "a neighbour heard by LLDP on a link: the switch or host at the other end, by chassis id, port and system name (R-LINK-16)",
 	"dmz_dhcp_to_vip_sender":                  "a host that sent DHCP by unicast to a LAN VIP in the last hour (R-DHCP-15); kind relay (udp sport 67) or client (sport 68)",
 	"dmz_vpn_rule_packets_total":              "packets passed by a VPN policy rule (its own counter), by chain and rule comment",
 	"dmz_vpn_rule_bytes_total":                "bytes passed by a VPN policy rule (its own counter), by chain and rule comment",

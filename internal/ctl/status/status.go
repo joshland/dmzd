@@ -466,6 +466,9 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		}
 	}
 	c.Println(head + "\n")
+	if m != nil && m.WanLLDPAdvertise() { // R-LINK-14, R-LINK-16: persistent, never silent (AL-LINK-1)
+		c.Printf("! warning: this box sends LLDP on the WAN %s and names itself to the upstream device (AL-LINK-1); set wan.lldp.advertise to false to stop\n\n", m.Wan.Name)
+	}
 
 	c.Println("Links")
 	for _, l := range links(m, all) {

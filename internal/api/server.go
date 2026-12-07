@@ -291,6 +291,15 @@ func build(s *Service) (http.Handler, []string) {
 		reply(w, 200, PairFactsJSON{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version, Time: float64(time.Now().UnixNano()) / 1e9,
 			Conntrack: s.localConntrack()}) // R-HA-36
 	})
+	// the neighbours this node hears by LLDP, for the peer's doctor to compare the two nodes' cabling (R-LINK-16)
+	mux.HandleFunc("GET /v1/lldp", func(w http.ResponseWriter, r *http.Request) {
+		a, err := s.LocalLLDP(r.Context())
+		if err != nil {
+			reply(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+			return
+		}
+		reply(w, 200, a)
+	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
 		d, err := PublicKeyDigests(s.Root, s.ConfigPath)
