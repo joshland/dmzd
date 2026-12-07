@@ -635,8 +635,10 @@ type Peer struct {
 	Routing   string         `json:"routing"`
 	BgpASN    *int64         `json:"bgp_asn"`
 	BgpSource netip.Addr     `json:"bgp_source"`
-	Policy    *Policy        `json:"policy"`
-	Tunnel    string         `json:"tunnel"`
+	// BgpMaxPrefixes is `bgp_max_prefixes` (R-BGP-13): accepted prefixes before the session restarts; 0 is the default (1000).
+	BgpMaxPrefixes int64   `json:"bgp_max_prefixes,omitempty"`
+	Policy         *Policy `json:"policy"`
+	Tunnel         string  `json:"tunnel"`
 }
 
 // Site reports a site-to-site peer (it has remote prefixes).

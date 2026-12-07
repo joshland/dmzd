@@ -52,12 +52,12 @@ func TestRouting_RRTG5_RendersNeighbors(t *testing.T) {
 		`    description "dmz bgp core0";`,
 		"    local 10.10.0.1 as 64512;", // the zone's address for source: lan0
 		"    neighbor 10.10.0.2 as 64513;",
-		"        import filter dmz_rtg_bgp_in;",
+		"        import limit 1000 action restart;",            // R-RTG-13: the default limit
+		"            if net ~ [ 10.200.0.0/16{24,24} ] then {", // the named import filter's rules follow the guards (R-RTG-12)
 		"        next hop self;",
 		"protocol bgp dmzbgp_core1 {",
 		"    local as 64512;",
 		"    multihop 2;",
-		"        import all;",
 		"    if source ~ [ RTS_DEVICE, RTS_STATIC ] then accept;", // redistribute
 		"protocol bgp dmzbgp_edge_1 {",                            // '-' becomes '_' (the BIRD symbol)
 		"    local 10.10.0.1 as 64512;",

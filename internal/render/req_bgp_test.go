@@ -107,8 +107,8 @@ func TestBird_RBGP3_Include(t *testing.T) {
 	}
 	rqOrder(t, "include", f.Content,
 		"filter dmz_out_lan {\n    if net ~ [ 10.10.0.0/24, 10.10.1.0/24 ] then accept;\n    reject;\n}",
-		"filter dmz_in_branch1 {\n    if net ~ [ 192.168.50.0/24+ ] then accept;\n    reject;\n}",
-		"protocol bgp dmz_branch1 {\n    description \"dmz site branch1\";\n    local 10.98.255.1 as 65001;\n    neighbor 172.31.1.2 as 65010;\n    multihop 2;\n    disabled yes;   # enabled on the VRRP MASTER by /usr/lib/dmz/ha\n    ipv4 {\n        import filter dmz_in_branch1;\n        export filter dmz_out_lan;\n    };\n}")
+		"filter dmz_in_branch1 {\n    if net ~ DMZ_VPN_MARTIANS then reject;\n    if net ~ DMZ_VPN_OWN then reject;\n    if net ~ [ 192.168.50.0/24+ ] then accept;\n    reject;\n}",
+		"protocol bgp dmz_branch1 {\n    description \"dmz site branch1\";\n    local 10.98.255.1 as 65001;\n    neighbor 172.31.1.2 as 65010;\n    multihop 2;\n    disabled yes;   # enabled on the VRRP MASTER by /usr/lib/dmz/ha\n    ipv4 {\n        import filter dmz_in_branch1;\n        import limit 1000 action restart;\n        export filter dmz_out_lan;\n    };\n}")
 	// no bird peer: only the comment
 	n := rqFile(t, rqPlan(t, "gateway-bird-ha", ""), "/etc/bird/dmz-vpn.conf")
 	if !strings.HasSuffix(n, "# (no VPN peers use routing: bird)\n") || strings.Contains(n, "filter") || strings.Contains(n, "protocol") {

@@ -24,7 +24,9 @@ import (
 //	        connect_only: true        # this node always opens the session; nothing is admitted inbound (alternative to via)
 //	        next_hop_self: true
 //	        default_originate: true
-//	        import: bgp-in            # a routing.filters name; default: import everything
+//	        import: bgp-in            # a routing.filters name; default: the guards only (no default route, no martian, no network of this box)
+//	        max_prefixes: 1000        # accepted prefixes before the session restarts (R-RTG-13); default 1000
+//	        allow_default: true       # the neighbor may announce 0.0.0.0/0 (R-RTG-12); default: refused
 //	        export: bgp-out           # a filter name, or:
 //	        redistribute: [connected] # connected and static; not together with export
 //
@@ -32,7 +34,7 @@ import (
 // authentication is not built.
 var (
 	bgpKeys         = []string{"enabled", "asn", "standby_prepend", "neighbors"}
-	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "via", "connect_only", "next_hop_self", "default_originate", "import", "export", "redistribute"}
+	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "via", "connect_only", "next_hop_self", "default_originate", "import", "export", "redistribute", "max_prefixes", "allow_default"}
 	bgpRedistribute = []string{"connected", "static"}
 )
 
@@ -161,6 +163,7 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 		}
 		rtgInt(err, p, nd, "asn", 1, 4294967295)
 		rtgInt(err, p, nd, "multihop", 1, 255)
+		rtgInt(err, p, nd, "max_prefixes", 1, 1000000) // R-RTG-13
 		checkBGPAdmission(err, p, nd, attached, zones)
 		if sv, ok := nd.Get("source"); ok {
 			s, isS := sv.(string)
@@ -168,7 +171,7 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 				err(p+".source", "must be an IPv4 address of this node or the name of a LAN zone")
 			}
 		}
-		for _, k := range []string{"next_hop_self", "default_originate"} {
+		for _, k := range []string{"next_hop_self", "default_originate", "allow_default"} {
 			if bv, ok := nd.Get(k); ok && !isBool(bv) {
 				err(p+"."+k, "must be true or false")
 			}

@@ -748,6 +748,9 @@ func resolveVPN(cfg dict) []*Namespace {
 				for _, x := range items(p, "remote_prefixes") {
 					peer.Prefixes = append(peer.Prefixes, netAnyFam(x, true))
 				}
+				if v := optI64(get(p, "bgp_max_prefixes")); v != nil {
+					peer.BgpMaxPrefixes = *v
+				}
 				if truthy(get(p, "bgp_source")) {
 					peer.BgpSource = ip4(get(p, "bgp_source"))
 				} else {

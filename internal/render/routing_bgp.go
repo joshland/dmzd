@@ -75,6 +75,9 @@ func birdBGPExport(m *model.Model, n model.BGPNeighbor) []string {
 		for _, f := range m.Routing.Filters {
 			if f.Name == n.Export {
 				var out []string
+				if !birdExportDeclaresBGP(f) { // R-RTG-14: a route learned from a neighbor is not passed on unless the filter says so
+					out = append(out, birdNoReexport)
+				}
 				for _, rule := range f.Rules {
 					out = append(out, birdRule(rule, routingVIPFor(m, n.Address))...)
 				}
@@ -91,19 +94,57 @@ func birdBGPExport(m *model.Model, n model.BGPNeighbor) []string {
 	return []string{"    reject;"}
 }
 
+// birdBGPImport is the import part of the neighbor's channel (R-RTG-12, R-RTG-13): an inline filter that holds the guards, then the rules of the named
+// filter or `accept`, and the limit of accepted prefixes. Indented for the channel.
+func birdBGPImport(m *model.Model, n model.BGPNeighbor) []string {
+	allowDefault := n.AllowDefault || birdImportDeclaresDefault(m, n.Import) // a rule of the named filter that accepts 0.0.0.0/0 is a declaration too
+	body := birdImportGuards(m, "RTG", allowDefault)
+	verdict := "accept"
+	for _, f := range m.Routing.Filters {
+		if f.Name != n.Import {
+			continue
+		}
+		for _, rule := range f.Rules {
+			body = append(body, birdRule(rule, routingVIPFor(m, n.Address))...)
+		}
+		if verdict = f.Default; verdict == "" {
+			verdict = "reject"
+		}
+	}
+	body = append(body, "    "+verdict+";")
+	out := []string{"        import filter {"}
+	out = append(out, indentLines(body, "        ")...)
+	return append(out, "        };", "        "+birdImportLimit(n.MaxPrefixes))
+}
+
+// birdImportDeclaresDefault reports that the named import filter has an accepting rule whose match is 0.0.0.0/0 (alone, or with a range that reaches length 0).
+func birdImportDeclaresDefault(m *model.Model, name string) bool {
+	for _, f := range m.Routing.Filters {
+		if f.Name != name {
+			continue
+		}
+		for _, r := range f.Rules {
+			if r.Action == "accept" && r.Match != nil && r.Match.Bits() == 0 && (r.Match.Addr().Is4()) && (r.GE == nil || *r.GE == 0 || r.OrLonger) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // birdBGPConf renders the BGP protocols of the routing section ("" lines when there is no BGP).
 func birdBGPConf(m *model.Model) []string {
 	b := m.Routing.BGP
 	if b == nil {
 		return nil
 	}
-	out := []string{"", fmt.Sprintf("# BGP, local AS %d (R-RTG-5). Each neighbor is the protocol dmzbgp_<name>.", b.ASN)}
+	out := []string{"", fmt.Sprintf("# BGP, local AS %d (R-RTG-5). Each neighbor is the protocol dmzbgp_<name>.", b.ASN),
+		"# Every import refuses martians and this box's own networks, and a default route unless the neighbor has allow_default (R-RTG-12); an export never passes",
+		"# a BGP-learned route on unless its filter accepts `source: bgp` (R-RTG-14)."}
+	out = append(out, birdGuardDefines(m, "RTG")...)
 	for _, n := range b.Neighbors {
 		id := birdIdent(n.Name)
-		in := "import all;"
-		if n.Import != "" {
-			in = "import filter " + birdFilterSym(n.Import) + ";"
-		}
+		in := birdBGPImport(m, n)
 		var proto []string
 		proto = append(proto, "protocol bgp dmzbgp_"+id+" {", fmt.Sprintf("    description \"dmz bgp %s\";", n.Name),
 			fmt.Sprintf("    local %sas %d;", birdBGPSource(m, n), b.ASN), fmt.Sprintf("    neighbor %s as %d;", n.Address, n.ASN))
@@ -112,7 +153,9 @@ func birdBGPConf(m *model.Model) []string {
 		}
 		if !n.DefaultOrigin {
 			// direct: the channel is on the master table; the export filter is inline (the HA prelude, then the policy)
-			proto = append(proto, "    ipv4 {", "        "+in, "        export filter {")
+			proto = append(proto, "    ipv4 {")
+			proto = append(proto, in...)
+			proto = append(proto, "        export filter {")
 			proto = append(proto, indentLines(append(birdBGPHAPrelude(m, n), birdBGPExport(m, n)...), "        ")...)
 			proto = append(proto, "        };")
 			if n.NextHopSelf && m.Ha == nil { // under HA the next hop is the VIP (R-RTG-8)
@@ -125,7 +168,8 @@ func birdBGPConf(m *model.Model) []string {
 		}
 		// default_originate: a table of its own, the default route in it, and two pipes to the master table (R-RTG-7)
 		tab := "dmzbgp_t_" + id
-		proto = append(proto, "    ipv4 {", "        table "+tab+";", "        "+in)
+		proto = append(proto, "    ipv4 {", "        table "+tab+";")
+		proto = append(proto, in...)
 		if pre := birdBGPHAPrelude(m, n); len(pre) > 0 { // under HA: the role prepend and the VIP, then everything in the neighbor's table
 			proto = append(proto, "        export filter {")
 			proto = append(proto, indentLines(pre, "        ")...)

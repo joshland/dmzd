@@ -11,7 +11,7 @@ import (
 var (
 	tunnelKeys = []string{"name", "listen_port", "address", "endpoint", "dns", "client_isolation", "isolate", "transit", "policy", "peers"}
 	// R-CFG-26: peer keys
-	peerKeys    = []string{"name", "ip", "public_key", "endpoint", "remote_prefixes", "policy", "routing", "bgp_asn", "bgp_source"}
+	peerKeys    = []string{"name", "ip", "public_key", "endpoint", "remote_prefixes", "policy", "routing", "bgp_asn", "bgp_source", "bgp_max_prefixes"}
 	policyKeys  = []string{"default", "rules", "inbound", "egress_ip", "internet_allow_private"}
 	inboundKeys = []string{"default", "rules"}
 	ruleKeys    = []string{"action", "to", "proto", "ports"}
@@ -313,6 +313,11 @@ func (r *run) checkVPN(raw any) {
 					if !intIn(get(pr, "bgp_asn"), 1, 4294967295) {
 						r.err(pp+".bgp_asn", "required, integer 1-4294967295")
 					}
+					if mv, has := pr.Get("bgp_max_prefixes"); has {
+						if n, isInt := mv.(int64); !isInt || n < 1 || n > 1000000 {
+							r.err(pp+".bgp_max_prefixes", "must be an integer from 1 to 1000000")
+						}
+					}
 					if get(pr, "bgp_source") != nil {
 						if src, ok := chk(r, pp+".bgp_source", parseIP4(get(pr, "bgp_source"))); ok && effTransit != nil {
 							h1 := effTransit.Addr().Next()
@@ -328,7 +333,7 @@ func (r *run) checkVPN(raw any) {
 						}
 					}
 				} else {
-					for _, k := range []string{"bgp_asn", "bgp_source"} {
+					for _, k := range []string{"bgp_asn", "bgp_source", "bgp_max_prefixes"} {
 						if has(pr, k) {
 							r.err(pp+"."+k, "only valid with routing: bird")
 						}

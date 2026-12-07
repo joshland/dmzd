@@ -67,6 +67,8 @@ func birdIncludeConf(m *model.Model) string {
 	for _, n := range m.LanNetworks() {
 		lanNets = append(lanNets, n.String())
 	}
+	out = append(out, "", "# Every site import refuses martians and this box's own networks before it looks at the declared prefixes (R-BGP-11).")
+	out = append(out, birdGuardDefines(m, "VPN")...)
 	out = append(out, "", "# Announce only the LAN networks to VPN sites.",
 		"filter dmz_out_lan {", "    if net ~ [ "+birdPrefixSet(lanNets, false)+" ] then accept;", "    reject;", "}")
 	for _, e := range peers {
@@ -91,6 +93,9 @@ func birdIncludeConf(m *model.Model) string {
 			"",
 			"# site "+p.Name+" via tunnel "+t.Name+": accept only its declared prefixes",
 			"filter dmz_in_"+n+" {",
+		)
+		out = append(out, birdImportGuards(m, "VPN", true)...) // the default route is declared by a remote prefix of 0.0.0.0/0, so the explicit reject is not rendered
+		out = append(out,
 			"    if net ~ [ "+birdPrefixSet(pre, true)+" ] then accept;",
 			"    reject;",
 			"}",
@@ -103,7 +108,7 @@ func birdIncludeConf(m *model.Model) string {
 		if m.Ha != nil {
 			out = append(out, "    disabled yes;   # enabled on the VRRP MASTER by /usr/lib/dmz/ha")
 		}
-		out = append(out, "    ipv4 {", "        import filter dmz_in_"+n+";", "        export filter dmz_out_lan;", "    };", "}")
+		out = append(out, "    ipv4 {", "        import filter dmz_in_"+n+";", "        "+birdImportLimit(p.BgpMaxPrefixes), "        export filter dmz_out_lan;", "    };", "}")
 	}
 	return strings.Join(out, "\n") + "\n"
 }

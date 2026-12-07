@@ -47,6 +47,8 @@ type BGPNeighbor struct {
 	Import        string     `json:"import,omitempty"`
 	Export        string     `json:"export,omitempty"`
 	Redistribute  []string   `json:"redistribute,omitempty"`
+	MaxPrefixes   int64      `json:"max_prefixes,omitempty"`  // R-RTG-13: accepted prefixes before the session restarts; 0 is the default (1000)
+	AllowDefault  bool       `json:"allow_default,omitempty"` // R-RTG-12: the neighbor may announce 0.0.0.0/0 (declared)
 }
 
 // OSPFArea is one area; ID is the id as written: "0" or a dotted id.
@@ -122,9 +124,13 @@ func resolveRouting(cfg dict, lans []*Lan) *Routing {
 			nd := x.(dict)
 			n := BGPNeighbor{Name: str(get(nd, "name")), Address: ip4(get(nd, "address")), ASN: i64(get(nd, "asn")), Source: str(getd(nd, "source", "")),
 				NextHopSelf: truthy(getd(nd, "next_hop_self", false)), DefaultOrigin: truthy(getd(nd, "default_originate", false)),
-				Import: str(getd(nd, "import", "")), Export: str(getd(nd, "export", "")), Via: str(getd(nd, "via", "")), ConnectOnly: truthy(getd(nd, "connect_only", false))}
+				Import: str(getd(nd, "import", "")), Export: str(getd(nd, "export", "")), Via: str(getd(nd, "via", "")), ConnectOnly: truthy(getd(nd, "connect_only", false)),
+				AllowDefault: truthy(getd(nd, "allow_default", false))}
 			if v := optI64(get(nd, "multihop")); v != nil {
 				n.Multihop = *v
+			}
+			if v := optI64(get(nd, "max_prefixes")); v != nil {
+				n.MaxPrefixes = *v
 			}
 			for _, rd := range items(nd, "redistribute") {
 				n.Redistribute = append(n.Redistribute, str(rd))

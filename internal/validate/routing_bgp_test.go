@@ -140,3 +140,51 @@ func TestRouting_RRTG8_ValidationUnderHA(t *testing.T) {
 		})
 	}
 }
+
+// R-RTG-12, R-RTG-13: max_prefixes is an integer from 1 to 1000000, allow_default a boolean; the VPN peer's bgp_max_prefixes (R-BGP-13) has the same range.
+func TestRouting_RRTG13_MaxPrefixesValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, doc, want string
+	}{
+		{"valid", routingBase(t, strings.Replace(routingBGP, "        source: lan0\n", "        source: lan0\n        max_prefixes: 200\n        allow_default: true\n", 1)), ""},
+		{"zero", routingBase(t, strings.Replace(routingBGP, "        source: lan0\n", "        source: lan0\n        max_prefixes: 0\n", 1)), "routing.bgp.neighbors[0].max_prefixes: must be an integer from 1 to 1000000"},
+		{"too big", routingBase(t, strings.Replace(routingBGP, "        source: lan0\n", "        source: lan0\n        max_prefixes: 5000000\n", 1)), "max_prefixes: must be an integer from 1 to 1000000"},
+		{"text", routingBase(t, strings.Replace(routingBGP, "        source: lan0\n", "        source: lan0\n        max_prefixes: many\n", 1)), "max_prefixes: must be an integer"},
+		{"allow_default is a boolean", routingBase(t, strings.Replace(routingBGP, "        source: lan0\n", "        source: lan0\n        allow_default: 1\n", 1)), "allow_default: must be true or false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			errs := Validate(doc)
+			if tc.want == "" {
+				if len(errs) != 0 {
+					t.Fatalf("want valid, got %v", errs)
+				}
+				return
+			}
+			if !strings.Contains(strings.Join(errs, "\n"), tc.want) {
+				t.Errorf("want %q in %v", tc.want, errs)
+			}
+		})
+	}
+}
+
+// R-BGP-13: a VPN peer's bgp_max_prefixes is an integer from 1 to 1000000.
+func TestRouting_RBGP13_PeerMaxPrefixesValidation(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ val, want string }{{"200", ""}, {"0", "bgp_max_prefixes: must be an integer from 1 to 1000000"}, {"lots", "bgp_max_prefixes: must be an integer"}} {
+		doc, err := config.Parse([]byte(strings.Replace(string(b), "bgp_asn: 65010", "bgp_asn: 65010\n            bgp_max_prefixes: "+tc.val, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(Validate(doc), "; ")
+		if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("%s: want %q, got %q", tc.val, tc.want, got)
+		}
+	}
+}

@@ -88,6 +88,18 @@ Note to R-BGP-9: HA with `wan.mode: bird` is accepted in schema 2 (R-HA-22, Q-HA
 
 **R-BGP-10** (not built; docs/dev/design/bird-routing.md for the routing work of Q-FEAT-5, no BIRD/OSPF in the November 2026 rig campaign) BGP and OSPFv3 over IPv6 for `mode: bird` zones and site peers, with per-family prefix filters (was R-3.8). The include has an `ipv4` channel only.
 
+## 9.6 Loop protection of the VPN site sessions (Q-RTG-7, provisional; design: [../dev/design/bgp-filters.md](../dev/design/bgp-filters.md))
+
+**R-BGP-11** (built; TestBGPGuard_RBGP11_VPNIncludeGuards, TestBird_RBGP3_Include, golden `gateway-ha-vpn`; Q-RTG-7 provisional) Every `dmz_in_<n>` filter shall refuse, before it looks at the peer's declared prefixes, the martians (0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3, each with every longer prefix) and this box's own networks (every LAN network and the WAN address network, each with every longer prefix), as `define DMZ_VPN_MARTIANS` and `define DMZ_VPN_OWN` in `dmz-vpn.conf`. A broad `remote_prefixes` entry (10.0.0.0/8) therefore cannot make the box believe a peer that announces its own LAN back.
+
+**R-BGP-12** (built; TestBGPGuard_RBGP11_VPNIncludeGuards; Q-RTG-7 provisional) A site peer shall import a default route only when `remote_prefixes` declares `0.0.0.0/0` (the accepted set is exactly `remote_prefixes`, each with its longer prefixes, and everything else is rejected); no other key lets a default in.
+
+**R-BGP-13** (built; TestBGPGuard_RBGP11_VPNIncludeGuards, TestBGPGuard_RBGP13_PeerLimitAndNoTransit, TestRouting_RBGP13_PeerMaxPrefixesValidation; Q-RTG-7 provisional) Every site session shall have `import limit <n> action restart;`, `n` = the peer's `bgp_max_prefixes` (integer 1 to 1000000) or 1000. Past the limit the session restarts (the session alert fires) instead of the table filling.
+
+**R-BGP-14** (built; TestBGPGuard_RBGP13_PeerLimitAndNoTransit, TestBird_RBGP3_Include; Q-RTG-7 provisional) A route learned from one site shall never be announced to another: every site session exports `dmz_out_lan`, the LAN networks, and nothing else.
+
+**R-BGP-15** (planned; Q-RTG-7) `dmzctl validate` and the plan print, per site peer, the accepted set (`remote_prefixes` minus the guards) and the announced set, as for internal neighbors (R-RTG-16).
+
 ## Deviations from earlier documents
 
 - SPEC 4.2 says BIRD is installed "only if `wan.mode` or `lan.mode` is `bird`"; as built a VPN peer with `routing: bird` also turns it on.

@@ -131,6 +131,11 @@ R-BGP-7	BGP	built	With wan.mode: bird, lan.mode: bird or any routing: bird peer,
 R-BGP-8	BGP	built, gap	With HA and BIRD in use the plan shall add: - /usr/lib/dmz/ha/bird-gate.sh ...		0	unit	1,internal/render/bird.go
 R-BGP-9	BGP	built, gap	HA with wan.mode: bird: each node keeps its own static WAN address, ...		1,TestBird_RBGP9_HAWithABirdWAN	unit	1,internal/ctl/ha/convert.go
 R-BGP-10	BGP	not built	BGP and OSPFv3 over IPv6 for mode: bird zones and site peers, ...	Q-FEAT-5	0	none	0
+R-BGP-11	BGP	built	Every dmz_in_<n> filter shall refuse, before it looks at the peer's declared ...	Q-RTG-7	2,TestBGPGuard_RBGP11_VPNIncludeGuards,TestBird_RBGP3_Include	golden+unit	2,internal/render/bird.go,internal/render/bird_guard.go
+R-BGP-12	BGP	built	A site peer shall import a default route only when remote_prefixes declares ...	Q-RTG-7	1,TestBGPGuard_RBGP11_VPNIncludeGuards	unit	0
+R-BGP-13	BGP	built	Every site session shall have import limit <n> action restart;, n = ...	Q-RTG-7	3,TestBGPGuard_RBGP11_VPNIncludeGuards,TestBGPGuard_RBGP13_PeerLimitAndNoTransit,TestRouting_RBGP13_PeerMaxPrefixesValidation	unit	2,internal/model/model.go,internal/render/bird_guard.go
+R-BGP-14	BGP	built	A route learned from one site shall never be announced to another: ...	Q-RTG-7	2,TestBGPGuard_RBGP13_PeerLimitAndNoTransit,TestBird_RBGP3_Include	unit	1,internal/render/bird_guard.go
+R-BGP-15	BGP	planned	dmzctl validate and the plan print, per site peer, the accepted set ...	Q-RTG-7	0	none	0
 R-CFG-1	CFG	built	The configuration shall be read from /etc/dmz/gateway.yml. The environment variable DMZ_CONFIG, when ...	Q-CFG-5	0	rig+unit	1,internal/config/load.go
 R-CFG-2	CFG	built	The file shall be loaded with YAML 1.1 scalar resolution as PyYAML ...		0	rig+unit	2,internal/config/value.go,internal/config/yaml11.go
 R-CFG-3	CFG	built	A key present with the value null is not the same as ...	Q-CFG-2,Q-CFG-6	0	unit	1,internal/config/value.go
@@ -626,6 +631,11 @@ R-RTG-8	RTG	built, gap	Under HA both nodes shall speak BGP all the time: nothing
 R-RTG-9	RTG	built	The OPNsense migrator shall map only what a fixture tests: an enabled ...	Q-MIG-3,Q-RTG-1	9,TestMigrate_RRTG9_MapsWhatItCovers,TestMigrate_RRTG9_Report60_KernelRedistributionCarriesTheDefault,TestMigrate_RRTG9_NoSecretIsCopied	unit	3,internal/ctl/migrate/migrate.go,internal/migrate/opnsense/bgp.go,internal/migrate/opnsense/convert.go
 R-RTG-10	RTG	built	Internal BGP is observable. With routing.bgp the exporter (GET /metrics) asks BIRD ...	Q-RTG-1,Q-RTG-2	4,TestBGP_RRTG5_ParseAndExport,TestBGP_RRTG5_OnlyWhenConfigured,TestBGPSessionDown_ALRTG1	unit	1,internal/metrics/bgp.go
 R-RTG-11	RTG	built	BIRD is native and optional (owner, 2026-11-16: "bird should be native but ...	Q-RTG-3,Q-RTG-6	3,TestBirdNative_RRTG11_MainConfig,TestBirdNativeLink_RRTG11,TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped	rig+unit	3,internal/apply/component.go,internal/apply/options.go,internal/render/bird.go
+R-RTG-12	RTG	built	The import of every routing.bgp neighbor shall be an inline filter whose ...	Q-RTG-7	4,TestBGPGuard_RRTG12_DefaultImportRefusesDefaultMartianOwn,TestBGPGuard_RRTG12_BirdParses,TestBGPGuard_RRTG12_ImportGuardsInNetns	unit	4,internal/model/routing.go,internal/render/bird_guard.go,internal/render/routing_bgp.go,internal/validate/routing_bgp.go
+R-RTG-13	RTG	built	Every neighbor shall have import limit <n> action restart;, n = max_prefixes ...	Q-RTG-7	3,TestBGPGuard_RRTG13_MaxPrefixes,TestBGPGuard_RRTG13_LimitRestartsTheSession,TestRouting_RRTG13_MaxPrefixesValidation	unit	4,internal/model/routing.go,internal/render/bird_guard.go,internal/render/routing_bgp.go,internal/validate/routing_bgp.go
+R-RTG-14	RTG	built	A route learned by BGP shall not be announced to a neighbor ...	Q-RTG-7	4,TestBGPGuard_RRTG14_NoReexportUnlessDeclared,TestBGPMesh_RRTG14_ThreeSiteMeshDoesNotLoop,TestBGPMesh_RRTG14_ChainHasNoTransitByDefault	unit	2,internal/render/bird_guard.go,internal/render/routing_bgp.go
+R-RTG-15	RTG	planned	A zone's remote_networks shall accept {allow, deny, learn: bgp} (the list form ...	Q-RTG-7	0	none	0
+R-RTG-16	RTG	planned	A neighbor shall accept accept: and announce: (a list of prefixes, names ...	Q-RTG-7	0	none	0
 R-SEC-1	SEC	built	IPv6 sources shall be validated: per LAN prefix check and fib saddr ...		0	none	1,internal/render/firewall.go
 R-SEC-2	SEC	built	The tunnel broker update key shall travel only over TLS to the ...		0	unit	1,internal/ctl/ipv6/ipv6.go
 R-SEC-3	SEC	built	No apply shall enable forwarding or configure links before a fail-closed ruleset ...		0	none	0
