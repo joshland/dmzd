@@ -77,3 +77,24 @@ func TestRoutes_RRT2_NoRoutes(t *testing.T) {
 		t.Errorf("unexpected [Route] without routes: %v", f)
 	}
 }
+
+// TestRoutes_QRT2_SupernetOverTheLAN is Q-RT-2 (owner, 2026-12-07; a field unit could not apply `10.0.0.0/8 via <a LAN router>` because the LAN is inside it): a route to a network that
+// contains the LAN zone, and routes inside that network, are valid together when their next hops are behind the same zone. Each one is rendered as its own [Route]; the kernel's longest
+// prefix decides (the connected LAN, the routes inside 10/8, then 10/8), the supernet is a legal source on the zone and part of the masquerade set, and the rendered ruleset is valid.
+func TestRoutes_QRT2_SupernetOverTheLAN(t *testing.T) {
+	m := routesModel(t, "  - {to: 10.0.0.0/8, via: 10.10.0.2}\n  - {to: 10.77.0.0/16, via: 10.10.0.3}\n  - {to: 10.78.1.0/24, via: 10.10.0.3}\n")
+	out := Render(m)
+	net := out.File("/etc/systemd/network/10-dmz-lan.network")
+	if net == nil {
+		t.Fatal("no zone network file")
+	}
+	for _, d := range []string{"10.0.0.0/8", "10.77.0.0/16", "10.78.1.0/24"} {
+		if !strings.Contains(net.Content, "\n[Route]\nDestination="+d+"\n") {
+			t.Errorf("zone network lacks the route to %s:\n%s", d, net.Content)
+		}
+	}
+	nft := out.File("/etc/dmz/nftables.nft").Content
+	if !strings.Contains(nft, "10.0.0.0/8") || !strings.Contains(nft, `iifname "lan0" ip saddr != {`) {
+		t.Errorf("the supernet is not a legal source on lan0 or not in lan_nets:\n%s", nft)
+	}
+}

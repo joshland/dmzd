@@ -18,11 +18,11 @@ func TestRoutes_RRT5_6_IPv6(t *testing.T) {
 		{"valid", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: \"2001:db8:20::2\"}\n", ""},
 		{"via outside every zone", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: \"2001:db8:21::2\"}\n", "routes[0].via: 2001:db8:21::2 is not inside a directly attached LAN zone"},
 		{"link-local via", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: \"fe80::2\"}\n", "routes[0].via: fe80::2 is not inside a directly attached LAN zone"},
-		{"overlaps the zone prefix", "gateway-ipv6", "  - {to: \"2001:db8::/32\", via: \"2001:db8:20::2\"}\n", "routes[0].to: 2001:db8::/32 overlaps the LAN zone lan0"},
+		{"overlaps the zone prefix", "gateway-ipv6", "  - {to: \"2001:db8:20::/80\", via: \"2001:db8:20::2\"}\n", "routes[0].to: 2001:db8:20::/80 overlaps the LAN zone lan0"},
 		{"overlaps the static WAN network", "gateway-ipv6", "  - {to: \"2001:db8:ffff::/48\", via: \"2001:db8:20::2\"}\n", "routes[0].to: 2001:db8:ffff::/48 overlaps the WAN network 2001:db8:ffff::/64"},
 		{"overlaps the tunnel prefix", "gateway-6in4", "  - {to: \"2001:470:1f0e::/48\", via: \"2001:470:1f0f:abc::2\"}\n", "routes[0].to: 2001:470:1f0e::/48 overlaps the WAN network 2001:470:1f0e:abc::/64"},
 		{"same to twice", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: \"2001:db8:20::2\"}\n  - {to: \"2001:db8:77::/48\", via: \"2001:db8:20::3\"}\n", "routes[1].to: duplicate of routes[0]"},
-		{"overlaps another route", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: \"2001:db8:20::2\"}\n  - {to: \"2001:db8:77:1::/64\", via: \"2001:db8:20::3\"}\n", "routes[1].to: 2001:db8:77:1::/64 overlaps routes[0]"},
+		{"nested routes behind one zone (Q-RT-2)", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: \"2001:db8:20::2\"}\n  - {to: \"2001:db8:77:1::/64\", via: \"2001:db8:20::3\"}\n", ""}, // Q-RT-2: nested behind one zone
 		{"IPv4 via for an IPv6 to", "gateway-ipv6", "  - {to: \"2001:db8:77::/48\", via: 10.20.0.2}\n", "routes[0].via: must be the same address family as to"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

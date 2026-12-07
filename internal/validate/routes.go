@@ -135,6 +135,7 @@ func checkRoutes(cfg dict) []string {
 	zones := routeZones(cfg)
 	wan := routeWANNets(cfg)
 	var done []netip.Prefix
+	var doneZone []string // the zone each earlier route's next hop is in ("" when it has none)
 	for i, e := range list {
 		p := fmt.Sprintf("routes[%d]", i)
 		d, ok := e.(dict)
@@ -165,9 +166,13 @@ func checkRoutes(cfg dict) []string {
 			err(p+".via", "must be the same address family as to")
 		}
 		if toOK {
+			vz := ""
+			if viaOK {
+				vz = viaZoneName(via, zones)
+			}
 			for _, z := range zones {
 				for _, n := range z.nets {
-					if n.Overlaps(to) && n.Addr().Is4() == to.Addr().Is4() {
+					if n.Overlaps(to) && n.Addr().Is4() == to.Addr().Is4() && !containsBehind(to, n, vz, z.name) {
 						err(p+".to", fmt.Sprintf("%s overlaps the LAN zone %s", to, z.name))
 					}
 				}
@@ -180,11 +185,13 @@ func checkRoutes(cfg dict) []string {
 			for j, n := range done {
 				if n == to {
 					err(p+".to", fmt.Sprintf("duplicate of routes[%d]", j))
-				} else if n.Overlaps(to) && n.Addr().Is4() == to.Addr().Is4() {
+				} else if n.Overlaps(to) && n.Addr().Is4() == to.Addr().Is4() && (vz == "" || vz != doneZone[j]) {
+					// Q-RT-2: a route may contain, or lie inside, another route behind the same zone (the longest prefix wins); behind two zones it is an error
 					err(p+".to", fmt.Sprintf("%s overlaps routes[%d]", to, j))
 				}
 			}
 			done = append(done, to)
+			doneZone = append(doneZone, vz)
 		}
 		if viaOK {
 			checkRouteVia(err, p, d, via, zones)
@@ -201,6 +208,29 @@ func checkRoutes(cfg dict) []string {
 		}
 	}
 	return errs
+}
+
+// viaZoneName is the zone whose network holds the next hop ("" when none does or several do: checkRouteVia reports that).
+func viaZoneName(via netip.Addr, zones []routeZone) string {
+	name := ""
+	for _, z := range zones {
+		for _, n := range z.nets {
+			if n.Addr().Is4() == via.Is4() && n.Contains(via) {
+				if name != "" && name != z.name {
+					return ""
+				}
+				name = z.name
+			}
+		}
+	}
+	return name
+}
+
+// containsBehind is Q-RT-2: a route destination that strictly contains a zone's network is no overlap when the route's next hop is in that same zone (the connected
+// network is more specific, so the kernel sends the zone's own addresses on the LAN, and the rest of the supernet through the gateway). A destination equal to the
+// zone's network or inside it is always an overlap.
+func containsBehind(to, zoneNet netip.Prefix, viaZone, zone string) bool {
+	return viaZone != "" && viaZone == zone && to.Bits() < zoneNet.Bits()
 }
 
 // checkRouteVia checks the next hop: inside the named zone, or else exactly one zone, and not one of this node's addresses (R-RT-1).
