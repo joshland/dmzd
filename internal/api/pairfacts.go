@@ -35,6 +35,14 @@ type PairFactsJSON struct {
 type ConntrackCounts struct {
 	Internal int `json:"internal"`
 	External int `json:"external"`
+	// Kernel is the kernel conntrack table size (Q-HA-47 1B: without an external cache the peer's flows are counted there); absent from a release
+	// before it.
+	Kernel int `json:"kernel,omitempty"`
+}
+
+// Stats is the counts as ctstat reads them.
+func (c ConntrackCounts) Stats() ctstat.Stats {
+	return ctstat.Stats{Internal: c.Internal, External: c.External, Kernel: c.Kernel}
 }
 
 // localConntrack reads this node's conntrackd counts for the pair-facts answer; nil when conntrackd does not answer within 3 s.
@@ -49,7 +57,7 @@ func (s *Service) localConntrack() *ConntrackCounts {
 		return nil
 	}
 	st := ctstat.Parse(r.Stdout)
-	return &ConntrackCounts{Internal: st.Internal, External: st.External}
+	return &ConntrackCounts{Internal: st.Internal, External: st.External, Kernel: ctstat.ReadKernel("/")}
 }
 
 // LocalPairFacts are this node's facts for the pair check; a node without HA has none.

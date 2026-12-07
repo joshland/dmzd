@@ -39,9 +39,9 @@ func checkReplication(env Env, m *model.Model) []Finding {
 	if err != nil {
 		return []Finding{{Check: "ha.replication", Level: Warn, Text: "cannot compare the conntrackd caches with the peer: " + err.Error()}}
 	}
-	standby, active := peer.External, local.Internal
+	standby, active := peer.Stats().Held(), local.Internal
 	if state == "BACKUP" {
-		standby, active = local.External, peer.Internal
+		standby, active = local.Held(), peer.Internal
 	}
 	if short, why := ctstat.Short(standby, active); short {
 		return []Finding{{Check: "ha.replication", Level: Warn, Text: why + "; " + ctstat.Fix}}
@@ -72,6 +72,8 @@ func ReplicationFrom(root, configPath string) func(*model.Model) (ctstat.Stats, 
 		if f.Conntrack == nil {
 			return ctstat.Stats{}, nil, errors.New("the peer does not report its conntrackd counts (a release from before R-HA-36, or its conntrackd does not answer)")
 		}
-		return ctstat.Parse(r.Stdout), f.Conntrack, nil
+		st := ctstat.Parse(r.Stdout)
+		st.Kernel = ctstat.ReadKernel(root)
+		return st, f.Conntrack, nil
 	}
 }

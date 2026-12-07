@@ -61,9 +61,9 @@ func compareReplication(c *cli.Ctx, m *model.Model, state string, ct *ctStats) r
 	if err != nil {
 		return replication{line: "  pair       cannot compare with the peer: " + err.Error()}
 	}
-	standby, active := peer.External, ct.Internal
+	standby, active := peer.Stats().Held(), ct.Internal
 	if state == "BACKUP" {
-		standby, active = ct.External, peer.Internal
+		standby, active = ct.Held(), peer.Internal
 	}
 	r := replication{line: fmt.Sprintf("  pair       the standby holds %d of the active node's %d flows", standby, active)}
 	if short, why := ctstat.Short(standby, active); short {

@@ -153,6 +153,7 @@ func ctConfText(m *model.Model) string {
 	return fmt.Sprintf(`# dmzd from /etc/dmz/gateway.yml - do not edit.
 Sync {
     Mode FTFW {
+        DisableExternalCache on
     }
     UDP {
         %[1]s

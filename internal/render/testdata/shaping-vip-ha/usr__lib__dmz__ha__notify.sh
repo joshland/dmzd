@@ -20,27 +20,24 @@ printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "
 tail -n 100 /run/dmz/ha.history > /run/dmz/ha.history.$$ && mv -f /run/dmz/ha.history.$$ /run/dmz/ha.history
 logger -t dmz-ha "VRRP state: $STATE"
 tm history
-# R-HA-49: the commit of the external cache runs beside the WAN pivot, so the peer's entries are in the kernel before the first packet of the new path
-# and the commit adds nothing to the outage; the MASTER step below waits for it before the heal.
-CTPID=
-if [ "$STATE" = MASTER ]; then $CT -c & CTPID=$!; fi
+# R-HA-14 (Q-HA-47 1B): conntrackd runs without an external cache, so the peer's entries are already in this node's kernel table: nothing to commit.
 if [ -x /usr/lib/dmz/shaping.sh ]; then /usr/lib/dmz/shaping.sh role "$STATE" || logger -t dmz-ha "WAN shaping: role change failed"; fi
 tm wan
 case "$STATE" in
 MASTER)
-    wait "$CTPID" || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
-    tm commit
-    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"
+    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"
     $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
     $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
     $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"
     ;;
 BACKUP)
-    $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"
+    # the kernel timers are shortened only on leaving MASTER (this node's own flows, which the new master now owns): the kernel table also holds
+    # the peer's flows (Q-HA-47 1B), and after a FAULT the peer may be dead and never refresh them (report-81: the idle flows would be lost)
+    [ "$PREV" = MASTER ] && { $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"; }
     $CT -n || logger -t dmz-ha "conntrackd -n (request resync) failed"
     ;;
 FAULT)
-    $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"
+    [ "$PREV" = MASTER ] && { $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"; }
     ;;
 esac
 tm conntrackd

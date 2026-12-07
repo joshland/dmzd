@@ -6,6 +6,8 @@ package ctstat
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -14,6 +16,31 @@ import (
 // replicated to this node (R-HA-27).
 type Stats struct {
 	Internal, External, Failed int
+	// Kernel is the size of this node's kernel conntrack table (nf_conntrack_count), 0 when it was not read. Without an external cache (Q-HA-47 1B,
+	// DisableExternalCache) the peer's entries go straight into the kernel table and conntrackd counts them in neither cache.
+	Kernel int
+}
+
+// Held is how many of the peer's flows this node holds (R-HA-36): the external cache when there is one (a pair from before Q-HA-47), else the kernel
+// table less this node's own flows.
+func (s Stats) Held() int {
+	if s.External > 0 || s.Kernel <= s.Internal {
+		return s.External
+	}
+	return s.Kernel - s.Internal
+}
+
+// KernelCountFile is where the kernel's conntrack table size is read.
+const KernelCountFile = "/proc/sys/net/netfilter/nf_conntrack_count"
+
+// ReadKernel reads KernelCountFile under root (tests pass a directory); 0 when it cannot be read.
+func ReadKernel(root string) int {
+	b, err := os.ReadFile(filepath.Join(root, KernelCountFile))
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
 }
 
 // Parse reads the sections of `conntrackd -s`. A number it does not find stays 0.

@@ -16,6 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ctstat"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/lease"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -243,6 +244,7 @@ func status(c *cli.Ctx, m *model.Model) error {
 	var ct *ctStats
 	if r := c.ExecRaw(0, apply.Cmd{Argv: []string{"conntrackd", "-C", paths.ConntrackdConf, "-s"}}); r.Err == nil {
 		st := parseConntrackd(r.Stdout)
+		st.Kernel = ctstat.ReadKernel(c.Root())
 		ct = &st
 	}
 	kea := ""

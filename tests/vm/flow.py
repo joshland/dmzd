@@ -1330,7 +1330,7 @@ def v22():
         rec(f"V22.{tag}", wait_state(to, "MASTER"), " ".join(out.split())[-200:])
         time.sleep(6)
         _, j = sh(to, "journalctl -t dmz-nat -t dmz-ha --no-pager -n 30 | grep -E 'nat-heal|conntrackd -c'")
-        rec(f"V22.{tag}-master-step", "VRRP MASTER, after the commit" in j or not unnated(to),
+        rec(f"V22.{tag}-master-step", "VRRP MASTER" in j and "nat-heal" in j or not unnated(to),
             "the MASTER step healed after the commit: " + " ".join(j.split())[-260:])
         rec(f"V22.{tag}-no-entry", not unnated(to), "no entry without NAT is left on the new active node")
         seen = isp_since(m)

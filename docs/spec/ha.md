@@ -103,14 +103,16 @@ VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service n
 
 ## 10.4 Notify scripts and the state file
 
-**R-HA-9** (built; TestHA_RHA9_QHA6_SiteGate; goldens `gateway-ha-vpn`, `gateway-bird-ha` `usr__lib__dmz__ha__notify.sh`; rig B.L.conntrackd-sync) `/usr/lib/dmz/ha/notify.sh <STATE>` (`/bin/sh`) shall, in order:
+**R-HA-9** (built; TestHA_RHA9_QHA6_SiteGate, TestConntrackd_RHA12_NoExternalCache, TestNotify_RNAT9_MasterHealsFirst; goldens `gateway-ha-vpn`, `gateway-bird-ha` `usr__lib__dmz__ha__notify.sh`; rig B.L.conntrackd-sync) `/usr/lib/dmz/ha/notify.sh <STATE>` (`/bin/sh`) shall, in order:
 1. `mkdir -p /run/dmz`; write `<STATE>` and a newline to `/run/dmz/ha.state.<pid>` and rename it to `/run/dmz/ha.state` (atomic);
 2. `logger -t dmz-ha "VRRP state: <STATE>"`;
 3. shared WAN only: the WAN pivot `/usr/lib/dmz/ha/wan.sh <STATE>` (11.6);
 4. conntrackd, with `CT = /usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf` (the conntrack-tools `primary-backup.sh` pattern):
-   - MASTER: `CT -c` (commit the external cache into the kernel), then, when the `lan -> wan` NAT rule exists, `/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit"` (a failure logged as `dmzctl conn nat-heal failed (R-NAT-9)`; [firewall.md](firewall.md) R-NAT-9: the commit carries an entry without NAT as the peer had it, report-84), `CT -f` (flush the caches), `CT -R` (resync the internal cache with the kernel), `CT -B` (bulk send to the peer);
-   - BACKUP: `CT -t` (shorten kernel conntrack timers), `CT -n` (request a resync from the peer);
-   - FAULT: `CT -t`;
+   - MASTER: nothing to commit (R-HA-12, no external cache: the peer's entries are already in the kernel); when the `lan -> wan` NAT rule exists, `/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER"` (a failure logged as `dmzctl conn nat-heal failed (R-NAT-9)`; [firewall.md](firewall.md) R-NAT-9: the sync carries an entry without NAT as the peer had it, report-84), `CT -f` (flush the caches), `CT -R` (resync the internal cache with the kernel), `CT -B` (bulk send to the peer);
+   - BACKUP: `CT -t` (shorten kernel conntrack timers) **only when the previous state was MASTER**, then `CT -n` (request a resync from the peer);
+   - FAULT: `CT -t` only when the previous state was MASTER;
+   (Q-HA-47 1B: the kernel table also holds the peer's flows, and after a FAULT the peer may be dead and never refresh them; shortening their timers
+   would lose the idle ones, as report-81 did);
    - STOP: nothing;
    each failure is logged with `logger -t dmz-ha "conntrackd -<x> (<what>) failed"` and does not stop the script;
 5. when R-HA-11 renders `ipv6.sh`: `[ -x /usr/lib/dmz/ha/ipv6.sh ] && /usr/lib/dmz/ha/ipv6.sh "$STATE"`;
@@ -129,9 +131,9 @@ every apply with the state in `/run/dmz/ha.state` (when the file is non-empty), 
 
 ## 10.5 conntrackd
 
-**R-HA-12** (built; TestHA_RHA12_Conntrackd; goldens `*/etc__conntrackd__conntrackd.conf`; rig B.L.conntrackd, B.L.conntrackd-sync, B.L.session)
+**R-HA-12** (built; TestHA_RHA12_Conntrackd, TestConntrackd_RHA12_NoExternalCache; [Q-HA-47](../decision/Q-HA-47.md) 1B; goldens `*/etc__conntrackd__conntrackd.conf`; rig B.L.conntrackd, B.L.conntrackd-sync, B.L.session)
 `/etc/conntrackd/conntrackd.conf` is the golden byte for byte (FTFW over UDP, conntrack-tools' `doc/sync/ftfw/conntrackd.conf`). Its variable parts:
-- `Sync { Mode FTFW {} UDP { IPv4_address <this node's HA address>; IPv4_Destination_Address <ha.peer>; Port 3780; Interface <ha link name>; SndSocketBuffer 1249280;
+- `Sync { Mode FTFW { DisableExternalCache on } UDP { IPv4_address <this node's HA address>; IPv4_Destination_Address <ha.peer>; Port 3780; Interface <ha link name>; SndSocketBuffer 1249280;
   RcvSocketBuffer 1249280; Checksum on } }`;
 - `General` fixed values (Nice -1, HashSize 32768, HashLimit 131072, LogFile off, Syslog on, LockFile `/var/lock/conntrack.lock`, UNIX socket `/var/run/conntrackd.ctl` backlog
   20, NetlinkBufferSize 2097152, NetlinkBufferSizeMaxGrowth 8388608);
@@ -139,6 +141,10 @@ every apply with the state in `/run/dmz/ha.state` (when the file is non-empty), 
   replicated: `IPv4_address` for 127.0.0.1, this node's HA address, the peer, the first LAN's address, `vip.lan`, the WAN address (when static), `vip.wan`, every LAN and WAN
   secondary address, every `vip.secondary`, without duplicates and **sorted as strings** (byte order, not numeric); then `IPv6_address` for every LAN's IPv6 address and IPv6
   VIP and the 6in4 tunnel's client address, sorted as strings.
+
+  **No external cache** (Q-HA-47 1B, owner 2026-12-06): the standby's conntrackd writes the peer's entries straight into its own kernel table as they
+  arrive, so a takeover has nothing to commit and the outage no longer grows with the table (run 1274: the commit was 1.26 s of a 1.4 s outage; one sa-b
+  takeover waited 15 s on it). The price is a kernel table on the standby that holds the peer's flows all the time.
 
 **R-HA-13** (built; golden `*/etc__systemd__system__conntrackd.service.d__dmz-ha.conf`) The conntrackd drop-in shall be `[Service]`, `ExecStart=` (reset), then
 `ExecStart=/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf`, then `ExecStartPost=-+/usr/lib/dmz/ha/conntrackd-role.sh` (R-HA-35). Reason: the packaged unit ran a bare `conntrackd`, which on Arch did not read the config and listened on an
@@ -251,11 +257,12 @@ The limiter's N, window and cool-down are the `ha.damping.role_limit` keys (R-HA
 
 **R-HA-28** (planned; Q-HA-21, Q-LOG-1) Replication lag. Status and the metrics shall show the lag of the replicated state: entries (the active node's internal cache against the standby's external cache) and seconds since the last update, per replicated kind. Lag above a limit makes R-HA-27 say `NOT ready` and raises an alert. It needs the peer's count, so it comes with the peer exchange the event log also needs; the limit is set when it is built. The entries comparison in `ha status` and the doctor is built as R-HA-36 (the peer's count from `GET /v1/ha/pair-facts`); the metrics, the seconds and the alert remain planned here.
 
-**R-HA-36** (built, gap; TestShort_RHA36, TestParse_RHA36, TestStatus_RHA36_StandbyHoldsTooFewFlows, TestPairFacts_RHA36_ConntrackCounts, TestDiagnose_RHA36_Replication; report-81) **The standby holds the active node's flows.**
+**R-HA-36** (built, gap; TestShort_RHA36, TestParse_RHA36, TestHeld_RHA36_QHA47, TestStatus_RHA36_StandbyHoldsTooFewFlows, TestPairFacts_RHA36_ConntrackCounts, TestDiagnose_RHA36_Replication; report-81) **The standby holds the active node's flows.**
 The answer of `GET /v1/ha/pair-facts` ([peer-sync](../contracts/peer-sync.md)) carries the answering node's conntrackd counts, `"conntrack": {"internal": N, "external": M}` (`conntrackd -s`, 3 s at most;
 omitted when conntrackd does not answer; an optional field, no pair protocol change, as `time` in R-HA-34). `dmzctl ha status` (R-HA-27) and `dmzctl doctor` read it from the peer over the
 admin overlay link (`admin.peer`, pinned certificate and token; a node without that link compares nothing and says nothing) and compare, whichever node they run on, the **standby's
-external cache** with the **active node's internal cache**: on a MASTER the peer's external against this node's internal, on a BACKUP this node's external against the peer's internal; in
+held flows** with the **active node's internal cache** (held: the external cache when the node has one, a release before Q-HA-47; without it, R-HA-12, the
+kernel table `/proc/sys/net/netfilter/nf_conntrack_count` less the node's own internal cache, carried as `"kernel": K` in the same answer): on a MASTER the peer's external against this node's internal, on a BACKUP this node's external against the peer's internal; in
 any other state nothing. `ha status` prints `  pair       the standby holds S of the active node's A flows` under the `replication` line (or `  pair       cannot compare with the peer:
 <why>`, which is not a readiness reason). The standby is **short** when the active node holds at least **100** flows (`ctstat.MinActive`: a smaller table moves by tens of flows between
 two readings) and the standby holds under **50 %** of them (`ctstat.MinPercent`: a healthy pair holds nearly all, short flows come and go on both sides within the sync's delay; a standby
@@ -293,4 +300,4 @@ Gap: (a) beyond ±10 s the signed channel itself is refused by the peer (ha-guar
 
 **R-HA-48** (built; TestPivotTiming_RHA48_StepsAreLoggedWithoutAFork; owner, 2026-12-04: "I approve your monotonic run idea. Let's do that."; Q-HA-43) **Where the time of a pivot goes.** `notify.sh` and `wan.sh` mark each step with `tm <name>`, a `read` of `/proc/uptime` (a shell builtin: no fork, 10 ms resolution), and write one journal line (`dmz-ha`) at the end of the pivot with every mark in milliseconds after the first, and the uptime of the first mark so the two scripts line up: `notify MASTER steps (ms after start, uptime 12345.67): start=+0 history=+20 wan=+940 conntrackd=+1010 done=+1010`, and `wan.sh MASTER steps (...): start=+0 macvlan=+30 up=+60 addr=+80 route=+90 neigh=+100 launched=+110 dhcpcd=+130`. The `awk` that formats the line runs after the work. It changes no behaviour; it is the measurement that decides which steps move into the guard (docs/dev/FAILOVER-WHITEPAPER.md section 5).
 
-**R-HA-49** (built; TestNotify_RHA49_CommitRunsBesideThePivot, TestNotify_RNAT9_MasterHealsRightAfterTheCommit; goldens `usr__lib__dmz__ha__notify.sh` of the HA examples; [Q-HA-42](../decision/Q-HA-42.md), owner 2026-12-04: "q-ha-42: B."; Q-HA-43) **The conntrackd commit runs beside the WAN pivot.** On a MASTER step `notify.sh` starts `conntrackd -c` in the background before the WAN pivot (and the other pieces of the pivot block), runs the pivot, and the MASTER branch then waits for the commit (`wait`, a failure is logged) before `nat-heal` (R-NAT-9) and the flush, resync and bulk update. The commit adds nothing to the outage and the peer's entries are in the kernel by the time the new path carries traffic; the heal still follows the commit, so it deletes what the commit brought. No other state starts the commit. Measure with `tests/rig/tcpflows.py` across a failover (docs/dev/FAILOVER-WHITEPAPER.md section 5).
+**R-HA-49** (built; TestNotify_RHA49_NothingToCommit, TestNotify_RNAT9_MasterHealsFirst; amended by [Q-HA-47](../decision/Q-HA-47.md) 1B; goldens `usr__lib__dmz__ha__notify.sh` of the HA examples; [Q-HA-42](../decision/Q-HA-42.md), owner 2026-12-04: "q-ha-42: B."; Q-HA-43) **Nothing to commit (Q-HA-47 1B, 2026-12-06); until then the commit ran beside the WAN pivot.** Without an external cache (R-HA-12) no state commits, and the MASTER step heals (R-NAT-9) as its first conntrackd action after the pivot. What follows is the design it replaces: on a MASTER step `notify.sh` starts `conntrackd -c` in the background before the WAN pivot (and the other pieces of the pivot block), runs the pivot, and the MASTER branch then waits for the commit (`wait`, a failure is logged) before `nat-heal` (R-NAT-9) and the flush, resync and bulk update. The commit adds nothing to the outage and the peer's entries are in the kernel by the time the new path carries traffic; the heal still follows the commit, so it deletes what the commit brought. No other state starts the commit. Measure with `tests/rig/tcpflows.py` across a failover (docs/dev/FAILOVER-WHITEPAPER.md section 5).

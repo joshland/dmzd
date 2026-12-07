@@ -43,3 +43,22 @@ func TestParse_RHA36(t *testing.T) {
 		t.Errorf("got %+v want %+v", got, want)
 	}
 }
+
+// TestHeld_RHA36_QHA47 is R-HA-36 under Q-HA-47 1B: without an external cache the peer's flows are the kernel table less this node's own; a node with
+// an external cache (a release before 1B, a rolling upgrade) is counted by it as before.
+func TestHeld_RHA36_QHA47(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		s    Stats
+		want int
+	}{
+		{"external cache", Stats{Internal: 10, External: 700, Kernel: 12}, 700},
+		{"no external cache", Stats{Internal: 10, External: 0, Kernel: 710}, 700},
+		{"kernel not read", Stats{Internal: 10}, 0},
+		{"kernel below internal", Stats{Internal: 10, Kernel: 8}, 0},
+	} {
+		if got := c.s.Held(); got != c.want {
+			t.Errorf("%s: Held() = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
