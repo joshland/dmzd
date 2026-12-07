@@ -99,7 +99,7 @@ func (t *networkTopology) children(name string) ([]string, string) {
 }
 
 // R-LINK-9: a member's .network
-func networkMemberNet(master *model.NetLink, e model.Member, label string, primary bool) string {
+func networkMemberNet(master *model.NetLink, e model.Member, label string, primary bool, lldp []string) string {
 	kind := "Bridge"
 	if master.Kind == "bond" {
 		kind = "Bond"
@@ -109,6 +109,7 @@ func networkMemberNet(master *model.NetLink, e model.Member, label string, prima
 		net = append(net, "PrimarySlave=yes")
 	}
 	net = append(net, "LinkLocalAddressing=no", "IPv6AcceptRA=no")
+	net = append(net, lldp...) // R-LINK-14: the top-level default reaches a member NIC
 	var match string
 	switch {
 	case networkSet(e.Link):
@@ -207,11 +208,18 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 				}
 			}
 			prim := master.Primary != nil && *master.Primary == l.Name
-			add("10-dmz-link-"+l.Name+".network", networkMemberNet(master, e, "link "+l.Name, prim), "")
+			var lldp []string
+			if l.Kind == "ethernet" { // a bond or VLAN that is itself a bridge member is no port
+				lldp = networkLinkLLDP(m)
+			}
+			add("10-dmz-link-"+l.Name+".network", networkMemberNet(master, e, "link "+l.Name, prim, lldp), "")
 			continue
 		}
 		// R-LINK-7: a declared link that is neither carried nor a member
 		net := []string{"[Network]", "LinkLocalAddressing=no", "IPv6AcceptRA=no", "ConfigureWithoutCarrier=yes"}
+		if l.Kind == "ethernet" { // R-LINK-14: LLDP is a physical-port protocol; a bond, bridge or VLAN device gets none
+			net = append(net, networkLinkLLDP(m)...)
+		}
 		kids, extra := top.children(l.Name)
 		add("10-dmz-link-"+l.Name+".network",
 			fmt.Sprintf("# dmzd (link %s).\n[Match]\nName=%s\n\n", l.Name, l.Name)+strings.Join(append(net, kids...), "\n")+
@@ -221,7 +229,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 		l := &m.Links[i]
 		for j, e := range l.Members {
 			if !networkSet(e.Link) {
-				add(fmt.Sprintf("10-dmz-member-%s-%d.network", l.Name, j), networkMemberNet(l, e, fmt.Sprintf("%s member %d", l.Name, j), false), "")
+				add(fmt.Sprintf("10-dmz-member-%s-%d.network", l.Name, j), networkMemberNet(l, e, fmt.Sprintf("%s member %d", l.Name, j), false, networkLinkLLDP(m)), "")
 			}
 		}
 	}
@@ -343,6 +351,12 @@ func networkLLDP(m *model.Model, l model.Link, wan bool) []string {
 		out = append(out, "EmitLLDP=nearest-bridge")
 	}
 	return out
+}
+
+// networkLinkLLDP are the LLDP lines of a declared physical link that is no WAN, LAN or HA interface (a `10-dmz-link-*` file or a bond or bridge member
+// file, R-LINK-14): such a link has no `lldp:` key of its own, so only the top-level default reaches it (receive and send, never the WAN's rule).
+func networkLinkLLDP(m *model.Model) []string {
+	return networkLLDP(m, model.Link{}, false)
 }
 
 func networkIface(i *model.Iface) string {

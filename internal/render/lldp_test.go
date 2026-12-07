@@ -111,3 +111,48 @@ func TestNetwork_RLINK14_WanAdvertiseRendersEmit(t *testing.T) {
 		t.Errorf("WAN advertise must render EmitLLDP only\n%s", txt)
 	}
 }
+
+// TestNetwork_RLINK14_LinkAndMemberFiles: the top-level `lldp:` default reaches the declared physical links that carry no interface of their own: the
+// R-LINK-7 file of a plain ethernet link, and the member files of a bond (matched in place) and of a bridge (a declared link). A bond, a bridge and a
+// VLAN device get none, a config without the key renders none, and `advertise` follows the default (R-LINK-14, Q-LINK-2).
+func TestNetwork_RLINK14_LinkAndMemberFiles(t *testing.T) {
+	edit := func(top string) func(string) string {
+		return func(s string) string {
+			s = strings.Replace(s, "hostname: fw-a\n", "schema_version: 2\nhostname: fw-a\n"+top, 1)
+			return strings.Replace(s, "  - {name: br0,", "  - {name: eth-a, kind: ethernet, match: {mac: \"aa:bb:cc:dd:ee:13\"}}\n  - {name: br0,", 1)
+		}
+	}
+	files := []string{"10-dmz-link-eth-a.network", "10-dmz-link-eth-x.network", "10-dmz-member-bond0-0.network", "10-dmz-member-bond0-1.network"}
+	for _, tc := range []struct {
+		name       string
+		top        string
+		recv, send bool
+	}{
+		{"default off", "", false, false},
+		{"enabled", "lldp: {enabled: true}\n", true, false},
+		{"enabled and advertise", "lldp: {enabled: true, advertise: true}\n", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := rqPlanEdit(t, "gateway-bond-bridge", edit(tc.top))
+			for _, f := range files {
+				txt := rqFile(t, p, "/etc/systemd/network/"+f)
+				if got := strings.Contains(txt, "\nLLDP=yes\n"); got != tc.recv {
+					t.Errorf("%s: LLDP=yes present=%v, want %v\n%s", f, got, tc.recv, txt)
+				}
+				if got := strings.Contains(txt, "\nEmitLLDP=nearest-bridge\n"); got != tc.send {
+					t.Errorf("%s: EmitLLDP present=%v, want %v\n%s", f, got, tc.send, txt)
+				}
+				if tc.recv {
+					rqOrder(t, f, txt, "[Network]", "LLDP", "[Link]")
+				}
+			}
+			for _, pf := range p.Files { // a virtual device never gets LLDP
+				for _, f := range []string{"10-dmz-link-br0.network", "10-dmz-link-bond0.network", "10-dmz-link-v20.network"} {
+					if strings.HasSuffix(pf.Path, "/"+f) && strings.Contains(pf.Content, "LLDP") {
+						t.Errorf("%s: a virtual device got LLDP\n%s", f, pf.Content)
+					}
+				}
+			}
+		})
+	}
+}
