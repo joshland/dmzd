@@ -447,6 +447,17 @@ func Warnings(m *model.Model) []string {
 			out = append(out, fmt.Sprintf("zone '%s': dhcp relay_subnets on an HA pair: point each relay at both nodes' own addresses, never at the VIP (Kea's raw sockets never see a packet sent to the VIP, R-DHCP-10)", l.Zone))
 		}
 	}
+	for _, t := range m.IPsecTunnels() { // R-IPSEC-12: a weak suite accepted on purpose; R-IPSEC-24: a peer given as a name cannot be pinned in the firewall
+		s := t.IPsec
+		for _, p := range append(append([]string{}, s.IKE...), s.ESP...) {
+			if validate.IPsecWeakSuite(p) && s.WeakOverride == p {
+				out = append(out, fmt.Sprintf("ipsec tunnel '%s': the weak suite %s is accepted by weak_override; use it only because the peer leaves no choice", t.Name, p))
+			}
+		}
+		if !s.PeerAddr.IsValid() {
+			out = append(out, fmt.Sprintf("ipsec tunnel '%s': the peer is a name, so IKE and ESP are accepted on the WAN from any source (strongSwan resolves it, the firewall cannot); an address pins them to the peer (R-IPSEC-10)", t.Name))
+		}
+	}
 	if w := privateTunnelWarning(m); w != "" { // R-V6-14
 		out = append(out, w)
 	}

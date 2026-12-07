@@ -278,7 +278,7 @@ const wgRecent = 180
 
 // wireguard exports the WireGuard peers of the main namespace and of every VPN namespace (R-IPSEC-17: the tunnels live in namespaces, so
 // `wg show all dump` of the main namespace saw none of them). The legacy dmz_wg_peer_* series keep their names and gain a `namespace` label for a peer
-// inside one; dmz_vpn_tunnel_* is the family shared with IPsec (`kind` is "wireguard"): up (a handshake within wgRecent), the bytes in and out, and the
+// inside one; dmz_vpn_tunnel_* is the family shared with IPsec (`kind` is "wireguard" or "ipsec"): up (a handshake within wgRecent), the bytes in and out, and the
 // age of the session. The peer label is the first 8 characters of the public key.
 func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, float64, ...string)) {
 	spaces := []string{""}
@@ -432,12 +432,12 @@ var help = map[string]string{
 	"dmz_wg_peer_latest_handshake_seconds":    "unix time of the peer's latest handshake, 0 if none",
 	"dmz_wg_peer_receive_bytes_total":         "bytes received from the WireGuard peer",
 	"dmz_wg_peer_transmit_bytes_total":        "bytes sent to the WireGuard peer",
-	"dmz_vpn_tunnel_up":                       "1 when the tunnel's peer has a live session (WireGuard: a handshake within 180 s), by tunnel, kind and peer",
+	"dmz_vpn_tunnel_up":                       "1 when the tunnel's peer has a live session (WireGuard: a handshake within 180 s; IPsec: an IKE SA and a child SA installed), by tunnel, kind and peer",
 	"dmz_vpn_tunnel_bytes_total":              "bytes through the tunnel's peer, by direction (in, out)",
 	"dmz_vpn_tunnel_packets_total":            "packets through the tunnel's interface, by direction (in, out); per interface, not per peer",
-	"dmz_vpn_tunnel_rekeys_total":             "sessions the exporter has seen renewed for the tunnel's peer since it started (WireGuard: a new handshake)",
+	"dmz_vpn_tunnel_rekeys_total":             "sessions the exporter has seen renewed for the tunnel's peer since it started (WireGuard: a new handshake; IPsec: a new child SA)",
 	"dmz_vpn_tunnel_rtt_seconds":              "round trip of an ICMP probe through the tunnel to the peer's single tunnel address, when it has one and answered",
-	"dmz_vpn_tunnel_sa_age_seconds":           "age of the tunnel's current session (WireGuard: the latest handshake)",
+	"dmz_vpn_tunnel_sa_age_seconds":           "age of the tunnel's current session (WireGuard: the latest handshake; IPsec: the child SA)",
 	"dmz_apply_pending":                       "an apply waits for its confirm",
 	"dmz_apply_pending_seconds_left":          "seconds until the pending apply rolls back",
 	"dmz_apply_state_corrupt":                 "1 when the state of an earlier apply is unreadable and applies are refused",

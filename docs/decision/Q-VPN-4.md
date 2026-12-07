@@ -13,11 +13,11 @@ superseded_by:
 
 # Q-VPN-4: IPsec stage 1: the unspecified choices
 
-Decision: Not decided. Building proceeds with the recommended choices a to e, marked provisional in docs/spec/ipsec.md.
+Decision: Not decided. Building proceeds with the recommended choices a to g, marked provisional in docs/spec/ipsec.md.
 
 ## Question
 
-Building the IPsec renderer (R-IPSEC-5 to 11) meets five points the spec leaves open. Each is cheap to change before a field unit uses IPsec.
+Building the IPsec renderer (R-IPSEC-5 to 11) meets seven points the spec leaves open. Each is cheap to change before a field unit uses IPsec.
 
 ## Options
 
@@ -27,9 +27,12 @@ Building the IPsec renderer (R-IPSEC-5 to 11) meets five points the spec leaves 
 - **d. Names.** The XFRM interface is named exactly the tunnel name (R-IPSEC-6 allows "the allocated short name"), so every policy rule and nft set keyed on a tunnel name works unchanged. The `if_id` is a stable hash of the name (1 to 16777215), collisions refused by the validator, so reordering the file renumbers nothing.
 - **e. A secret file that is missing or has the wrong mode** (R-IPSEC-4/11 say "refuse"). R-APPLY-63 (owner, 2026-12-06) keeps a missing secret a warning for a few versions: (1) follow it (a warning, and `dmzctl secret check` names the file; a mode other than 0600 root is refused by the apply at install of the file); (2) refuse at validation.
 
+- **f. A peer given as a name.** charon resolves it; dmzd cannot, so the input rules of R-IPSEC-10 cannot name the peer. (1) accept IKE and ESP from any source for that tunnel and warn (built: R-IPSEC-24); (2) require an address (a validation error).
+- **g. `weak_override`** is one string. (1) keep it (a second weak suite needs a second tunnel); (2) make it a list.
+
 ## Recommendation
 
-a1, b1, c1, d as stated, e1. They keep the WireGuard machinery and its explain and firewall code as the one path.
+a1, b1, c1, d as stated, e1, f1, g1. They keep the WireGuard machinery and its explain and firewall code as the one path.
 
 ## Decision
 

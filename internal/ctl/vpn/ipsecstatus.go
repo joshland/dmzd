@@ -76,4 +76,3 @@ func printIPsec(c *cli.Ctx, m *model.Model, ns string) {
 		c.Printf("\nIPsec (route-based, strongSwan)\n%s", cli.Table(rows))
 	}
 }
-
