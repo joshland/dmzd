@@ -265,6 +265,10 @@ def scenario_ok(st, orig, target):
         # the takeover unit's own words say why provisioning did not start (startProvisioning prints them; the node's journal is not in Loki)
         _, jl = T.sh("journalctl -b -u dmz-takeover-run.service --no-pager -o cat | grep -iE -A3 'provision|webbs|installer|token|fail|error' | tail -40", 30)
         rec("P1.provision.why", "PASS", "the takeover unit's output about provisioning: " + jl.replace("\n", " | ")[-1500:])
+        _, dj = T.sh("dmzctl journal show 2>&1 | tail -40", 60)
+        rec("P1.provision.journal", "PASS", "dmzctl's journal after the takeover: " + dj.replace("\n", " | ")[-2500:])
+        _, ps2 = T.sh("ls -la /var/lib/dmz/ /run/dmz/ 2>&1 | grep -i provision; systemctl status dmz-provision-expiry.timer dmz-webbs.service 2>&1 | head -12", 30)
+        rec("P1.provision.state", "PASS", "provisioning files and units: " + ps2.replace("\n", " | ")[-1200:])
     listen = ""
     for _ in range(10):
         _, listen = T.sh("ss -Hltn 'sport = :8444'", 15)
