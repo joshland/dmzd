@@ -261,7 +261,10 @@ def scenario_ok(st, orig, target):
         ps = json.loads(js)
     except ValueError:
         ps = {}
-    ok("P1.provision", bool(ps.get("on")) and MGMT_IP + ":8444" in json.dumps(ps), "provisioning is on with the webbs URL on the management address", js[-300:])
+    if not ok("P1.provision", bool(ps.get("on")) and MGMT_IP + ":8444" in json.dumps(ps), "provisioning is on with the webbs URL on the management address", js[-300:]):
+        # the takeover unit's own words say why provisioning did not start (startProvisioning prints them; the node's journal is not in Loki)
+        _, jl = T.sh("journalctl -b -u dmz-takeover-run.service --no-pager -o cat | grep -iE -A3 'provision|webbs|installer|token|fail|error' | tail -40", 30)
+        rec("P1.provision.why", "PASS", "the takeover unit's output about provisioning: " + jl.replace("\n", " | ")[-1500:])
     listen = ""
     for _ in range(10):
         _, listen = T.sh("ss -Hltn 'sport = :8444'", 15)
