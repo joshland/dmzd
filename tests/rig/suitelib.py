@@ -136,7 +136,7 @@ class Sync:
                 time.sleep(3)
         raise last
 
-    def barrier(self, name, timeout=None):
+    def barrier(self, name, timeout=None, nodes=None):
         """Wait at a barrier. The coordinator's barrier is idempotent: asking again for a barrier that has already been released answers ok at once,
         so a lost reply (the sa-a nodes lost releases in runs 62 and 84, and the barrier then failed the job) is retried, not failed. A real
         'missing' answer is final."""
@@ -151,7 +151,7 @@ class Sync:
             # answers ok at once. Only the end of the whole window is final.
             window = max(1.0, min(30.0, deadline - time.time()))
             try:
-                r = self._call({"op": "barrier", "name": name, "who": self.node, "nodes": self.nodes,
+                r = self._call({"op": "barrier", "name": name, "who": self.node, "nodes": list(nodes or self.nodes),
                                 "timeout": window}, window)
             except Exception as ex:                            # noqa: BLE001
                 last = ex

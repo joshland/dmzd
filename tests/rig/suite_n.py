@@ -52,6 +52,7 @@ NS = L.NETNS
 DOM = "iso1.test"
 LAN = "192.168.17.1"                                   # the LAN VIP
 LAN_IF = "ens19"                                       # the LAN NIC of the shared-ha rig (the standby route and the transit probes of N10 use it)
+PAIR = ["hosta", "hostb"]                            # the nodes of a barrier that only the pair meets at (N10: the active node traces what the standby sends)
 REAL = {"hosta": "192.168.17.2", "hostb": "192.168.17.3"}
 RES = "192.168.17.50"
 WEB = L.COORD_HOST
@@ -1033,8 +1034,8 @@ def n10_trace_master(ctx):
               tr("wan-in", "wan0", "in", f"icmp and src host {target}"),
               tr("lan-out", LAN_IF, "out", f"icmp and src host {target} and dst host {standby}")]
     with evidence.window(ctx.t, run=os.environ.get("DMZ_RIG_RUN", "-"), block="N10", node=ctx.node, probes=probes) as w:
-        ctx.sy.barrier("n10-trace-ready", 120)
-        ctx.sy.barrier("n10-trace-done", 120)
+        ctx.sy.barrier("n10-trace-ready", 120, PAIR)
+        ctx.sy.barrier("n10-trace-done", 120, PAIR)
         _, ct = L.sh(f"conntrack -L -o extended 2>/dev/null | grep -F {standby}")
         _, rp = L.sh(f"sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.{LAN_IF}.rp_filter net.ipv4.conf.wan0.rp_filter net.ipv4.ip_forward 2>&1")
         w.log(event="state", conntrack=" | ".join(ct.strip().splitlines()[:4]) or "none", sysctl=" ".join(rp.split()))
@@ -1050,12 +1051,12 @@ def n10_internet(ctx):
     t = ctx.t
     own = REAL[ctx.node]
     target = W.TARGET
-    ctx.sy.barrier("n10-trace-ready", 120)  # the active node's trace window is open
+    ctx.sy.barrier("n10-trace-ready", 120, PAIR)  # the active node's trace window is open
     L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null")
     rc, out = L.sh(f"ip rule add from {own} lookup 2000 pref 100")
     if rc != 0:
         t.rec("N10.standby-internet", "FAIL", f"could not add the probe rule: {out.strip()[:120]}")
-        ctx.sy.barrier("n10-trace-done", 120)
+        ctx.sy.barrier("n10-trace-done", 120, PAIR)
         return
     try:
         rc, route = L.sh(f"ip -4 route get {target} from {own}")
@@ -1080,7 +1081,7 @@ def n10_internet(ctx):
         t.rec("N10.standby-internet-tcp", "PASS" if ok == 3 else "FAIL", f"report-111: {ok} of 3 TCP requests from {own} to {target}:8081 through the active node succeeded")
     finally:
         L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null")
-        ctx.sy.barrier("n10-trace-done", 120)
+        ctx.sy.barrier("n10-trace-done", 120, PAIR)
 
 
 def n10(ctx):
