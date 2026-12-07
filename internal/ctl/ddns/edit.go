@@ -9,6 +9,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	dd "git.ashbyte.com/Firewallers/dmzd/internal/ddns"
 )
 
 // `dmzctl ddns add NAME`, `dmzctl ddns remove NAME`, `dmzctl ddns enable` and `dmzctl ddns disable` (R-DNS-29, Q-DNS-13): edit `ddns` in dmzd.yml
@@ -19,10 +20,11 @@ func addSpec() *cli.Spec {
 	return &cli.Spec{Name: "add", Help: "add a name to the ddns list (edits dmzd.yml, then applies)",
 		Args: []*cli.Arg{{Name: "name", N: cli.One}},
 		Flags: append([]*cli.Flag{
-			{Names: []string{"--provider"}, Dest: "provider", Kind: cli.String, Required: true, Choices: []string{"route53", "cloudflare"}, Help: "the DNS provider"},
+			{Names: []string{"--provider"}, Dest: "provider", Kind: cli.String, Required: true, Choices: dd.Providers(), Help: "the DNS provider (docs/admin/DDNS.md)"},
 			{Names: []string{"--secret-file"}, Dest: "secret-file", Kind: cli.String, Help: "the credentials file in /etc/dmz/ddns/ (default /etc/dmz/ddns/<provider>.secret)"},
 			{Names: []string{"--zone"}, Dest: "zone", Kind: cli.String, Help: "the provider's zone id (default: looked up from the name)"},
 			{Names: []string{"--ttl"}, Dest: "ttl", Kind: cli.Int, Help: "the record TTL in seconds (default 300)"},
+			{Names: []string{"--option"}, Dest: "option", Kind: cli.Append, Metavar: "KEY=VALUE", Help: "a provider setting, e.g. server=members.dyndns.org (repeatable)"},
 		}, cli.EditFlags()...), Run: runAdd}
 }
 
@@ -136,6 +138,17 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 		if a.Has("ttl") {
 			e.Set("ttl", int64(a.Int("ttl")))
 		}
+		if opts := a.List("option"); len(opts) > 0 {
+			om := config.NewMap()
+			for _, kv := range opts {
+				k, v, ok := strings.Cut(kv, "=")
+				if !ok || k == "" || v == "" {
+					return "", cli.Errorf("--option %q: use KEY=VALUE", kv)
+				}
+				om.Set(k, v)
+			}
+			e.Set("options", om)
+		}
 		e.Set("secret_file", sf)
 		for _, x := range l {
 			if entryName(x) != name {
@@ -189,6 +202,20 @@ func same(x any, e *config.Map) bool {
 			as, _ := a.(string)
 			if normName(as) != b {
 				return false
+			}
+			continue
+		}
+		if am, ok := a.(*config.Map); ok {
+			bm, _ := b.(*config.Map)
+			if bm == nil || am.Len() != bm.Len() {
+				return false
+			}
+			for _, ok := range bm.Keys() {
+				x, _ := am.Get(ok)
+				y, _ := bm.Get(ok)
+				if fmt.Sprint(x) != fmt.Sprint(y) {
+					return false
+				}
 			}
 			continue
 		}

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	dd "git.ashbyte.com/Firewallers/dmzd/internal/ddns"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pyyaml"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
@@ -803,7 +804,7 @@ func (c *conv) dynDNSRows() {
 		}
 		return fmt.Sprintf("/etc/dmz/ddns/%s-%d.secret", prov, used[prov])
 	}
-	row := func(service, hosts, iface, descr, zone, ttl string) {
+	row := func(service, hosts, iface, descr, zone, ttl, server string) {
 		if strings.HasPrefix(service, "he-net-tunnel") {
 			return
 		}
@@ -818,44 +819,108 @@ func (c *conv) dynDNSRows() {
 		if descr != "" {
 			txt += fmt.Sprintf(" (%q)", descr)
 		}
-		prov := ""
+		prov, opts := "", ""
 		switch {
 		case service == "aws" || strings.HasPrefix(service, "route53"): // R-DNS-25: built
 			prov = "route53"
 		case service == "cloudflare": // R-DNS-28: built
 			prov = "cloudflare"
+		default: // R-DNS-36: the families of R-DNS-32 to R-DNS-35
+			if host, ok := dd.Dyndns2Servers[service]; ok {
+				prov, opts = "dyndns2", "{server: "+host+"}"
+			} else if p, ok := ddnsServiceProvider[service]; ok {
+				prov = p
+			}
 		}
 		if prov == "" {
-			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 and Cloudflare only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
+			hint := ""
+			if service == "custom" {
+				hint = "; the `custom` provider takes the URL of the old entry (docs/admin/DDNS.md)"
+			}
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (docs/dev/design/ddns-providers.md), so keep updating this name another way after the cutover%s", txt, hint)
 			return
+		}
+		spec, _ := dd.Lookup(prov)
+		placeholders := false
+		if spec != nil && opts == "" && len(spec.Options) > 0 { // options the export may not carry: placeholders to replace
+			var kv []string
+			for _, o := range spec.Options {
+				if !o.Required {
+					continue
+				}
+				v := strings.ToUpper(o.Key)
+				if o.Placeholder != "" {
+					v = o.Placeholder
+				}
+				if o.Key == "server" && server != "" {
+					v = server
+				} else {
+					placeholders = true
+				}
+				kv = append(kv, o.Key+": "+v)
+			}
+			opts = "{" + strings.Join(kv, ", ") + "}"
 		}
 		// the zone and the TTL the export holds (the plugin's zone and ttl, the legacy list's zoneid and ttl), when dmzd's validation would take them; the credentials are never copied
-		extra := ""
-		if z := strings.TrimSpace(zone); z != "" && validate.DDNSZoneOK(prov, z) {
-			extra += ", zone: " + z
+		z := strings.TrimSpace(zone)
+		if z != "" && !validate.DDNSZoneOK(prov, z) {
+			z = ""
 		}
+		ttlText := ""
 		if n, err := strconv.Atoi(strings.TrimSpace(ttl)); err == nil && validate.DDNSTTLOK(prov, n) && n != 300 {
-			extra += ", ttl: " + strconv.Itoa(n)
+			ttlText = ", ttl: " + strconv.Itoa(n)
 		}
 		sf := secretFile(prov)
+		guess := false
 		var es []string
 		for _, n := range strings.Fields(strings.ReplaceAll(hosts, ",", " ")) {
+			if spec != nil && spec.NameSuffix != "" && !strings.HasSuffix(strings.ToLower(n), spec.NameSuffix) {
+				c.rep.add(Unmapped, "dynamic dns", "%s: %s: not migrated; %s keeps only names under %s", service, n, spec.Label, strings.TrimPrefix(spec.NameSuffix, "."))
+				continue
+			}
+			extra := ""
+			zn := z
+			if zn == "" && spec != nil && spec.Zone == dd.ZoneRequired { // the registered domain, guessed from the name: the row says to check it
+				if ls := strings.Split(strings.TrimPrefix(n, "*."), "."); len(ls) >= 2 {
+					zn, guess = strings.Join(ls[len(ls)-2:], "."), true
+				}
+			}
+			if zn != "" {
+				extra += ", zone: " + zn
+			}
+			extra += ttlText
+			if opts != "" {
+				extra += ", options: " + opts
+			}
 			es = append(es, "{provider: "+prov+", name: "+n+extra+", secret_file: "+sf+"}")
 		}
-		if prov == "route53" {
-			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Route53 names: add `ddns: [%s]` (schema 2) and put this entry's key in it with `dmzctl secret set %s` (ACCESS_KEY_ID:SECRET_ACCESS_KEY: the entry's username and password in OPNsense; docs/admin/DDNS.md)", txt, strings.Join(es, ", "), sf)
+		if len(es) == 0 {
 			return
 		}
-		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Cloudflare names: add `ddns: [%s]` (schema 2) and put an API token (Zone:Read, DNS:Edit) in it with `dmzctl secret set %s` (docs/admin/DDNS.md)", txt, strings.Join(es, ", "), sf)
+		switch {
+		case prov == "route53":
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Route53 names: add `ddns: [%s]` (schema 2) and put this entry's key in it with `dmzctl secret set %s` (ACCESS_KEY_ID:SECRET_ACCESS_KEY: the entry's username and password in OPNsense; docs/admin/DDNS.md)", txt, strings.Join(es, ", "), sf)
+		case prov == "cloudflare":
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Cloudflare names: add `ddns: [%s]` (schema 2) and put an API token (Zone:Read, DNS:Edit) in it with `dmzctl secret set %s` (docs/admin/DDNS.md)", txt, strings.Join(es, ", "), sf)
+		default:
+			note := ""
+			if guess {
+				note += "; check each zone: it is the registered domain of the name"
+			}
+			if placeholders {
+				note += "; replace the upper-case words in options with the real values"
+			}
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps %s names: add `ddns: [%s]` (schema 2) and put %s in it with `dmzctl secret set %s` (docs/admin/DDNS.md)%s", txt, spec.Label, strings.Join(es, ", "), spec.Secret, sf, note)
+		}
 	}
 	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
 		if a.On("enabled") {
-			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"), a.Str("zone"), a.Str("ttl")) // report-75: the plugin keeps the zone id too
+			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"), a.Str("zone"), a.Str("ttl"), a.Str("server")) // report-75: the plugin keeps the zone id too
 		}
 	}
 	for _, d := range c.root.At("dyndnses").Children("dyndns") {
 		if d.Flag("enable") {
-			row(d.Str("type"), d.Str("host"), d.Str("interface"), d.Str("descr"), d.Str("zoneid"), d.Str("ttl"))
+			row(d.Str("type"), d.Str("host"), d.Str("interface"), d.Str("descr"), d.Str("zoneid"), d.Str("ttl"), d.Str("server"))
 		}
 	}
 }
@@ -903,4 +968,13 @@ func (c *conv) unmappedSections() {
 			c.rep.add(Unmapped, t, "%d configured: not migrated (declare bonds and bridges under `links`)", n)
 		}
 	}
+}
+
+// ddnsServiceProvider maps the OPNsense DynDNS service ids that dmzd keeps on the common provider interface to the `ddns` provider (R-DNS-36); the
+// dyndns2 ones are in ddns.Dyndns2Servers. Not here: `custom` (it needs the URL), the services whose API is not built.
+var ddnsServiceProvider = map[string]string{
+	"duckdns": "duckdns", "freedns": "freedns", "freemyip": "freemyip", "namecheap": "namecheap", "dnsexit2": "dnsexit2", "njalla": "njalla",
+	"digitalocean": "digitalocean", "gandi": "gandi", "hetzner": "hetzner", "porkbun": "porkbun", "godaddy": "godaddy", "ionos-v4": "ionos",
+	"netcup": "netcup", "domeneshop": "domeneshop", "hostinger": "hostinger", "dnsmadeeasy": "dnsmadeeasy", "nfsn": "nfsn", "dnspodcn": "dnspodcn",
+	"azure": "azure", "powerdns": "powerdns", "rfc2136": "rfc2136",
 }

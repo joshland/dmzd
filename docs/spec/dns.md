@@ -302,12 +302,11 @@ Decision: [Q-DNS-11](../decision/Q-DNS-11.md) (one entry form for every provider
 their schedule: [ddns-providers.md](../dev/design/ddns-providers.md).
 
 **R-DNS-25** (built; TestCheckDDNS_RDNS25, TestDDNS_RDNS25_UpdateJob, TestCheckDDNS_QDNS13_TheSwitch, TestDDNS_QDNS13_SwitchAndNamesFile; Q-DNS-13) `ddns` (schema 2 only: `ddns: needs schema_version: 2 (Q-DNS-11)`) is a list, or the map `{enabled, names}` (Q-DNS-13: `enabled` true or false, default true; `names` the list; no other key; error paths then read `ddns.names[<i>]`; a map with neither key is read as one entry written without its dash and refused as `must be a list`). The list form means enabled. With `enabled: false` the names stay in the document and nothing below is installed, as without names; each
-entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`, `cloudflare`; any other is refused as not built, naming
-the design note), `name` (required; a fully qualified host name: letters, digits and hyphens, at least two labels, at most 253 characters, an optional
+entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`, `cloudflare` and every provider of R-DNS-32 to R-DNS-35; any other is refused as not built, listing the built ones), `name` (required; a fully qualified host name: letters, digits and hyphens, at least two labels, at most 253 characters, an optional
 trailing dot; a wildcard record only as a whole first label `*` before at least two more, report-67; one entry per name, compared without case and trailing dot), `zone` (optional; for Route53 the hosted zone id, upper-case
 letters and digits, with or without `/hostedzone/`; for Cloudflare the zone id, 32 lower-case hex digits; absent: looked up from the name, R-DNS-26,
 R-DNS-28), `secret_file` (required; a file directly in
-`/etc/dmz/ddns/`, R-SEC-41) and `ttl` (optional; 30 (Cloudflare: 60) to 86400 seconds, default 300); any other key is refused. With at least one entry the plan adds
+`/etc/dmz/ddns/`, R-SEC-41) and `ttl` (optional; 30 (Cloudflare: 60, others: their own lowest, R-DNS-32) to 86400 seconds, default 300) and `options` (R-DNS-32: a mapping of text values, only for the providers that name options); any other key is refused. With at least one entry the plan adds
 (component `network`) `/etc/systemd/system/dmz-ddns-update.service` (oneshot `ExecStart=/usr/bin/dmzctl ddns update --if-changed`, after
 `network-online.target systemd-networkd.service`, confined as SR-027 with an empty capability bounding set: it only reads the config and the secret and
 writes its state) and `dmz-ddns-update.timer` (`OnBootSec=1min`, `OnUnitActiveSec=5min`, `AccuracySec=10s`), the timer enabled and started on every node,
@@ -375,7 +374,7 @@ TestUpdate_RDNS27_OnlyTheHAMaster, TestUpdate_RDNS28_Cloudflare, TestSwitch_QDNS
 `status` prints whether dynamic DNS is on (with `dmz-ddns-update.timer`'s `systemctl is-active` answer) or off, the WAN address (and the HA state on a pair), then per name its provider and TTL, the A addresses the box's resolver answers, and the
 last update (time, ok or FAILED, address, result) or `never`.
 
-**R-DNS-29** (built; TestEdit_RDNS29_AddAndRemove, TestSwitch_QDNS13_OffOnAndTheMapForm, TestSwitch_QDNS13_NothingToSwitch; Q-DNS-13) `dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]`,
+**R-DNS-29** (built; TestEdit_RDNS29_AddAndRemove, TestSwitch_QDNS13_OffOnAndTheMapForm, TestSwitch_QDNS13_NothingToSwitch; Q-DNS-13) `dmzctl ddns add NAME --provider P [--secret-file F] [--zone Z] [--ttl S] [--option KEY=VALUE]...` (`--option` writes the `options` mapping, R-DNS-32),
 `dmzctl ddns remove NAME`, `dmzctl ddns enable` and `dmzctl ddns disable` edit `ddns` through the shared edit path; they write the map form
 `{enabled, names}` (the switch kept, a list form read as enabled). `enable` and `disable` set `enabled` (the same setting again is "no change"; no names: `no ddns
 names in gateway.yml: add one first ...`, exit 1); `add` while off says `dynamic DNS is off: dmzctl ddns enable`. The edits go (R-CLI-6: the result is validated, written and applied; `--dry-run`,
@@ -385,6 +384,75 @@ can run again, report-67), with other settings it is refused (`remove` it first)
 name out, and the last one takes the `ddns` key away; the DNS record itself is left as it is. `tools/opnsense-ddns.py config.xml` prints these commands
 for an OPNsense export's Route53 and Cloudflare entries (both DynDNS lists, the legacy list's `zoneid` and `ttl`, a secret file per entry written from the export's
 credentials when it holds them, else a `dmzctl secret set` line, `--no-secrets` for always asking; the other providers as comments), as `tools/kea-reservations.py` does for Kea reservations.
+
+**R-DNS-32** (built; TestDyndns2_RDNS32, TestCustom_RDNS32, TestCheckCustom_RDNS32, TestSpecs_RDNS32, TestCheckDDNS_RDNS32_Providers,
+TestCheckDDNS_RDNS32_EveryProviderIsReachable, TestUpdate_RDNS32_CommonInterface, TestEdit_RDNS32_AddWithOptions; Q-DNS-11, owner, 2026-12-06: "Build the rest
+of the DynDns providers") **The common provider interface, the dyndns2 family and the custom URL.** Every provider other than Route53 and Cloudflare is a
+`Spec` and a `Client` in `internal/ddns` (`Client.Update(ctx, Request)`, `Request` = name, address, TTL, `zone`, the whole secret file, `options`; the
+result is a short word such as `good 192.0.2.1`, `created 42`, `updated 7`, `already 192.0.2.1`). The `Spec` says: how `zone` is used (not at all, a
+required domain name the entry's name is inside, or an optional provider id in a given form), the options (required or not; only those keys, text values,
+and the provider's own check), the lowest TTL, a required suffix of the name (DuckDNS `.duckdns.org`), the secret file's form and the API the client was
+built against; the validator (R-DNS-25), `dmzctl ddns add` and the docs read it, so a provider cannot be registered that no document can name. All clients:
+https only for the providers' own endpoints, `User-Agent: dmzd`, timeout 20 s, the system trust store, redirects never followed (SR-002), at most 1 MiB
+read, a transport error without the URL (a token may be in it), an error answer as `<provider> answered HTTP <code>: <a short single-line piece of the
+body>`. `dmzctl ddns update` sends the entry's secret file and options as the Request; an error text that repeats the secret file's first line (eight
+characters or more) is printed with `(secret)` in its place, so no provider's echo reaches the output, the state or the journal (R-SEC-41). The state's
+`conf` includes the options, so a changed option sends the name again (R-DNS-27); an entry without options keeps the conf it had.
+**`dyndns2`**: `options.server` (required, a host name, optional `:port`), no `zone`; the secret file is `user:password`; `GET https://<server>/nic/update?hostname=<name>&myip=<ip>` with
+basic auth; `good` and `nochg` (with their address) are success, `badauth` (also any HTTP 401), `!donator`, `notfqdn`, `nohost`, `numhost`, `abuse`,
+`badagent`, `dnserr`, `911` and `badsys` are named with their meaning, any other answer is quoted. `ddns.Dyndns2Servers` is the host of each OPNsense service
+that speaks it (dyndns2, dns-o-matic, noip, dynu, ovh, nsupdatev4, spdyn, strato, loopia, he-net, googledomains, inwx, changeip). **`custom`**: `options.url` (required: https, no credentials
+before the host, no placeholder in the host part, only the placeholders `{ip} {name} {ttl} {secret} {user} {password}`), `method` (GET, POST or PUT; GET by
+default, with no body), `body` (a template for POST and PUT) and `content_type` (default `application/x-www-form-urlencoded`); the values go into the URL
+query-escaped and into the body as they are; the secret file's first line is `{secret}`, or `user:password` for `{user}` and `{password}`; success is HTTP 2xx, the
+result is `HTTP <code>`, and neither the URL nor the body of the answer is ever put in a result or an error. **Every client of R-DNS-32 to R-DNS-35 is built
+against the provider's documented API and is unproven live** (no account of any of them has been used); each `Spec.API` names the API and version, and
+`docs/admin/DDNS.md` says so.
+
+**R-DNS-33** (built; TestTokenURLProviders_RDNS33) **The token-in-the-URL providers.** One GET, the secret file's first line a token without spaces,
+no `zone` except Namecheap's; `duckdns` (`GET https://www.duckdns.org/update?domains=<label>&token=&ip=`, name under `.duckdns.org`, `OK` or `KO`), `freedns`
+(`GET https://sync.afraid.org/u/<token>/?address=<ip>`: `Updated ...` is success, `ERROR: Address ... has not changed` is `already`), `freemyip`
+(`GET https://freemyip.com/update?token=&domain=&myip=`, name under `.freemyip.com`), `namecheap` (`zone` the registered domain; `GET
+https://dynamicdns.park-your-domain.com/update?host=<relative name or @>&domain=&password=&ip=`; the XML's `ErrCount` and `Err1`), `dnsexit2` (`GET
+https://api.dnsexit.com/dns/ud/?apikey=&host=&ip=`, JSON `code` 0), `njalla` (`GET https://njal.la/update/?h=&k=&a=`, JSON `status` 200). Not built (owner
+may ask): `cloudns`, `allinkl`, `dinahosting`, `dondominio`, `yandex` (their update URLs are not certain enough to write without an account; the `custom` provider
+covers a URL-based one with the URL from the provider's documentation).
+
+**R-DNS-34** (built; TestRESTProviders_RDNS34, TestSignedRESTProviders_RDNS34) **The provider REST APIs.** Each finds the A record of the name (a
+domain-scoped API uses `zone` as the domain, a required key; the name is `@` for the zone itself), leaves it when address and TTL are right (`already <ip>`),
+replaces it (`updated <id or name>`), creates it when absent (`created ...`), refuses two records of the name, and reports the provider's error. API and
+auth: `digitalocean` (API v2 `/v2/domains/{domain}/records`, Bearer token), `gandi` (LiveDNS v5 `/v5/livedns/domains/{domain}/records/{name}/A`, Bearer
+personal access token, TTL at least 300), `hetzner` (Cloud API v1 DNS RRSets `/v1/zones/{zone}/rrsets`, `set_records` and `change_ttl` actions, Bearer; the least
+certain of the family), `porkbun` (API v3 `retrieveByNameType`, `create`, `editByNameType`, the key pair `APIKEY:SECRETAPIKEY` in the body as Porkbun defines,
+TTL at least 600), `godaddy` (v1 `/v1/domains/{domain}/records/A/{name}`, `sso-key KEY:SECRET`, TTL at least 600), `ionos` (DNS API v1 `/dns/v1/zones`,
+header `X-API-Key`; `zone` optional, the zone id, else the longest zone holding the name), `domeneshop` (v0, basic auth `TOKEN:SECRET`, the domain id looked
+up from `zone`), `hostinger` (DNS API v1 `/api/dns/v1/zones/{domain}`, Bearer, PUT with `overwrite`), `powerdns` (Authoritative HTTP API v1 `PATCH
+/api/v1/servers/{server_id}/zones/{zone}.` with an RRSet `REPLACE`, header `X-API-Key`; `options.server` the base URL, `options.server_id` default `localhost`),
+`nfsn` (`POST /dns/{domain}/replaceRR`, header `X-NFSN-Authentication: login;timestamp;salt;SHA1(login;timestamp;salt;apikey;path;SHA1(body))`, TTL at least
+180), `dnsmadeeasy` (REST V2.0, headers `x-dnsme-apiKey`, `x-dnsme-requestDate`, `x-dnsme-hmac` = hex HMAC-SHA1 of the date with the secret key), `dnspodcn` (the legacy
+`https://dnsapi.cn` `Record.List`, `Record.Create`, `Record.Modify` with `login_token=ID,TOKEN`, the default line, TTL at least 600), `netcup` (the CCP JSON API:
+`login`, `infoDnsRecords`, `updateDnsRecords`, `logout` (always sent after a login); the TTL is the zone's and is not set), `azure` (Azure DNS, Resource Manager
+`api-version=2018-05-01`; `options.subscription` and `options.resource_group` required; a token from the Microsoft identity platform v2.0 client-credentials
+flow, the secret file `TENANT:CLIENTID:CLIENTSECRET`). Not built: IONOS IPv6 (`ionos-v6`; the entry keeps A records only).
+
+**R-DNS-35** (built; TestRFC2136_RDNS35, TestRFC2136_RDNS35_Algorithms, TestParseTSIGKey_RDNS35, TestRFC2136_RDNS35_Wire) **RFC 2136 dynamic update with TSIG**, on the
+standard library (no dependency, DEPS.md). `provider: rfc2136`, `zone` required (the zone the server is primary of), `options.server` required (host or address,
+optional `:port`, default 53). The secret file's first line is `KEYNAME:SECRET` or `KEYNAME:ALGORITHM:SECRET` (base64 as BIND's tsig-keygen writes it;
+`hmac-sha256` by default, `hmac-sha384` and `hmac-sha512` accepted, others including hmac-md5 refused). One UPDATE message over TCP (2-byte length prefix):
+opcode UPDATE, zone section `<zone> SOA IN`, update section the delete of the name's A RRset (class ANY, TTL 0, no data) and the add of the A record (class IN, the
+TTL, the address), one TSIG RR (class ANY, TTL 0) signed over the message and the variables of RFC 8945 4.3.3, fudge 300 s. The answer is accepted only when it is the
+answer to this id, its rcode is NOERROR and its TSIG verifies (the request's MAC in front of the answer, RFC 8945 5.3.2), the key name and algorithm are the request's and
+the time is within the fudge; an unsigned or wrongly signed NOERROR is refused as possibly forged; a non-zero rcode is named (REFUSED, NOTAUTH, NOTZONE, ...); an
+answer carrying a TSIG error is named (BADKEY, BADSIG, BADTIME, ...); no connection, no answer and a short answer are errors without the key.
+
+**R-DNS-36** (built; TestConvert_RDNS36_NewProvidersAreMapped, TestConvert_RDNS36_TheRestStaysByHand, TestConvert_RDNS36_NameOutsideTheProvidersDomain,
+TestDDNSZoneOK_RDNS36) **The migrator maps the OPNsense services of R-DNS-32 to R-DNS-35** (R-MIG-20): an enabled entry whose service id is a dyndns2 one
+(`Dyndns2Servers`, the row gives `options: {server: <host>}`), or one of `duckdns freedns freemyip namecheap dnsexit2 njalla digitalocean gandi hetzner porkbun godaddy
+ionos-v4 netcup domeneshop hostinger dnsmadeeasy nfsn dnspodcn azure powerdns rfc2136`, gives the `ddns:` entry to paste and the `dmzctl secret set` line with the
+secret's form; the zone is the export's when it validates for the provider, else, for a provider that requires one, the last two labels of the name (the row says to check
+it); a required option the export does not carry is an upper-case placeholder that passes validation and the row says to replace it; a name outside a provider's
+suffix (DuckDNS) is its own BY HAND row; `custom`, `ionos-v6`, `nsupdatev6` and the services without a client stay BY HAND (`custom` with a pointer to the custom URL
+provider). The credentials are never copied. `tools/opnsense-ddns.py` still generates commands for Route53 and Cloudflare only.
 
 ## Deviations from earlier documents
 

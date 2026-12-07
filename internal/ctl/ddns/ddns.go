@@ -7,6 +7,7 @@ package ddns
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -29,11 +30,11 @@ func init() { cli.Register(Spec()) }
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "ddns", Root: cli.RootYes, Help: "dynamic DNS: names kept at the WAN address",
-		Desc: "dmzctl ddns status | update: the `ddns:` names of dmzd.yml (Route53, Cloudflare), kept at the WAN's IPv4 address.\n\n" +
+		Desc: "dmzctl ddns status | update: the `ddns:` names of dmzd.yml (see docs/admin/DDNS.md for the providers), kept at the WAN's IPv4 address.\n\n" +
 			"  dmzctl ddns status                 each name: what DNS answers, the last update and its result\n" +
 			"  dmzctl ddns update                 set every name to the WAN address now\n" +
 			"  dmzctl ddns update --if-changed    only names whose last good update had another address (the timer's mode, every 5 minutes)\n" +
-			"  dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]   add a name (edits dmzd.yml)\n" +
+			"  dmzctl ddns add NAME --provider P [--secret-file F] [--zone Z] [--ttl S] [--option KEY=VALUE]   add a name (edits dmzd.yml)\n" +
 			"  dmzctl ddns remove NAME            take a name out (its DNS record is left as it is)\n" +
 			"  dmzctl ddns disable | enable       turn dynamic DNS off (names kept, nothing sent) or on again\n\n" +
 			"The credentials: dmzctl secret set /etc/dmz/ddns/route53.secret, then paste ACCESS_KEY_ID:SECRET_ACCESS_KEY;\n" +
@@ -175,7 +176,18 @@ func Update(c *cli.Ctx, m *model.Model, ifChanged bool, only string) int {
 
 // conf is the settings an update is sent with (Q-DNS-13): a name whose zone, TTL, provider or secret file changed is sent again by --if-changed.
 func conf(e model.DDNS) string {
-	return fmt.Sprintf("%s %s %d %s", e.Provider, e.Zone, e.TTL, e.SecretFile)
+	c := fmt.Sprintf("%s %s %d %s", e.Provider, e.Zone, e.TTL, e.SecretFile)
+	if len(e.Options) > 0 { // R-DNS-32: an entry without options keeps the conf it always had
+		ks := make([]string, 0, len(e.Options))
+		for k := range e.Options {
+			ks = append(ks, k)
+		}
+		sort.Strings(ks)
+		for _, k := range ks {
+			c += " " + k + "=" + e.Options[k]
+		}
+	}
+	return c
 }
 
 // update is one entry with its provider; the zone is returned so that a looked-up zone is kept in the state.
@@ -228,7 +240,19 @@ func update(c *cli.Ctx, e model.DDNS, ip string, last Entry) (string, string, er
 		}
 		return res, zone, err
 	}
-	return "", "", fmt.Errorf("provider %s is not built", e.Provider)
+	cl, err := dd.NewClient(e.Provider) // R-DNS-32: every other provider is on the common interface
+	if err != nil {
+		return "", "", err
+	}
+	res, err := cl.Update(context.Background(), dd.Request{Name: e.Name, IP: ip, TTL: e.TTL, Zone: e.Zone, Secret: raw, Opt: e.Options})
+	if err != nil {
+		msg := err.Error()
+		if sec := firstSecretLine(raw); len(sec) >= 8 {
+			msg = strings.ReplaceAll(msg, sec, "(secret)") // never the secret, whatever a provider echoes
+		}
+		return "", "", errors.New(msg)
+	}
+	return res, "", nil
 }
 
 func trunc(s string, n int) string {
@@ -305,4 +329,13 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 		}
 	}
 	return 0
+}
+
+func firstSecretLine(raw string) string {
+	for _, l := range strings.Split(raw, "\n") {
+		if t := strings.TrimSpace(l); t != "" && !strings.HasPrefix(t, "#") {
+			return t
+		}
+	}
+	return ""
 }

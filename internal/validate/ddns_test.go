@@ -23,7 +23,7 @@ func TestCheckDDNS_RDNS25(t *testing.T) {
 		{"not a list", v2 + "ddns: " + ok + "\n", "ddns: must be a list"},
 		{"unknown key", v2 + "ddns: [{provider: route53, name: a.example.com, secret_file: /etc/dmz/ddns/r.secret, type: AAAA}]\n", "ddns[0].type: unknown key"},
 		{"no provider", v2 + "ddns: [{name: a.example.com, secret_file: /etc/dmz/ddns/r.secret}]\n", "ddns[0].provider: required"},
-		{"provider not built", v2 + "ddns: [{provider: duckdns, name: a.example.com, secret_file: /etc/dmz/ddns/r.secret}]\n", `"duckdns" is not built`},
+		{"provider not built", v2 + "ddns: [{provider: foodns, name: a.example.com, secret_file: /etc/dmz/ddns/r.secret}]\n", `"foodns" is not built`},
 		{"no name", v2 + "ddns: [{provider: route53, secret_file: /etc/dmz/ddns/r.secret}]\n", "ddns[0].name: required"},
 		{"one label", v2 + "ddns: [{provider: route53, name: home, secret_file: /etc/dmz/ddns/r.secret}]\n", "not a fully qualified host name"},
 		{"wildcard record (report-67)", v2 + "ddns: [{provider: route53, name: '*.lab.example.com', secret_file: /etc/dmz/ddns/r.secret}]\n", ""},

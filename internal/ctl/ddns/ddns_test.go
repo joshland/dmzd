@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -255,7 +256,7 @@ func TestEdit_RDNS29_AddAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.DDNS) != 3 || m.DDNS[2] != (model.DDNS{Provider: "cloudflare", Name: "office.example.org", Zone: "023e105f4ecef8ad9ca31a8372d0c353", SecretFile: "/etc/dmz/ddns/cloudflare.secret", TTL: 120}) {
+	if len(m.DDNS) != 3 || !reflect.DeepEqual(m.DDNS[2], model.DDNS{Provider: "cloudflare", Name: "office.example.org", Zone: "023e105f4ecef8ad9ca31a8372d0c353", SecretFile: "/etc/dmz/ddns/cloudflare.secret", TTL: 120}) {
 		t.Errorf("entries %+v", m.DDNS)
 	}
 	if !strings.Contains(e.out.String(), "dmzctl secret set /etc/dmz/ddns/cloudflare.secret") {

@@ -12,6 +12,8 @@ type DDNS struct {
 	Zone       string `json:"zone,omitempty"`
 	SecretFile string `json:"secret_file"`
 	TTL        int    `json:"ttl"`
+	// Options are the provider-specific settings (R-DNS-32): server, url, subscription, ...; never a secret.
+	Options map[string]string `json:"options,omitempty"`
 }
 
 // DDNSOn says whether dmzd keeps the names: at least one, and the switch not off (Q-DNS-13).
@@ -48,6 +50,14 @@ func resolveDDNS(cfg dict) []DDNS {
 		}
 		if t, ok := get(d, "ttl").(int64); ok {
 			e.TTL = int(t)
+		}
+		if o, ok := get(d, "options").(dict); ok {
+			e.Options = map[string]string{}
+			for _, k := range o.Keys() {
+				if v, ok := o.Get(k); ok {
+					e.Options[str(k)] = str(v)
+				}
+			}
 		}
 		out = append(out, e)
 	}
