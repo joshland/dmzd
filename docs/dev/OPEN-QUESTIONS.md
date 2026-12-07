@@ -16,7 +16,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
 | [Q-HA-48](../decision/Q-HA-48.md) | open (built provisionally) | split-ha, the initial LAN-side mode: a VIP slice per node, DHCP hands out the slice's VIP as gateway | confirm or change the recommended answers to SPLIT-HA.md section 7 |
 | [Q-VPN-4](../decision/Q-VPN-4.md) | open | IPsec stage 1: namespace default, transit pool, outbound policy key, if_id, missing secrets, a peer given as a name, weak_override | Recommended a1, b1, c1, d, e1, f1, g1; built provisionally |
-| [Q-DIAG-2](../decision/Q-DIAG-2.md) | open | Evidence windows: bounded, tagged packet captures for leaks and wrong mangling around a change; the rig helper is built first, the field command is wanted (raised 2026-12-07) | Owner: A or B, the command's name and the default bounds (recommended A) |
 
 ## Work lists that are not decisions
 
@@ -32,6 +31,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-07 | [Q-DIAG-2](../decision/Q-DIAG-2.md) | Evidence windows: bounded, tagged packet captures for leaks and wrong mangling around a change | B: under `dmzctl diag`, no new command; bounds fixed in code, nothing captured unless asked; the rig helper is built |
 | 2026-12-06 | [Q-CFG-15](../decision/Q-CFG-15.md) | HA timing settings in dmzd.yml: under which key | A: `ha_timing:` in dmzd.yml; a node.yml copy still read, dmzd.yml wins with a warning |
 | 2026-12-06 | [Q-HA-47](../decision/Q-HA-47.md) | Failover time: the conntrackd commit, the FAULT detour | 1B (no external cache), 2B (promote on a dead peer) optional in dmzd.yml; 2B waits for the elector |
 | 2026-12-06 | [Q-SEC-8](../decision/Q-SEC-8.md) | May the provisioning webbs token write secrets on the device? | A: only `PUT /v1/secrets/{key}` for referenced keys, on the provisioning listener, while the window is open |

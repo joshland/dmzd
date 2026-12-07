@@ -1,9 +1,9 @@
 ---
 id: Q-DIAG-2
 title: "Evidence windows: bounded, tagged packet captures that look for leaks and wrong mangling around a change, on the rigs and as a field command"
-status: open
+status: decided
 raised: 2026-12-07
-decided:
+decided: 2026-12-07
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md R-CLI-100]
@@ -14,7 +14,7 @@ kind:
 
 # Q-DIAG-2: Evidence windows: bounded, tagged packet captures that look for leaks and wrong mangling around a change, on the rigs and as a field command
 
-Decision: A field command is wanted; its name, probe set and limits are open. The rig and bed helper (tests/rig/evidence.py) needs no decision and is built first.
+Decision: Evidence windows are part of `dmzctl diag`, not a new command (option B); the rig helper tests/rig/evidence.py is built. Defaults and anonymizing follow the recommendation.
 
 ## Question
 
@@ -31,7 +31,7 @@ report-111 (the shared-WAN standby sent its own traffic out of its LAN port with
 - Each window ends with a verdict line (`matched`, `control`, `verdict=clean|leak|blind`). Every leak probe has a **control** capture of the expected flow on the same interface, so a window that saw nothing because it was blind is not read as clean.
 - The interfaces and filters come from the rendered plan, not from a fixed list: WAN (a LAN, tunnel, private or 100.64/10 source), LAN (the shared WAN address as a source, report-111), tunnel and VPN interfaces (the WAN address or an untranslated LAN source, report-99), the HA link (anything that is not the sync, VRRP or the heartbeat), a shared-WAN standby's WAN NIC (any frame, the one-MAC proof) and a martian or bogon source anywhere.
 - **Rigs and bed (no decision needed, built first):** `tests/rig/evidence.py` wraps the apply blocks and the F, G, IP, N and W phases; N10.standby-internet (report-111) is the first use.
-- **Field command (this record):** `dmzctl evidence` runs the same probes on a unit, around an apply or for a stated time, so an admin can answer "is it leaking" without knowing tcpdump.
+- **Field command (this record, decided B):** `dmzctl diag` runs the same probes on a unit, around an apply or for a stated time, so an admin can answer "is it leaking" without knowing tcpdump.
 
 ## Options
 
@@ -51,10 +51,12 @@ A, with the bounds fixed in code (never more than 1000 packets or 120 s per prob
 
 Owner (2026-12-07), verbatim: "1. yes, the field command can help admins troubleshoot.  2. that seems fine."
 
-The field command is wanted. The owner has not yet chosen between A and B, the name, or the defaults; the rig and bed helper goes ahead. Until the rest is answered, no requirement is written for the command.
+And, the same day: "I am reconsidering - to avoid sprawl, we should probably put the evidence underneath the dmzctl diag command."
+
+What it means: option **B**. There is no `dmzctl evidence`. The probes are an option of `dmzctl diag` (R-CLI-41, R-CLI-100): the same archive, with a window of tagged captures and their verdicts, anonymized by Q-DIAG-1's mode on any export. The bounds are fixed in code (at most 1000 packets or 120 s per probe, as recommended) and nothing is captured unless the admin asks; the exact option names are written into the requirement when it is built. The defaults are the recommendation's; the owner has not confirmed them separately. The rig and bed helper stays as it is: it is a test, not the command.
 
 ## Actions
 
 - [x] tests/rig/evidence.py and its first use in N10.standby-internet (no decision needed; written and judge-tested, not yet run on a rig).
-- [ ] Owner: A or B, the name, the defaults.
-- [ ] Spec requirement and contract for the command, tests, an admin guide.
+- [x] Owner: B (2026-12-07).
+- [ ] Spec requirement under R-CLI-100 for the evidence option of `dmzctl diag`, its tests, the admin guide, the alert and journal tag `dmz-evidence` in the catalogue if needed.
