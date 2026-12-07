@@ -795,9 +795,24 @@ class PhaseN(unittest.TestCase):
         self.assertEqual(suite_n.ping_received("8 packets transmitted, 8 received, 0% packet loss, time 3500ms\n"), (8, 8))
         self.assertEqual(suite_n.ping_received("2 packets transmitted, 0 received, 100% packet loss, time 1036ms\n"), (2, 0))
         self.assertEqual(suite_n.ping_received(""), (0, 0))
-        field = "10:24:48.45 IP 50.39.184.114 > 4.2.2.2: ICMP echo request, id 21489, seq 26, length 64\n"
-        self.assertEqual(suite_n.wire_sources(field), ["50.39.184.114"])   # the field capture of dmzd-1: not the node's own address
-        self.assertEqual(suite_n.wire_sources(field.replace("50.39.184.114", own)), [own])
+
+    def test_evidence_judges_QDIAG2(self):
+        import evidence
+        p = evidence.Probe("lan-wan-src", "ens19", "ip src 100.64.77.10", control="ip src 192.168.17.3 and dst host 203.0.113.10", packets=9999, seconds=9999)
+        leak = "1796650000.453481 IP 100.64.77.10 > 4.2.2.2: ICMP echo request, id 21489, seq 26, length 64\nlistening on ens19, link-type EN10MB\n"
+        self.assertEqual(len(evidence.packet_lines(leak)), 1)               # the header line of tcpdump is not a packet
+        self.assertEqual(evidence.verdict(True, True, True), "leak")        # a leak is a leak, control or not
+        self.assertEqual(evidence.verdict(False, False, True), "blind")     # nothing seen and no control: proves nothing
+        self.assertEqual(evidence.verdict(False, True, True), "clean")
+        self.assertEqual(evidence.verdict(False, False, False), "clean")    # a probe given no control cannot tell, it is not blind by definition
+        cmd = evidence.capture_cmd(p, "leak", "/tmp/x.leak")
+        self.assertIn("-c 200 ", cmd)                                       # the caller's 9999 packets are clamped
+        self.assertIn("timeout 120 ", cmd)
+        self.assertIn("-s 128", cmd)
+        self.assertTrue(cmd.endswith("&"))
+        self.assertIn("-Q out", cmd)
+        self.assertEqual(evidence.kv(run="7", pkt="a b"), 'run=7 pkt="a b"')
+        self.assertIn("logger -t dmz-evidence", evidence.journal_cmd("x=1"))
 
     def test_standby_route_is_never_in_main_QHA44(self):
         import suite_n

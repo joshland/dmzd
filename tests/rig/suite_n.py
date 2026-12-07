@@ -38,6 +38,7 @@ import re
 import time
 
 import dhcpc
+import evidence
 import rigcfg
 import rigprofile
 import suite_b as B
@@ -1022,11 +1023,6 @@ def natted_own_entries(conntrack_text, own):
     return bad
 
 
-def wire_sources(tcpdump_text):
-    """The source addresses of the IP lines of a `tcpdump -n` capture."""
-    return sorted(set(re.findall(r"\bIP (\d+\.\d+\.\d+\.\d+)(?:\.\d+)? >", tcpdump_text or "")))
-
-
 def n10_internet(ctx):
     """N10.standby-internet (R-SW-35, R-SW-48, Q-HA-4, Q-HA-44, R-HA-12, report-111): the BACKUP's own packets reach the internet through the active node, every
     one of a flow, not only the first. A ping keeps one id for all its packets (the flow); the replicated NAT entry of the first packet must not rewrite the
@@ -1043,28 +1039,26 @@ def n10_internet(ctx):
     try:
         rc, route = L.sh(f"ip -4 route get {target} from {own}")
         t.rec("N10.standby-internet-route", "PASS" if f"via {LAN} " in route + " " else "FAIL", f"{ctx.node} (BACKUP): a packet from {own} to {target} goes via {LAN}: {route.strip()[:120]!r}")
-        L.sh(f"timeout 12 tcpdump -n -i {LAN_IF} -Q out icmp and host {target} -w /tmp/n10-internet.pcap >/dev/null 2>&1 &")
-        time.sleep(1)
-        rc, ping = L.sh(f"ping -I {own} -c 8 -i 0.5 -W 2 {target}", timeout=60)
-        sent, got = ping_received(ping)
-        t.rec("N10.standby-internet-ping", "PASS" if sent and got == sent else "FAIL",
-              f"report-111: {got} of {sent} echo requests of one ping (one flow) from {own} to {target} through the active node were answered")
-        _, ct = L.sh("conntrack -L -o extended 2>/dev/null")
-        bad = natted_own_entries(ct, own)
-        t.rec("N10.standby-no-natted-own-entry", "PASS" if not bad else "FAIL",
-              f"report-111, R-HA-12: the standby's kernel table holds no entry of {own}'s own traffic with NAT (the active node does not send it): {bad[:2]}")
-        time.sleep(2)
-        _, cap = L.sh("tcpdump -n -r /tmp/n10-internet.pcap 2>/dev/null; rm -f /tmp/n10-internet.pcap")
-        srcs = wire_sources(cap)
-        t.rec("N10.standby-internet-source", "PASS" if srcs == [own] else "FAIL",
-              f"report-111: on {LAN_IF} the standby's packets to {target} leave with source {own} only (not the shared WAN address): {srcs}")
+        # Q-DIAG-2: one window around the probe traffic. Leak: a packet leaving the LAN NIC with the shared WAN address as source (what the standby's kernel table
+        # entry did, report-111). Control: the node's own packets to the target, so a blind capture is not read as clean.
+        probe = evidence.Probe("lan-wan-src", LAN_IF, f"ip src {W.IP}", control=f"ip src {own} and dst host {target}", packets=20, seconds=20)
+        with evidence.window(t, run=os.environ.get("DMZ_RIG_RUN", "-"), block="N10", node=ctx.node, probes=[probe]) as w:
+            rc, ping = L.sh(f"ping -I {own} -c 8 -i 0.5 -W 2 {target}", timeout=60)
+            sent, got = ping_received(ping)
+            t.rec("N10.standby-internet-ping", "PASS" if sent and got == sent else "FAIL",
+                  f"report-111: {got} of {sent} echo requests of one ping (one flow) from {own} to {target} through the active node were answered")
+            _, ct = L.sh("conntrack -L -o extended 2>/dev/null")
+            bad = natted_own_entries(ct, own)
+            t.rec("N10.standby-no-natted-own-entry", "PASS" if not bad else "FAIL",
+                  f"report-111, R-HA-12: the standby's kernel table holds no entry of {own}'s own traffic with NAT (the active node does not send it): {bad[:2]}")
+        w.record(t, "N10.standby-internet-evidence")
         ok = 0
         for _ in range(3):
             rc, _out = L.sh(f"curl -s -m 4 --interface {own} -o /dev/null http://{target}:8081/")
             ok += rc == 0
         t.rec("N10.standby-internet-tcp", "PASS" if ok == 3 else "FAIL", f"report-111: {ok} of 3 TCP requests from {own} to {target}:8081 through the active node succeeded")
     finally:
-        L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null; pkill -f n10-internet.pcap 2>/dev/null; rm -f /tmp/n10-internet.pcap")
+        L.sh(f"ip rule del from {own} lookup 2000 pref 100 2>/dev/null")
 
 
 def n10(ctx):

@@ -55,6 +55,6 @@ The field command is wanted. The owner has not yet chosen between A and B, the n
 
 ## Actions
 
-- [ ] tests/rig/evidence.py and its first use in N10.standby-internet (no decision needed).
+- [x] tests/rig/evidence.py and its first use in N10.standby-internet (no decision needed; written and judge-tested, not yet run on a rig).
 - [ ] Owner: A or B, the name, the defaults.
 - [ ] Spec requirement and contract for the command, tests, an admin guide.

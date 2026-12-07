@@ -46,8 +46,9 @@ Each node ignores its peer's own LAN address too (`ha.peer_lan`, from `ha.shared
 both nodes and no standby route) nothing changes.
 
 - `TestConntrackd_RHA12_PeerOwnLanAddressIgnored` (fails on 2.1.54); goldens: `etc__conntrackd__conntrackd.conf` of `gateway-ha-shared-wan`, `-lab`, `-secondary` and `gateway-ipsec-shared-wan`, one line each.
-- Rig: `N10.standby-internet-route`, `-ping` (one flow, every packet answered), `-source` (on the LAN NIC the source is the node's own address), `-tcp`, and `N10.standby-no-natted-own-entry` (the standby's table holds
-  no NATed entry of its own address); judges tested in `tests/test_rig_suite.py` (`test_standby_internet_judges_report111`).
+- Rig: `N10.standby-internet-route`, `-ping` (one flow, every packet answered), `-tcp`, `N10.standby-no-natted-own-entry` (the standby's table holds
+  no NATed entry of its own address) and `N10.standby-internet-evidence.lan-wan-src` (an evidence window, Q-DIAG-2: no packet leaves the LAN NIC with the shared WAN address as source, and the
+  control, the node's own packets to the target, was seen; tests/rig/evidence.py); judges tested in `tests/test_rig_suite.py` (`test_standby_internet_judges_report111`, `test_evidence_judges_QDIAG2`).
 - Not covered: entries the standby already holds when it gets the fix are not removed by the apply; they end with their own timeouts (a UDP or ICMP flow within a minute or two, an idle TCP flow much later), or at once with `conntrack -D -s <the node's LAN address>` on the standby. The report was not tested for this.
 
 ## Related decisions
