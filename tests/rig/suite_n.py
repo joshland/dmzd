@@ -1068,6 +1068,7 @@ def n10_internet(ctx):
         # eight and sent the replies, the standby counted none)
         back = evidence.Probe("reply-in", LAN_IF, f"icmp and src host {target} and dst host {own}", direction="in", packets=20, seconds=20, trace=True)
         _, rpf0 = L.sh("nstat -az IPReversePathFilter 2>/dev/null | awk '/IPReversePathFilter/ {print $2}'")
+        _, asp0 = L.sh("nft list chain inet dmz antispoof 2>&1 | grep -E 'spoofed IPv4' | sed -E 's/.*counter packets ([0-9]+).*/\\1/'")
         with evidence.window(t, run=os.environ.get("DMZ_RIG_RUN", "-"), block="N10", node=ctx.node, probes=[probe, back]) as w:
             rc, ping = L.sh(f"ping -I {own} -c 8 -i 0.5 -W 2 {target}", timeout=60)
             sent, got = ping_received(ping)
@@ -1079,6 +1080,9 @@ def n10_internet(ctx):
                   f"report-111, R-HA-12: the standby's kernel table holds no entry of {own}'s own traffic with NAT (the active node does not send it): {bad[:2]}")
         w.record(t, "N10.standby-internet-evidence")
         _, rpf1 = L.sh("nstat -az IPReversePathFilter 2>/dev/null | awk '/IPReversePathFilter/ {print $2}'")
+        _, asp1 = L.sh("nft list chain inet dmz antispoof 2>&1 | grep -E 'spoofed IPv4' | sed -E 's/.*counter packets ([0-9]+).*/\\1/'")
+        t.rec("N10.standby-internet-antispoof", "SKIP",
+              f"report-112: the antispoof rule's drop counter (a reply from the internet arriving on the LAN NIC has a foreign source) {asp0.strip() or '?'} -> {asp1.strip() or '?'}")
         rc, rev = L.sh(f"ip -4 route get {target} from {target} iif {LAN_IF} 2>&1")
         _, sysc = L.sh(f"sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.{LAN_IF}.rp_filter 2>&1")
         t.rec("N10.standby-internet-reverse", "SKIP",
