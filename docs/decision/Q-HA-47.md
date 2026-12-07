@@ -71,6 +71,16 @@ What it means:
   priority 255 applies only to the start-up state of an address owner, and a tracked priority is capped at 254. 2B is therefore built with the
   in-process elector (Q-HA-43, internal/ha/elector, not wired yet), not on keepalived.
 
+## Correction (2026-12-06, after the decision)
+
+The question's part 1 misread the step marks. With R-HA-49 the `commit` mark is taken after the background commit is waited for, and the large gaps
+are between `commit` and `conntrackd`: `nat-heal`, then `conntrackd -f`, `-R`, `-B`. conntrackd's own log line `commit has taken N seconds` shows the
+commit itself: the slowest of every rig takeover on 2026-12-05/06 took 0.036 s (rig-sa: 133 entries in 0.0018 s). The 1.3 s on rig-1 and the 3 to 15 s
+on rig-sa are the heal and the cache steps (the 15 s sa-b step of 20:51:19Z: the heal line is logged at 20:51:34, beside a second heal started by
+dhcpcd). So 1B removes almost no outage. On the KVM bed (V21, V22 on 2.1.43) it works: the idle flow survives a failover, a UDP flow keeps its source
+port, no entry without NAT is left, and an idle flow also survives a conntrackd restart on the standby (report-81's failure no longer exists); the
+checks that read the external cache fail as expected. Not pushed: put back to the owner with the correction.
+
 ## Actions
 
 - [ ] 1B: the spec (R-HA-14, R-HA-49, R-HA-36 readiness), conntrackd.conf and notify.sh, the bed (V21, V22, the passive node's NAT check), rig-1 and rig-sa with irtt.
