@@ -13,7 +13,7 @@ Q-SEC-4 (owner, 2026-11-19: "We should have write-only endpoints for updating se
 | | Rule |
 |---|---|
 | Transport of a write | TLS only: the network listener (TLS 1.3, R-API-3), or the root-only unix socket (reached by `dmzctl --host` inside the SSH channel, R-SEC-39). A request that is neither (no TLS state and not the unix socket) is refused 403 and nothing is written. |
-| Scope of a write | `admin` (R-API-2). Checked twice: by the token check (network) and in the handler, from the scope of the caller (the key's scope the SSH proxy passes, R-SEC-39). Below admin: 403, nothing written. |
+| Scope of a write | `admin` (R-API-2); on the provisioning listener (R-SEC-48, 127.0.0.1:8443 while provisioning is open) `apply`, the webbs token's scope ([Q-SEC-8](../decision/Q-SEC-8.md) A). Checked twice: by the token check (network) and in the handler, from the scope of the caller (the key's scope the SSH proxy passes, R-SEC-39). Below admin: 403, nothing written. |
 | Scope of presence | `apply` (a `read` or `plan` token may not learn which secrets exist). |
 | Body limit | 16 KiB for the request (`MaxSecretBody`); a value of at most 4096 bytes. Over: 413, nothing written. |
 | Audit | Every call is audited (R-SEC-37); a write is level `alert`; the line carries actor, source, method, path (which names the key), status, and **no body hash** (a hash of a short secret is the secret to a guesser). |
@@ -33,7 +33,7 @@ Errors (JSON `{"error": text}`; the text never contains the value or any part of
 | Status | Cause |
 |---|---|
 | 400 | body is not the JSON above, value empty, value over the limit or with a newline |
-| 403 | not TLS or unix socket; scope below admin; the path of the key fails `secretfiles.Confine` |
+| 403 | not TLS or unix socket; scope below admin (below apply on the provisioning listener); the path of the key fails `secretfiles.Confine` |
 | 404 | unknown key |
 | 409 | the file exists and `force` is not true (nothing changed) |
 | 413 | body over 16 KiB |

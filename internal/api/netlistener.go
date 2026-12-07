@@ -22,6 +22,8 @@ type Listener struct {
 	Log               func(string)
 	// Source names what asked for the listener in its log line: "api.listen" (R-API-14) when empty, "admin overlay" for R-OVL-7.
 	Source string
+	// Provisioning marks the R-SEC-48 listener: its requests carry the provisioning mark from before the token check (Q-SEC-8).
+	Provisioning bool
 
 	mu      sync.Mutex
 	addr    string // the address served now ("" = closed)
@@ -70,6 +72,9 @@ func (l *Listener) Reconcile(want string) {
 		return
 	}
 	srv := NetworkServer(want, cert, l.Tokens, l.Audit, l.Handler)
+	if l.Provisioning {
+		srv.Handler = markProvisioning(srv.Handler)
+	}
 	// R-API-20: a certificate the pair CA issues anew is served from the next handshake on, without closing the listener
 	ReloadCert(srv, l.CertFile, l.KeyFile)
 	go func() {

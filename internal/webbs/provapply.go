@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -27,8 +28,13 @@ type applyPending struct {
 
 func (s *Server) canApply() bool { return s.opt.ApplyAPI != "" && s.opt.ApplyToken != "" }
 
-// apiCall does one request to the provisioning listener, the certificate pinned; a refusal of the daemon is an error that carries its text.
+// apiCall does one POST to the provisioning listener, the certificate pinned; a refusal of the daemon is an error that carries its text.
 func (s *Server) apiCall(path string, in, out any) error {
+	return s.apiDo(http.MethodPost, path, in, out)
+}
+
+// apiDo is apiCall with the method given.
+func (s *Server) apiDo(method, path string, in, out any) error {
 	certFile := s.opt.APICert
 	if certFile == "" {
 		certFile = DefaultAPICert
@@ -38,7 +44,7 @@ func (s *Server) apiCall(path string, in, out any) error {
 		return fmt.Errorf("the API certificate cannot be read (%v)", err)
 	}
 	var raw json.RawMessage
-	code, err := call(pinnedClient(pin, nil), http.MethodPost, strings.TrimRight(s.opt.ApplyAPI, "/")+path, s.opt.ApplyToken, in, &raw)
+	code, err := call(pinnedClient(pin, nil), method, strings.TrimRight(s.opt.ApplyAPI, "/")+path, s.opt.ApplyToken, in, &raw)
 	if err != nil {
 		return fmt.Errorf("the daemon did not answer (%v)", err)
 	}
@@ -137,6 +143,43 @@ func (s *Server) endPending(w http.ResponseWriter, r *http.Request, confirm bool
 	s.mu.Unlock()
 	p = s.reviewPage()
 	p.Applied = []string{what}
+	s.render(w, "review", p)
+}
+
+// postReviewSecret is Q-SEC-8 A on the device (R-WEB-71): the page sends one secret's value to the daemon's provisioning listener, which writes it for
+// a key the configuration on the box names. The value is in no log, no page and no file of webbs; only that the key was set (or why not) is shown.
+func (s *Server) postReviewSecret(w http.ResponseWriter, r *http.Request) {
+	if !s.readForm(w, r, "/review", "Back to the review") {
+		return
+	}
+	key := r.PostFormValue("key")
+	value := r.PostFormValue("value")
+	r.PostForm.Del("value")
+	if !s.canApply() {
+		s.refuse(w, http.StatusConflict, "This page cannot set a secret: it runs without the provisioning apply token.", "Nothing was written. Set it at the console with sudo dmzctl secret set PATH.", "/review", "Back to the review")
+		return
+	}
+	p := s.reviewPage()
+	known := false
+	for _, st := range p.States {
+		known = known || (st.Key == key && key != "")
+	}
+	switch {
+	case !known:
+		p.Messages = append(p.Messages, "The configuration names no secret with that key; nothing was written.")
+	case strings.TrimSpace(value) == "":
+		p.Messages = append(p.Messages, "The value is empty; nothing was written.")
+	default:
+		err := s.apiDo(http.MethodPut, "/v1/secrets/"+url.PathEscape(key), map[string]any{"value": value, "force": false}, nil)
+		value = ""
+		s.opt.Activity.Event("provision-secret", "key", key, "ok", yesNo(err == nil))
+		p = s.reviewPage()
+		if err != nil {
+			p.Messages = append(p.Messages, "The daemon did not write "+key+": "+err.Error()+". A key is known to the daemon once the configuration that names it is applied and confirmed.")
+		} else {
+			p.Applied = []string{key + " is set. Apply again so the services that read it pick it up."}
+		}
+	}
 	s.render(w, "review", p)
 }
 

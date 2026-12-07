@@ -400,3 +400,42 @@ func TestSecretPresence_RAPI11_NeedsApplyScope(t *testing.T) {
 		}
 	}
 }
+
+// TestSecretPut_QSEC8_ProvisioningApplyTokenWrites is Q-SEC-8 A: on the provisioning listener (R-SEC-48) the webbs token's apply scope writes a secret
+// the configuration references; the same scope on any other listener is refused, a key the configuration does not reference is still refused, and no
+// other admin path opens to it.
+func TestSecretPut_QSEC8_ProvisioningApplyTokenWrites(t *testing.T) {
+	s, root := secretFixture(t)
+	dir := t.TempDir()
+	tk := &Tokens{Path: filepath.Join(dir, "tokens.json")}
+	apply, _, err := tk.Create("provision-webbs", "apply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := RequireToken(tk, AsLocalRoot(Handler(s)))
+	prov := markProvisioning(inner)
+	do := func(h http.Handler, method, path, body string) int {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.TLS = &tls.ConnectionState{}
+		req.RemoteAddr = "127.0.0.1:5555"
+		req.Header.Set("Authorization", "Bearer "+apply)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := do(inner, "PUT", "/v1/secrets/ha.auth_pass_file", putBody(theValue, false)); code != 403 {
+		t.Errorf("apply token, ordinary listener: %d, want 403", code)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "/etc/dmz/ha/vrrp.secret")); err == nil {
+		t.Fatal("the ordinary listener wrote the secret")
+	}
+	if code := do(prov, "PUT", "/v1/secrets/ha.auth_pass_file", putBody(theValue, false)); code != 200 {
+		t.Errorf("apply token, provisioning listener: %d, want 200", code)
+	}
+	if code := do(prov, "PUT", "/v1/secrets/no.such_key", putBody(theValue, false)); code != 404 {
+		t.Errorf("an unreferenced key on the provisioning listener: %d, want 404", code)
+	}
+	if code := do(prov, "POST", "/v1/tokens", `{"name":"x","scope":"admin"}`); code != 403 {
+		t.Errorf("another admin path on the provisioning listener: %d, want 403", code)
+	}
+}

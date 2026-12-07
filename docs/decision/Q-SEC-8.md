@@ -47,5 +47,6 @@ configuration references; nothing else of admin.
 
 ## Actions
 
-- [ ] Spec: R-SEC-48 (what the token may do), R-WEB-71 (the page's secret form on the device), the secret-write contract.
-- [ ] Build and test; rig P1.RSEC48 sets one secret through the listener.
+- [x] Spec: R-SEC-48 (what the token may do), R-WEB-71 (the page's secret form on the device), the secret-write contract (2.1.44).
+- [x] Build and test: TestSecretPut_QSEC8_ProvisioningApplyTokenWrites, TestProvisionSecret_QSEC8_DeviceSetsASecretThroughTheListener (2.1.44).
+- [ ] Rig: P1.RSEC48 sets one secret through the listener.

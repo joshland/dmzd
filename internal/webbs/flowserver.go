@@ -99,6 +99,7 @@ func (s *Server) flowRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /review/save", s.guard(s.postReviewSave))
 	mux.HandleFunc("POST /review/apply", s.guard(s.postReviewApply))       // R-WEB-73
 	mux.HandleFunc("POST /review/confirm", s.guard(s.postReviewConfirm))   // R-WEB-73
+	mux.HandleFunc("POST /review/secret", s.guard(s.postReviewSecret))     // Q-SEC-8, R-WEB-71
 	mux.HandleFunc("POST /review/rollback", s.guard(s.postReviewRollback)) // R-WEB-73
 	mux.HandleFunc("POST /flow/override", s.guard(s.postOverride))
 	s.tfuiRoutes(mux) // R-WEB-62, R-WEB-61
@@ -829,7 +830,8 @@ const flowTmpl = `
 {{if .Workstation}}{{if .Script}}<p>Nothing secret is stored here. The script below sets each secret on the node over ssh; each prompts there, without echo.</p>
 <details class="secscript"><summary>Show the script that sets the secrets</summary><pre>{{.Script}}</pre></details>
 {{else}}<p class="mut">The configuration names no secret file.</p>{{end}}
-{{else}}{{if .States}}<table><thead><tr><th>Secret file</th><th>For</th><th>State</th></tr></thead><tbody>{{range .States}}<tr><td><code>{{.Path}}</code></td><td>{{.Purpose}}</td><td class="{{if eq .State "set"}}ok{{else}}bad{{end}}">{{.State}}</td></tr>{{end}}</tbody></table>{{end}}
+{{else}}{{if .States}}<table><thead><tr><th>Secret file</th><th>For</th><th>State</th>{{if $.CanApply}}<th>Set it here</th>{{end}}</tr></thead><tbody>{{range .States}}<tr><td><code>{{.Path}}</code></td><td>{{.Purpose}}</td><td class="{{if eq .State "set"}}ok{{else}}bad{{end}}">{{.State}}</td>{{if $.CanApply}}<td>{{if ne .State "set"}}<form method="post" action="/review/secret" class="inl" autocomplete="off"><input type="hidden" name="key" value="{{.Key}}"><input type="password" name="value" autocomplete="new-password" aria-label="value of {{.Path}}"> <button type="submit">Set</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table>
+{{if $.CanApply}}<p class="mut">A value set here goes straight to the daemon, which writes the file; this page keeps nothing. The daemon knows a secret once the configuration that names it is applied and confirmed.</p>{{end}}{{end}}
 {{if .Secrets}}<p>The value never passes through this page. After <b>Save and install</b> the console offers to set each one through sudo, or run it yourself in a terminal:</p>
 <ul>{{range .Secrets}}<li><code>{{.Command}}</code> <span class="mut">({{.Purpose}})</span></li>{{end}}</ul>
 {{else if not .States}}<p class="mut">The configuration names no secret file.</p>{{end}}{{end}}

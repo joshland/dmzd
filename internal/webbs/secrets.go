@@ -75,6 +75,7 @@ func ReportMissingSecrets(w io.Writer, miss []MissingSecret) (armTimer bool) {
 // SecretState is one referenced secret as the review shows it on the device (R-WEB-71): its state, never its value.
 type SecretState struct {
 	Path, Purpose string
+	Key           string // the configuration key (ha.auth_pass_file): what the daemon's secret API names (Q-SEC-8)
 	State         string // "set", "not set", or "not visible" (the directory is root's: webbs runs as the operating user)
 }
 
@@ -96,7 +97,7 @@ func SecretStates(b []byte, root string) ([]SecretState, error) {
 		case fi.Size() == 0:
 			st = "not set"
 		}
-		out = append(out, SecretState{Path: r.Path, Purpose: r.Purpose, State: st})
+		out = append(out, SecretState{Path: r.Path, Purpose: r.Purpose, Key: r.Key, State: st})
 	}
 	return out, nil
 }

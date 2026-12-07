@@ -76,13 +76,13 @@ func secretRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int, 
 		reply(w, 200, s.secretEntry(ref))
 	})
 	mux.HandleFunc("PUT /v1/secrets/{key}", func(w http.ResponseWriter, r *http.Request) {
-		// TLS or the unix socket only, and the admin scope, whatever the listener's token check did (R-SEC-43)
+		// TLS or the unix socket only, and the admin scope (apply on the provisioning listener, Q-SEC-8), whatever the listener's token check did (R-SEC-43)
 		if !secretTransportOK(r) {
 			reply(w, http.StatusForbidden, map[string]any{"error": "a secret is accepted only over TLS or the root-only unix socket"})
 			return
 		}
-		if !allows(ScopeOf(r.Context()), "admin") {
-			reply(w, http.StatusForbidden, map[string]any{"error": "writing a secret needs the admin scope", "scope": ScopeOf(r.Context()), "needs": "admin"})
+		if need := secretWriteScope(r.Context()); !allows(ScopeOf(r.Context()), need) {
+			reply(w, http.StatusForbidden, map[string]any{"error": "writing a secret needs the " + need + " scope", "scope": ScopeOf(r.Context()), "needs": need})
 			return
 		}
 		raw, _ := io.ReadAll(io.LimitReader(r.Body, MaxSecretBody+1))

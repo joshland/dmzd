@@ -74,6 +74,31 @@ func ScopeOf(ctx context.Context) string {
 
 type localRootKey struct{}
 
+type provisioningKey struct{}
+
+// markProvisioning marks every request of the provisioning listener (R-SEC-48), outside the token check, so the check can admit the one thing Q-SEC-8
+// adds to the webbs token's apply scope there: writing a secret the configuration references.
+func markProvisioning(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), provisioningKey{}, true)))
+	})
+}
+
+// Provisioning reports whether the request came in on the provisioning listener (R-SEC-48).
+func Provisioning(ctx context.Context) bool {
+	v, _ := ctx.Value(provisioningKey{}).(bool)
+	return v
+}
+
+// secretWriteScope is the scope a secret write needs (Q-SEC-4: admin), and on the provisioning listener apply, the webbs token's scope (Q-SEC-8 A: the
+// page takes the secrets during first setup; nothing else of admin is opened, and the handler still refuses a key the configuration does not reference).
+func secretWriteScope(ctx context.Context) string {
+	if Provisioning(ctx) {
+		return "apply"
+	}
+	return "admin"
+}
+
 // LocalRoot reports whether the call came from root on the box over the unix socket, without the SSH proxy's scope header (R-CFG-60).
 func LocalRoot(ctx context.Context) bool {
 	v, _ := ctx.Value(localRootKey{}).(bool)
@@ -367,7 +392,11 @@ func RequireToken(tokens *Tokens, next http.Handler) http.Handler {
 		}
 		setActor(r, "token:"+tk.Name+"("+tk.ID+")")
 		r = r.WithContext(context.WithValue(r.Context(), scopeKey{}, tk.Scope))
-		if !allows(tk.Scope, needScope(r.Method, r.URL.Path)) {
+		need := needScope(r.Method, r.URL.Path)
+		if r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/v1/secrets/") {
+			need = secretWriteScope(r.Context()) // Q-SEC-8
+		}
+		if !allows(tk.Scope, need) {
 			http.Error(w, `{"error":"the token's scope `+tk.Scope+` is not enough for this request"}`, http.StatusForbidden)
 			return
 		}

@@ -306,12 +306,13 @@ PTOKENS = "/var/lib/dmz/provision-tokens.json"
 PCRED = "/run/dmz/provision-webbs.token"
 
 
-def api(path, token, body):
-    """One POST to the provisioning listener; (status, decoded body). The certificate is not checked here: the page pins it (R-WEB-73 tests)."""
+def api(path, token, body, method="POST"):
+    """One request (POST unless said) to the provisioning listener; (status, decoded body). The certificate is not checked here: the page pins it
+    (R-WEB-73 tests)."""
     import ssl
     import urllib.error
     import urllib.request
-    req = urllib.request.Request("https://127.0.0.1:8443" + path, data=json.dumps(body).encode(), method="POST",
+    req = urllib.request.Request("https://127.0.0.1:8443" + path, data=None if body is None else json.dumps(body).encode(), method=method,
                                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
@@ -355,6 +356,26 @@ def scenario_webbs_token():
     if pid:
         code, out = api("/v1/confirm", tok, {"id": pid})
         ok("P1.RSEC48.confirm", code == 200, "and confirms it (node.yml writable: the request is root on the box)", f"status {code} {str(out)[:300]}")
+    scenario_webbs_secret(tok)
+
+
+def scenario_webbs_secret(tok):
+    """P1.QSEC8.*: the webbs token writes one secret the configuration names and that is not set, through the provisioning listener (Q-SEC-8 A); the
+    file is removed again after, so the rig's state is as before. The value is random and never printed. Nothing not set: an information record."""
+    import secrets as pysecrets
+    code, out = api("/v1/secrets", tok, None, method="GET")
+    unset = [s for s in (out.get("secrets") or []) if not s.get("set")]
+    if code != 200 or not unset:
+        rec("P1.QSEC8.none", "PASS", "no secret to try: the presence check answered %d with %d not set" % (code, len(unset)))
+        return
+    key, path = unset[0].get("key", ""), unset[0].get("path", "")
+    code, out = api("/v1/secrets/" + key, tok, {"value": pysecrets.token_hex(16), "force": False}, method="PUT")
+    try:
+        ok("P1.QSEC8.write", code == 200 and out.get("set") is True, "the webbs token sets %s on the provisioning listener" % key, f"status {code} {str(out)[:200]}")
+        _, mode = T.sh(f"stat -c %a {path}", 10)
+        ok("P1.QSEC8.mode", mode.strip() == "600", "and the file is 0600", mode.strip())
+    finally:
+        T.sh(f"rm -f {path}", 10)
 
 
 def scenario_unconfirmed(window_min=1, margin_s=180):

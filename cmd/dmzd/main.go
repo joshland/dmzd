@@ -302,7 +302,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	go followOverlay(ctx, ol, svc.LiveDocument, 5*time.Second)
 	// R-SEC-48 (Q-WEB-11): while provisioning is on, the API on 127.0.0.1:8443 for the webbs unit's token only, which counts as root on the box
 	pl := &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ProvisionTokens)}, Audit: audit,
-		Handler: api.AsLocalRoot(api.Handler(svc)), Source: "provisioning", Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
+		Handler: api.AsLocalRoot(api.Handler(svc)), Source: "provisioning", Provisioning: true, Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
 	go followProvision(ctx, pl, os.Getenv("DMZ_ROOT"), time.Now, 5*time.Second)
 	fmt.Fprintf(stderr, "dmzd %s: API on %s\n", version.Version, *sock)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

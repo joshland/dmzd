@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -49,6 +50,12 @@ func newFakeDaemon(t *testing.T, token string) *fakeDaemon {
 		switch r.URL.Path {
 		case "/v1/apply":
 			_, _ = w.Write([]byte(`{"pending":{"id":"p-42","deadline":"2026-12-06T12:05:00Z"},"report":{"non_fatal":["warning: secret /etc/dmz/he/update.secret is missing"]}}`))
+		case "/v1/secrets/wan.ipv6.tunnel.update.password_file":
+			if r.Method != http.MethodPut || m["value"] != "s3cret-v4lue" {
+				http.Error(w, `{"error":"bad secret request"}`, http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"key":"wan.ipv6.tunnel.update.password_file","set":true}`))
 		case "/v1/confirm":
 			if m["id"] != "p-42" {
 				http.Error(w, `{"error":"no such pending apply"}`, http.StatusConflict)
@@ -132,4 +139,62 @@ func otherCert(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// TestProvisionSecret_QSEC8_DeviceSetsASecretThroughTheListener is Q-SEC-8 A on the page (R-WEB-71): with the provisioning token the device's review
+// offers a form for each secret not set; Set sends the value with PUT to the listener under the secret's key, and the value is on no page, in no activity
+// line; a key the configuration does not name and an empty value send nothing; without the token there is no form.
+func TestProvisionSecret_QSEC8_DeviceSetsASecretThroughTheListener(t *testing.T) {
+	f := newEnforced(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", "gateway-6in4.yml")) // names the HE update password
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.mu.Lock()
+	f.s.edit.YAML = string(b)
+	f.s.mu.Unlock()
+	if strings.Contains(f.do(http.MethodGet, "/review", nil, nil).Body.String(), `action="/review/secret"`) {
+		t.Fatal("a secret form without the token")
+	}
+	act, err := OpenActivity(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.opt.Activity = act
+	var events atomic.Int32
+	var logged atomic.Bool
+	f.s.opt.Activity.SetSink(func(_ time.Time, _ string, fields map[string]string) {
+		events.Add(1)
+		for _, v := range fields {
+			if strings.Contains(v, "s3cret-v4lue") {
+				logged.Store(true)
+			}
+		}
+	})
+	d := newFakeDaemon(t, "tok-1")
+	f.s.opt.ApplyAPI, f.s.opt.ApplyToken, f.s.opt.APICert = d.srv.URL, "tok-1", d.cert
+	page := f.do(http.MethodGet, "/review", nil, nil).Body.String()
+	if !strings.Contains(page, `action="/review/secret"`) || !strings.Contains(page, `value="wan.ipv6.tunnel.update.password_file"`) || !strings.Contains(page, `type="password"`) {
+		t.Fatalf("no secret form with the token:\n%s", text(page))
+	}
+	key := "wan.ipv6.tunnel.update.password_file"
+	rec := f.do(http.MethodPost, "/review/secret", url.Values{"key": {key}, "value": {"s3cret-v4lue"}}, nil)
+	if body := rec.Body.String(); !strings.Contains(text(body), key+" is set") || strings.Contains(body, "s3cret-v4lue") {
+		t.Errorf("after set:\n%s", text(body))
+	}
+	if got := d.body["/v1/secrets/"+key]; got["value"] != "s3cret-v4lue" || got["force"] != false {
+		t.Errorf("the daemon got %v", got)
+	}
+	n := len(d.calls)
+	for _, v := range []url.Values{{"key": {"no.such_file"}, "value": {"x"}}, {"key": {key}, "value": {"  "}}} {
+		if body := text(f.do(http.MethodPost, "/review/secret", v, nil).Body.String()); !strings.Contains(body, "nothing was written") {
+			t.Errorf("%v:\n%s", v, body)
+		}
+	}
+	if len(d.calls) != n {
+		t.Errorf("a refused form reached the daemon (%d calls)", len(d.calls)-n)
+	}
+	if logged.Load() || events.Load() == 0 {
+		t.Errorf("the value is in an activity event (%v), or nothing was logged (%d events)", logged.Load(), events.Load())
+	}
 }
