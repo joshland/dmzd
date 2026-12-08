@@ -69,7 +69,7 @@ func Spec() *cli.Spec {
 			{Names: []string{"--takeback-delay"}, Dest: "takeback-delay", Kind: cli.Int, Help: "seconds before the primary takes the WAN back after it returns"},
 			{Names: []string{"--secondary-hostname"}, Dest: "secondary-hostname", Kind: cli.String, Help: "default: this node's name with -b"},
 			{Names: []string{"--window"}, Dest: "window", Kind: cli.Int, Default: "20", Help: "minutes before an unfinished change undoes itself"},
-			{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "the second box has a gateway.yml: replace it"},
+			{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "the second box has node.yml, dmzd.yml or a gateway.yml: back them up to /var/lib/dmz/backup there and replace them (pair secrets and pins are never replaced)"},
 			{Names: []string{"--no-journal"}, Dest: "no-journal", Kind: cli.Bool, Help: "leave dmzctl's command journal as it is on both boxes (default: switched on on both, Q-HA-36)"},
 			{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Hidden: true, Help: "answer yes (tests only: the host key is then not confirmed)"},
 			{Names: []string{"--listen"}, Dest: "listen", Kind: cli.Int, Hidden: true},
@@ -392,6 +392,38 @@ func pickHANIC(c *cli.Ctx, m *model.Model, nics []NIC, want string) (NIC, error)
 	return NIC{}, fmt.Errorf("more than one NIC is free for the HA cable: %s; name it with --ha-nic MAC", strings.Join(names, ", "))
 }
 
+// forceBackup settles the second box's old state before anything is installed or replaced (R-CLI-76, R-CLI-112): the state is read again with
+// sudo (root's directories are invisible to the first read), a pair secret, pin or seal refuses, and with --force every old configuration file is
+// copied to /var/lib/dmz/backup on that box and the paths are printed.
+func (x *adder) forceBackup(force bool) error {
+	before := stateChecks(x.facts, force)
+	out, err := x.remote(30*time.Second, stateRead, nil, true)
+	if err != nil {
+		return err
+	}
+	sec, err := sections(out)
+	if err != nil {
+		return err
+	}
+	x.facts.readState(sec)
+	if after := stateChecks(x.facts, force); fmt.Sprint(after) != fmt.Sprint(before) {
+		printLines(x.c, after)
+		if failed(after) {
+			return fmt.Errorf("the second box is not ready (FAIL above)")
+		}
+	}
+	files := x.facts.existing()
+	if !force || len(files) == 0 {
+		return nil
+	}
+	cmd, paths := backupCommand(files, x.c.Now().UTC().Format("20060102T150405Z"))
+	if _, err := x.remote(30*time.Second, cmd, nil, true); err != nil {
+		return fmt.Errorf("the old configuration of the second box could not be backed up, so nothing was replaced: %v", err)
+	}
+	x.say("the second box's old configuration is copied to %s (on that box)", strings.Join(paths, ", "))
+	return nil
+}
+
 // interactive is steps 1 to 7 of R-CLI-76 to R-CLI-78: nothing on this box changes; the second box gets dmzd installed (asked first) and two
 // temporary addresses. The returned cleanup undoes the temporary addresses.
 func (x *adder) interactive() (func(), error) {
@@ -423,6 +455,9 @@ func (x *adder) interactive() (func(), error) {
 		if err := x.sudo(s); err != nil {
 			return cleanup, err
 		}
+	}
+	if err := x.forceBackup(x.a.Bool("force")); err != nil {
+		return cleanup, err
 	}
 	// 3. install
 	if err := x.install(); err != nil {
