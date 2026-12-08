@@ -111,6 +111,17 @@ R-HA-31, Q-HA-19. The two nodes may run different dmzd versions while you upgrad
 
 Never upgrade both nodes together: that is an outage. A pair that is more than one pair protocol version apart must be brought level by upgrading the older node in steps through the intermediate release. Not verified on a rig yet (a phase with the pair at N and N-1 is open).
 
+## Recovering a pair
+
+A takeover or a join that stopped halfway can leave a node that refuses `dmzctl apply` because its HA secret or sync key is missing, while the repair of a NIC needs that apply. `dmzctl ha peer recover` (R-HA-54, R-HA-55) breaks the circle: it only reads, and prints what is wrong and the steps to run on the consoles. It never prints a secret (presence, mode and a short hash only) and never decides which node to trust.
+
+```
+sudo dmzctl ha peer recover                  # this node
+sudo dmzctl ha peer recover --via admin@192.168.255.2   # and the peer, compared by hash (ssh host key confirmed first)
+```
+
+Each item is `ok`, `MISSING`, `DIFFERS` or `unknown`; then the evidence (which node issued the secret, whether the join's files are intact, who is MASTER) and a numbered plan: secrets, links, apply under the rollback window, pairing, `dmzctl converged`. Run the steps yourself, in order, and run the command again after each: it changes nothing, so it can be repeated, and exit 0 means nothing is wrong. When the evidence conflicts it says `I can't tell which node holds the right secret` and what each choice would lose; you decide, on the consoles. A sealed node (`ha seal`) must be unsealed first.
+
 ## Config sync
 
 R-HA-18: the formula has none; every value that must agree is kept equal by hand (`vrid`, the secret, `preempt`, the VIPs). dmzd's API can sync the shared sections (firewall, vpn, dns, monitor, performance)

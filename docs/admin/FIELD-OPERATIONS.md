@@ -300,6 +300,10 @@ stays the fallback. A **new CA** (a lost or exposed CA key): remove both CA file
 /etc/dmz/ha/api-ca.crt`), run `sudo dmzctl ha peer setup` on the primary, and give Prometheus, dmz-mcp and Terraform the new CA file. A
 secondary that has another CA than the primary is refused by `ha peer setup`, naming the two files to remove there.
 
+## 11c. A pair that failed halfway: `dmzctl ha peer recover`
+
+A node refuses the apply for a missing HA secret or sync key and the pair will not come back: `sudo dmzctl ha peer recover [--via LOGIN@PEER]` (read only; exit 1 while something is wrong) lists what is missing or differs and prints the console steps in a fixed order. It will not pick which node's secrets are right; when it cannot tell it says so and you choose. Steps: [HA-SETUP.md](../install/HA-SETUP.md), Recovering a pair.
+
 ## 12. After the upgrade that fixes report-80: remove the tmpfiles override
 
 Packages before this fix had `d /etc/dmz/ha 0700 root root -` in `/usr/lib/tmpfiles.d/dmzd.conf`; systemd applies that line at every boot, before
