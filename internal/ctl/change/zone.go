@@ -63,66 +63,93 @@ func runZoneAdd(c *cli.Ctx, a *cli.Args) int {
 	}
 	rng := ""
 	if !a.Bool("no-dhcp") {
-		if rng, err = dhcpRange(pfx, a.Str("range")); err != nil {
+		if rng, err = DHCPRange(pfx, a.Str("range")); err != nil {
 			return c.Fail(err)
 		}
 	}
 	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
-		if ha := ctlnet.MapAt(cfg, "ha"); ha != nil {
-			return "", cli.Errorf("HA is configured: a zone after the first needs its own virtual address (ha.vip.zones.%s, schema_version 2, R-HA-19). "+
-				"Edit dmzd.yml for the pair and apply it with `dmzctl change FILE`", name)
-		}
-		zones, err := zonesOf(cfg)
-		if err != nil {
-			return "", err
-		}
-		for _, z := range zones {
-			if zoneName(z) == name || ctlnet.Str(get(z, "name")) == name {
-				return "", cli.Errorf("a zone named %s exists already", name)
-			}
-		}
-		nz := config.NewMap()
-		nz.Set("name", name)
-		summary := ""
-		if nic != "" {
-			mac, err := resolveNIC(c, cfg, nic)
-			if err != nil {
-				return "", err
-			}
-			m := config.NewMap()
-			m.Set("mac", mac)
-			nz.Set("match", m)
-			summary = fmt.Sprintf("zone %s on %s (%s)", name, nic, mac)
-		} else {
-			ln, err := ensureVlan(cfg, on, int64(vlan))
-			if err != nil {
-				return "", err
-			}
-			nz.Set("link", ln)
-			summary = fmt.Sprintf("zone %s on VLAN %d of %s (%s)", name, vlan, on, ln)
-		}
-		nz.Set("address", pfx.String())
-		if d := a.Str("domain"); d != "" {
-			nz.Set("domain", d)
-		}
-		dh := config.NewMap()
-		if rng == "" {
-			dh.Set("enabled", false)
-		} else {
-			dh.Set("enabled", true)
-			dh.Set("range", rng)
-		}
-		nz.Set("dhcp", dh)
-		dn := config.NewMap()
-		dn.Set("enabled", !a.Bool("no-dns"))
-		nz.Set("dns", dn)
-		list := make([]any, 0, len(zones)+1)
-		for _, z := range zones {
-			list = append(list, z)
-		}
-		cfg.Set("lan", append(list, nz))
-		return summary + " " + pfx.String(), nil
+		return AppendZone(cfg, ZoneOpts{Name: name, Prefix: pfx, Domain: a.Str("domain"), Range: rng, NoDNS: a.Bool("no-dns"),
+			Place: func(cfg *config.Map, nz *config.Map) (string, error) {
+				if nic != "" {
+					mac, err := resolveNIC(c, cfg, nic)
+					if err != nil {
+						return "", err
+					}
+					SetMatch(nz, mac)
+					return fmt.Sprintf("zone %s on %s (%s)", name, nic, mac), nil
+				}
+				ln, err := ensureVlan(cfg, on, int64(vlan))
+				if err != nil {
+					return "", err
+				}
+				nz.Set("link", ln)
+				return fmt.Sprintf("zone %s on VLAN %d of %s (%s)", name, vlan, on, ln), nil
+			}})
 	})
+}
+
+// SetMatch gives a zone or role mapping its `match: {mac}`.
+func SetMatch(nz *config.Map, mac string) {
+	m := config.NewMap()
+	m.Set("mac", mac)
+	nz.Set("match", m)
+}
+
+// ZoneOpts is a new LAN zone (R-CLI-94, R-CLI-110). Range is the DHCP range "A - B" from DHCPRange, empty for no DHCP; Place sets where the zone sits
+// (its match or link) and returns the summary line.
+type ZoneOpts struct {
+	Name   string
+	Prefix netip.Prefix
+	Domain string
+	Range  string
+	NoDNS  bool
+	Place  func(cfg, nz *config.Map) (string, error)
+}
+
+// AppendZone appends the zone to lan: (a single mapping becomes a list whose first entry is the existing zone), the one body of `change zone add` and
+// `iface add`. It refuses HA and a name that exists.
+func AppendZone(cfg *config.Map, o ZoneOpts) (string, error) {
+	name := o.Name
+	if ha := ctlnet.MapAt(cfg, "ha"); ha != nil {
+		return "", cli.Errorf("HA is configured: a zone after the first needs its own virtual address (ha.vip.zones.%s, schema_version 2, R-HA-19). "+
+			"Edit dmzd.yml for the pair and apply it with `dmzctl change FILE`", name)
+	}
+	zones, err := zonesOf(cfg)
+	if err != nil {
+		return "", err
+	}
+	for _, z := range zones {
+		if zoneName(z) == name || ctlnet.Str(get(z, "name")) == name {
+			return "", cli.Errorf("a zone named %s exists already", name)
+		}
+	}
+	nz := config.NewMap()
+	nz.Set("name", name)
+	summary, err := o.Place(cfg, nz)
+	if err != nil {
+		return "", err
+	}
+	nz.Set("address", o.Prefix.String())
+	if o.Domain != "" {
+		nz.Set("domain", o.Domain)
+	}
+	dh := config.NewMap()
+	if o.Range == "" {
+		dh.Set("enabled", false)
+	} else {
+		dh.Set("enabled", true)
+		dh.Set("range", o.Range)
+	}
+	nz.Set("dhcp", dh)
+	dn := config.NewMap()
+	dn.Set("enabled", !o.NoDNS)
+	nz.Set("dns", dn)
+	list := make([]any, 0, len(zones)+1)
+	for _, z := range zones {
+		list = append(list, z)
+	}
+	cfg.Set("lan", append(list, nz))
+	return summary + " " + o.Prefix.String(), nil
 }
 
 func get(m *config.Map, k string) any { v, _ := m.Get(k); return v }
@@ -157,8 +184,8 @@ func zonesOf(cfg *config.Map) ([]*config.Map, error) {
 	return nil, cli.Errorf("dmzd.yml has no lan: section to add a zone to (run dmzctl setup first)")
 }
 
-// dhcpRange is the range "A - B" of the new zone: the one asked for, else .100 to .199 of the address's /24, only for a prefix of /24 or shorter.
-func dhcpRange(p netip.Prefix, given string) (string, error) {
+// DHCPRange is the range "A - B" of the new zone: the one asked for, else .100 to .199 of the address's /24, only for a prefix of /24 or shorter.
+func DHCPRange(p netip.Prefix, given string) (string, error) {
 	if given != "" {
 		lo, hi, ok := strings.Cut(given, "-")
 		la, e1 := netip.ParseAddr(strings.TrimSpace(lo))
