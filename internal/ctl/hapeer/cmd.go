@@ -56,6 +56,19 @@ func Spec() *cli.Spec {
 				Run: runSetup,
 			},
 			{
+				Name: "recover", Help: "diagnose a pair that failed halfway and print the console steps to bring it back (read only; R-HA-54, R-HA-55)",
+				Desc: "dmzctl ha peer recover [--via [LOGIN@]HOST]: run as root (sudo). Reads this node's HA secret, sync key, tunnel keys, HA link, peer pin, " +
+					"takeover and bootstrap state, and with --via the peer's by hash. Prints each item (ok, MISSING, DIFFERS, unknown), the evidence, and a numbered plan " +
+					"for you to run on the consoles. It changes nothing, never prints a secret and never chooses which node to trust. Exit 0 when nothing is wrong, 1 when " +
+					"something is. docs/install/HA-SETUP.md, Recovering a pair",
+				Flags: []*cli.Flag{
+					{Names: []string{"--via"}, Dest: "via", Kind: cli.String, Metavar: "[LOGIN@]HOST", Help: "also read the peer over ssh (host key confirmed and pinned) and compare by hash"},
+					{Names: []string{"--report"}, Dest: "report", Kind: cli.Bool, Hidden: true},
+					{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Hidden: true, Help: "answer yes (tests only: the host key is then not confirmed)"},
+				},
+				Run: runRecover,
+			},
+			{
 				Name: "status", Help: "this node's admin overlay, its devices and handshakes, and the sync status through its daemon (read only)",
 				Run: runStatus,
 			},
