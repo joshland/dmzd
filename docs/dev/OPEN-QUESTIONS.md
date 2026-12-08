@@ -31,6 +31,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-08 | [Q-CLI-22](../decision/Q-CLI-22.md) | An interface verb so an admin adds, lists and removes NICs without typing a MAC | Decided (owner): `dmzctl iface list\|add\|rm` by interface name (list like `ip -br link`); node.yml matches by MAC but no flow needs one typed; `--mac` optional; an easy fix for a changed MAC |
 | 2026-12-07 | [Q-RT-2](../decision/Q-RT-2.md) | A static route to a network that contains the LAN zone, and routes inside another route | A: allowed when the next hop is behind the same zone (a supernet of the zone, nested routes); equal or more specific than the zone, and across two zones, stay errors |
 | 2026-12-07 | [Q-DIAG-2](../decision/Q-DIAG-2.md) | Evidence windows: bounded, tagged packet captures for leaks and wrong mangling around a change | B: under `dmzctl diag`, no new command; bounds fixed in code, nothing captured unless asked; the rig helper is built |
 | 2026-12-06 | [Q-CFG-15](../decision/Q-CFG-15.md) | HA timing settings in dmzd.yml: under which key | A: `ha_timing:` in dmzd.yml; a node.yml copy still read, dmzd.yml wins with a warning |

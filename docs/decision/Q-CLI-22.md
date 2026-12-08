@@ -1,0 +1,54 @@
+---
+id: Q-CLI-22
+title: "An interface verb (dmzctl iface) so an admin adds, lists and removes NICs by name, never by MAC"
+status: decided
+raised: 2026-12-08
+decided: 2026-12-08
+decider: owner
+blocks: []
+spec: [cli.md, config.md]
+related: [Q-HA-32, Q-CLI-12, Q-CLI-13]
+superseded_by:
+kind:
+---
+
+# Q-CLI-22: An interface verb (dmzctl iface) so an admin adds, lists and removes NICs by name, never by MAC
+
+Decision: `dmzctl iface list|add|rm` works on interface names; node.yml matches by MAC but no admin types one; `--mac` is optional; a changed MAC has an easy fix.
+
+## Question
+
+dmzd has no command to add, adopt, rename or release a NIC. A rename happens only as a side effect of `apply -e dmz_rename_links=true` or `host takeover --rename-links`
+(`internal/apply/links.go`). Only `dmzctl ha add` finds NICs by the wire (R-CLI-78, layer 2). Without an interface verb the journeys initial setup, add an interface,
+remove an interface and convert to HA (report-114, 2026-12-07) cannot be run as a short series of commands.
+
+## Options
+
+- A: `dmzctl iface` keyed on the interface name; node.yml keeps the MAC as the identity; the MAC is only an option.
+- B: the admin types MAC addresses (as `ha convert` needs today). Rejected by the owner.
+
+## Recommendation
+
+A.
+
+## Decision
+
+Owner (2026-12-08), verbatim: "dmzctl iface list should resemble ip -br li, concise and clear.  The node.yml matches on mac address - as it should, but for ordinary operations, admins only want to deal with iface names either kernel or otherwise. I don't wnt the admin to ever need to type a mac address.  In the case that interface mac addresses are changed, we need an easy way to fix it.  --mac should be an option for admins who want to use the mac address instead of the ifname"
+
+Also from the owner the same day, the journeys that matter: initial setup; add an interface (adopt and rename it); remove an interface (release it, drop the rename);
+convert to HA and add a second node, including adoption over ssh. The layer-2 interface detection of `ha add` is the direction for all HA expansion.
+
+What it means:
+
+- `dmzctl iface list` prints one line per NIC in the manner of `ip -br link` (name, state, MAC, and the dmzd role or `free`).
+- `iface add` and `iface rm` take a kernel name or the configured name, write the MAC into node.yml themselves and show the diff and plan first (the YAML stays the arbiter).
+- `--mac` is accepted wherever a name is, for admins who prefer it. No documented flow requires typing a MAC.
+- A NIC whose MAC changed (replaced card, VM clone) is found by doctor and mended by one command that shows the change to node.yml (name to be fixed in the spec).
+- The layer-2 matcher of `ha add` becomes the shared code (`iface add --probe`).
+
+## Actions
+
+- [ ] Spec: `iface list|add|rm`, the changed-MAC repair and the diff-first rule in cli.md; the MAC-keyed identity in config.md.
+- [ ] Tests named for the requirements; run on the local KVM bed before any rig.
+- [ ] Extend `ha add` and `ha convert` to the vip shape on top of `iface` (a further record if the shape rules need an owner choice).
+- [ ] Fix report-114 first (separate commit; not blocked by this record).
