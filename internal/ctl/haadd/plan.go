@@ -255,15 +255,24 @@ func (x *adder) planRemote(b *strings.Builder, target string) error {
 	if x.facts, err = parseFacts(out); err != nil {
 		return err
 	}
+	x.planFacts(b, host)
+	return nil
+}
+
+// planFacts writes section 6 from the facts read.
+func (x *adder) planFacts(b *strings.Builder, host string) {
 	w := func(f string, v ...any) { fmt.Fprintf(b, f+"\n", v...) }
 	w("## 6. The second box (%s, read %s)", host, x.c.Now().Format("15:04"))
 	w("")
 	if same := sameBox(x.facts, x.local); same != "" {
 		w("- **FAIL** %s is this box itself (it has this box's NIC %s)", host, same)
-		return nil
+		return
 	}
 	for _, l := range preChecks(x.facts, localArch(), x.c.Now().Unix(), false) {
 		w("- %s %s", l.Level, l.Text)
+	}
+	if len(x.facts.existing()) > 0 {
+		w("- `ha add --force` will be needed: it copies %s to /var/lib/dmz/backup there and replaces them (R-CLI-112)", strings.Join(x.facts.existing(), ", "))
 	}
 	if x.facts.Dmzd != "" {
 		w("- dmzd %s is installed there", x.facts.Dmzd)
@@ -284,7 +293,6 @@ func (x *adder) planRemote(b *strings.Builder, target string) error {
 	}
 	w("")
 	w("Which NIC is which is decided by the wire at `ha add` time; a NIC without carrier there will not match.")
-	return nil
 }
 
 func firstLanName(m *model.Model) string {

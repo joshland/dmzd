@@ -75,7 +75,7 @@ If only the API link fails, the pair stays as it is and the run says so (exit 1)
 | `--takeback-delay S` | seconds before the primary takes the WAN back after it returns |
 | `--secondary-hostname NAME` | default: this box's name with `-b` |
 | `--window MIN` | how long an unfinished change may take before it undoes itself (5 to 120, default 20) |
-| `--force` | the second box has a configuration from an earlier try: replace it |
+| `--force` | the second box has `node.yml`, `dmzd.yml` or a `gateway.yml` from an earlier try: copy them to `/var/lib/dmz/backup` on that box (the paths are printed) and replace them. An HA secret, a peer pin or a seal there is never replaced: the run stops and names it (`dmzctl ha peer recover` on that box diagnoses it). `ha plan LOGIN@HOST` says whether it will be needed |
 | `--no-journal` | leave dmzctl's command journal as it is on both boxes (by default it is switched on on both and stays on) |
 
 ## When it stops
