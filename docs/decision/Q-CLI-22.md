@@ -48,7 +48,7 @@ What it means:
 
 ## Actions
 
-- [ ] Spec: `iface list|add|rm`, the changed-MAC repair and the diff-first rule in cli.md; the MAC-keyed identity in config.md.
+- [x] Spec (R-CLI-108 to R-CLI-111: list, assign, add, rm; the changed-MAC repair is `assign`; `iface add ha` and `--probe` not built; the diff-first rule is R-CLI-6's edit cycle); still open: the MAC-keyed identity in config.md.
 - [ ] Tests named for the requirements; run on the local KVM bed before any rig.
 - [ ] Extend `ha add` and `ha convert` to the vip shape on top of `iface` (a further record if the shape rules need an owner choice).
 - [ ] `ha add`: `--force` probes `node.yml`, `dmzd.yml` and the legacy `gateway.yml` on the second box, shows what is there, backs it up to /var/lib/dmz/backup before replacing it, and treats old secrets and pins separately (R-CLI-76 names only gateway.yml today).

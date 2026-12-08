@@ -84,6 +84,10 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha ca show":              cli.RootYes, // the HA key directory is 0750 (R-API-22)
 	"ha ca status":            cli.RootYes,
 	"ha convert":              cli.RootConfig,
+	"iface list":              cli.RootConfig,
+	"iface assign":            cli.RootYes,
+	"iface add":               cli.RootYes,
+	"iface rm":                cli.RootYes,
 	"ha sync status":          cli.RootYes,
 	"ha sync off":             cli.RootYes,
 	"ha sync on":              cli.RootYes,

@@ -23,6 +23,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 6 | [install/BOOTSTRAP.md](install/BOOTSTRAP.md) | `dmzctl bootstrap`: drafting the config from the box, `--join` for the second node |
 | 7 | [install/INSTALL.md](install/INSTALL.md) | Background: packages, what the install puts where |
 | 7 | [install/TWO-FILES.md](install/TWO-FILES.md) | The two configuration files: `node.yml` (this node) and `dmzd.yml` (the rest), who writes them, splitting an old `gateway.yml` |
+| 7 | [install/INTERFACES.md](install/INTERFACES.md) | `dmzctl iface`: list the NICs and their roles, move a role to another NIC, add or release a LAN zone, by name, never by MAC |
 | 8 | [install/INSTALL-ARCH.md](install/INSTALL-ARCH.md) | Trusting the package signatures on Arch (`SigLevel = Required`) |
 | 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf; the daemon on Fedora 43 (dnf, testing) |
 | 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
