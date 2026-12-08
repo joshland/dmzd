@@ -1,0 +1,58 @@
+---
+id: Q-HA-49
+title: "split-ha node addresses: a non-routed address per node, every routed address a VIP"
+status: open
+raised: 2026-12-08
+decided:
+decider: owner
+blocks: [R-SPLIT-1, R-SPLIT-3]
+spec: [spec/split-ha.md, dev/SPLIT-HA.md]
+related: [Q-HA-48, Q-HA-47, Q-HA-39, Q-DHCP-4]
+superseded_by:
+kind:
+---
+
+# Q-HA-49: split-ha node addresses: a non-routed address per node, every routed address a VIP
+
+Decision: Not decided. Working assumption (owner, 2026-12-08): DHCP needs real addresses in the zone; an admin may also run their own DHCP.
+
+## Question
+
+Today a split-ha node's own address sits inside the zone subnet (`10.30.0.1/24`) and each slice adds a VIP beside it (examples/split-ha/node-a.yml). The owner proposes
+(examples/split-ha/node-a-idea.yml, node-b-idea.yml, pushed 2026-12-08) that each node carry only a small non-routed address on each interface (a /30, "some kind of
+fake/management address") and that every other address involved in routing, inside and outside, is a VIP. Which model does split-ha use, and what does the other one cost?
+
+## Context
+
+Owner (2026-12-08), verbatim: "The idea with split-ha is that some kind of fake/management address is configured on the interfaces, and that all other addresss are treated as VIPs.  All internal and external addresses involved in routing are VIPs.  This is a bit of a blocker for Kea - so we might have to have valid internal addresses for DHCP Helping."
+
+Then, verbatim: "let's assume, for now, that in order to work we must have real addresses to handle DHCP.  It is also possible that the admin will not use our DHCP which would solve this problem"
+
+What the idea files raise (found in review, not yet checked on the KVM bed):
+
+1. **Slips in the files:** node B's LAN address equals node A's (`172.16.44.1/30` twice); `203.0.133.4/39` is not an IPv4 prefix (and `.133` looks like `.113`); both `ha.vip:` and `ha.slices:` are given (R-SPLIT-1: with split, `ha.vip` is not given); `vip-gateway` is a key the schema does not know.
+2. **The WAN gateway is not on-link** from a /30 (`203.0.113.1` from `172.16.34.1/30`): the default route may exist only while the node holds a WAN VIP, which is what `vip-gateway` seems to mean.
+3. **Traffic the node originates** (DNS, NTP, updates, the guard) would leave with a non-routed source: it needs SNAT to a held VIP or a route source. A node holding no VIP of a zone has no routable address there (the class of report-111 and report-112).
+4. **Kea** picks a subnet from the receiving interface's address; a /30 is outside the zone's subnet, so no subnet matches. Options: Kea's per-subnet `interface` selection (to be verified with `kea-dhcp4 -t` and on the bed); an in-subnet address per node kept for DHCP and relay; or the admin's own DHCP (the owner's remark). A relay also needs a server address that stays reachable, and the server identifier must be one a client can reach after a failover.
+5. **Routing daemons and NAT:** router id, neighbor `source` and SNAT sources become VIPs (R-CLI-83 has the precedent for the pair conversion).
+
+## Options
+
+- A: keep the current model (node address in the zone subnet, slice VIPs beside it). Cost: node addresses are routable and consume subnet space; no work.
+- B: the idea model, with a real in-subnet address kept per node for DHCP and relay (the owner's working assumption). Cost: node addresses are not all fake; items 2, 3 and 5 still need work.
+- C: the idea model fully, with DHCP served only by an external server, or by Kea using interface selection. Cost: the largest; DHCP in split-ha is then optional.
+
+## Recommendation
+
+B as the working assumption, built provisionally: it is the owner's stated assumption, it removes the Kea blocker, and it keeps the VIP-for-routing idea. Fix the slips in the idea files first (item 1). Decide the rest (items 2, 3, 5) in the spec before code, and verify item 4's interface selection on the KVM bed before offering C.
+
+## Decision
+
+Not decided. Owner's working assumption (2026-12-08): real addresses are needed to handle DHCP, and an admin may run their own DHCP instead.
+
+## Actions
+
+- [ ] Owner: confirm the option, and which address each node keeps in a zone.
+- [ ] Correct examples/split-ha/node-a-idea.yml and node-b-idea.yml (the slips above) or replace them with the chosen model's examples.
+- [ ] Spec: the node address, the VIP-only routing, the gateway route that follows the VIP, and the source of node-originated traffic in docs/spec/split-ha.md.
+- [ ] Bed: check Kea's per-subnet `interface` selection for a client whose interface address is outside the subnet.
