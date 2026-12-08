@@ -4,6 +4,7 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand"
 	"os"
 	"strings"
@@ -168,5 +169,32 @@ func TestBootstrap_RCLI54_LinkpairNamesAMissingHALink(t *testing.T) {
 	}
 	if opened {
 		t.Error("dmzctl ha pair ran without the HA link")
+	}
+}
+
+// report-114 (Q-CLI-13 pairing): the primary cannot finish linkpair until the secondary has joined, and the secondary cannot join without the token. A
+// refusal after the pairing step must therefore still print the token (and the join command), and it must be the token that pairing.json holds.
+func TestBootstrap_Report114_TokenIsPrintedWhenLinkpairRefuses(t *testing.T) {
+	n, g := linkLocalPrimary(t)
+	n.put("var/lib/dmz/takeover-status.json", `{"state":"confirmed"}`, 0o644)
+	n.run.managed = true
+	c := n.ctx("")
+	c.Runner = noLink{g}
+	if rc := runWith(c, "--yes"); rc == 0 {
+		t.Fatalf("bootstrap must stop at linkpair\n%s", n.out.String())
+	}
+	raw, err := os.ReadFile(n.root + "/var/lib/dmz/bootstrap/pairing.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p Pairing
+	if err := json.Unmarshal(raw, &p); err != nil || p.Token == "" {
+		t.Fatalf("no token issued: %v", err)
+	}
+	if _, err := ParseToken(p.Token, c.Now()); err != nil {
+		t.Fatalf("the stored token does not parse: %v", err)
+	}
+	if out := n.out.String(); !strings.Contains(out, "dmzctl bootstrap --join "+p.Token) {
+		t.Errorf("the refused run does not print the token or the join command:\n%s", out)
 	}
 }

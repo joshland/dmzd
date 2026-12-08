@@ -194,6 +194,8 @@ func (b *boot) main() int {
 		b.show(s.name, r)
 		if r.state == stRefused {
 			c.Println("\nstopped; what was done stays. Fix the cause and run the same command again: it continues where it stopped.")
+			// report-114: the primary's linkpair refuses until the secondary has joined, and the secondary cannot join without the token: print it here too.
+			b.summary()
 			return 1
 		}
 		if r.stop {
