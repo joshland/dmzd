@@ -33,6 +33,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hapeer"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hassh"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/sealflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -214,6 +215,11 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	x.host = host
+	if a.Bool("force") { // R-HA-53: --force replaces what the second box has, secrets and pins included
+		if err := sealflag.Refuse(c.RP(paths.HASealFile), "ha add --force"); err != nil {
+			return c.Fail(err)
+		}
+	}
 	x.noJournal = a.Bool("no-journal")
 	if x.window = a.Int("window"); x.window < 5 || x.window > 120 {
 		return c.Failf("--window is 5 to 120 minutes")
@@ -858,6 +864,12 @@ func (x *adder) bringUp() int {
 		c.Printf("\nthe pair is confirmed and this node is its primary, but the second box is not standing by: %v\nIt stays in maintenance and takes "+
 			"nothing over. On it: dmzctl ha maintenance off, then dmzctl ha status.\n", err)
 		return 1
+	}
+	// R-HA-53: pairing is complete and this node is the primary (the config's role, not the VRRP state): seal it against accidents
+	if _, err := sealflag.AutoSeal(c.RP(paths.HASealFile), c.RP(paths.HAPairLog), x.pm.Ha.Role, "ha add", c.Now()); err != nil {
+		x.say("note: the seal could not be set: %v (dmzctl ha seal on)", err)
+	} else {
+		x.say("seal: on for this node, the primary (dmzctl ha seal off before changing the pair's secrets)")
 	}
 	// 13. the pair's API link (R-OVL-5): the admin overlay and admin.peer, by the core of `ha peer setup`, now that both daemons run
 	x.record("link")

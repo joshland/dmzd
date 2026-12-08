@@ -67,6 +67,7 @@ const (
 	HAPairKey      = "/var/lib/dmz/ha/pair.key"  // this node's X25519 private key for the pair, 0600
 	HAPeerPin      = "/var/lib/dmz/ha/peer.json" // the pinned peer public key, written by `dmzctl ha pair`
 	HAPairLog      = "/var/lib/dmz/ha/pair.log"  // one line per pair and re-pair
+	HASealFile     = "/var/lib/dmz/ha/seal.json" // this node's seal on the pair's secrets (R-HA-52): on disk, 0600, survives a reboot
 	DhcpcdBin      = "/usr/bin/dhcpcd"
 	DhcpcdConf     = "/etc/dmz/dhcpcd-wan.conf"
 	DhcpcdLeaseDir = "/var/lib/dhcpcd"
