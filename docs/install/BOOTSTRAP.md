@@ -101,6 +101,13 @@ an address by hand (`ip addr add 192.168.255.2/30 dev <ha nic>; ip link set <ha 
 
 Once the primary heard `done`, the token is spent. A rerun of the same `--join` command says `ok` and does not contact the primary, as long as the files are as the join wrote them.
 
+## The seal on the primary (R-HA-52, R-HA-53)
+
+When the pairing step pins the peer, `bootstrap` seals the node whose `node.yml` says `role: primary` (`dmzctl ha add` does the same once the pair is up). The seal is a flag on that node's disk
+(`/var/lib/dmz/ha/seal.json`), not a lock on the pair as a whole: the secondary is not sealed, and a failover never moves it. While it is on, `bootstrap --join`, `bootstrap --rotate-ha-secret`,
+`secret set|generate` on `ha.auth_pass_file` and `ha.sync_key_file`, `ha pair` replacing an existing pin and `ha add --force` refuse and name `dmzctl ha seal off`. Apply, failover, maintenance and
+status are not affected. `dmzctl ha seal status` shows the flag; `dmzctl ha seal off` asks you to type the host name and writes a line to `/var/lib/dmz/ha/pair.log`; `dmzctl ha seal on` locks it again.
+
 ## Flags
 
 | Flag | Meaning |

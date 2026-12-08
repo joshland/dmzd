@@ -19,6 +19,7 @@ import (
 	coreha "git.ashbyte.com/Firewallers/dmzd/internal/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/sealflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
@@ -159,6 +160,10 @@ func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, own pairing.Share, peer
 		return 0
 	default:
 		if stored != nil {
+			if err := sealflag.Refuse(c.RP(paths.HASealFile), "ha pair replacing the pinned peer key"); err != nil { // R-HA-53
+				pairLog(c, "REFUSED: re-pair on "+m.Ha.Link.Name+" (seal on)")
+				return c.Fail(err)
+			}
 			c.Printf("\nWARNING: this REPLACES the pinned peer key %s (pinned %s). Only continue for a new NIC or new keys on the peer.\n",
 				pairing.Fingerprint(stored.Peer), time.Unix(stored.At, 0).Format("2006-01-02 15:04:05"))
 		}

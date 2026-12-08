@@ -57,7 +57,7 @@ func allConfigs(t *testing.T) []string {
 			if err != nil {
 				return err
 			}
-			if !info.IsDir() && strings.HasSuffix(p, ".yml") && !strings.HasPrefix(filepath.Base(p), "dmzd") { // a dmzd.yml is half of a node file (R-CFG-58)
+			if !info.IsDir() && strings.HasSuffix(p, ".yml") && !strings.HasPrefix(filepath.Base(p), "dmzd") && !strings.HasSuffix(p, "-idea.yml") { // a dmzd.yml is half of a node file (R-CFG-58); a *-idea.yml is a design sketch, not a valid config (Q-HA-49)
 				out = append(out, p)
 			}
 			return nil

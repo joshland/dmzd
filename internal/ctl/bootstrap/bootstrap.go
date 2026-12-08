@@ -21,6 +21,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	hactl "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/sealflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -319,6 +320,17 @@ func (b *boot) validate(do bool) result {
 	if b.a.Bool("rotate") && cfgRole == "standalone" {
 		return result{state: stRefused, detail: "--rotate-ha-secret: this node has no HA"}
 	}
+	for _, g := range []struct {
+		on   bool
+		what string
+	}{{b.a.Str("join") != "", "bootstrap --join"}, {b.a.Bool("rotate"), "bootstrap --rotate-ha-secret"}} { // R-HA-53
+		if !g.on {
+			continue
+		}
+		if err := sealflag.Refuse(b.c.RP(paths.HASealFile), g.what); err != nil {
+			return result{state: stRefused, detail: err.Error()}
+		}
+	}
 	if m.Ha != nil && m.Ha.Link.Addr != nil && m.Ha.Link.Addr.Addr == m.Ha.Peer {
 		return result{state: stRefused, detail: "ha.peer is this node's own HA address"}
 	}
@@ -600,6 +612,11 @@ func (b *boot) linkpair(do bool) result {
 	}
 	if rc != 0 {
 		return result{state: stRefused, detail: "dmzctl ha pair did not pin the peer (see above); run bootstrap again once the other node runs it too"}
+	}
+	if ok, err := sealflag.AutoSeal(b.c.RP(paths.HASealFile), b.c.RP(paths.HAPairLog), b.role, "bootstrap", b.c.Now()); err != nil { // R-HA-53: the primary by its configured role
+		b.c.Printf("warning: the pair is paired but the seal could not be set: %v (dmzctl ha seal on)\n", err)
+	} else if ok {
+		return result{state: stChanged, detail: "the peer's key is pinned; this node (the primary) is sealed: `" + sealflag.Command + "` before changing the pair's secrets"}
 	}
 	return result{state: stChanged, detail: "the peer's key is pinned"}
 }

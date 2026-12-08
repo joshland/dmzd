@@ -50,6 +50,9 @@ func TestEveryExampleValidatesAndRenders(t *testing.T) {
 		if strings.HasPrefix(f, "rig"+string(filepath.Separator)) {
 			continue // the rig's own configurations belong to the rig suite
 		}
+		if strings.HasSuffix(f, "-idea.yml") {
+			continue // a design sketch, not a valid config (Q-HA-49)
+		}
 		n++
 		doc, _ := load(t, f)
 		if errs := validate.Validate(doc); len(errs) > 0 {

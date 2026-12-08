@@ -81,6 +81,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha rate-reset":           cli.RootYes,
 	"ha maintenance":          cli.RootYes,
 	"ha pair":                 cli.RootYes,
+	"ha seal":                 cli.RootYes, // R-HA-52: writes /var/lib/dmz/ha
 	"ha ca show":              cli.RootYes, // the HA key directory is 0750 (R-API-22)
 	"ha ca status":            cli.RootYes,
 	"ha convert":              cli.RootConfig,
@@ -92,6 +93,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha sync off":             cli.RootYes,
 	"ha sync on":              cli.RootYes,
 	"ha sync push":            cli.RootYes,
+	"ha peer recover":         cli.RootYes, // hashes the secret files (R-HA-54)
 	"ha peer setup":           cli.RootYes,
 	"ha peer status":          cli.RootYes,
 	"ha add":                  cli.RootYes,

@@ -281,6 +281,7 @@ apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries:
   external`) or `conntrackd   not available`. With `ha.wan.shared` the shared-WAN block of [shared-wan.md](shared-wan.md) 11.7.
 - `ha maintenance on|off`: writes `1\n`/`0\n` to `/run/dmz/ha.maint` (`cannot write <path>: <strerror> (run as root)`); prints `maintenance <mode>:
   keepalived re-evaluates priority within a few seconds`.
+- `ha seal on|off|status [--yes]` (R-HA-52, R-HA-53): this node's lock on the pair's secrets, kept in `/var/lib/dmz/ha/seal.json`; `off` asks for the host name to be typed; `status` shows this node only.
 - `ha failover [--wait 10]`: state BACKUP/FAULT: `this node is already <state>; nothing to fail over`, exit 0. Else maintenance on, poll the state file
   once a second for up to `--wait` s; `failover complete: this node is now <state>` (exit 0) or `still <state|unknown> after <n>s; check `dmzctl ha status`
   and the peer (it may be down or at lower priority)` (exit 1); always `maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again`.

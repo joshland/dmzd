@@ -19,6 +19,9 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/sealflag"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
@@ -128,8 +131,29 @@ func readHidden(f *os.File) (string, error) {
 	return "", fmt.Errorf("the value is longer than %d bytes", maxValue)
 }
 
+// sealRefusal is the refusal of R-HA-53 when this node's seal is on and path is one of the pair's secret files (ha.auth_pass_file, ha.sync_key_file); nil
+// otherwise, and nil when the configuration cannot be read (the seal guards the pair's files, which only a readable pair configuration names).
+func sealRefusal(c *cli.Ctx, a *cli.Args, path, what string) error {
+	if !sealflag.On(c.RP(paths.HASealFile)) {
+		return nil
+	}
+	m, err := ctlnet.LoadModelAt(c.ConfigPath(a))
+	if err != nil || m.Ha == nil {
+		return nil
+	}
+	for _, f := range []string{m.Ha.SecretFile, m.Ha.SyncKeyFile} {
+		if f != "" && (filepath.Clean(path) == filepath.Clean(f) || filepath.Clean(path) == filepath.Clean(c.RP(f))) {
+			return sealflag.Refuse(c.RP(paths.HASealFile), what+" on "+path+", a file the pair uses")
+		}
+	}
+	return nil
+}
+
 func runGenerate(c *cli.Ctx, a *cli.Args) int {
 	path := a.Str("path")
+	if err := sealRefusal(c, a, path, "secret generate"); err != nil {
+		return c.Fail(err)
+	}
 	kind := a.Str("kind")
 	n := 32
 	if a.Has("bytes") {
@@ -181,6 +205,9 @@ func generate(kind string, n int, explicit bool) ([]byte, int, error) {
 
 func runSet(c *cli.Ctx, a *cli.Args) int {
 	path := a.Str("path")
+	if err := sealRefusal(c, a, path, "secret set"); err != nil {
+		return c.Fail(err)
+	}
 	if code := needTerminal(c, "dmzctl secret set "+path); code != 0 {
 		return code
 	}
