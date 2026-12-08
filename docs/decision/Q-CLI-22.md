@@ -51,4 +51,7 @@ What it means:
 - [ ] Spec: `iface list|add|rm`, the changed-MAC repair and the diff-first rule in cli.md; the MAC-keyed identity in config.md.
 - [ ] Tests named for the requirements; run on the local KVM bed before any rig.
 - [ ] Extend `ha add` and `ha convert` to the vip shape on top of `iface` (a further record if the shape rules need an owner choice).
+- [ ] `ha add`: `--force` probes `node.yml`, `dmzd.yml` and the legacy `gateway.yml` on the second box, shows what is there, backs it up to /var/lib/dmz/backup before replacing it, and treats old secrets and pins separately (R-CLI-76 names only gateway.yml today).
+- [ ] `ha peer recover` (name for the spec): diagnose first (read only; presence and hashes, never content), then repair in a fixed order (secrets, then links via `iface fix`, then apply under the rollback window, then re-pair), ending with `converged`. Breaks the circle where an apply is refused for a missing HA secret or sync key (internal/apply/secrets.go) and the NIC fix needs that apply.
+- [ ] Direction of trust in recovery: which node's secrets are the truth. Owner (2026-12-08): the admin alone decides which machine to trust, and a less capable admin under pressure may be confused, so the command gathers the evidence, recommends, and never picks silently. The rule is to be written in the spec (evidence list, the question put to the admin, refusal when the evidence conflicts).
 - [ ] Fix report-114 first (separate commit; not blocked by this record).
