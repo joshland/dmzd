@@ -18,6 +18,9 @@ Every secret or key dmzd uses, where it lives, how to replace it, and what that 
 
 ## The VRRP secret
 
+**Sealed pairs (R-HA-52, R-HA-53).** `bootstrap` and `ha add` seal the primary when the pair is made, and a sealed node refuses `bootstrap --rotate-ha-secret`, `bootstrap --join` and `secret set|generate` on the pair's files. Before a rotation
+run `dmzctl ha seal off` on the node you rotate on (type the host name; it is logged in `/var/lib/dmz/ha/pair.log`) and `dmzctl ha seal on` when the pair is converged again. The planned `dmzctl ha rotate` (R-HA-26) will lift and restore the seal itself.
+
 1 to 8 characters, root-only 0600, **the same on both nodes**. Two nodes with different secrets do not hear each other (keepalived discards advertisements that fail authentication), so both become MASTER and
 hold the VIPs until the secrets match again. That window cannot be avoided, only kept short, so: pick a quiet time, have a console open on both nodes, and do the steps back to back.
 
