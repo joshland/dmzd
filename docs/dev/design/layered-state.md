@@ -1,6 +1,6 @@
 # The layered state of a node: one model, holds instead of stops, one way forward
 
-Status: proposal (Q-CLI-24, open). Written 2026-12-09 after the report-115 and report-116 field case, from a survey of every refusal in the
+Status: decided (Q-CLI-24, option C, 2026-12-09); being built in the order below. Written 2026-12-09 after the report-115 and report-116 field case, from a survey of every refusal in the
 apply path, every setup command's preconditions and every state marker (file:line evidence below; the survey itself is not committed).
 
 Owner, 2026-12-09: "What I am concerned about is that we have built a finite state machine without properly dealing with it. [...] A fault in

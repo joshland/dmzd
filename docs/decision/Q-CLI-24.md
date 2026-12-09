@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-24
 title: "One layered state model for a node: holds instead of stops, one view, one way forward"
-status: open
+status: decided
 raised: 2026-12-09
-decided:
+decided: 2026-12-09
 decider: owner
 blocks: []
 spec: [cli.md, apply.md, ha.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CLI-24: One layered state model for a node: holds instead of stops, one view, one way forward
 
-Decision: Not decided.
+Decision: Option C: one state model and `dmzctl state`, one confirm, holds for the service layers, and `bootstrap` driving the whole lifecycle.
 
 ## Question
 
@@ -52,8 +52,21 @@ Each step is useful on its own, and the field units get A within days.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-09), verbatim: "q-cli-24: yes, option C."
+
+What it means, in the order of the design note (docs/dev/design/layered-state.md):
+
+1. The seven defects of the survey (the note's list and defect 7, a stale pin counted as paired).
+2. The state model (`internal/nodestate`) and the read-only `dmzctl state` matrix: layers by node, with evidence, and a `next:` line naming the lowest layer that is not ok. Every refusal is built from it. This is also the diagnosis of Q-CLI-23 (decided B the same day).
+3. One `dmzctl confirm` for the takeover's dead-man timer and the daemon's apply window (`host confirm` stays as an alias).
+4. Holds for the service layers (dhcp, dns, time, bird, vpn, ha): a failure holds that service and the rest of the apply runs; the foundation (NICs, network, hold, main firewall) stays fail-fast with rollback. R-APPLY-28 changes accordingly; KVM bed scenarios per held service.
+5. `dmzctl bootstrap` across the whole lifecycle, the first apply and `ha peer setup` included, run again until it reports done.
 
 ## Actions
 
-- [ ] The owner's choice.
+- [ ] Spec: requirements for each step above (`planned` until built), R-APPLY-28 amended for step 4.
+- [ ] Step 1: the seven defects.
+- [ ] Step 2: the state model and `dmzctl state`.
+- [ ] Step 3: one confirm.
+- [ ] Step 4: holds, with bed scenarios.
+- [ ] Step 5: `bootstrap` end to end, with bed scenarios.
