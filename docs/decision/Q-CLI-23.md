@@ -28,6 +28,8 @@ Field evidence (2026-12-08, two units on 2.1.60). `dmzctl ha pair` on the second
 
 `ha peer recover` (R-HA-54, R-HA-55) is the model: read-only, one line per item, a fixed console plan, nothing changed.
 
+Same day, secondary: `host status` confirmed, `bootstrap --dry-run` printed the plan and refused at `secrets` with the exact fix (`bootstrap` on the primary, then `bootstrap --join TOKEN` here), `/etc/dmz/ha` empty, no `/var/lib/dmz/bootstrap`, seal off. Nothing needed restarting: the unit had never joined. So `bootstrap --dry-run` already is most of option A for the bootstrap steps; what is missing is the same plan for the pair state (FAULT and why), the old single-file and `.bak` configs, and the takeover leftovers.
+
 ## Options
 
 - A: a read-only `dmzctl host diagnose` (or `bootstrap --status`): every leftover with its evidence and the one console step that clears it, in the order to do them. Nothing is changed. Matches Q-CLI-22 ("a clear plan and idempotence").
