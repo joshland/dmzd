@@ -158,7 +158,12 @@ func (e *Engine) warnUnsetSecrets() {
 		if r.Kind == "hex" || r.Kind == "wg" || r.Kind == "token" {
 			how = "dmzctl secret generate " + r.Path + " --kind " + r.Kind + ", or " + how
 		}
-		e.report.NonFatal = append(e.report.NonFatal, fmt.Sprintf("warning: secret %s (%s) is %s; %s needs it. Set it with: %s (R-APPLY-63: a warning in this release, an error later)",
-			r.Path, r.Key, why, r.Purpose, how))
+		tail := "R-APPLY-63: a warning in this release, an error later"
+		if r.Key == "ha.auth_pass_file" || r.Key == "ha.sync_key_file" {
+			// A pair's own secrets are not left for later: the apply stops on them below (a field unit read the warning as harmless, 2026-12-08).
+			tail = "R-APPLY-63: the apply stops without this one; on the secondary it is the primary's file, `dmzctl ha peer recover` shows the steps"
+		}
+		e.report.NonFatal = append(e.report.NonFatal, fmt.Sprintf("warning: secret %s (%s) is %s; %s needs it. Set it with: %s (%s)",
+			r.Path, r.Key, why, r.Purpose, how, tail))
 	}
 }

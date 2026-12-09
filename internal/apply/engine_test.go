@@ -886,3 +886,21 @@ func TestUnsetSecrets_RAPPLY63_WarnNeverFail(t *testing.T) {
 		t.Errorf("a set secret warned:\n%s", all)
 	}
 }
+
+// R-APPLY-63: the pair's own secrets are not "for later": their warning says the apply stops without them, the others keep the plain wording.
+func TestUnsetSecrets_RAPPLY63_HASecretsSayTheApplyStops(t *testing.T) {
+	for _, tc := range []struct {
+		key, want, not string
+	}{
+		{"ha.auth_pass_file", "the apply stops without this one", "an error later"},
+		{"ha.sync_key_file", "the apply stops without this one", "an error later"},
+		{"ddns[0].secret_file", "a warning in this release, an error later", "the apply stops"},
+	} {
+		e, _, _ := newEnv(t, &plan.Plan{}, Extras{Secrets: []secretfiles.Ref{{Path: "/etc/dmz/x.secret", Key: tc.key, Purpose: "x"}}}, nil)
+		e.warnUnsetSecrets()
+		all := strings.Join(e.report.NonFatal, "\n")
+		if !strings.Contains(all, tc.want) || strings.Contains(all, tc.not) {
+			t.Errorf("%s: want %q and not %q in:\n%s", tc.key, tc.want, tc.not, all)
+		}
+	}
+}
