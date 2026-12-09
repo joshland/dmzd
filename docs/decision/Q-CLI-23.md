@@ -30,6 +30,8 @@ Field evidence (2026-12-08, two units on 2.1.60). `dmzctl ha pair` on the second
 
 Same day, secondary: `host status` confirmed, `bootstrap --dry-run` printed the plan and refused at `secrets` with the exact fix (`bootstrap` on the primary, then `bootstrap --join TOKEN` here), `/etc/dmz/ha` empty, no `/var/lib/dmz/bootstrap`, seal off. Nothing needed restarting: the unit had never joined. So `bootstrap --dry-run` already is most of option A for the bootstrap steps; what is missing is the same plan for the pair state (FAULT and why), the old single-file and `.bak` configs, and the takeover leftovers.
 
+Same unit, later: `ip -br link` shows wan0 and lan0 renamed and UP, the HA NIC still `ens20`, DOWN. The takeover (confirmed 2026-12-07) knew only wan and lan; the HA NIC entered node.yml on 2026-12-08 and no apply has run since (applied.json 2026-12-07 14:00). The apply refuses on the missing HA secret and sync key, the secrets come from `bootstrap --join`, and the pair needs the HA link: the circle of Q-CLI-22. Way out by hand: join over the LAN or WAN address (`--primary`), then `apply -e dmz_rename_links=true` from the console. Product gap: a NIC added after the takeover has no safe one-step way to be renamed and brought up; see the open rename point in Q-CLI-22 and whether the secrets check may be skipped for a rename-only apply.
+
 ## Options
 
 - A: a read-only `dmzctl host diagnose` (or `bootstrap --status`): every leftover with its evidence and the one console step that clears it, in the order to do them. Nothing is changed. Matches Q-CLI-22 ("a clear plan and idempotence").
