@@ -176,6 +176,9 @@ func readTree(t *testing.T, dir string) map[string]string {
 		if err != nil || d.IsDir() {
 			return nil
 		}
+		if strings.HasPrefix(strings.TrimPrefix(p, dir), LogDir+"/") { // R-CLI-114: every run writes its own log; that is not a change of state
+			return nil
+		}
 		b, _ := os.ReadFile(p)
 		fi, _ := d.Info()
 		out[strings.TrimPrefix(p, dir)] = string(b) + "|" + fi.Mode().String()
@@ -914,5 +917,53 @@ func TestBootstrap_Report116_JoinLogsInAsTheAdmin(t *testing.T) {
 		if dialed.login != tc.want || !strings.Contains(s.out.String(), "logging in to the primary as "+tc.want+"@192.168.255.1") {
 			t.Errorf("%+v: logged in as %q\n%s", tc, dialed.login, s.out.String())
 		}
+	}
+}
+
+// R-CLI-114: every bootstrap run but a dry run leaves a log of what it printed, with its options and exit status, and never the pairing token.
+func TestBootstrap_RCLI114_RunLogKeepsTheOutputNotTheToken(t *testing.T) {
+	logs := func(n *node) []string {
+		ms, _ := filepath.Glob(filepath.Join(n.root, LogDir, "bootstrap-*.log"))
+		var out []string
+		for _, m := range ms {
+			if fi, err := os.Stat(m); err != nil || fi.Mode().Perm() != 0o600 {
+				t.Errorf("%s: mode %v, want 0600", m, fi.Mode().Perm())
+			}
+			b, _ := os.ReadFile(m)
+			out = append(out, string(b))
+		}
+		return out
+	}
+	p, s, token, _ := pair(t)
+	primary := strings.Join(logs(p), "\n")
+	if primary == "" || !strings.Contains(primary, "dmzpair1.<redacted>") || strings.Contains(primary, token) || !strings.Contains(primary, "# exit 0") {
+		t.Errorf("the primary's log must show that a token was issued, without it, and the exit status:\n%s", primary)
+	}
+	s.now = s.now.Add(time.Minute) // a second run in another second gets its own file
+	if rc := s.ctl("", "--yes", "--no-takeover", "--join", token); rc != 0 {
+		t.Fatalf("join rc %d\n%s\n%s", rc, s.out.String(), s.err.String())
+	}
+	s.now = s.now.Add(time.Minute)
+	if rc := s.ctl("", "--yes", "--no-takeover", "--join", "dmzpair1.garbage"); rc == 0 {
+		t.Fatal("a bad token must fail")
+	}
+	all := logs(s)
+	if len(all) != 2 {
+		t.Fatalf("want one log per run, got %d", len(all))
+	}
+	join, bad := all[0], all[1]
+	for _, want := range []string{"# dmzctl bootstrap ", "--join dmzpair1.<redacted> --no-takeover --yes", "# dmzd ", "logging in to the primary as", "# exit 0"} {
+		if !strings.Contains(join, want) {
+			t.Errorf("the join's log lacks %q:\n%s", want, join)
+		}
+	}
+	if strings.Contains(join, token) || !strings.Contains(bad, "# exit 1") || strings.Contains(bad, "garbage") {
+		t.Errorf("the token leaked, or the failed run has no exit status:\n%s\n---\n%s", join, bad)
+	}
+	// a dry run writes nothing, not even its log
+	s.now = s.now.Add(time.Minute)
+	s.ctl("", "--dry-run", "--join", token)
+	if n := len(logs(s)); n != 2 {
+		t.Errorf("a dry run wrote a log (%d logs)", n)
 	}
 }

@@ -214,12 +214,56 @@ func Collect(c *cli.Ctx, opt Options) *Report {
 		}
 		k.glob("net/"+d+"/statistics", "/sys/class/net/"+d+"/statistics/*")
 	}
+	k.dmzLogs()
 	if opt.Since != "" {
 		k.window(opt.Since, opt.Until)
 	}
 	k.sample()
 	return rep
 }
+
+// dmzLogs adds dmzd's own records (R-CLI-114): the newest days of the operations journal (R-LOG-12) and the newest run logs of bootstrap, `ha add`
+// and `ha peer setup`. They go through the same redaction and anonymizer as every item. A journal that is off is said so, as one missing item.
+func (k *collector) dmzLogs() {
+	newest := func(pattern string, n int) []string {
+		ms, _ := filepath.Glob(k.c.RP(pattern))
+		type f struct {
+			p string
+			t time.Time
+		}
+		var fs []f
+		for _, m := range ms {
+			if fi, err := os.Stat(m); err == nil && fi.Mode().IsRegular() {
+				fs = append(fs, f{m, fi.ModTime()})
+			}
+		}
+		sort.Slice(fs, func(i, j int) bool { return fs[i].t.After(fs[j].t) || fs[i].t.Equal(fs[j].t) && fs[i].p > fs[j].p })
+		var out []string
+		for i := 0; i < len(fs) && i < n; i++ {
+			out = append(out, fs[i].p)
+		}
+		return out
+	}
+	trim := strings.TrimRight(k.c.Root(), "/")
+	days := newest(diagJournalDir+"/*.jsonl", diagJournalDays)
+	for _, p := range days {
+		k.file("dmz/journal/"+strings.TrimSuffix(filepath.Base(p), ".jsonl"), strings.TrimPrefix(p, trim), true)
+	}
+	if len(days) == 0 {
+		k.add("dmz/journal", diagJournalDir, "", fmt.Errorf("the operations journal is off or empty (dmzctl journal on records the next runs)"), k.c.Now(), true)
+	}
+	for _, p := range newest(diagLogDir+"/*.log", diagRunLogs) {
+		k.file("dmz/logs/"+strings.TrimSuffix(filepath.Base(p), ".log"), strings.TrimPrefix(p, trim), true)
+	}
+}
+
+// The places and counts of dmzLogs (R-CLI-114).
+const (
+	diagJournalDir  = "/var/log/dmz/journal"
+	diagLogDir      = "/var/log/dmz"
+	diagJournalDays = 3
+	diagRunLogs     = 20
+)
 
 // window adds the journal of the window and the state a failover test reads (R-CLI-100): every unit of the box, the kernel, the previous boot (a node
 // that rebooted wrote its last seconds there), the boots, and who holds what now. Times print in UTC with microseconds, so two nodes line up.

@@ -127,7 +127,13 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		defer release()
 	}
 	b := &boot{c: c, a: a, path: c.ConfigPath(a)}
-	return b.main()
+	if a.Bool("dry-run") {
+		return b.main()
+	}
+	done := openRunLog(c, a) // R-CLI-114
+	rc := b.main()
+	done(rc)
+	return rc
 }
 
 func atoi(s string) int {

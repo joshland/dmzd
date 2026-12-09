@@ -358,3 +358,39 @@ func TestNormTime_RCLI100(t *testing.T) {
 		}
 	}
 }
+
+// R-CLI-114: the archive holds dmzd's own records, the newest days of the operations journal and the run logs, anonymized like the rest.
+func TestDiag_RCLI114_CollectsDmzdLogs(t *testing.T) {
+	e := newEnv(t)
+	out := filepath.Join(e.root, "r.tar.gz")
+	// no journal yet: said so in the manifest, never a stop
+	if rc := e.ctl("--sample", "0", "--out", out); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	if m := archive(t, out)["manifest.json"]; !strings.Contains(m, "the operations journal is off or empty") {
+		t.Errorf("a missing journal is not named in the manifest:\n%s", m)
+	}
+	old := time.Now().Add(-96 * time.Hour)
+	for i, d := range []string{"2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09"} {
+		e.write("var/log/dmz/journal/"+d+".jsonl", `{"op":"a1","argv":["dmzctl","bootstrap"],"host":"fw-main","addr":"198.51.100.7"}`+"\n")
+		_ = os.Chtimes(filepath.Join(e.root, "var/log/dmz/journal/"+d+".jsonl"), old.Add(time.Duration(i)*24*time.Hour), old.Add(time.Duration(i)*24*time.Hour))
+	}
+	e.write("var/log/dmz/bootstrap-20261209-145008.log", "# dmzctl bootstrap --join dmzpair1.<redacted>\nlogging in to the primary as admin@198.51.100.7\nrefused  secrets  sealed on fw-main\n# exit 1\n")
+	e.write("var/log/dmz/ha-peer-20261209-160445.log", "Done: both nodes reach each other's API\n")
+	if rc := e.ctl("--anonymize", "--sample", "0", "--out", out); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	a := archive(t, out)
+	for _, want := range []string{"dmz/journal/2026-12-07.txt", "dmz/journal/2026-12-08.txt", "dmz/journal/2026-12-09.txt", "dmz/logs/bootstrap-20261209-145008.txt", "dmz/logs/ha-peer-20261209-160445.txt"} {
+		if _, ok := a[want]; !ok {
+			t.Errorf("%s is not in the archive", want)
+		}
+	}
+	if _, ok := a["dmz/journal/2026-12-06.txt"]; ok {
+		t.Error("more than the newest three journal days were collected")
+	}
+	b := a["dmz/logs/bootstrap-20261209-145008.txt"]
+	if !strings.Contains(b, "refused  secrets") || !strings.Contains(b, "# exit 1") || strings.Contains(b, "198.51.100.7") || strings.Contains(b, "fw-main") {
+		t.Errorf("the run log must be there, anonymized:\n%s", b)
+	}
+}

@@ -138,6 +138,7 @@ status are not affected. `dmzctl ha seal status` shows the flag; `dmzctl ha seal
 - A replaced file is in `/var/lib/dmz/backup/` (directory 0700, copies 0600) as `<dir>-<file>.<UTC time>`.
 - A token expired or spent: on the primary `dmzctl bootstrap --new-token`.
 - Exit status: 0 for done, nothing to do, or "stopped for you to review the draft"; 1 for a refusal or a failure.
+- Every run (not `--dry-run`) keeps what it printed in `/var/log/dmz/bootstrap-<UTC time>.log` (0600, the token redacted), with its options and exit status (R-CLI-114). For a bug report, `sudo dmzctl diag --since 2d --anonymize` on each node carries these logs and the operations journal in one archive.
 
 ## What it never does
 
