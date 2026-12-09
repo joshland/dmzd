@@ -23,9 +23,12 @@ import re
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import bootprobe
 import dhcpc
+import irttblocks as IB
+import irttflow as IF
 import rigcfg
 import rigprofile
 import suite_b as B
@@ -47,6 +50,15 @@ UNIT_DIR = "/etc/systemd/system"
 OVERLAY_PORT = 51910
 HA_IF = "ens20"
 OVERLAY_NFT = "table inet rboot { chain c { type filter hook input priority -10; policy accept; udp dport %d drop; udp sport %d drop; } }"
+IRTT_CLIENTS = ["cli1", "cliw"]
+# The far end of the irtt probes: cliw's own address on rig-1 (the coordinator's irtt server, suite.py coord-start, the LAN is NATed to it); on the shared-WAN rig the
+# LAN is NATed to the fake ISP, whose service address is inside its namespace (the same W.TARGET that SW2.http uses), so the server is a unit in that namespace.
+IRTT_FAR = W.TARGET if SA else L.COORD_HOST
+R_IRTT_DIR = "/var/tmp/r-irtt"
+Z_IRTT_DIR = "/var/tmp/z-irtt"
+R_MAX_OUTAGE_MS = 120000              # R: one stream across every fallback case; the limit of a reboot (phase G)
+Z_MAX_OUTAGE_MS = 240000              # Z: B1 and B2 in one stream; B2 is a cold boot of the only node, which waits up to SYNC_BOUND (60 s) for a peer that is dark: generous
+Z_IRTT_TAIL = 60                      # s the probe keeps running after cli1 saw DHCP and DNS answer on the rebooted primary, so its forwarding is in the record too
 BOOT_LIMIT = 600                      # seconds of uptime the probe watches for
 OVERLAP_TOL = 1.5                     # s: two MASTER samples this close are the clocks and the 0.5 s sampling, not a split brain
 STAGGER = 20                          # s between the two nodes of the order cases
@@ -366,6 +378,46 @@ def setup_blocks():
             G("dnsup", N.pair(N.n_dnsup), 240)]
 
 
+def r_irtt_server(ctx):
+    """cliw, shared-WAN rig only: irtt server in the fake ISP's namespace (rig-1 uses the coordinator's)."""
+    if SA:
+        IB.ns_server(ctx, "irtt.server.cliw", ns=W.ISP_NS)
+
+
+def irtt_ip(ctx):
+    return {"cli1": ctx.cli.lease.ip, "cliw": IRTT_FAR}
+
+
+def r_irtt_start(ctx):
+    """cli1: ONE voice stream to the far side from here to r-irtt-end, across every fallback case of R (restarts, link cuts, kills)."""
+    IB.window_start(ctx, "r.irtt", "irtt.fallback.voice", IRTT_CLIENTS, irtt_ip(ctx), R_IRTT_DIR, ns=NS)
+
+
+def r_irtt_end(ctx):
+    """cli1: stop the stream and judge it: ids `R.irtt.fallback.voice.cli1-cliw`, max_outage_ms only (the longest outage is the finding, offsets in the log)."""
+    IB.window_end(ctx, "r.irtt", "irtt.fallback.voice", IRTT_CLIENTS, irtt_ip(ctx), R_IRTT_DIR, "voice", {"max_outage_ms": R_MAX_OUTAGE_MS}, tag="R.irtt.fallback.voice")
+
+
+def z_irtt_start(ctx):
+    """cli1, before hostb is armed: ONE voice stream as a unit (it must outlive this job: the reboots end the jobs between); boot-client judges it after B2."""
+    if not IB.have_irtt(ctx, "irtt.boot.voice"):
+        return
+    ok, out = IB.unit_probe_start(irtt_ip(ctx)["cli1"], IRTT_FAR, "voice", f"{Z_IRTT_DIR}/cli1-cliw.json", ns=NS)
+    ctx.t.rec("irtt.boot.start", "PASS" if ok else "FAIL", f"voice stream cli1 -> {IRTT_FAR} as unit {IB.PROBE_UNIT} through the pair, until boot-client ends it: {'running' if ok else out[-160:]}")
+
+
+def z_irtt_judge(t, node):
+    """boot-client (the end of B2): the stream saw B1 (the standby reboots) and B2 (the primary cold-boots with its peer dark); judged once, `Z.irtt.boot.voice.cli1-cliw`."""
+    running = L.sh(f"systemctl is-active {IB.PROBE_UNIT}.service")[1].strip() == "active"
+    if not IF.binary() or not (running or os.path.exists(f"{Z_IRTT_DIR}/cli1-cliw.json")):
+        t.rec("irtt.boot.voice", "SKIP", f"{node}: no irtt stream was started (no binary, or the start block did not run)")
+        return
+    time.sleep(Z_IRTT_TAIL)
+    IB.unit_probe_end()
+    IB.verify(SimpleNamespace(node=node, t=t, phase="Z"), "irtt.boot.voice", IRTT_CLIENTS, {"cli1": "", "cliw": IRTT_FAR}, Z_IRTT_DIR, "voice",
+              {"max_outage_ms": Z_MAX_OUTAGE_MS}, 60, tag="Z.irtt.boot.voice")
+
+
 def settle_block(name, label):
     return N.G(name, {"hosta": N.settle(label), "hostb": N.settle(label)}, 420)
 
@@ -642,6 +694,7 @@ def blocks():
         return d
 
     return setup_blocks() + [
+        G("r-irtt-server", {"cliw": r_irtt_server}, 60), G("r-irtt-start", {"cli1": r_irtt_start}, 60),
         G("r3-sim", pair(r3_sim), 600), settle_block("r3-sim-settle", "R3.sim"),
         G("r3-a", pair(r3_a), 600), settle_block("r3-a-settle", "R3.a"),
         G("r3-b", pair(r3_b), 600), settle_block("r3-b-settle", "R3.b"),
@@ -649,6 +702,7 @@ def blocks():
         G("r5", three(r5_overlay_cut, r5_probe), 500), settle_block("r5-settle", "R5"),
         G("r6", pair(r6_kill), 600), settle_block("r6-settle", "R6"),
         G("r7", three(r7_guard_kill, r7_guard_kill), 400), settle_block("r7-settle", "R7"),
+        G("r-irtt-end", {"cli1": r_irtt_end}, 180),
         G("final", {"hosta": r_end, "hostb": r_end}, 120),
     ]
 
@@ -758,7 +812,8 @@ def z_arm_b1(ctx):
 
 def blocks_z():
     G, pair = N.G, N.pair
-    return setup_blocks() + [G("z-ref", pair(z_ref), 400), G("z-arm", {"hostb": z_arm_b1}, 300)]
+    return setup_blocks() + [G("z-ref", pair(z_ref), 400), G("z-irtt-server", {"cliw": r_irtt_server}, 60), G("z-irtt-start", {"cli1": z_irtt_start}, 60),
+                             G("z-arm", {"hostb": z_arm_b1}, 300)]
 
 
 # ---------------------------------------------------------------- the jobs after a reboot
@@ -929,6 +984,7 @@ def cmd_client(a):
     rec_limit(t, "B2.client-dhcp", a.node, dhcp, None, "from the reboot command until a DHCP server on the LAN answers (peer dark)", "the bootstrap-with-no-peer fallback: it must serve; no number (Missing SLOs)", "client_dhcp", phase="Z")
     rec_limit(t, "B2.client-dns", a.node, dns, None, "from the reboot command until the LAN VIP resolver answers (peer dark)", "no number (Missing SLOs)", "client_dns", phase="Z")
     t.rec("B2.serves", "PASS" if dhcp is not None and dns is not None else "FAIL", "R-SW-7 / R-SW-8: a node that boots with its peer dark serves DHCP and DNS (a lone survivor never stays dark)")
+    z_irtt_judge(t, a.node)
     return t.done()
 
 

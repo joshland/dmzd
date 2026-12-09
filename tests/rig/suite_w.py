@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 
+import irttblocks as IB
 import ispfix
 import rigcfg
 import suitelib as L
@@ -39,6 +40,10 @@ WAN = "wan0"
 SKIP_WHY = "Proxmox MAC filter (check `qm config` firewall=1 / macfilter)"
 MANUAL = {"mode": "manual"}
 DELAY = 60                                       # takeback delay of the SW6-SW9 config (rigcfg.TAKEBACK)
+IRTT_CLIENTS = ["cli1", "cliw"]
+IRTT_IP = {"cli1": RES, "cliw": TARGET}          # cli1's reserved lease (SW2.lease) and the service address inside the fake ISP's namespace (the same TARGET as SW2.http)
+IRTT_DIR = "/var/tmp/w-irtt"
+IRTT_MAX_OUTAGE_MS = 45000                       # failover and takeback: the silence limit of phase F manual
 FILTER = f"ether src {SHARED} or net {ispfix.NET} or ip proto 112 or (udp and (port 67 or port 68))"
 
 
@@ -844,7 +849,14 @@ def dut_checks(ctx, label, new, before, seen, act_at, pivots):
     print(f"--- ha status on {me}:\n{d.dmzctl(['ha', 'status'])[1]}", flush=True)
 
 
-def stats_flow(name, label):
+def w_irtt_server(ctx):
+    """cliw: irtt server in the fake ISP's namespace, at TARGET: UDP 2112 from the pair's NATed LAN client passes the ISP fixture like the SW2.udp echo does (it only filters the MACs and the DHCP address)."""
+    IB.ns_server(ctx, "irtt.server.cliw", ns=ISP_NS)
+
+
+def stats_flow(name, label, irtt_event=None):
+    """The TCP session across a round (SW4 soft, SW5 hard) and, with `irtt_event`, a voice stream from cli1 to the fake ISP's service for the same window: it starts
+    with the session and ends (SIGINT) and is judged after the round's takeback, ids `W.irtt.<event>.voice.cli1-cliw`; the outage in ms is the finding."""
     def start(ctx):
         for attempt in range(2):        # run 100 (L): the first connect right after the L4/L5 cuts timed out once; one more try, the verdict is the last
             th = Flow(NS)
@@ -860,8 +872,13 @@ def stats_flow(name, label):
             th.stop()
         ctx.t.rec(f"{label}.flow-start", "PASS" if th.is_alive() and not th.failed and th.sent > 1 else "FAIL",
                   f"a TCP session to {TARGET}:9002 through the pair's NAT: {th.sent} echoes {th.failed or ''}")
+        if irtt_event:
+            IB.window_start(ctx, name + ".irtt", f"irtt.{irtt_event}.voice", IRTT_CLIENTS, IRTT_IP, f"{IRTT_DIR}/{irtt_event}", ns=NS)
 
     def check(ctx):
+        if irtt_event:
+            IB.window_end(ctx, name + ".irtt", f"irtt.{irtt_event}.voice", IRTT_CLIENTS, IRTT_IP, f"{IRTT_DIR}/{irtt_event}", "voice",
+                          {"max_outage_ms": IRTT_MAX_OUTAGE_MS}, tag=f"W.irtt.{irtt_event}.voice")
         th = ctx.data.get(name)
         if not th:
             return
@@ -1444,8 +1461,8 @@ def blocks():
     def B(name, funcs, timeout=300):
         return Block(name, {k: gated(name, f) for k, f in funcs.items()}, timeout)
 
-    s4_start, s4_check = stats_flow("flow4", "SW4")
-    s5_start, s5_check = stats_flow("flow5", "SW5")
+    s4_start, s4_check = stats_flow("flow4", "SW4", irtt_event="failover")
+    s5_start, s5_check = stats_flow("flow5", "SW5", irtt_event="hard")
     return [
         Block("sw0", {"hostb": sw0, "cliw": sw0}, timeout=300),                              # not gated: it IS the gate
         B("fixture", {"cliw": w_fixture}, 300),
@@ -1454,6 +1471,7 @@ def blocks():
         B("clients", {"cli1": c_clients}, 420),
         B("sw2", {"cli1": c_sw2, "cliw": w_sw2}, 180),
         B("sw3", {"cliw": w_sw3, "dut": d_sw3}, 120),
+        B("irtt-server", {"cliw": w_irtt_server}, 60),
         # SW4: soft failover and back (takeback manual)
         B("sw4-flow", {"cli1": s4_start}, 120),
         B("sw4-soft", {"dut": soft_round("SW4.soft"), "cli1": soft_round("SW4.soft"), "cliw": soft_round("SW4.soft")}, 300),

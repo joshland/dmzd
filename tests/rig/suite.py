@@ -42,6 +42,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import irttblocks as IB  # noqa: E402
 import rigtime  # noqa: E402
 import suitelib as L  # noqa: E402
 
@@ -122,6 +123,9 @@ def role_of(node):
     if node == "sa-isp":
         return "wan"
     return "dut" if node.startswith("host") else ("wan" if node in ("cliw", "clic") else "client")
+
+
+IRTT_PHASES = ("B", "E", "R", "S", "W", "Z")     # the phases that run irtt probes across their failover, reboot or boot events
 
 
 def run_phase(phase, node, blocks, partners):
@@ -218,6 +222,8 @@ def cmd_coord_start(a):
     ok2, out2 = L.systemd_run("rig-iperf", "iperf3 -s -p 5201")
     ok3, out3 = L.systemd_run("rig-iperf2", "iperf3 -s -p 5202")
     ok2 = ok2 and ok3
+    okq, outq = IB.coord_server()          # the far end of the irtt probes of phases B, E, R, Z (irttblocks.py); no binary: they SKIP
+    print(f"TEST coord.irtt {'PASS' if okq else 'SKIP' if okq is None else 'FAIL'} irtt server on {L.COORD_HOST}:{IB.F.PORT}: {outq[-120:] if outq else 'running'}")
     for _ in range(20):
         try:
             if coord.call(L.COORD_HOST, {"op": "ping"}, timeout=5).get("ok"):
@@ -236,6 +242,7 @@ def cmd_coord_stop(a):
     L.stop_unit("rig-coord")
     L.stop_unit("rig-iperf")
     L.stop_unit("rig-iperf2")
+    L.stop_unit(IB.SERVER_UNIT)
     print("TEST coord.down PASS coordinator stopped")
     ok, detail = rigtime.teardown()
     print(f"TEST coord.time-down {'PASS' if ok else 'FAIL'} {detail}", flush=True)
@@ -291,7 +298,7 @@ def cmd_a8_verify(a):
 
 
 def cmd_c3(a):
-    """Phase E (C3): a configured firewall comes back from a reboot. Jobs: c3-reboot, c3-verify, c3-client, c3-finish."""
+    """Phase E (C3): a configured firewall comes back from a reboot. Jobs: c3-reboot (c3-probe beside it), c3-verify, c3-client, c3-finish."""
     if "E" not in selected_phases():
         print("phase E (C3) not selected")
         return 0
@@ -299,7 +306,7 @@ def cmd_c3(a):
     L.stage_home()
     L.stage_scripts()
     return {"c3-peek": suite_e.cmd_peek, "c3-reboot": suite_e.cmd_reboot, "c3-verify": suite_e.cmd_verify, "c3-client": suite_e.cmd_client,
-            "c3-finish": suite_e.cmd_finish}[a.cmd](a, SUITE_FILE)
+            "c3-probe": suite_e.cmd_probe, "c3-finish": suite_e.cmd_finish}[a.cmd](a, SUITE_FILE)
 
 
 def cmd_boot(a):
@@ -446,6 +453,11 @@ def cmd_cleanup(a):
     if a.phase in ("P", "Q"):
         import suite_perf
         return suite_perf.cleanup(a.node, t)
+    if a.phase in IRTT_PHASES and role != "dut":
+        if role == "client":
+            IB.stop()                                  # the probes of B, E, R, W, Z, S; cliw's servers are units: a block's goes here, the coordinator's at coord-stop
+        IB.stop_units()
+        L.sh("rm -rf /var/tmp/*-irtt", timeout=30)
     if a.phase == "Z" and role == "dut":
         import suite_r
         suite_r.pre_cleanup(a.node, t)             # the persistent dead-man timer, the boot probe unit and a dark node go before the rollback
@@ -479,7 +491,7 @@ def cmd_cleanup(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["coord-start", "coord-stop", "story", "cleanup", "a8-break", "a8-verify",
-                                       "c3-peek", "c3-reboot", "c3-verify", "c3-client", "c3-finish",
+                                       "c3-peek", "c3-reboot", "c3-verify", "c3-client", "c3-probe", "c3-finish",
                                        "boot-arm", "boot-verify", "boot-quiesce", "boot-client", "boot-revive"])
     ap.add_argument("--phase", choices=sorted(ALL_PHASE_NODES))
     ap.add_argument("--node")
@@ -492,7 +504,7 @@ def main():
     return {"coord-start": cmd_coord_start, "coord-stop": cmd_coord_stop,
             "story": cmd_story, "cleanup": cmd_cleanup, "a8-break": cmd_a8_break,
             "a8-verify": cmd_a8_verify, "c3-peek": cmd_c3, "c3-reboot": cmd_c3, "c3-verify": cmd_c3, "c3-client": cmd_c3,
-            "c3-finish": cmd_c3, "boot-arm": cmd_boot, "boot-verify": cmd_boot, "boot-quiesce": cmd_boot, "boot-client": cmd_boot,
+            "c3-probe": cmd_c3, "c3-finish": cmd_c3, "boot-arm": cmd_boot, "boot-verify": cmd_boot, "boot-quiesce": cmd_boot, "boot-client": cmd_boot,
             "boot-revive": cmd_boot}[a.cmd](a)
 
 

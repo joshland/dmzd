@@ -242,8 +242,9 @@ def build():
     # starts when hostb's runner is back; the reboot job itself ends with the reboot and shows as failed (by design).
     out += job("e-peek", "hostb", 10, ["d-verify"], "python3 tests/rig/suite.py c3-peek --node hostb", "C3 - what earlier C3 runs left on hostb (read only)")
     out += job("e-reboot", "hostb", 30, ["e-peek"], "python3 tests/rig/suite.py c3-reboot --node hostb", "C3 - apply, record, arm the persistent timer", post=REBOOT_STEP)
+    out += job("e-probe", "cli1", 25, ["e-peek"], "python3 tests/rig/suite.py c3-probe --node cli1", "C3 - an irtt stream behind hostb across its reboot")
     out += job("e-verify", "hostb", 40, ["e-reboot"], "python3 tests/rig/suite.py c3-verify --node hostb", "C3 - check how hostb came back")
-    out += job("e-client", "cli1", 15, ["e-verify"], "python3 tests/rig/suite.py c3-client --node cli1", "C3 - a LAN client behind hostb")
+    out += job("e-client", "cli1", 15, ["e-verify", "e-probe"], "python3 tests/rig/suite.py c3-client --node cli1", "C3 - a LAN client behind hostb")
     out += job("e-finish", "hostb", 20, ["e-client"], "python3 tests/rig/suite.py c3-finish --node hostb", "C3 - roll hostb back")
     out += job("stop", "cliw", 10, ["e-finish"], "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
     return out

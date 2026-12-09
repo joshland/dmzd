@@ -33,6 +33,7 @@ import subprocess
 import threading
 import time
 
+import irttblocks as IB
 import stress
 import suite_b as B
 import suite_w as W
@@ -41,12 +42,15 @@ import suitelib as L
 import torture as T
 from suitelib import Block
 
+IRTT_CLIENTS = ["cli1", "cliw"]
 PARTNERS = {"hosta": "cli1", "hostb": "cli1", "cli1": "hosta"}
 SOFT_LIMIT = 20.0            # seconds, as phase W (SW4)
 HARD_LIMIT = 30.0            # as phase W (SW5)
 FIRST_EVENT = 600
 EVENT_EVERY = 900
 SAMPLE_EVERY = 30
+IRTT_DIR = "/var/tmp/s-irtt"
+IRTT_MAX_OUTAGE_MS = 45000       # failovers on: the longest silence of the one voice stream over the whole window, any failover or takeback (the silence limit of phase F manual)
 LOAD = {"soak": {"http": 200, "udp": 100, "holders": 20, "churn": 0},
         "torture": {"http": 400, "udp": 200, "holders": 15000, "churn": 150}}
 
@@ -93,10 +97,13 @@ def s_serve(ctx):
                               props=("TasksMax=infinity", "LimitNOFILE=1048576"))
     ok2, out2 = (L.systemd_run("rig-stress-iperf", "iperf3 -s -p 5201", ns=ns) if ns else (True, "iperf3 -s already runs on cliw (coord-start)"))
     ctx.t.rec("S.serve", "PASS" if ok1 and ok2 else "FAIL", f"sink/hold servers {ok1}, iperf3 server {ok2} {out1[-80:]} {out2[-80:]}")
+    if o["failovers"] and ns:                                           # vip: the coordinator's irtt server on cliw answers (suite.py coord-start); shared: one in the fake ISP's namespace
+        IB.ns_server(ctx, "irtt.server.cliw", ns=ns)
 
 
 def s_stop_serve(ctx):
     L.sh("systemctl stop rig-stress-srv.service rig-stress-iperf.service 2>/dev/null")
+    IB.stop_units()
 
 
 def abuse_target(o):
@@ -537,6 +544,9 @@ def s_cli(ctx):
     if o["failovers"]:                                                  # run 657: TCP backoff (+12.6 s, +25.4 s) outlasts a 20 s silence after a 10 s outage
         cmd += ["--silence", str(2 * HARD_LIMIT)]
     load_t0 = time.time()
+    irtt = []
+    if o["failovers"] and IB.have_irtt(ctx, "irtt.failovers.voice"):    # ONE voice stream across the whole window: every failover and takeback is a gap in it (the offsets are in the job log)
+        irtt = IB.start_probes(ctx, IRTT_CLIENTS, {"cli1": ctx.cli.lease.ip, "cliw": host}, IRTT_DIR, "voice", secs, ns=L.NETNS)
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, preexec_fn=lift_nofile)
     if o["abuse"]:
         threading.Thread(target=cli_abuse, args=(ctx, o), daemon=True).start()
@@ -568,6 +578,9 @@ def s_cli(ctx):
           f"{http['ok']} requests, {http['fail']} failed ({http['loss_pct']} %), p50 {http['p50_ms']} ms p99 {http['p99_ms']} ms" + ("" if not o["failovers"] else " (failovers on: loss is the outages)"))
     t.rec("S.udp", "PASS" if (o["failovers"] or (udp["loss_pct"] or 0) < 0.1) else "FAIL", f"udp echo {udp['ok']} ok, {udp['fail']} lost ({udp['loss_pct']} %)")
     t.rec("S.outage", "PASS" if worst < limit else "FAIL", f"probe: {pr['n']} requests, longest outage {worst:.1f} s (want < {limit:.0f} s), gaps {[(round(a), round(b, 1)) for a, b in gaps]}")
+    if irtt:
+        IB.verify(ctx, "irtt.failovers.voice", IRTT_CLIENTS, {"cli1": ctx.cli.lease.ip, "cliw": host}, IRTT_DIR, "voice", {"max_outage_ms": IRTT_MAX_OUTAGE_MS}, 120,
+                  tag="S.irtt.failovers.voice")
     allowed = int(ho["wanted"] * 0.1) if o["failovers"] else 0
     t.rec("S.holders", "PASS" if ho["lost"] <= allowed and ho["opened"] >= ho["wanted"] * 0.99 else "FAIL",
           f"{ho['opened']} of {ho['wanted']} connections opened ({ho['open_failed']} refused), {ho['lost']} lost (allowed {allowed}): {ho['errors']}")

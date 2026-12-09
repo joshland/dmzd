@@ -249,7 +249,7 @@ class Wiring(unittest.TestCase):
         for fn in (R.blocks, R.blocks_z):
             names = [b.name for b in fn()]
             self.assertEqual(len(names), len(set(names)), "block names are unique")
-        self.assertEqual([b.name for b in R.blocks_z()][-2:], ["z-ref", "z-arm"])           # the arm block is the last: the reboot comes after the final barrier
+        self.assertEqual([b.name for b in R.blocks_z()][-4:], ["z-ref", "z-irtt-server", "z-irtt-start", "z-arm"])           # the arm block is the last: the reboot comes after the final barrier; the irtt stream starts before it
         self.assertEqual(list(R.blocks_z()[-1].funcs), ["hostb"])
 
     def test_phase_r_has_no_reboot_and_phase_z_has_the_guarded_one(self):

@@ -4,6 +4,7 @@
     c3-reboot  hostb  apply the base config, record the state, arm a PERSISTENT dead-man timer, reboot
     c3-verify  hostb  starts when the runner is back: boot id, timer still armed, ruleset, units, addresses
     c3-client  cli1   a LAN client behind hostb: DHCP, gateway, DNS, internet through the NAT
+    c3-probe   cli1   (beside c3-reboot, scenario normal) a voice irtt stream through hostb across its reboot, judged at the end: `E.irtt.reboot.voice.cli1-cliw`
     c3-finish  hostb  roll back, stop the persistent timer only after the rollback is verified
 
 `c3:` in tests/rig/SUITE picks the scenario (default `normal`):
@@ -27,8 +28,11 @@ import re
 import time
 
 import dhcpc
+import irttblocks as IB
+import irttflow as IF
 import rigcfg
 import suitelib as L
+from types import SimpleNamespace
 
 STATE_FILE = f"{L.STATE}/c3.json"
 PTIMER = "rig-c3-deadman"
@@ -39,6 +43,11 @@ GOOD_NFT = f"{L.STATE}/c3-nft.good"      # `brokenrules`: the real ruleset as it
 NFT_REAL = "/etc/dmz/nftables.nft"
 WEB = L.COORD_HOST
 LAN_GW = "192.168.17.1"
+IRTT_DIR = "/var/tmp/e-irtt"
+IRTT_SECONDS = 300             # the stream outlasts the ~25 s between the handshake and the reboot, the reboot and the settle (G's limit is 120 s)
+IRTT_MAX_OUTAGE_MS = 120000    # a reboot: the limit of phase G
+IRTT_CLIENTS = ["cli1", "cliw"]
+KEY_APPLIED, KEY_PROBE = "c3.applied", "c3.probe-up"      # coordinator keys (phase E): hostb says the config is applied, cli1 says the stream runs
 
 
 def scenario(suite_file):
@@ -196,6 +205,77 @@ def cmd_peek(a, suite_file):
     return t.done()
 
 
+def irtt_handshake(t, node):
+    """hostb: tell c3-probe (cli1) the config is applied, then wait up to 150 s for its irtt stream to run before the reboot; the reboot goes on whatever the answer."""
+    if not IF.binary():
+        t.skip("C3.irtt.handshake", f"{node}: no irtt binary")
+        return
+    try:
+        sy = L.Sync("E", node, [node], t)
+        sy.put(KEY_APPLIED, f"{time.time():.0f}")
+        up = sy.get(KEY_PROBE, timeout=150)
+    except Exception as ex:                                              # noqa: BLE001
+        up = f"{type(ex).__name__}: {ex}"
+    t.rec("C3.irtt.handshake", "PASS" if up == "up" else "SKIP", f"the irtt stream on cli1 before the reboot: {up!r} (anything but 'up': no stream, the reboot is not held for it)")
+
+
+def cmd_probe(a, suite_file):
+    """cli1, beside c3-reboot: wait for hostb's config, take a lease behind it, run a voice irtt stream to cliw (the coordinator's irtt server) across hostb's reboot and
+    judge it when it ends. The stream is the finding of the reboot as a client sees it: `E.irtt.reboot.voice.cli1-cliw`, max_outage_ms only. c3-client runs after this job."""
+    t = L.Tests("E", a.node)
+    sc = scenario(suite_file)
+    if sc != "normal":
+        t.skip("C3.irtt", f"scenario {sc}: no firewall to probe through")
+        return t.done()
+    ctx = SimpleNamespace(node=a.node, t=t, phase="E")
+    sy = L.Sync("E", a.node, [a.node], t)
+    c = L.Client(a.node, t)
+    state, procs = "skip", []
+    try:
+        if not IB.have_irtt(ctx, "irtt.reboot.voice"):
+            return t.done()
+        state = "fail"
+        if sy.get(KEY_APPLIED, timeout=420) is None:
+            t.rec("irtt.reboot.start", "ERROR", "hostb never said its config was applied")
+            return t.done()
+        ok, out = c.setup_ns()
+        t.rec("irtt.reboot.ns", "PASS" if ok else "FAIL", out)
+        if not ok:
+            return t.done()
+        lease, secs = L.lease_retry("ens19", L.nic_mac("ens19", ns=L.NETNS) or rigcfg.RESERVED_MAC, hostname="c3", ns=L.NETNS, total=120)
+        c.lease = lease
+        c.configure(lease)
+        ip = {"cli1": lease.ip, "cliw": WEB}
+        procs = IB.start_probes(ctx, IRTT_CLIENTS, ip, IRTT_DIR, "voice", IRTT_SECONDS, ns=L.NETNS)
+        time.sleep(3)
+        state = "up"
+        sy.put(KEY_PROBE, state)
+        t.rec("irtt.reboot.start", "PASS", f"voice stream {lease.ip} -> {WEB} through hostb for {IRTT_SECONDS} s (lease after {secs:.0f} s)")
+        for p in procs:
+            try:
+                p.wait(timeout=IRTT_SECONDS + 60)
+            except Exception:                                            # noqa: BLE001
+                p.kill()
+        IB.verify(ctx, "irtt.reboot.voice", IRTT_CLIENTS, ip, IRTT_DIR, "voice", {"max_outage_ms": IRTT_MAX_OUTAGE_MS}, 30, tag="E.irtt.reboot.voice")
+    except (dhcpc.DhcpError, OSError) as ex:
+        t.rec("irtt.reboot.start", "FAIL", f"{type(ex).__name__}: {ex}")
+    finally:
+        if state != "up":
+            try:
+                sy.put(KEY_PROBE, state)                                 # hostb stops waiting for a stream that will not come
+            except Exception:                                            # noqa: BLE001
+                pass
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+        if os.path.exists("/run/netns/" + L.NETNS):
+            L.sh("ip addr flush dev ens19", ns=L.NETNS)
+            c.teardown_ns()
+            t.run("C3.irtt.restored", c.restored)
+        L.sh(f"rm -rf {IRTT_DIR}", timeout=30)
+    return t.done()
+
+
 def cmd_reboot(a, suite_file):
     """Part 1 on hostb: configure, record, arm, (break), reboot."""
     t = L.Tests("E", a.node)
@@ -228,6 +308,8 @@ def cmd_reboot(a, suite_file):
                  f"second apply rc={rc} changed={m.group(1) if m else '?'}"):
         d.rollback()
         return t.done()
+    if sc == "normal":
+        irtt_handshake(t, a.node)
     time.sleep(10)
     st = snapshot()
     st["scenario"] = sc

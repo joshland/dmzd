@@ -27,6 +27,8 @@ import time
 
 import dhcpc
 import hesecrets as HS
+import irttblocks as IB
+import irttflow as IF
 import rigcfg
 import suitelib as L
 from suite_a import LongFlow, jfield, INFO as A_INFO
@@ -39,6 +41,11 @@ VIP = L.VIP_WAN
 NS = L.NETNS
 WEB = L.COORD_HOST
 SPARE = L.SPARES[2]
+IRTT_DIR = "/var/tmp/b-irtt"
+IRTT_CLIENTS = ["cli1", "cliw"]
+IRTT_IP = {"cli1": RES, "cliw": WEB}      # cli1's reserved lease (H3 asserts it), cliw's address on the WAN network (L.COORD_HOST); the server is the coordinator's (suite.py coord-start)
+IRTT_SECONDS = 56                         # the 52 s timeline plus the start-up of the probe
+IRTT_MAX_OUTAGE_MS = 45000                # failover/takeback: the same silence limit as phase F manual
 SECRET = "righa-17"        # VRRP PASS is limited to 8 characters (the role now says so)
 
 
@@ -164,9 +171,12 @@ def c_obs(ctx):
               f"info: cliw sees LAN clients as {jfield(j, 'client')} (VIP {VIP}, hosta {L.ip_of('hosta')})")
 
 
-def timeline(ctx, start_fn, end_fn, label, vip_probe, egress_probe):
-    """50 s: baseline, take hosta down, hostb carries the traffic, bring hosta back (preempt)."""
+def timeline(ctx, start_fn, end_fn, label, vip_probe, egress_probe, irtt_event=None):
+    """50 s: baseline, take hosta down, hostb carries the traffic, bring hosta back (preempt). With `irtt_event` cli1 runs a voice stream to cliw across the
+    whole round (irtt, IB) and judges it at the end: ids `B.irtt.<event>.voice.cli1-cliw`, the longest outage in ms is the finding (max_outage_ms only)."""
     t = ctx.t
+    if ctx.node == "cli1" and irtt_event and IB.have_irtt(ctx, f"irtt.{irtt_event}.voice"):
+        IB.start_probes(ctx, IRTT_CLIENTS, IRTT_IP, IRTT_DIR + "/" + irtt_event, "voice", IRTT_SECONDS, ns=NS)
     probers = []
     if ctx.node == "cliw":
         probers.append(("vip-web", L.Prober(lambda: (L.http_json(VIP, 8080, timeout=1) or {}).get("service") or None, 0.2)))
@@ -208,6 +218,9 @@ def timeline(ctx, start_fn, end_fn, label, vip_probe, egress_probe):
             ctx.data[f"{label}.sources"] = seen
             if egress_probe:
                 egress_probe(ctx, seen)
+    if ctx.node == "cli1" and irtt_event and IF.binary():
+        IB.verify(ctx, f"irtt.{irtt_event}.voice", IRTT_CLIENTS, IRTT_IP, IRTT_DIR + "/" + irtt_event, "voice", {"max_outage_ms": IRTT_MAX_OUTAGE_MS}, 60,
+                  tag=f"B.irtt.{irtt_event}.voice")
 
 
 def soft_start(ctx):
@@ -228,7 +241,7 @@ def hard_end(ctx):
 
 def r1(ctx):
     timeline(ctx, soft_start, soft_end, "R1", None,
-             lambda c, seen: c.t.rec("R1.egress-sources", "PASS", f"info: unpinned, cliw saw the LAN client as {seen}"))
+             lambda c, seen: c.t.rec("R1.egress-sources", "PASS", f"info: unpinned, cliw saw the LAN client as {seen}"), irtt_event="failover")
 
 
 def r2(ctx):
@@ -236,7 +249,7 @@ def r2(ctx):
         c.t.rec("R2.egress-pinned", "PASS" if seen == [VIP] else "FAIL",
                 f"pinned to the VIP: cliw saw only {seen} through the hard failover (want [{VIP}])")
 
-    timeline(ctx, hard_start, hard_end, "R2", None, chk)
+    timeline(ctx, hard_start, hard_end, "R2", None, chk, irtt_event="hard")
 
 
 def d_pin(ctx):
