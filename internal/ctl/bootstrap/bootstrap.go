@@ -165,6 +165,7 @@ func (b *boot) main() int {
 		switch r.state {
 		case stRefused:
 			c.Println("\nnothing was changed.")
+			b.summary() // a token issued earlier is still the way the secondary joins (report-114)
 			return 1
 		case stWould:
 			changes++
@@ -628,8 +629,19 @@ func (b *boot) summary() {
 	if b.m == nil {
 		return
 	}
-	if p, ok := b.loadPairing(); ok && b.role == "primary" && p.valid(c.Now()) {
-		c.Printf("\nPairing token (valid until %s):\n\n  %s\n\nOn the secondary, with its own node.yml in place:\n\n  dmzctl bootstrap --join %s\n", stamp(time.Unix(p.Expiry, 0)), p.Token, p.Token)
+	if b.role == "primary" {
+		p, ok := b.loadPairing()
+		switch {
+		case ok && p.valid(c.Now()):
+			c.Printf("\nPairing token (valid until %s):\n\n  %s\n\nOn the secondary, with its own node.yml in place:\n\n  dmzctl bootstrap --join %s\n", stamp(time.Unix(p.Expiry, 0)), p.Token, p.Token)
+		case ok && p.Used != 0:
+			// report-114 (field, 2026-12-08): a used token is never shown again, and a join that stopped halfway leaves it used; say so and how to get another.
+			c.Printf("\nNo pairing token to show: the last one was used at %s. A node that has not joined needs a new one: dmzctl bootstrap --new-token\n", stamp(time.Unix(p.Used, 0)))
+		case ok:
+			c.Printf("\nNo pairing token to show: the last one expired at %s. For a new one: dmzctl bootstrap --new-token\n", stamp(time.Unix(p.Expiry, 0)))
+		default:
+			c.Println("\nNo pairing token has been issued yet. The secondary needs one: dmzctl bootstrap --new-token")
+		}
 	}
 	if _, pending := host.Managed(c); pending {
 		c.Println("\nThe takeover waits for you. Check that you can still reach this box, then: dmzctl host confirm")

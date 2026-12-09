@@ -198,3 +198,72 @@ func TestBootstrap_Report114_TokenIsPrintedWhenLinkpairRefuses(t *testing.T) {
 		t.Errorf("the refused run does not print the token or the join command:\n%s", out)
 	}
 }
+
+// report-114 (field, 2026-12-08): the primary shows a valid token or says why there is none and the command that makes one; a refusal in the plan
+// phase shows a token that was issued earlier.
+func TestBootstrap_Report114_NoTokenSaysWhyAndHow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(p *Pairing)
+		want   string
+	}{
+		{"used", func(p *Pairing) { p.Used = 1700000000 }, "the last one was used at"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, g := linkLocalPrimary(t)
+			n.put("var/lib/dmz/takeover-status.json", `{"state":"confirmed"}`, 0o644)
+			n.run.managed = true
+			c := n.ctx("")
+			c.Runner = noLink{g}
+			runWith(c, "--yes") // issues the token
+			path := n.root + "/var/lib/dmz/bootstrap/pairing.json"
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var p Pairing
+			if err := json.Unmarshal(raw, &p); err != nil {
+				t.Fatal(err)
+			}
+			tc.mutate(&p)
+			raw, _ = json.Marshal(p)
+			if err := os.WriteFile(path, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			n.out.Reset()
+			c = n.ctx("")
+			c.Runner = noLink{g}
+			runWith(c, "--yes")
+			out := n.out.String()
+			if !strings.Contains(out, tc.want) || !strings.Contains(out, "dmzctl bootstrap --new-token") {
+				t.Errorf("want %q and the --new-token command:\n%s", tc.want, out)
+			}
+		})
+	}
+}
+
+func TestBootstrap_Report114_PlanRefusalStillShowsTheIssuedToken(t *testing.T) {
+	n, g := linkLocalPrimary(t)
+	n.put("var/lib/dmz/takeover-status.json", `{"state":"confirmed"}`, 0o644)
+	n.run.managed = true
+	c := n.ctx("")
+	c.Runner = noLink{g}
+	runWith(c, "--yes") // issues the token
+	raw, _ := os.ReadFile(n.root + "/var/lib/dmz/bootstrap/pairing.json")
+	var p Pairing
+	if err := json.Unmarshal(raw, &p); err != nil || p.Token == "" {
+		t.Fatalf("no token: %v", err)
+	}
+	if err := os.Remove(n.root + "/etc/ssh/ssh_host_ed25519_key.pub"); err != nil { // the pairing step refuses in the plan
+		t.Fatal(err)
+	}
+	n.out.Reset()
+	c = n.ctx("")
+	c.Runner = noLink{g}
+	if rc := runWith(c, "--new-token"); rc == 0 {
+		t.Fatalf("the plan must refuse\n%s", n.out.String())
+	}
+	if out := n.out.String(); !strings.Contains(out, "nothing was changed") || !strings.Contains(out, "dmzctl bootstrap --join "+p.Token) {
+		t.Errorf("a plan-phase refusal hides the token:\n%s", out)
+	}
+}
