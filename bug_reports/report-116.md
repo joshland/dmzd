@@ -1,6 +1,6 @@
 # report-116: `bootstrap --join` logs in to the primary as root with a key only, and a field unit allows neither
 
-- **Status:** fixed in 2.1.65 (rig proof pending).
+- **Status:** fixed in 2.1.65; proved in the field 2026-12-09 (the join with `--ssh-user`, password and sudo prompts, on the report-115 pair).
 - **Found:** 2026-12-08, the vip-ha pair of report-115, dmzd 2.1.64, node B (the secondary). Addresses and names left out (the repository is public).
 - **Area:** `internal/ctl/bootstrap/join.go` (`pull`), `internal/ctl/hassh` (the admin's ssh session of `ha add` and `ha peer setup`)
 - **Requirements:** R-CLI-103 (bootstrap, the join), Q-CLI-13 (the pairing over SSH with the pinned host key)
@@ -33,8 +33,8 @@ under sudo with the nonce on stdin after the password. `--ssh-user` no longer de
 `--ssh-user`. Tests: `TestBootstrap_Report116_JoinLogsInAsTheAdmin`, `TestBootstrap_QCLI13_SshIsPinnedAndNeverAsks`,
 `TestOpenPinned_Report116_PinsTheKeyAndNeverTrustsOnFirstUse`. R-CLI-103 and docs/install/BOOTSTRAP.md say so.
 
-Not proved on a box yet: the real ssh password and sudo password prompts (the unit tests fake the session; `ha add`'s V15 on the bed runs the same
-`hassh` code with a key and `sudo -n`).
+Proved in the field on 2026-12-09: the join with `--ssh-user` and the real password prompts finished the pair (report-115, *Field resolution*). The join
+was run twice there; why the first attempt failed is not recorded.
 
 ## Related decisions
 

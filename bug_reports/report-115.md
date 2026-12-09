@@ -107,6 +107,22 @@ Done (all on master by 2.1.62):
 
 The way through for node B is now: `dmzctl apply -e dmz_rename_links=true` (HA held; the HA NIC is renamed and addressed), `dmzctl bootstrap` on node A for the token, `dmzctl bootstrap --join TOKEN` on node B (`--primary ADDR` if the HA link is still not up), `dmzctl apply` (HA starts), `dmzctl ha pair`.
 
+**Field resolution (2026-12-09, 2.1.65).** The pair was finished. The owner's command history, in order (owner: "it did ultimately work. It resolved,
+allowd me to establish the setup, and finally sync'd, then it required a peer setup. After the bootstrap, both nodes needed an apply to setup the tunnel,
+and the peer setup estalibhsed the tunnel"):
+
+- Node A: `bootstrap --new-token`, `ha seal off`, `bootstrap`, `doctor`, `ha peer setup USER@B` (too early), `apply --check`, `apply`, `host confirm`,
+  `confirm`, `doctor`, `ha peer`, `ha peer status`, `ha peer`, `ha peer setup USER@B` (this one built the tunnel), `doctor`, `confirm`.
+- Node B: `bootstrap --join TOKEN --ssh-user USER` (twice), `doctor`, `apply`, `confirm`, `doctor`, `confirm`, `doctor`.
+
+The working order is: token on A, join on B, **apply on both**, then `ha peer setup` from A. What it still cost:
+
+- `ha seal off` was needed on A before `bootstrap`; nothing in the token or join path names it in advance.
+- `ha peer setup` was run before the apply on either node and had to be run again; it should refuse up front and name the missing apply (the *order* lesson below).
+- The join was run twice; the cause of the first failure is not recorded.
+- `confirm` and `host confirm` were each run more than once, with `doctor` between: the admin could not tell what was still waiting for a confirm.
+- Neither the join nor the apply that follows it says that `ha peer setup` is the next step.
+
 Not done:
 
 - An `iface add`/`assign` that renames and configures by itself (Q-CLI-22).
