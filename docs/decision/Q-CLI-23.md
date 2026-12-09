@@ -1,0 +1,47 @@
+---
+id: Q-CLI-23
+title: "Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit"
+status: open
+raised: 2026-12-08
+decided:
+decider: owner
+blocks: []
+spec: [cli.md, ha.md]
+related: [Q-CLI-22, Q-CLI-12, Q-CLI-13]
+superseded_by:
+kind:
+---
+
+# Q-CLI-23: Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit
+
+Decision: Not decided.
+
+## Question
+
+Owner, 2026-12-08: "I think that in the field units should be able to (re)start broken/failed takeovers.  We're still blocked by failed takeovers or half-configured sessions, or old standalone configurations."
+
+What may dmzctl do for an admin whose unit stopped halfway, and which leftover state may it clear? Today each command refuses on what it finds (a failed takeover status, an old `gateway.yml` next to `node.yml`, a stale `pairing.json`, a missing secret, a seal, a pair that is not converged) and nothing lists them together or says which one to clear first.
+
+## Context
+
+Field evidence (2026-12-08, two units on 2.1.60). `dmzctl ha pair` on the secondary: `/etc/dmz/dmzd.yml is invalid: ha.vip.lan: required`. `dmzctl ha peer setup joshua@10.77.0.9` on the primary got as far as the secondary's facts and stopped with `dmzd-0 is in FAULT: fix the pair first (dmzctl ha status)` (`internal/ctl/hapeer/link.go`: the setup needs one node MASTER and the other BACKUP, both converged and pinned). That is the last step of the journey, reached before the steps it depends on were done, and the refusal does not say why the node is in FAULT.
+
+`ha peer recover` (R-HA-54, R-HA-55) is the model: read-only, one line per item, a fixed console plan, nothing changed.
+
+## Options
+
+- A: a read-only `dmzctl host diagnose` (or `bootstrap --status`): every leftover with its evidence and the one console step that clears it, in the order to do them. Nothing is changed. Matches Q-CLI-22 ("a clear plan and idempotence").
+- B: A, and `bootstrap --restart` / `host takeover --restart`, which clear a failed takeover's own state (status file, `takeover-before/`, snapshot) and run the step again. Never touches secrets, pins, the seal, or configs; those stay console steps. Needs the host name typed, like `ha seal off`.
+- C: B, and a `--force` that also backs up and replaces old standalone configs on this box, the way `ha add --force` does on the second box (R-CLI-112).
+
+## Recommendation
+
+A now, B after one field round, C only if the units still need it. A is testable without a box; B changes a live firewall's state and needs the KVM bed (CLAUDE.md, local KVM bed first). Also: the refusals of `ha peer setup` should say why (FAULT: which check failed) and which earlier step is missing.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] Collect `host status`, the bootstrap plan, `ls /var/lib/dmz` and `ha seal status` from a blocked unit.
