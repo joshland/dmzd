@@ -115,8 +115,8 @@ func TestList_RCLI108_OneLinePerNic(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	want := []string{
-		"enp1s0       UP       aa:bb:cc:dd:ee:01  wan (wan0)",
-		"enp2s0       UP       aa:bb:cc:dd:ee:02  lan (lan0)",
+		"enp1s0       UP       aa:bb:cc:dd:ee:01  wan (renamed to wan0)",
+		"enp2s0       UP       aa:bb:cc:dd:ee:02  lan (renamed to lan0)",
 		"enp3s0       DOWN     aa:bb:cc:dd:ee:03  free",
 		"enp4s0       DOWN     aa:bb:cc:dd:ee:04  free",
 	}
@@ -172,7 +172,7 @@ func TestAssign_RCLI109_ByName(t *testing.T) {
 		t.Errorf("repeat: %d %s", rc, out)
 	}
 	_, out, _ = runIt(t, root, "iface", "list")
-	if !strings.Contains(out, "enp3s0") || !strings.Contains(out, "lan (lan0)") || !strings.Contains(out, "enp2s0       UP       aa:bb:cc:dd:ee:02  free") {
+	if !strings.Contains(out, "enp3s0") || !strings.Contains(out, "lan (renamed to lan0)") || !strings.Contains(out, "enp2s0       UP       aa:bb:cc:dd:ee:02  free") {
 		t.Errorf("list after:\n%s", out)
 	}
 }

@@ -8,12 +8,12 @@ under the rollback window. `--dry-run` shows the diff and writes nothing; `--no-
 ## Look: `iface list`
 
     sudo dmzctl iface list
-    enp1s0       UP       aa:bb:cc:dd:ee:01  wan (wan0)
-    enp2s0       UP       aa:bb:cc:dd:ee:02  lan (lan0)
+    enp1s0       UP       aa:bb:cc:dd:ee:01  wan (renamed to wan0)
+    enp2s0       UP       aa:bb:cc:dd:ee:02  lan (renamed to lan0)
     enp3s0       DOWN     aa:bb:cc:dd:ee:03  free
     lan1         MISSING  aa:bb:cc:dd:ee:09  guest: no NIC of this box has this MAC (dmzctl iface assign guest <NIC>)
 
-One line per NIC: name, state, MAC, the role or `free`. `wan (wan0)` means the role is called `wan0` once the NIC is renamed. A `MISSING` line is a role whose
+One line per NIC: name, state, MAC, the role or `free`. `wan (renamed to wan0)` means node.yml names the NIC `wan0`: the apply wants that name and stops until the NIC is renamed (or the config name is changed to the kernel name). A `MISSING` line is a role whose
 card is gone or whose MAC changed (a replaced card, a cloned VM): the line names the command that fixes it.
 
 ## Move a role: `iface assign`

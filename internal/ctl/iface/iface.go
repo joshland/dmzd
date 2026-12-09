@@ -168,7 +168,7 @@ func runList(c *cli.Ctx, a *cli.Args) int {
 		if r, ok := byMAC[n.mac]; ok {
 			desc = r.label
 			if r.name != "" && r.name != n.name {
-				desc += " (" + r.name + ")"
+				desc += " (renamed to " + r.name + ")"
 			}
 		}
 		rows = append(rows, []string{n.name, n.state, n.mac, desc})
