@@ -108,7 +108,7 @@ func (s *Service) checkProtected(scope string, doc []byte) error {
 	if allows(scope, "admin") {
 		return nil
 	}
-	old, _ := config.ReadFile(s.ConfigPath)
+	old, _ := config.ReadFile(s.configPath())
 	keys, err := ProtectedChanges(old, doc)
 	if err != nil {
 		return nil // prepare has parsed the document already; a failure here is not this check's to report

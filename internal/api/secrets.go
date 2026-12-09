@@ -42,7 +42,7 @@ func (s *Service) realSecretPath(logical string) string {
 
 // secretDoc is the configuration on disk as the secret walk wants it; an absent or unparsable file is an empty document (the Table defaults still resolve).
 func (s *Service) secretDoc() any {
-	if b, err := config.ReadFile(s.ConfigPath); err == nil {
+	if b, err := config.ReadFile(s.configPath()); err == nil {
 		if v, err := config.Parse(b); err == nil && v != nil {
 			return v
 		}

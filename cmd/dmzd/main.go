@@ -156,7 +156,8 @@ func cmdServe(args []string, stderr *os.File) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *cfgPath == "" {
+	followLayout := *cfgPath == "" // R-CFG-59: without --config the daemon follows the layout on disk, which an apply may split while it runs
+	if followLayout {
 		*cfgPath = config.Path(os.Getenv)
 	}
 	var lnIP net.IP
@@ -205,6 +206,9 @@ func cmdServe(args []string, stderr *os.File) int {
 		return 1
 	}
 	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, TokensPath: *tokenFile, Root: os.Getenv("DMZ_ROOT"), Version: version.Version, PairProtocol: pairProtocolFromEnv(os.Getenv, stderr)}
+	if followLayout {
+		svc.ResolveConfig = func() string { return config.Path(os.Getenv) }
+	}
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)

@@ -113,7 +113,7 @@ func (s *Service) Observe(run apply.Runner, root, node string) {
 }
 
 func (s *Service) currentModel() (*model.Model, error) {
-	b, err := config.ReadFile(s.ConfigPath)
+	b, err := config.ReadFile(s.configPath())
 	if err != nil {
 		return nil, err
 	}

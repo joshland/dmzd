@@ -45,7 +45,7 @@ func (s *Service) tokens() *Tokens {
 
 // TokensOut is what this node serves to its peer: its common-scope tokens. Only an HA node serves them.
 func (s *Service) TokensOut() (*TokensAnswer, error) {
-	m, err := loadModel(s.ConfigPath)
+	m, err := loadModel(s.configPath())
 	if err != nil {
 		return nil, err
 	}

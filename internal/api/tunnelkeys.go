@@ -80,7 +80,7 @@ var wgKey = regexp.MustCompile(`^[A-Za-z0-9+/]{43}=$`)
 
 // TunnelKeysOut is what this node serves to its peer: the key pairs of its site-to-site and road-warrior tunnels. Only an HA node serves them.
 func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
-	m, err := loadModel(s.ConfigPath)
+	m, err := loadModel(s.configPath())
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	if err := checkSyncOn(s.Root); err != nil {
 		return nil, err
 	}
-	m, err := loadModel(s.ConfigPath)
+	m, err := loadModel(s.configPath())
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func writeKeyPair(dir, priv, pub string) error {
 // NotifyPeerKeys asks the peer to pull now (POST /v1/keys/sync there). The primary calls it after a configuration change is confirmed, so the backup learns new keys without a
 // timer. Best effort: the peer also pulls when it starts and on request, and AL-HA-11 reports keys that differ.
 func (s *Service) NotifyPeerKeys(ctx context.Context) {
-	m, err := loadModel(s.ConfigPath)
+	m, err := loadModel(s.configPath())
 	if err != nil || m.Ha == nil || !m.Ha.IsPrimary() {
 		return
 	}
@@ -257,7 +257,7 @@ const (
 
 // isBackup reports an HA node that is not the primary: the only node that pulls tunnel keys.
 func (s *Service) isBackup() bool {
-	m, err := loadModel(s.ConfigPath)
+	m, err := loadModel(s.configPath())
 	return err == nil && m.Ha != nil && !m.Ha.IsPrimary()
 }
 

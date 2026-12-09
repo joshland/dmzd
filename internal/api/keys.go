@@ -165,7 +165,7 @@ func (s *Service) keyRule() alerts.Rule {
 		out := alerts.WGKeyConds(kts)
 		out = append(out, alerts.SysctlConds(sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts))...)
 		if m.Ha != nil && m.Admin != nil && m.Admin.PeerAPI != nil {
-			local, lerr := PublicKeyDigests(s.Root, s.ConfigPath)
+			local, lerr := PublicKeyDigests(s.Root, s.configPath())
 			if lerr == nil {
 				peer, perr := s.peerDigests()
 				out = append(out, alerts.HAKeyConds(names, local, peer, perr)...)

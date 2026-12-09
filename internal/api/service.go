@@ -34,8 +34,11 @@ import (
 type Service struct {
 	Mgr        *apply.Manager
 	ConfigPath string
-	Root       string // DMZ_ROOT, read by the entry point (A-7)
-	Version    string
+	// ResolveConfig, when set, names the document at each use instead of ConfigPath: a daemon started without --config follows the layout on disk, so
+	// the split of R-CFG-61 made by a CLI apply while it runs (gateway.yml to node.yml and dmzd.yml) is seen at once (R-CFG-59).
+	ResolveConfig func() string
+	Root          string // DMZ_ROOT, read by the entry point (A-7)
+	Version       string
 
 	// PeerOverride replaces the peer client built from admin.peer (tests).
 	PeerOverride *PeerClient
@@ -94,9 +97,9 @@ func (e *InvalidError) Error() string {
 // digest of the normalised document (Q-APPLY-5).
 func (s *Service) prepare(doc []byte) (apply.Input, string, []byte, error) {
 	if len(doc) == 0 {
-		b, err := config.ReadFile(s.ConfigPath)
+		b, err := config.ReadFile(s.configPath())
 		if err != nil {
-			return apply.Input{}, "", nil, fmt.Errorf("no document given and %s cannot be read: %w", s.ConfigPath, err)
+			return apply.Input{}, "", nil, fmt.Errorf("no document given and %s cannot be read: %w", s.configPath(), err)
 		}
 		doc = b
 	}
@@ -196,7 +199,7 @@ func (s *Service) Confirm(ctx context.Context, id string) error {
 	s.mu.Unlock()
 	if doc != nil {
 		// R-CFG-58: with the split layout the document is cut; an apply never writes node.yml, unless root on the box asked (R-CFG-60, Q-CFG-14).
-		if err := config.WriteFile(s.ConfigPath, doc, 0o640, config.WriteOpts{NodeWritable: node}); err != nil {
+		if err := config.WriteFile(s.configPath(), doc, 0o640, config.WriteOpts{NodeWritable: node}); err != nil {
 			return fmt.Errorf("confirmed, but the document could not be saved: %w", err)
 		}
 	}
@@ -213,7 +216,7 @@ func (s *Service) LiveDocument() ([]byte, error) {
 	if doc != nil && s.Mgr != nil && s.Mgr.Status() != nil {
 		return append([]byte(nil), doc...), nil
 	}
-	return config.ReadFile(s.ConfigPath)
+	return config.ReadFile(s.configPath())
 }
 
 // Rollback restores the state before the pending apply.
@@ -226,3 +229,11 @@ func (s *Service) Rollback(ctx context.Context, reason string) error {
 
 // canonical is a stable text of a loaded document: keys sorted, scalars typed.
 func canonical(v any) string { return config.Canonical(v) }
+
+// configPath is the document the daemon reads and writes now (R-CFG-59).
+func (s *Service) configPath() string {
+	if s.ResolveConfig != nil {
+		return s.ResolveConfig()
+	}
+	return s.ConfigPath
+}

@@ -102,3 +102,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-114](report-114.md) | `dmzctl bootstrap` on the primary issues a pairing token but does not print it when a later step refuses (it is only in `pairing.json`) | fixed in 2.1.59 |
 | [report-115](report-115.md) | A second node cannot be brought up from a half-configured state: missing HA secrets, the unrenamed HA NIC and the pairing token form a circle (case study) | open; messages and token fixed in 2.1.62, the secrets circle in 2.1.64 (HA held); pair finished in the field 2026-12-09 |
 | [report-116](report-116.md) | `bootstrap --join` logs in to the primary as root with a key only; field units allow neither | fixed in 2.1.65, field-proved 2026-12-09 (key login and sudo password) |
+| [report-117](report-117.md) | The daemon keeps reading gateway.yml after the first apply splits it into node.yml and dmzd.yml | fixed in 2.1.68 (rig proof pending) |

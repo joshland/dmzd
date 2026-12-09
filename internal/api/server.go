@@ -117,7 +117,7 @@ func build(s *Service) (http.Handler, []string) {
 		reply(w, 200, map[string]string{"version": s.Version})
 	})
 	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) {
-		b, err := config.ReadFile(s.ConfigPath)
+		b, err := config.ReadFile(s.configPath())
 		if err != nil {
 			reply(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
@@ -266,7 +266,7 @@ func build(s *Service) (http.Handler, []string) {
 			reply(w, http.StatusNotImplemented, map[string]any{"error": "doctor is not linked into this build"})
 			return
 		}
-		reply(w, 200, DoctorReport(s.Root, s.ConfigPath))
+		reply(w, 200, DoctorReport(s.Root, s.configPath()))
 	})
 	// `dmzctl test` over the API (read scope, R-CLI-47): the checks only read state and send nothing to a third party (R-CLI-44); ?check=<id> (repeatable) selects some
 	mux.HandleFunc("GET /v1/test", func(w http.ResponseWriter, r *http.Request) {
@@ -274,7 +274,7 @@ func build(s *Service) (http.Handler, []string) {
 			reply(w, http.StatusNotImplemented, map[string]any{"error": "the self-test is not linked into this build"})
 			return
 		}
-		out, err := SelfTestReport(s.Root, s.ConfigPath, r.URL.Query()["check"])
+		out, err := SelfTestReport(s.Root, s.configPath(), r.URL.Query()["check"])
 		if err != nil {
 			reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
@@ -283,7 +283,7 @@ func build(s *Service) (http.Handler, []string) {
 	})
 	// the pair facts (salted machine-id hash, HA interface name) for the peer's doctor (R-SW-40, Q-HA-9)
 	mux.HandleFunc("GET /v1/ha/pair-facts", func(w http.ResponseWriter, r *http.Request) {
-		f, err := LocalPairFacts(s.Root, s.ConfigPath)
+		f, err := LocalPairFacts(s.Root, s.configPath())
 		if err != nil {
 			fail(w, err)
 			return
@@ -302,7 +302,7 @@ func build(s *Service) (http.Handler, []string) {
 	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
-		d, err := PublicKeyDigests(s.Root, s.ConfigPath)
+		d, err := PublicKeyDigests(s.Root, s.configPath())
 		if err != nil {
 			fail(w, err)
 			return
