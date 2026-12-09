@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-23
 title: "Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit"
-status: open
+status: decided
 raised: 2026-12-08
-decided:
+decided: 2026-12-09
 decider: owner
 blocks: []
 spec: [cli.md, ha.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CLI-23: Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit
 
-Decision: Not decided.
+Decision: Option B: a read-only diagnosis of every leftover, and a restart that clears only the takeover's own state; secrets, pins, seal and configs stay manual.
 
 ## Question
 
@@ -44,11 +44,19 @@ A now, B after one field round, C only if the units still need it. A is testable
 
 ## Decision
 
-Not decided as a whole (options A to C stay open). Decided in part, 2026-12-08, the secrets circle of report-115. Owner: "The bootstrpa cycle has too mane dead ends.  We need to fix the cycle." and "Single failures create an inescapable cascade which ends up requiring intense manual labor that i want to avoid."
+Owner (2026-12-09), verbatim: "I think that option B is correct."
 
-Made: a missing HA secret or sync key holds the HA component and the rest of the apply runs (R-APPLY-10), so the HA NIC is renamed and addressed without the secrets the join brings; every join hint names `--primary ADDR` for a node whose HA link is not up.
+Before that, decided in part on 2026-12-08 (the secrets circle of report-115). Owner: "The bootstrpa cycle has too mane dead ends.  We need to fix the cycle." and "Single failures create an inescapable cascade which ends up requiring intense manual labor that i want to avoid." Made then: a missing HA secret or sync key holds the HA component and the rest of the apply runs (R-APPLY-10).
+
+What it means:
+
+- **A, the diagnosis.** A read-only command lists every leftover: the takeover state and its timer, a pending or corrupt apply, the token, `joined.json`, a pin that differs from the key the peer advertises, the seal, and old single-file or `.bak` configs. For each it gives the evidence and the one console step that clears it, in the order to run them, and it changes nothing. If Q-CLI-24 is decided, this is its `dmzctl state` view; otherwise it is a command of its own.
+- **B, the restart.** `host takeover --restart` (also reachable as `bootstrap --restart`) clears only the takeover's own state and runs the takeover again with a fresh dead-man timer: `takeover-status.json`, `takeover-before/`, `takeover-snapshot.json`, the suppressed-unit manifests, and a leftover `inet dmz-adopt` table. The admin types the host name to confirm, as for `ha seal off`. It never touches secrets, pins, the seal or configuration files: those stay console steps that the diagnosis names. The first case is a node that rebooted inside its takeover window (the dead-man timer is transient and is gone; design note `docs/dev/design/layered-state.md`, defect 2).
+- **C is not chosen.** Old standalone configs on this box are reported by the diagnosis and moved by hand; `ha add --force` keeps covering the second box (R-CLI-112).
 
 ## Actions
 
 - [x] A missing pair secret holds HA instead of stopping the apply (R-APPLY-10, `TestSecret_RAPPLY10_MissingHoldsHAOnly`, 2.1.64).
-- [ ] Collect `host status`, the bootstrap plan, `ls /var/lib/dmz` and `ha seal status` from a blocked unit.
+- [x] Field evidence: report-115, report-116 and the diag archives of 2026-12-09.
+- [ ] Spec: the diagnosis (with Q-CLI-24's state model if decided) and `host takeover --restart`, as `planned` requirements in cli.md.
+- [ ] Build B with a KVM bed scenario: a node rebooted inside its takeover window is restarted and confirmed.
