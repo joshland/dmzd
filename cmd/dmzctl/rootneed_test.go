@@ -86,6 +86,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha ca status":            cli.RootYes,
 	"ha convert":              cli.RootConfig,
 	"iface list":              cli.RootConfig,
+	"iface rename":            cli.RootYes,
 	"iface assign":            cli.RootYes,
 	"iface add":               cli.RootYes,
 	"iface rm":                cli.RootYes,

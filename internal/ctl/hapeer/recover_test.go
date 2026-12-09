@@ -101,7 +101,7 @@ func TestRecover_RHA54_DiagnosisItemsAndExit(t *testing.T) {
 			b.run.On(`^ip -br link show dev ha0`, apply.Result{Code: 1})
 			m, _, _ := b.local().model()
 			b.put(t, "sys/class/net/ens20/address", m.Ha.Link.Mac+"\n", 0o644)
-		}, 1, []string{"MISSING  ha link ha0", "is here as ens20, not renamed to ha0 yet", "dmzctl apply -e dmz_rename_links=true"}},
+		}, 1, []string{"MISSING  ha link ha0", "is here as ens20, not renamed to ha0 yet", "dmzctl iface rename ha", "dmzctl apply -e dmz_rename_links=true"}},
 		{"no pin", func(t *testing.T, b *box) {
 			b.healthy(t, recSecret)
 			os.Remove(filepath.Join(b.root, paths.HAPeerPin))

@@ -309,6 +309,7 @@ R-CLI-109	CLI	built	dmzctl iface assign ROLE NIC. Root need: yes. It shall move 
 R-CLI-110	CLI	built	dmzctl iface add ZONE NIC --address CIDR. Root need: yes. It shall ...	Q-CLI-22	1,TestAdd_RCLI110_NewZone	unit	2,internal/ctl/change/zone.go,internal/ctl/iface/iface.go
 R-CLI-111	CLI	built	dmzctl iface rm ZONE. Root need: yes. It shall release the NIC ...	Q-CLI-22	2,TestRm_RCLI111_ReleaseAndRefusals,TestRm_RCLI111_HaRole	unit	1,internal/ctl/iface/iface.go
 R-CLI-112	CLI	built	ha add --force backs up before it replaces. With --force, after the ...	Q-CLI-22	3,TestForce_RCLI112_BackupBeforeReplace,TestForce_RCLI112_BackupNamesFollowBootstrap,TestPlan_RCLI76_SaysWhetherForceIsNeeded	unit	3,internal/ctl/haadd/add.go,internal/ctl/haadd/facts.go,internal/ctl/haadd/plan.go
+R-CLI-113	CLI	built	dmzctl iface rename [ROLE] [--dry-run] [--yes]. Root need: yes. For each role ...	Q-CLI-22	6,TestRename_RCLI113_PlanAndOrder,TestRename_RCLI113_DryRunChangesNothing,TestRename_RCLI113_Refusals	unit	1,internal/ctl/iface/rename.go
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none	1,internal/render/kea.go
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit	1,internal/render/kea.go
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit	1,internal/render/kea.go

@@ -405,8 +405,9 @@ func planSteps(c *cli.Ctx, l, p *RecReport, diff, only []string, conflict bool) 
 	switch {
 	case l.item("link") != nil && l.item("link").Unrenamed != "":
 		// R-HA-54: the role is `ha` (not the name ha0), and its MAC is right: the step is the rename, which needs the secrets of step 1 first.
-		c.Println("     The configuration already matches this NIC; it only has to be renamed. After step 1, from the console:")
-		c.Println("     dmzctl apply -e dmz_rename_links=true   (each link drops briefly; the rollback window protects the box)")
+		c.Println("     The configuration already matches this NIC; it only has to be renamed. From the console, no secrets needed:")
+		c.Println("     dmzctl iface rename ha   (runtime rename; the link drops briefly)")
+		c.Println("     Alternative, after step 1: dmzctl apply -e dmz_rename_links=true   (each link drops briefly; the rollback window protects the box)")
 	case l.wrong("link"):
 		c.Println("     dmzctl iface list                (the NICs this node has; find the one on the HA cable)")
 		c.Println("     dmzctl iface assign ha NIC       (the role is ha; it shows the node.yml change first)")

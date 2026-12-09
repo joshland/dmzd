@@ -28,17 +28,22 @@ var virtual = regexp.MustCompile(`^(lo|docker\d*|veth.*|br-.*|virbr.*|vnet.*|wg.
 // Spec is the `iface` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "iface", Root: cli.RootYes, Help: "the box's NICs and which role each holds (list, assign, add, rm)",
+		Name: "iface", Root: cli.RootYes, Help: "the box's NICs and which role each holds (list, rename, assign, add, rm)",
 		Desc: "dmzctl iface: NICs by name. node.yml matches a NIC by its MAC; you never type one.\n\n" +
 			"  dmzctl iface list                       one line per NIC, like `ip -br link`, with its role\n" +
+			"  dmzctl iface rename [ROLE] [--dry-run]  give each NIC its configured name now (`renamed to NAME` in the list); no apply, no HA secrets\n" +
 			"  dmzctl iface assign wan enp3s0          the WAN role now sits on the NIC enp3s0 (its MAC is written to node.yml)\n" +
 			"  dmzctl iface assign ha ens20 --dry-run  show the change and write nothing\n\n" +
 			"  dmzctl iface add guest enp4s0 --address 10.30.0.1/24   a new LAN zone on a free NIC\n" +
 			"  dmzctl iface rm guest                   release the zone's NIC (refused while something still names the zone)\n\n" +
 			"A role is wan, lan (a zone's name when there are several) or ha. A NIC that another role holds is refused. After a change the NIC must be\n" +
-			"renamed to the configured name: from the console run `dmzctl apply -e dmz_rename_links=true` (each link drops briefly).\n",
+			"renamed to the configured name: from the console run `dmzctl iface rename` (each link drops briefly).\n",
 		Subs: []*cli.Spec{
 			{Name: "list", Root: cli.RootConfig, Help: "every NIC with its state, MAC and role", Run: runList},
+			{Name: "rename", Root: cli.RootYes, Help: "give each role's NIC its configured name now (runtime, no apply)",
+				Flags: []*cli.Flag{{Names: []string{"--dry-run"}, Dest: "dry-run", Kind: cli.Bool, Help: "show the plan and change nothing"}, {Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Help: "do not ask for confirmation"}},
+				Args:  []*cli.Arg{{Name: "role", N: cli.Optional, Help: "only this role (wan, lan, a zone's name, ha); default: every role"}},
+				Run:   runRename},
 			{Name: "assign", Root: cli.RootYes, Help: "put a role on a NIC, by interface name",
 				Flags: append([]*cli.Flag{{Names: []string{"--mac"}, Dest: "mac", Kind: cli.String, Metavar: "MAC", Help: "name the NIC by its MAC instead of its interface name"}}, cli.EditFlags()...),
 				Args:  []*cli.Arg{{Name: "role", N: cli.One, Help: "wan, lan, a zone's name, or ha"}, {Name: "nic", N: cli.Optional, Help: "the interface name (omit with --mac)"}},

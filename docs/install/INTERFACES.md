@@ -13,7 +13,7 @@ under the rollback window. `--dry-run` shows the diff and writes nothing; `--no-
     enp3s0       DOWN     aa:bb:cc:dd:ee:03  free
     lan1         MISSING  aa:bb:cc:dd:ee:09  guest: no NIC of this box has this MAC (dmzctl iface assign guest <NIC>)
 
-One line per NIC: name, state, MAC, the role or `free`. `wan (renamed to wan0)` means node.yml names the NIC `wan0`: the apply wants that name and stops until the NIC is renamed (or the config name is changed to the kernel name). A `MISSING` line is a role whose
+One line per NIC: name, state, MAC, the role or `free`. `wan (renamed to wan0)` means node.yml names the NIC `wan0`: run `dmzctl iface rename` to rename it (or the config name is changed to the kernel name). A `MISSING` line is a role whose
 card is gone or whose MAC changed (a replaced card, a cloned VM): the line names the command that fixes it.
 
 ## Move a role: `iface assign`
@@ -41,4 +41,7 @@ place is listed: remove them first), for the only LAN zone, and for `wan` and `h
 
 The configuration now says which NIC is which; the kernel names follow only when the links are renamed. From the console (each link drops briefly):
 
-    sudo dmzctl apply -e dmz_rename_links=true
+    sudo dmzctl iface rename            # every role; or: iface rename ha
+    sudo dmzctl iface rename --dry-run  # the plan only
+
+`iface rename` renames at runtime, prints the plan and the undo line (`ip link set ha0 name ens20`) and asks; it needs no apply and no HA secrets, so it works on a NIC added after the takeover. It refuses a name another NIC has, the NIC that carries your ssh session, and a role whose MAC is on no NIC. The .link files are written by the next apply; the name holds until then. The slower alternative is `sudo dmzctl apply -e dmz_rename_links=true`.
