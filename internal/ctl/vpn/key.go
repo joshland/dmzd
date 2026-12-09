@@ -82,7 +82,7 @@ func runKeyRotate(c *cli.Ctx, a *cli.Args) int {
 			c.Printf("not applied (--no-apply); run `dmzctl apply --tags vpn`, then `systemctl reload-or-restart dmz-vpn@%s` to load the new key; delete %s.prev when the tunnel is up (it holds the old private key)\n", ns, old)
 			return 0
 		}
-		if rc := cli.ApplyConfig(c, c.ConfigPath(a), cli.ApplyOpts{Tags: []string{"vpn"}}); rc != 0 {
+		if rc := cli.ApplyConfig(c, c.ConfigPath(a), cli.ApplyOpts{Tags: []string{"vpn"}, RecordPartial: true}); rc != 0 {
 			return rc
 		}
 		// the key files are not part of the rendered plan, so the apply leaves the running tunnel on the old key (R-VPN-12)

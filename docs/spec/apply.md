@@ -420,10 +420,10 @@ report without acting (a unit whose file this apply installs counts as present, 
 try-restart, renames, the preflight failure, key generation, the console key, freeing port 53, `ipv6.sh`, and command handlers.
 With `dns_enabled`, `/etc/resolv.conf` is left alone in check mode.
 
-**R-APPLY-46** (built) `--tags` selects steps by the Tags column of R-APPLY-11; steps tagged `always` (vars, render with the secret checks,
+**R-APPLY-46** (built; TestApplyTags_RAPPLY46_UnknownRefusedPartialNotRecorded; Q-CLI-24) `--tags` selects steps by the Tags column of R-APPLY-11; steps tagged `always` (vars, render with the secret checks,
 runtime directories, component `other`, stale removal of every component, the final flush) run with any selection. Valid tags:
-`network`, `firewall`, `dhcp`, `dns`, `bird`, `vpn`, `ha`, `packages`, `tools`. With a selection, packages and tools are skipped unless named.
-The link preflight runs for every component tag except `bird`.
+`network`, `firewall`, `dhcp`, `dns`, `time`, `bird`, `vpn`, `ha`, `packages`, `tools`; an unknown tag is refused before anything is done, naming the valid ones. With a selection, packages and tools are skipped unless named.
+The link preflight runs for every component tag except `bird`. A `--tags` apply is not recorded as the applied configuration (R-CLI-61) and takes no last-good restore point (R-CLI-55): it says so, and the next full apply records. The one exception is `dmzctl vpn key`, whose edit touches only the vpn component.
 
 **R-APPLY-47** (built; was SPEC 6 item 6) A second apply with an
 unchanged config and an unchanged system shall change nothing and report zero changes: files compare equal, no handler is notified, the hold

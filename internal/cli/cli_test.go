@@ -637,3 +637,31 @@ func TestApply_RSW46_WarnsAndAsksBeforeTheWanInterruption(t *testing.T) {
 		t.Errorf("no warning: exit %d, sent %v\n%s", code, d.applies[len(d.applies)-1], errb)
 	}
 }
+
+// R-APPLY-46: an unknown tag is refused, and a --tags apply is not recorded as the applied configuration or a last-good point (Q-CLI-24 defects 1 and 5).
+func TestApplyTags_RAPPLY46_UnknownRefusedPartialNotRecorded(t *testing.T) {
+	root := t.TempDir()
+	cfg := example(t, "gateway-standalone.yml")
+	for _, dir := range []string{"etc", "usr", "var", "run"} {
+		_ = os.MkdirAll(filepath.Join(root, dir), 0o755)
+	}
+	c, _, errb, _ := testCtx()
+	env := map[string]string{"DMZ_ROOT": root, "DMZ_APPLY_VARS": "dmz_validate=false"}
+	c.Env = func(k string) string { return env[k] }
+	if code := Execute(c, Root("dmzctl"), []string{"-c", cfg, "apply", "--tags", "network,dchp"}); code == 0 || !strings.Contains(errb.String(), `unknown tag "dchp"`) {
+		t.Fatalf("a misspelt tag must be refused: exit %d: %s", code, errb)
+	}
+	errb.Reset()
+	if code := Execute(c, Root("dmzctl"), []string{"-c", cfg, "apply", "--tags", "network"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb)
+	}
+	if _, err := os.Stat(filepath.Join(root, "var/lib/dmz/applied.json")); err == nil {
+		t.Error("a --tags apply was recorded as the applied configuration")
+	}
+	if ms, _ := filepath.Glob(filepath.Join(root, "var/lib/dmz/restore/*-confirm")); len(ms) > 0 {
+		t.Errorf("a --tags apply took a last-good point: %v", ms)
+	}
+	if !strings.Contains(errb.String(), "not recorded as the applied configuration") {
+		t.Errorf("the admin is not told: %s", errb)
+	}
+}

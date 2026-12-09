@@ -30,10 +30,11 @@ import (
 // ApplyOpts are the flags of `dmzctl apply` (R-CLI-16).
 type ApplyOpts struct {
 	// Keep asks "Keep this change?" at a terminal after an apply through the daemon (R-CLI-91): yes confirms, no rolls back at once.
-	Keep         bool
-	Check        bool
-	Tags         []string
-	ForceNetwork bool
+	Keep          bool
+	Check         bool
+	Tags          []string
+	RecordPartial bool // with Tags: record the apply anyway, for a caller whose edit touched only the selected components (vpn key)
+	ForceNetwork  bool
 	// Vars are the role switches of R-APPLY-2 as `dmz_...=value` (the formula passed them with `ansible-playbook -e`): from `-e/--extra-vars`
 	// and from $DMZ_APPLY_VARS (comma separated). A harness that must keep /etc/resolv.conf alone sets DMZ_APPLY_VARS=dmz_manage_resolv_conf=false.
 	Vars []string
@@ -199,6 +200,10 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	if err != nil {
 		return c.Fail(err)
 	}
+	if !o.Check && len(o.Tags) > 0 && !o.RecordPartial { // R-APPLY-46: a selection applies part of the document; the record would hide the rest
+		fmt.Fprintf(c.Stderr, "note: --tags %s applied part of the configuration: it is not recorded as the applied configuration or a last-good point; a full `dmzctl apply` records it\n", strings.Join(o.Tags, ","))
+		return 0
+	}
 	if !o.Check { // R-CLI-61: an in-process apply has no confirm step, so it is recorded as confirmed; a failure to record never fails the apply
 		_ = applied.Write(path, c.RP(applied.File), c.Now())
 		if !o.Unconfirmed { // R-CLI-55: a confirmed state is the last good
@@ -252,7 +257,7 @@ func CoreCommands() []*Spec {
 		{Name: "apply", Root: RootYes, Help: "render and apply the config",
 			Flags: []*Flag{
 				{Names: []string{"--check"}, Dest: "check", Kind: Bool, Help: "show what would change; change nothing"},
-				{Names: []string{"--tags"}, Dest: "tags", Kind: String, Help: "only these components: network,firewall,dhcp,dns,vpn,ha,bird"},
+				{Names: []string{"--tags"}, Dest: "tags", Kind: String, Help: "only these components: network,firewall,dhcp,dns,time,bird,vpn,ha,packages,tools (not recorded as the applied configuration)"},
 				{Names: []string{"--force-network"}, Dest: "force-network", Kind: Bool, Help: "allow deleting the link the management session uses"},
 				{Names: []string{"-e", "--extra-vars"}, Dest: "extra-vars", Kind: Append, Metavar: "VAR=VALUE", Help: "a role switch, e.g. dmz_manage_resolv_conf=false (also $DMZ_APPLY_VARS, comma separated)"},
 				{Names: []string{"--confirm-now"}, Dest: "confirm-now", Kind: Bool, Help: "through the daemon: confirm at once instead of waiting for `dmzctl confirm` (for scripts)"},
@@ -263,6 +268,11 @@ func CoreCommands() []*Spec {
 					ConfirmNow: a.Bool("confirm-now") || c.Env("DMZ_CONFIRM_NOW") != "", WindowMinutes: a.Int("window")}
 				if t := a.Str("tags"); t != "" {
 					o.Tags = strings.Split(t, ",")
+					for _, x := range o.Tags { // R-APPLY-46: an unknown tag would select nothing and say nothing
+						if !knownTag(x) {
+							return c.Failf("--tags: unknown tag %q (known: %s)", x, strings.Join(ApplyTags, ","))
+						}
+					}
 				}
 				path := c.ConfigPath(a)
 				if !o.Check && a.Str("config") == "" && c.Env("DMZ_CONFIG") == "" && filepath.Base(path) == config.LegacyFile && AutoSplit != nil {
@@ -513,4 +523,16 @@ func privateTunnelWarning(m *model.Model) string {
 		return ""
 	}
 	return "wan.ipv6.tunnel: the tunnel's local address " + loc.String() + " is private, so the box is behind NAT: the broker must be given the public address, and the NAT must pass protocol 41 to this box"
+}
+
+// ApplyTags are the valid --tags (R-APPLY-46).
+var ApplyTags = []string{"network", "firewall", "dhcp", "dns", "time", "bird", "vpn", "ha", "packages", "tools"}
+
+func knownTag(t string) bool {
+	for _, k := range ApplyTags {
+		if t == k {
+			return true
+		}
+	}
+	return false
 }
