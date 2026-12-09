@@ -32,6 +32,7 @@ type Engine struct {
 	holdLoaded     bool // step 7 loaded the hold ruleset in this run
 	vpnPend        []string
 	secret         string
+	haHeld         string // R-APPLY-10: the missing pair secrets ("" = none); the ha component is not converged
 	stale          []string
 	dropped        bool // R-APPLY-15 dropped at least one device
 	droppedNames   []string
@@ -276,6 +277,9 @@ func (e *Engine) apply(ctx context.Context) error {
 	// 16 to 21
 	// R-APPLY-34: units started component by component, each after its flush
 	for _, c := range []string{"firewall", "dhcp", "dns", "time", "bird", "vpn", "ha"} {
+		if c == "ha" && e.haHeld != "" { // R-APPLY-10: held, the files and units are left as they are
+			continue
+		}
 		if e.selected(c) {
 			if err := e.converge(ctx, c); err != nil {
 				return err
@@ -284,11 +288,11 @@ func (e *Engine) apply(ctx context.Context) error {
 	}
 	// R-HA-11, R-V6-12, R-APPLY-22: the role runs ipv6.sh once more after every apply
 	// 22 replay the VRRP state to ipv6.sh
-	if e.live() && e.in.Extras.HAIPv6 && e.selected("ha", "network") {
+	if e.live() && e.haHeld == "" && e.in.Extras.HAIPv6 && e.selected("ha", "network") {
 		e.sh(ctx, `[ -x /usr/lib/dmz/ha/ipv6.sh ] && [ -s /run/dmz/ha.state ] && /usr/lib/dmz/ha/ipv6.sh "$(cat /run/dmz/ha.state)" || true`)
 	}
 	// 22b Q-HA-6: hand the current VRRP state to the site peers (dmz-vpn reads /run/dmz/ha.state on every reload)
-	if e.live() && e.selected("ha", "vpn") {
+	if e.live() && e.haHeld == "" && e.selected("ha", "vpn") {
 		for _, ns := range e.in.Extras.HASiteNS {
 			e.sh(ctx, `[ -s /run/dmz/ha.state ] && systemctl --no-block reload dmz-vpn@`+ns+`.service || true`)
 		}

@@ -39,6 +39,9 @@ func secretPaths(f *plan.File) []string {
 func (e *Engine) compFiles(comp string) []*plan.File {
 	var out []*plan.File
 	for _, f := range e.in.Plan.Files {
+		if e.haHeld != "" && hasHASecret(f) { // R-APPLY-10: never written with an empty secret
+			continue
+		}
 		c := f.Component
 		if c == "" {
 			c = "other"

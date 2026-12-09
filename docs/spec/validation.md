@@ -758,7 +758,7 @@ golden; the texts are the play's failure messages, whitespace of the folded YAML
 
 | Item | When | Check | Failure text |
 |---|---|---|---|
-| a | HA on (a rendered file carries the VRRP secret placeholder) | `ha.auth_pass_file` exists under the root | `HA secret file <file> is missing. On the primary dmz-setup generates it; on the secondary create it with the same secret (umask 077; echo SECRET > <file>).` |
+| a | HA on (a rendered file carries the VRRP secret placeholder) | `ha.auth_pass_file` exists under the root; a missing one (and a missing `ha.sync_key_file`) holds HA and is not a failure (R-APPLY-10) | ``HA secret file <file> is missing, or is a symbolic link or not a regular file (<error>). On the primary `dmzctl bootstrap` makes it; on the secondary <the join hint of R-APPLY-10>.`` |
 | b | same | its mode has no group or other bits (`0600`, `0400`, `0700` pass) and its owner is root (owner skipped under a test root) | `HA secret file <file> must be owned by root with mode 0600 (chown root: <file>; chmod 600 <file>); the VRRP password is in it.` |
 | c | same | the content, surrounding whitespace removed, is 1 to 8 characters | `The HA secret in <file> must be 1 to 8 characters (the VRRP PASS limit; keepalived rejects a longer one and the install step then fails with a bare "failed to validate").` |
 | d | `ha.wan.shared` | `ha.sync_key_file` exists, mode exactly `0600` or `0400`, owner root (skipped under a test root) | `HA sync key file <file> is missing, or is not owned by root with mode 0600 (or 0400). Both nodes need the same content, at least 32 bytes (umask 077; head -c 48 /dev/urandom \| base64 -w0 > <file>; copy it to the peer).` |

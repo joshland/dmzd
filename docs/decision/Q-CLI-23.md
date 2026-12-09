@@ -44,8 +44,11 @@ A now, B after one field round, C only if the units still need it. A is testable
 
 ## Decision
 
-Not decided.
+Not decided as a whole (options A to C stay open). Decided in part, 2026-12-08, the secrets circle of report-115. Owner: "The bootstrpa cycle has too mane dead ends.  We need to fix the cycle." and "Single failures create an inescapable cascade which ends up requiring intense manual labor that i want to avoid."
+
+Made: a missing HA secret or sync key holds the HA component and the rest of the apply runs (R-APPLY-10), so the HA NIC is renamed and addressed without the secrets the join brings; every join hint names `--primary ADDR` for a node whose HA link is not up.
 
 ## Actions
 
+- [x] A missing pair secret holds HA instead of stopping the apply (R-APPLY-10, `TestSecret_RAPPLY10_MissingHoldsHAOnly`, 2.1.64).
 - [ ] Collect `host status`, the bootstrap plan, `ls /var/lib/dmz` and `ha seal status` from a blocked unit.

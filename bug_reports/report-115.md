@@ -1,6 +1,6 @@
 # report-115: A second node cannot be brought up from a half-configured state: the missing HA secrets, the unrenamed HA NIC and the pairing token form a circle
 
-- **Status:** open. Partly fixed in 2.1.62 (what the commands say, and the token); the circle itself is not broken in code. A case study of early-setup failures: keep it.
+- **Status:** open. Partly fixed in 2.1.62 (what the commands say, and the token); the circle is broken in 2.1.64 (HA held, R-APPLY-10); the items under *Not done* remain. A case study of early-setup failures: keep it.
 - **Found:** 2026-12-08, two field units (a vip-ha pair, first setup), dmzd 2.1.60 and 2.1.61. Every address, MAC, host and user name is left out of this file (the repository is public); `node A` is the primary, `node B` the secondary.
 - **Area:** `internal/apply/secrets.go` (the HA secret gate), `internal/apply/links.go` (the rename engine, run only by an apply), `internal/ctl/bootstrap` (steps, token, `--join`), `internal/ctl/hapeer` (`ha peer setup`, `ha peer recover`), `internal/ctl/iface`, `internal/ctl/hactl` (`ha pair`)
 - **Requirements:** R-CLI-103 (bootstrap), R-APPLY-21 and R-LINK-5 (renames only with `dmz_rename_links`), R-APPLY-63 and R-SEC-16 (the secrets), R-CLI-52 F7 (a NIC with another name stops the apply), R-CLI-108 to R-CLI-111 (`iface`), R-HA-52 to R-HA-55 (seal, recover). No requirement says that a half-configured node can always be taken forward; that is [Q-CLI-23](../docs/decision/Q-CLI-23.md).
@@ -97,20 +97,21 @@ A half-configured node can always be taken forward by a short, ordered series of
 Done (all on master by 2.1.62):
 
 - `iface assign` names the order and the role a NIC holds (R-CLI-109; `TestAssign_RCLI109_Refusals`); `iface list` says `renamed to NAME` (R-CLI-108; `TestList_RCLI108_OneLinePerNic`).
-- The warning for the HA secret files says the apply stops without them (R-APPLY-63; `TestUnsetSecrets_RAPPLY63_HASecretsSayTheApplyStops`).
+- The warning for the HA secret files says what happens without them (R-APPLY-63; `TestUnsetSecrets_RAPPLY63_HASecretsSayHAIsHeld`).
 - `ha peer recover` says the role `ha`, names the rename for a NIC that exists under its kernel name, and calls the other node "the other node" (R-HA-54; `TestRecover_RHA54_DiagnosisItemsAndExit`).
 - The primary always says what became of the pairing token, also on a plan-phase refusal (R-CLI-103; `TestBootstrap_Report114_NoTokenSaysWhyAndHow`, `TestBootstrap_Report114_PlanRefusalStillShowsTheIssuedToken`).
 - Raised: [Q-CLI-23](../docs/decision/Q-CLI-23.md), restarting a failed or half-finished takeover, bootstrap or pairing.
 
-In progress: `dmzctl iface rename` (renames the NICs whose configured name differs from the kernel's, by MAC, no apply, no secrets), built on a branch; not merged when this was written.
+- `dmzctl iface rename [ROLE]` renames the NICs whose configured name differs from the kernel's, by MAC, at runtime, with no apply and no secrets (R-CLI-113; 2.1.63).
+- **The circle is broken (2.1.64).** A missing HA secret or sync key no longer stops the apply: it holds the HA component (keepalived, conntrackd, the guard) and applies everything else, the HA NIC's rename, networkd files and address included, and says `HA held: ...` with the way to the secrets (R-APPLY-10; `TestSecret_RAPPLY10_MissingHoldsHAOnly`; Q-CLI-23, decided in part). A secret that exists but is unsafe still refuses. Every join hint (the apply's, bootstrap's `secrets` step, `ha peer recover`) names `--join TOKEN --primary ADDR` for a node whose HA link is not up. The closing advice of the HA secret error no longer names `dmz-setup` or `echo SECRET`.
+
+The way through for node B is now: `dmzctl apply -e dmz_rename_links=true` (HA held; the HA NIC is renamed and addressed), `dmzctl bootstrap` on node A for the token, `dmzctl bootstrap --join TOKEN` on node B (`--primary ADDR` if the HA link is still not up), `dmzctl apply` (HA starts), `dmzctl ha pair`.
 
 Not done:
 
-- The circle in code: a rename-only path is the first step; the apply's secrets gate, the join that does not need the HA NIC, and an `iface add`/`assign` that renames and configures by itself are choices for the owner (Q-CLI-22, Q-CLI-23).
-- The HA NIC's networkd files and address: only an apply writes them. A rename by hand leaves a NIC with no configuration.
+- An `iface add`/`assign` that renames and configures by itself (Q-CLI-22).
 - `ha add --shape vip`, the pair-ending command, and a read-only diagnosis of every leftover (Q-CLI-23 option A).
 - `ha peer setup` checks its gate after the passwords, and its FAULT line gives no reason.
-- The closing advice of the HA secret error (`dmz-setup`, `echo SECRET`).
 - `host status` shows takeover-time addresses without saying so.
 
 ## What the case shows (for the setup design)

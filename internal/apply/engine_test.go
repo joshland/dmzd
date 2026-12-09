@@ -187,7 +187,7 @@ func TestSecret_RAPPLY10_26(t *testing.T) {
 	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
 	x := Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}
 	e, _, _ := newEnv(t, p, x, nil)
-	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "HA secret file /etc/dmz/ha/vrrp.secret is missing") {
+	if _, err := e.Apply(context.Background()); err != nil { // a missing secret holds HA (TestSecret_RAPPLY10_MissingHoldsHAOnly)
 		t.Fatalf("missing secret: %v", err)
 	}
 	e, fsys, _ := newEnv(t, p, x, nil)
@@ -887,14 +887,14 @@ func TestUnsetSecrets_RAPPLY63_WarnNeverFail(t *testing.T) {
 	}
 }
 
-// R-APPLY-63: the pair's own secrets are not "for later": their warning says the apply stops without them, the others keep the plain wording.
-func TestUnsetSecrets_RAPPLY63_HASecretsSayTheApplyStops(t *testing.T) {
+// R-APPLY-63: the pair's own secrets are not "for later": their warning says HA is held without them, the others keep the plain wording.
+func TestUnsetSecrets_RAPPLY63_HASecretsSayHAIsHeld(t *testing.T) {
 	for _, tc := range []struct {
 		key, want, not string
 	}{
-		{"ha.auth_pass_file", "the apply stops without this one", "an error later"},
-		{"ha.sync_key_file", "the apply stops without this one", "an error later"},
-		{"ddns[0].secret_file", "a warning in this release, an error later", "the apply stops"},
+		{"ha.auth_pass_file", "HA is held until it is there", "an error later"},
+		{"ha.sync_key_file", "HA is held until it is there", "an error later"},
+		{"ddns[0].secret_file", "a warning in this release, an error later", "HA is held"},
 	} {
 		e, _, _ := newEnv(t, &plan.Plan{}, Extras{Secrets: []secretfiles.Ref{{Path: "/etc/dmz/x.secret", Key: tc.key, Purpose: "x"}}}, nil)
 		e.warnUnsetSecrets()
@@ -902,5 +902,84 @@ func TestUnsetSecrets_RAPPLY63_HASecretsSayTheApplyStops(t *testing.T) {
 		if !strings.Contains(all, tc.want) || strings.Contains(all, tc.not) {
 			t.Errorf("%s: want %q and not %q in:\n%s", tc.key, tc.want, tc.not, all)
 		}
+	}
+}
+
+// R-APPLY-10, report-115: a missing HA secret or sync key holds the ha component only. The network files (the HA NIC's address among them) and the
+// firewall are installed, keepalived's file is not written (never with an empty secret), its unit is not started, and the report says how to finish.
+// A present but unsafe secret still refuses the whole apply.
+func TestSecret_RAPPLY10_MissingHoldsHAOnly(t *testing.T) {
+	mk := func() *plan.Plan {
+		p := &plan.Plan{}
+		p.AddFile("/etc/systemd/network/10-dmz-ha0.network", "[Match]\nName=ha0\n", plan.Component("network"))
+		p.AddFile("/etc/nftables.conf", "flush ruleset\n", plan.Component("firewall"))
+		p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
+		p.AddService("keepalived.service", "ha", true, "started")
+		return p
+	}
+	for _, tc := range []struct {
+		name    string
+		secret  bool
+		syncKey bool
+		held    string
+	}{
+		{"no secrets", false, false, "/etc/dmz/ha/vrrp.secret and /etc/dmz/ha/sync.key missing"},
+		{"no sync key", true, false, "/etc/dmz/ha/sync.key missing"},
+		{"no vrrp secret", false, true, "/etc/dmz/ha/vrrp.secret missing"},
+		{"both there", true, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret", HASyncKeyFile: "/etc/dmz/ha/sync.key"}
+			e, fsys, run := newEnv(t, mk(), x, nil)
+			if tc.secret {
+				fsys.Put("/etc/dmz/ha/vrrp.secret", "s3cret\n", 0o600)
+			}
+			if tc.syncKey {
+				fsys.Put("/etc/dmz/ha/sync.key", strings.Repeat("k", 40), 0o600)
+			}
+			rep, err := e.Apply(context.Background())
+			if err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			if _, ok := fsys.Content("/etc/systemd/network/10-dmz-ha0.network"); !ok {
+				t.Error("the HA NIC's network file was not written")
+			}
+			if _, ok := fsys.Content("/etc/nftables.conf"); !ok {
+				t.Error("the firewall was not written")
+			}
+			ka, kok := fsys.Content("/etc/keepalived/keepalived.conf")
+			started := false
+			for _, c := range run.Ran("keepalived") {
+				started = started || strings.Contains(c, "systemctl start") || strings.Contains(c, "systemctl enable") || strings.Contains(c, "systemctl restart")
+			}
+			if tc.held == "" && !started {
+				t.Errorf("keepalived not started with both secrets: %v", run.Log)
+			}
+			all := strings.Join(rep.NonFatal, "\n")
+			if tc.held != "" {
+				if kok {
+					t.Errorf("keepalived.conf written while held: %q", ka)
+				}
+				if started {
+					t.Error("keepalived started while held")
+				}
+				for _, w := range []string{"HA held: " + tc.held, "--join TOKEN", "--primary ADDR"} {
+					if !strings.Contains(all, w) {
+						t.Errorf("missing %q in:\n%s", w, all)
+					}
+				}
+			} else if ka != "auth_pass s3cret\n" || strings.Contains(all, "HA held") {
+				t.Errorf("not held, yet keepalived.conf = %q, report:\n%s", ka, all)
+			}
+		})
+	}
+	// present but unsafe: the whole apply refuses, nothing is written
+	e, fsys, _ := newEnv(t, mk(), Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}, nil)
+	fsys.Put("/etc/dmz/ha/vrrp.secret", "s3cret\n", 0o644)
+	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "mode 0600") {
+		t.Fatalf("unsafe secret: %v", err)
+	}
+	if _, ok := fsys.Content("/etc/systemd/network/10-dmz-ha0.network"); ok {
+		t.Error("a file was written although the apply refused")
 	}
 }

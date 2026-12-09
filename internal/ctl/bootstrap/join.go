@@ -117,7 +117,7 @@ func (b *boot) secondarySecrets(do bool) result {
 	secret := c.RP(m.Ha.SecretFile)
 	if tok == "" {
 		if _, err := os.Stat(secret); err != nil {
-			return result{state: stRefused, detail: "the HA secret " + secret + " is missing: on the primary run `dmzctl bootstrap`, then here `dmzctl bootstrap --join TOKEN`"}
+			return result{state: stRefused, detail: "the HA secret " + secret + " is missing: on the primary run `dmzctl bootstrap`, then here `dmzctl bootstrap --join TOKEN`, with `--primary ADDR` (the primary's LAN address) when the HA link is not up yet"}
 		}
 		if err := secretMode(c, secret); err != nil {
 			return result{state: stRefused, detail: err.Error()}

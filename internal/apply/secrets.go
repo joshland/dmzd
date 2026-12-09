@@ -12,7 +12,12 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
-// checkSecrets is R-APPLY-10: the HA secret and the sync key are checked before any change, whatever --tags selects.
+// joinHint is the way to the pair's secrets on a node that has none: the join pulls them from the primary, over the LAN when the HA link is not up yet.
+const joinHint = "on the primary run `dmzctl bootstrap` (it shows the pairing token), then here `dmzctl bootstrap --join TOKEN`, with `--primary ADDR` (the primary's LAN address) when the HA link is not up yet"
+
+// checkSecrets is R-APPLY-10: the HA secret and the sync key are checked before any change, whatever --tags selects. A missing one holds the HA
+// component back (Q-CLI-23, owner 2026-12-08) and the rest of the apply runs: the NICs, their addresses and the firewall need no pair secret, and the
+// join that brings the secrets needs them. A present but unsafe or malformed one still refuses the apply.
 func (e *Engine) checkSecrets() error {
 	e.warnUnsetSecrets()
 	needs := false
@@ -23,6 +28,22 @@ func (e *Engine) checkSecrets() error {
 	}
 	if err := e.checkFileSecrets(); err != nil {
 		return err
+	}
+	var missing []string
+	if needs {
+		if _, _, err := e.FS.ReadSecret(e.in.Extras.HASecretFile); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, e.in.Extras.HASecretFile)
+		}
+	}
+	if k := e.in.Extras.HASyncKeyFile; k != "" {
+		if _, _, err := e.FS.ReadSecret(k); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		e.haHeld = strings.Join(missing, " and ")
+		e.report.NonFatal = append(e.report.NonFatal, fmt.Sprintf("HA held: %s missing, so keepalived, conntrackd and the HA guard are not configured or started by this apply; everything else is applied. To finish: %s; the next apply starts HA (R-APPLY-10)", e.haHeld, joinHint))
+		return nil
 	}
 	if needs {
 		file := e.in.Extras.HASecretFile
@@ -76,7 +97,7 @@ func (e *Engine) checkFileSecrets() error {
 func (e *Engine) readSecretFile(file string) ([]byte, error) { // R-VAL-15
 	b, fi, err := e.FS.ReadSecret(file)
 	if err != nil {
-		return nil, fail("HA secret file %s is missing, or is a symbolic link or not a regular file (%v). On the primary dmz-setup generates it; on the secondary create it with the same secret (umask 077; echo SECRET > %s).", file, err, file)
+		return nil, fail("HA secret file %s is missing, or is a symbolic link or not a regular file (%v). On the primary `dmzctl bootstrap` makes it; on the secondary %s.", file, err, joinHint)
 	}
 	if fi.Mode&0o077 != 0 || (e.Opt.Root == "" && fi.Owner != "root") {
 		return nil, fail("HA secret file %s must be owned by root with mode 0600 (chown root: %s; chmod 600 %s); the VRRP password is in it.", file, file, file)
@@ -160,8 +181,8 @@ func (e *Engine) warnUnsetSecrets() {
 		}
 		tail := "R-APPLY-63: a warning in this release, an error later"
 		if r.Key == "ha.auth_pass_file" || r.Key == "ha.sync_key_file" {
-			// A pair's own secrets are not left for later: the apply stops on them below (a field unit read the warning as harmless, 2026-12-08).
-			tail = "R-APPLY-63: the apply stops without this one; on the secondary it is the primary's file, `dmzctl ha peer recover` shows the steps"
+			// A pair's own secrets are not left for later: without them HA is held (R-APPLY-10; a field unit read the warning as harmless, 2026-12-08).
+			tail = "R-APPLY-63: HA is held until it is there; on the secondary it is the primary's file, `dmzctl ha peer recover` shows the steps"
 		}
 		e.report.NonFatal = append(e.report.NonFatal, fmt.Sprintf("warning: secret %s (%s) is %s; %s needs it. Set it with: %s (%s)",
 			r.Path, r.Key, why, r.Purpose, how, tail))
