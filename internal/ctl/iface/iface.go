@@ -207,7 +207,19 @@ func runAssign(c *cli.Ctx, a *cli.Args) int {
 			}
 		}
 		if target == nil {
-			return "", cli.Errorf("no role %q in the configuration (roles with a NIC: %s)", want, strings.Join(labels, ", "))
+			// R-CLI-109: the role comes first. A NIC name in its place is the common slip: say the right order, with the role that NIC holds.
+			for _, n := range systemNICs(c) {
+				if n.name != want {
+					continue
+				}
+				for _, r := range roles {
+					if r.mac() == n.mac {
+						return "", cli.Errorf("%q is a NIC, and the role comes first: dmzctl iface assign %s %s (%s holds it already, so that changes nothing)", want, r.label, n.name, r.label)
+					}
+				}
+				return "", cli.Errorf("%q is a NIC, and the role comes first: dmzctl iface assign ROLE %s (roles with a NIC: %s)", want, n.name, strings.Join(labels, ", "))
+			}
+			return "", cli.Errorf("no role %q in the configuration (usage: dmzctl iface assign ROLE NIC; roles with a NIC: %s)", want, strings.Join(labels, ", "))
 		}
 		pick, err := pickNIC(c, roles, name, given)
 		if err != nil {

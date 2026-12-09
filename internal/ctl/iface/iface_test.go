@@ -216,7 +216,9 @@ func TestAssign_RCLI109_Refusals(t *testing.T) {
 	}{
 		{"held by wan", []string{"lan", "enp1s0"}, []string{"enp1s0 is the wan NIC already"}, ""},
 		{"unknown nic", []string{"lan", "eth9"}, []string{"no such NIC", "enp3s0, enp4s0"}, "aa:bb"},
-		{"unknown role", []string{"dmz", "enp3s0"}, []string{`no role "dmz"`, "wan, lan"}, ""},
+		{"unknown role", []string{"dmz", "enp3s0"}, []string{`no role "dmz"`, "wan, lan", "usage: dmzctl iface assign ROLE NIC"}, ""},
+		{"nic in the role place, held", []string{"enp1s0", "lan"}, []string{"is a NIC, and the role comes first", "dmzctl iface assign wan enp1s0", "changes nothing"}, ""},
+		{"nic in the role place, free", []string{"enp3s0", "help"}, []string{"is a NIC, and the role comes first", "dmzctl iface assign ROLE enp3s0"}, ""},
 	} {
 		rc, _, e := runIt(t, root, append([]string{"iface", "assign"}, append(tc.argv, "--no-apply")...)...)
 		if rc == 0 {
