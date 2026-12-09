@@ -22,6 +22,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 | ethtool (NIC tuning unit) | `ethtool` | `ethtool` | `ethtool` | `ethtool` | `ethtool` | the plan installs it whatever the config |
 | sysctl | `procps-ng` | `procps` | `procps` | `procps-ng` | `procps-ng` |  |
 | runuser, nsenter | `util-linux` | `util-linux` | `util-linux` | `util-linux` | `util-linux` |  |
+| hostname (the host name in `host` and the takeover; the admin's own `hostname` on a stock Arch box, which lacks it) | `inetutils` | `hostname` | `hostname` | `hostname` | `hostname` | Arch has no hostname command without inetutils |
 | chronyd, chronyc (the time service, R-TIME-3; the plan installs it for a schema 2 document) | `chrony` | `chrony` | `chrony` | `chrony` | `chrony` | the unit is chronyd.service on Arch and Fedora (an alias on Debian); the config is rendered at /etc/chrony.conf |
 | bash-completion (loads the completion scripts every package installs, R-CLI-69; a stock Arch box lacks it, so Tab did nothing) | `bash-completion` | `bash-completion` | `bash-completion` | `bash-completion` | `bash-completion` |  |
 
