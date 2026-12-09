@@ -119,7 +119,7 @@ The working order is: token on A, join on B, **apply on both**, then `ha peer se
 
 - `ha seal off` was needed on A before `bootstrap`; nothing in the token or join path names it in advance.
 - `ha peer setup` was run before the apply on either node and had to be run again; it should refuse up front and name the missing apply (the *order* lesson below).
-- The join was run twice; the cause of the first failure is not recorded.
+- The join failed first because 2.1.64 was still installed: it logged in only as root with a key (report-116, *Field evidence*). The workaround copied the admin's private key into root's `.ssh`.
 - `confirm` and `host confirm` were each run more than once, with `doctor` between: the admin could not tell what was still waiting for a confirm.
 - Neither the join nor the apply that follows it says that `ha peer setup` is the next step.
 

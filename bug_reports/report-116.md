@@ -1,6 +1,6 @@
 # report-116: `bootstrap --join` logs in to the primary as root with a key only, and a field unit allows neither
 
-- **Status:** fixed in 2.1.65; proved in the field 2026-12-09 (the join with `--ssh-user`, password and sudo prompts, on the report-115 pair).
+- **Status:** fixed in 2.1.65; proved in the field 2026-12-09 with a key login and the sudo password (see *Field evidence*). The join's ssh-password prompt is not proved on its own.
 - **Found:** 2026-12-08, the vip-ha pair of report-115, dmzd 2.1.64, node B (the secondary). Addresses and names left out (the repository is public).
 - **Area:** `internal/ctl/bootstrap/join.go` (`pull`), `internal/ctl/hassh` (the admin's ssh session of `ha add` and `ha peer setup`)
 - **Requirements:** R-CLI-103 (bootstrap, the join), Q-CLI-13 (the pairing over SSH with the pinned host key)
@@ -33,8 +33,21 @@ under sudo with the nonce on stdin after the password. `--ssh-user` no longer de
 `--ssh-user`. Tests: `TestBootstrap_Report116_JoinLogsInAsTheAdmin`, `TestBootstrap_QCLI13_SshIsPinnedAndNeverAsks`,
 `TestOpenPinned_Report116_PinsTheKeyAndNeverTrustsOnFirstUse`. R-CLI-103 and docs/install/BOOTSTRAP.md say so.
 
-Proved in the field on 2026-12-09: the join with `--ssh-user` and the real password prompts finished the pair (report-115, *Field resolution*). The join
-was run twice there; why the first attempt failed is not recorded.
+## Field evidence (2026-12-09, `dmzctl diag` of both nodes; times UTC)
+
+The archives are kept off the repository. Read from the sshd and sudo lines of both journals:
+
+- **04:52 to 04:54, four `--join` attempts on 2.1.64.** 2.1.65 was committed at 05:09. That code ran ssh as root with `BatchMode`; with
+  `--ssh-user USER` the primary logged "Connection closed by authenticating user USER [preauth]" three times. The admin then installed their key
+  on the primary with a password login from the secondary (04:53:37), copied their own private key into `/root/.ssh` on the secondary, and the
+  fourth attempt was let in by that key (04:54:50). This is the "first join that failed" of report-115.
+- **14:50, on 2.1.65: the join worked.** On the primary: "Accepted publickey for USER", then `sudo -n true` "a password is required", then
+  `sh -c true` and `--export-pairing bundle`, `hashes` and `done` under sudo. The key login, the sudo test and the sudo password asked once all
+  happened as designed.
+- **The ssh-password prompt.** `ha peer setup` (same `hassh.OpenMaster`) shows it working the same day: "Accepted password for USER" on the
+  secondary at 14:51:55 and 16:04:48. The join's own password path was not used, because the key was already in place.
+- **The token.** On the primary the token was read four times with `sudo jq -r .token /var/lib/dmz/bootstrap/pairing.json`, and once
+  `bootstrap --renew-tokens` (no such flag) was tried. This is the evidence for Q-CLI-25.
 
 ## Related decisions
 
