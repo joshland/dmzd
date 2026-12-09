@@ -1035,6 +1035,53 @@ def v15():
     stop_(cl, b, a, i)
 
 
+def v25():
+    """report-115, R-APPLY-10: a second node without its HA secrets and with its HA NIC's networkd file gone (the state a failed join leaves) is taken
+    forward by a plain apply: HA held, the rest applied (ha0 gets its file and address back), keepalived not started, the primary keeps the role and the
+    client works. With the secrets back, the next apply starts HA and the node stands by."""
+    bed = ha_add_bed("v25")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; tail -5 /root/ha-add.log", 2400)
+    if not rec("V25.ha-add", "rc=0" in out, " ".join(out.split())[-600:]):
+        stop_(cl, b, a, i)
+        return
+    _, before = sh(b, "ip -4 -br addr show ha0 | awk '{print $3}'")
+    # report-115's state on b: no secrets, no networkd file for ha0, the NIC down, keepalived stopped
+    sh(b, "systemctl stop dmz-ha-guard keepalived conntrackd; install -d -m 700 /root/ha-saved; mv /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key /root/ha-saved/; "
+          "mv /etc/systemd/network/10-dmz-ha.network /etc/systemd/network/10-dmz-ha.link /root/ha-saved/; networkctl reload; ip addr flush dev ha0; ip link set ha0 down")
+    rc, out = sh(b, "dmzctl apply > /root/held.log 2>&1; echo rc=$?; dmzctl confirm >/dev/null 2>&1; grep -E 'HA held|error' /root/held.log | head -3", 900)
+    rec("V25.held-apply", "rc=0" in out and "HA held: /etc/dmz/ha/vrrp.secret and /etc/dmz/ha/sync.key missing" in out and "--primary ADDR" in out,
+        " ".join(out.split())[:600])
+    addr = ""
+    for _ in range(20):
+        _, addr = sh(b, "ip -4 -br addr show ha0 | awk '{print $2, $3}'")
+        if before.strip() and before.strip() in addr and addr.startswith("UP"):
+            break
+        time.sleep(3)
+    _, files = sh(b, "ls /etc/systemd/network/ | grep -c '^10-dmz-ha[.]'")
+    rec("V25.held-ha0-configured", before.strip() != "" and before.strip() in addr and files.strip() not in ("", "0"),
+        f"ha0 before {before.strip()}, after the held apply: {' '.join(addr.split())}, network files {files.strip()}")
+    _, ka = sh(b, "systemctl is-active keepalived; ip -4 -br addr show wan0")
+    rec("V25.held-no-keepalived", ka.split()[0] != "active" and "198.51.100." not in ka, " ".join(ka.split()))
+    _, wa = sh(a, "ip -4 -br addr show wan0")
+    rec("V25.held-primary-keeps", "198.51.100." in wa, " ".join(wa.split()))
+    rec("V25.held-client", client_ok(cl), "the LAN client works while b is held")
+    # the secrets come back (the join's result); the next apply starts HA and b stands by
+    sh(b, "mv /root/ha-saved/vrrp.secret /root/ha-saved/sync.key /etc/dmz/ha/")
+    rc, out = sh(b, "dmzctl apply > /root/unheld.log 2>&1; echo rc=$?; dmzctl confirm >/dev/null 2>&1; grep -c 'HA held' /root/unheld.log", 900)
+    st = ""
+    for _ in range(30):
+        _, st = sh(b, "systemctl is-active keepalived; cat /run/dmz/ha.state 2>/dev/null")
+        if st.split()[:2] == ["active", "BACKUP"]:
+            break
+        time.sleep(3)
+    rec("V25.unheld", "rc=0" in out and out.strip().endswith("0") and st.split()[:2] == ["active", "BACKUP"], f"{' '.join(out.split())} | {' '.join(st.split())}")
+    rec("V25.client-after", client_ok(cl), "the LAN client works through the pair")
+    stop_(cl, b, a, i)
+
+
 def peer_state(n):
     """One line per fact of the pair's API link on node n (R-CLI-84 to R-CLI-86)."""
     _, out = sh(n, "echo admin=$(grep -c '^admin:' /etc/dmz/dmzd.yml); echo peer=$(grep -c '^  peer:$' /etc/dmz/dmzd.yml); "
@@ -2048,7 +2095,7 @@ def v24_links(p, a, b, c, i):
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22", "V23", "V24"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22", "V23", "V24", "V25"]
     if not os.path.exists(os.path.join(vm.HERE, os.environ.get("DMZVM_BASE", "base.qcow2"))):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -2059,7 +2106,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "S1": s1}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:
