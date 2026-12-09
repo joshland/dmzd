@@ -162,15 +162,36 @@ an alias. The state model shows which confirm is waiting, and until when.
 
 ## Order of work
 
-1. Defects 1 to 6 above. They are small, and testable without a box.
+1. Defects 1 to 7 (6 above, 7 under *The seal in the field*). They are small, and testable without a box.
 2. A and B: the state model and `dmzctl state`. They are read-only, can be tested with the fake file system, and unblock the rest. They also close
    Q-CLI-23 option A.
 3. E: one confirm.
 4. C: holds for the service layers. This changes R-APPLY-28 and needs the KVM bed (a V-scenario per held service).
 5. D: `bootstrap` across the whole lifecycle. It needs the bed (V15 and V25 already build a pair).
 
+## The seal in the field (2026-12-09)
+
+Owner, 2026-12-09: "ha seal on dmzd-0 blocked us from operations. [...] It was something to do with transfering or building secrets on dmzd-1.
+After I removed the seal, the bootstrap completed, and doctor showed that bootstrap was built, but the ha peer setup was incomplete - no tunnel.
+[...] After the bootstrap, I had to apply on both machines before I could run the peer setup. Once the peer was setup, the tunnel came up
+successfully."
+
+The refusal text was not saved. The code has one path that fits:
+
+1. The primary still pinned the key of the secondary's earlier install (`/var/lib/dmz/ha/peer.json`).
+2. The rebuilt secondary has a new pair key. Its `bootstrap` runs `ha pair`, which needs the primary to answer at the same time.
+3. On the primary, `ha pair` meets a different key, and replacing a pinned key under the seal is refused (`internal/ctl/ha/pair.go:161-165`, R-HA-53).
+
+The seal did its job: a new key replacing a pinned one is the case it guards. What was missing is a layer view. The refusal does not say "the
+other node's key changed: if you rebuilt it, lift the seal here and pair again".
+
+**Defect 7.** The primary's `bootstrap` counts any pin as done: its `linkpair` step is ok when a pin exists (`internal/ctl/bootstrap/bootstrap.go:584-586`),
+even a pin of a key the peer no longer has. L8 showed ok while it was broken. The state model must compare the pin with the key the peer advertises
+now; `ha peer setup`'s preflight already does this (`hapeer/link.go:325`).
+
+The order is confirmed by the same run: after the join, both nodes need their first apply (daemon running, converged) before `ha peer setup` can
+run, and `ha peer setup` is what builds the WireGuard tunnel. Part D puts both steps into `bootstrap`.
+
 ## Open items
 
-- Why did the primary need `ha seal off` before `bootstrap` in the field on 2026-12-09? The code does not check the seal for plain `bootstrap` or
-  `--new-token`. The refusal text from that run is wanted.
-- Why did the first `--join` fail? Its output is wanted.
+- The output of the first `--join` that failed, if it recurs.
