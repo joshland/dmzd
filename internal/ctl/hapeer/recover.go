@@ -52,6 +52,8 @@ type RecItem struct {
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
 	Hash   string `json:"hash,omitempty"`
+	// Unrenamed is, for the ha link, the kernel name of the NIC that has the configured MAC but not the configured name.
+	Unrenamed string `json:"unrenamed,omitempty"`
 }
 
 // RecReport is what one node knows about itself. It carries no secret content, so a peer may send it over ssh.
@@ -155,6 +157,11 @@ func Collect(c *cli.Ctx) (*RecReport, error) {
 	li := RecItem{Key: "link", Label: "ha link " + m.Ha.Link.Name}
 	if res := c.ExecRaw(5*time.Second, apply.Cmd{Argv: []string{"ip", "-br", "link", "show", "dev", m.Ha.Link.Name}}); res.Err != nil || res.Code != 0 {
 		li.State, li.Detail = recMissing, "no interface "+m.Ha.Link.Name+" on this node"
+		// The NIC the document means may be here under its kernel name: the config names it, nothing has renamed it yet (a NIC added after the takeover).
+		if kn := nicByMAC(c, m.Ha.Link.Mac); kn != "" {
+			li.Unrenamed = kn
+			li.Detail = "the NIC with MAC " + m.Ha.Link.Mac + " is here as " + kn + ", not renamed to " + m.Ha.Link.Name + " yet"
+		}
 	} else {
 		li.State, li.Detail = recOK, strings.TrimSpace(res.Stdout)
 		if li.Detail == "" {
@@ -395,10 +402,15 @@ func planSteps(c *cli.Ctx, l, p *RecReport, diff, only []string, conflict bool) 
 		c.Println("     A file with the wrong mode: chmod 600 FILE")
 	}
 	c.Println("  2. Links")
-	if l.wrong("link") {
+	switch {
+	case l.item("link") != nil && l.item("link").Unrenamed != "":
+		// R-HA-54: the role is `ha` (not the name ha0), and its MAC is right: the step is the rename, which needs the secrets of step 1 first.
+		c.Println("     The configuration already matches this NIC; it only has to be renamed. After step 1, from the console:")
+		c.Println("     dmzctl apply -e dmz_rename_links=true   (each link drops briefly; the rollback window protects the box)")
+	case l.wrong("link"):
 		c.Println("     dmzctl iface list                (the NICs this node has; find the one on the HA cable)")
-		c.Printf("     dmzctl iface assign %s NIC     (shows the node.yml change first)\n", strings.TrimPrefix(l.item("link").Label, "ha link "))
-	} else {
+		c.Println("     dmzctl iface assign ha NIC       (the role is ha; it shows the node.yml change first)")
+	default:
 		c.Println("     Nothing to do.")
 	}
 	c.Println("  3. Apply under the rollback window")
@@ -483,4 +495,19 @@ func fetchReport(c *cli.Ctx, r hassh.Remote) (*RecReport, error) {
 		return nil, fmt.Errorf("the peer gave no report (%v %s): is this build on it too?", err, strings.TrimSpace(e))
 	}
 	return &rep, nil
+}
+
+// nicByMAC is the kernel name of the NIC with this MAC, or "" (the MAC is lower case in the model, as in sysfs).
+func nicByMAC(c *cli.Ctx, mac string) string {
+	if mac == "" {
+		return ""
+	}
+	ents, _ := os.ReadDir(c.RP("/sys/class/net"))
+	for _, e := range ents {
+		b, err := os.ReadFile(c.RP("/sys/class/net/" + e.Name() + "/address"))
+		if err == nil && strings.EqualFold(strings.TrimSpace(string(b)), mac) {
+			return e.Name()
+		}
+	}
+	return ""
 }

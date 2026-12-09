@@ -80,7 +80,7 @@ func Spec() *cli.Spec {
 var (
 	isRoot     = func() bool { return os.Geteuid() == 0 }
 	newSession = func(c *cli.Ctx, login, host string, ask func(string) bool) (hassh.Remote, error) {
-		s, err := hassh.Open(c, login, host, hassh.Options{What: "the secondary", DirPrefix: "dmz-ha-peer-", Ask: ask})
+		s, err := hassh.Open(c, login, host, hassh.Options{What: "the other node", DirPrefix: "dmz-ha-peer-", Ask: ask})
 		if err != nil {
 			return nil, err
 		}
