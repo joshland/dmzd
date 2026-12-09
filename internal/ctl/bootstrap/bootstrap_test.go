@@ -101,6 +101,7 @@ type node struct {
 	out  bytes.Buffer
 	err  bytes.Buffer
 	now  time.Time
+	env  map[string]string // more environment (SUDO_USER)
 }
 
 func newNode(t *testing.T) *node {
@@ -153,7 +154,7 @@ func (n *node) ctx(stdin string) *cli.Ctx {
 		if k == host.InlineEnv {
 			return "1" // R-CLI-54: the unit is not started in a test
 		}
-		return ""
+		return n.env[k]
 	}, Runner: n.run, Now: func() time.Time { return n.now }, Ctx: context.Background()}
 }
 
@@ -595,8 +596,10 @@ func TestBootstrap_QCLI13_HostKeyMismatchIsARefusalAndNothingIsSent(t *testing.T
 	}
 }
 
+// The join's session is pinned to the token's host key and runs the export under sudo; the nonce goes on stdin, never on a command line. The ssh options
+// of the session are hassh's (TestOpenPinned_Report116_PinsTheKeyAndNeverTrustsOnFirstUse).
 func TestBootstrap_QCLI13_SshIsPinnedAndNeverAsks(t *testing.T) {
-	_, s, token, _ := pair(t)
+	_, s, token, fp := pair(t)
 	if rc := s.ctl("", "--yes", "--no-takeover", "--join", token); rc != 0 {
 		t.Fatalf("rc %d\n%s", rc, s.err.String())
 	}
@@ -607,10 +610,12 @@ func TestBootstrap_QCLI13_SshIsPinnedAndNeverAsks(t *testing.T) {
 			break
 		}
 	}
-	for _, want := range []string{"BatchMode=yes", "StrictHostKeyChecking=yes", "GlobalKnownHostsFile=/dev/null", "HostKeyAlgorithms=ssh-ed25519", "root@192.168.255.1"} {
-		if !strings.Contains(ssh, want) {
-			t.Errorf("the ssh command lacks %s: %s", want, ssh)
-		}
+	got, err := Fingerprint(strings.Fields(dialed.key)[1])
+	if err != nil || got != fp || dialed.dest != "192.168.255.1" {
+		t.Errorf("the session was not pinned to the token's key: %+v (%s, want %s)", dialed, got, fp)
+	}
+	if !strings.Contains(ssh, "sudo dmzctl bootstrap --export-pairing bundle") {
+		t.Errorf("the export does not run under sudo: %s", ssh)
 	}
 	if strings.Contains(ssh, token) || strings.Contains(ssh, strings.Split(token, ".")[1]) {
 		t.Error("the token is on the ssh command line (the nonce goes on stdin)")
@@ -834,8 +839,8 @@ func TestBootstrap_QCLI13_PrimaryAddressOverrideKeepsThePin(t *testing.T) {
 			ssh = l
 		}
 	}
-	if !strings.Contains(ssh, "root@10.0.0.5") || !strings.Contains(ssh, "StrictHostKeyChecking=yes") {
-		t.Errorf("ssh: %s", ssh)
+	if !strings.Contains(ssh, "@10.0.0.5") || dialed.dest != "10.0.0.5" || !strings.HasPrefix(dialed.key, "ssh-ed25519 ") {
+		t.Errorf("ssh: %s, dialed %+v", ssh, dialed)
 	}
 }
 
@@ -886,5 +891,28 @@ func TestBootstrapRollback_RCLI53_UndoesTheWaitingTakeoverNow(t *testing.T) {
 	m := newNode(t)
 	if rc := m.ctl("", "rollback"); rc != 0 || !strings.Contains(m.out.String(), "nothing to roll back") {
 		t.Errorf("nothing waiting: rc %d\n%s%s", rc, m.out.String(), m.err.String())
+	}
+}
+
+// report-116 (owner, 2026-12-08: "By defult, root cannot login."): the join logs in as --ssh-user, else the account that ran sudo, else root.
+func TestBootstrap_Report116_JoinLogsInAsTheAdmin(t *testing.T) {
+	for _, tc := range []struct{ flag, sudoUser, want string }{
+		{"", "joshua", "joshua"},
+		{"admin", "joshua", "admin"},
+		{"", "root", "root"},
+		{"", "", "root"},
+	} {
+		_, s, token, _ := pair(t)
+		args := []string{"--yes", "--no-takeover", "--join", token}
+		if tc.flag != "" {
+			args = append(args, "--ssh-user", tc.flag)
+		}
+		s.env = map[string]string{"SUDO_USER": tc.sudoUser}
+		if rc := s.ctl("", args...); rc != 0 {
+			t.Fatalf("%+v: rc %d\n%s\n%s", tc, rc, s.out.String(), s.err.String())
+		}
+		if dialed.login != tc.want || !strings.Contains(s.out.String(), "logging in to the primary as "+tc.want+"@192.168.255.1") {
+			t.Errorf("%+v: logged in as %q\n%s", tc, dialed.login, s.out.String())
+		}
 	}
 }

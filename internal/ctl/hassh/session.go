@@ -8,6 +8,8 @@ package hassh
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -21,7 +23,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
-	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
 )
 
 // Remote is the session with the other box. Tests replace it with a fake.
@@ -44,6 +46,7 @@ type Session struct {
 	hostKey     string // "ssh-ed25519 AAAA..." as pinned
 	sudoMode    string // "root", "nopasswd" or "password"
 	sudoPass    []byte
+	identity    string   // ssh -i FILE ("" = the login's own keys and agent)
 	masters     []string // control sockets opened
 	out         io.Writer
 }
@@ -57,6 +60,9 @@ func (r *Session) sshArgs(dest string, master bool) []string {
 	a := []string{"ssh", "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + r.knownHosts, "-o", "GlobalKnownHostsFile=/dev/null",
 		"-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=6",
 		"-o", "ControlPath=" + sock}
+	if r.identity != "" {
+		a = append(a, "-i", r.identity)
+	}
 	if master {
 		a = append(a, "-o", "ControlMaster=yes", "-o", "ControlPersist=3600", "-N", "-f")
 	} else {
@@ -164,7 +170,7 @@ func Open(c *cli.Ctx, login, host string, o Options) (*Session, error) {
 	if key == "" {
 		return nil, fmt.Errorf("%s offered no ssh-ed25519 host key", host)
 	}
-	fp, err := bootstrap.Fingerprint(strings.Fields(key)[1])
+	fp, err := Fingerprint(strings.Fields(key)[1])
 	if err != nil {
 		return nil, err
 	}
@@ -172,11 +178,27 @@ func Open(c *cli.Ctx, login, host string, o Options) (*Session, error) {
 	if !o.Ask("Is that the box you mean?") {
 		return nil, fmt.Errorf("the host key was not confirmed: nothing was done")
 	}
-	dir, err := os.MkdirTemp(c.RP("/run"), o.DirPrefix)
+	return OpenPinned(c, login, host, key, o.DirPrefix, "")
+}
+
+// Fingerprint is the OpenSSH SHA256 fingerprint of a base64 public key blob.
+func Fingerprint(blobB64 string) (string, error) {
+	blob, err := base64.StdEncoding.DecodeString(blobB64)
+	if err != nil || len(blob) == 0 {
+		return "", errors.New("not a public key")
+	}
+	h := sha256.Sum256(blob)
+	return "SHA256:" + strings.TrimRight(base64.StdEncoding.EncodeToString(h[:]), "="), nil
+}
+
+// OpenPinned opens the session with a host key the caller has already confirmed ("ssh-ed25519 AAAA...": the admin's answer in Open, the pairing
+// token's fingerprint in `bootstrap --join`). The login's password or key prompts go to the admin's terminal.
+func OpenPinned(c *cli.Ctx, login, host, key, dirPrefix, identity string) (*Session, error) {
+	dir, err := os.MkdirTemp(c.RP("/run"), dirPrefix)
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{login: login, dest: host, dir: dir, knownHosts: filepath.Join(dir, "known_hosts"), hostKey: key, out: c.Stdout}
+	s := &Session{login: login, dest: host, dir: dir, knownHosts: filepath.Join(dir, "known_hosts"), hostKey: key, identity: identity, out: c.Stdout}
 	if u := c.Env("SUDO_USER"); u != "" && u != "root" {
 		s.user = u
 		if uu, err := user.Lookup(u); err == nil {
@@ -203,4 +225,31 @@ func Open(c *cli.Ctx, login, host string, o Options) (*Session, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// BecomeRoot finds how the login becomes root on the other box (it is root, sudo without a password, or sudo with the password asked once on the
+// terminal and kept in memory only) and checks it. what names the box in the question ("the primary").
+func (r *Session) BecomeRoot(c *cli.Ctx, what string) error {
+	if o, _, err := r.Run(c.Ctx, "id -u", nil, false); err == nil && strings.TrimSpace(o) == "0" {
+		r.SetSudo("root", nil)
+	} else if _, _, err := r.Run(c.Ctx, "sudo -n true", nil, false); err == nil {
+		r.SetSudo("nopasswd", nil)
+	} else {
+		tty, err := os.Open("/dev/tty")
+		if err != nil {
+			return fmt.Errorf("sudo on %s needs the password of %s and there is no terminal to ask on: %v", what, r.login, err)
+		}
+		defer tty.Close()
+		fmt.Fprintf(c.Stderr, "sudo password of %s on %s (asked once, kept in memory only): ", r.login, what)
+		pw, err := secret.ReadHidden(tty)
+		fmt.Fprintln(c.Stderr)
+		if err != nil {
+			return err
+		}
+		r.SetSudo("password", []byte(pw))
+	}
+	if _, e, err := r.Run(c.Ctx, "true", nil, true); err != nil {
+		return fmt.Errorf("%s cannot become root on %s: %v %s", r.login, what, err, strings.TrimSpace(e))
+	}
+	return nil
 }

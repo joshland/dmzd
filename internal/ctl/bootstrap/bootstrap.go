@@ -61,7 +61,7 @@ func Spec() *cli.Spec {
 			{Names: []string{"--new-token"}, Dest: "new-token", Kind: cli.Bool, Help: "primary: issue a new pairing token even when one is valid or used"},
 			{Names: []string{"--ttl"}, Dest: "ttl", Kind: cli.Int, Default: "30", Metavar: "MIN", Help: "minutes a new pairing token lives (1 to 1440)"},
 			{Names: []string{"--primary"}, Dest: "primary", Kind: cli.String, Metavar: "ADDR", Help: "with --join: reach the primary at this address instead of the token's HA address (the host key stays pinned)"},
-			{Names: []string{"--ssh-user"}, Dest: "ssh-user", Kind: cli.String, Default: "root", Metavar: "USER", Help: "with --join: the account on the primary"},
+			{Names: []string{"--ssh-user"}, Dest: "ssh-user", Kind: cli.String, Metavar: "USER", Help: "with --join: your account on the primary (default: the account you ran sudo from); its key or password, and sudo there"},
 			{Names: []string{"--ssh-identity"}, Dest: "ssh-identity", Kind: cli.String, Metavar: "FILE", Help: "with --join: ssh -i FILE"},
 			{Names: []string{"--export-pairing"}, Dest: "export-pairing", Kind: cli.String, Metavar: "MODE", Help: "(run by --join over SSH on the primary) bundle, hashes or done"},
 		},

@@ -95,8 +95,9 @@ The pair command uses the heartbeat's UDP port. `dmzctl bootstrap` does all of t
 
 Then it carries on with the takeover. `dmzctl host confirm` here too, and `dmzctl ha status` on both.
 
-What it needs: root on both nodes, and an SSH key of the secondary's root accepted by the primary's root (`PermitRootLogin prohibit-password` is enough; it never asks for a password: `BatchMode=yes`).
-Use `--ssh-user` and `--ssh-identity FILE` for another account or key. The secondary must reach the primary before its own takeover, when the HA NIC may not have its address yet: either give it
+What it needs: root on the secondary (run it with sudo), and on the primary an account of yours that may use sudo. The join logs in as the account you ran
+sudo from (`--ssh-user USER` for another), with your key or your ssh password, and asks for the sudo password on the primary once when it needs one (kept
+in memory only). Root does not have to be able to log in. `--ssh-identity FILE` picks a key. The secondary must reach the primary before its own takeover, when the HA NIC may not have its address yet: either give it
 an address by hand (`ip addr add 192.168.255.2/30 dev <ha nic>; ip link set <ha nic> up`) or use `--primary ADDR` to connect to the primary's management address (the host key is pinned all the same).
 
 Once the primary heard `done`, the token is spent. A rerun of the same `--join` command says `ok` and does not contact the primary, as long as the files are as the join wrote them.
@@ -121,7 +122,7 @@ status are not affected. `dmzctl ha seal status` shows the flag; `dmzctl ha seal
 | `--rename-links` | the takeover renames the NICs to the config's names now (R-CLI-52 F7; use the console) |
 | `--join TOKEN` | secondary: pull the secret and the keys from the primary |
 | `--primary ADDR` | with `--join`: connect to this address instead of the token's HA address |
-| `--ssh-user USER`, `--ssh-identity FILE` | with `--join`: the account and key on the primary |
+| `--ssh-user USER`, `--ssh-identity FILE` | with `--join`: your account on the primary (default: the one you ran sudo from; key or password, then sudo there) and its key |
 | `--rotate-ha-secret` | replace the HA secret (on the primary, a new one; with `--join`, the secondary takes the primary's); the old file is backed up. On the primary it also voids the old token. [KEY-ROTATION.md](../admin/KEY-ROTATION.md) |
 | `--replace-keys` | with `--join`: replace tunnel keys and common secret files (R-SEC-47: ddns, HE, OSPF) here that differ from the primary's; the old files are backed up |
 | `--new-token`, `--ttl MIN` | primary: issue another token (after one was used, or to pair another node); how long it lives (1 to 1440 minutes, default 30) |

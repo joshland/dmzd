@@ -100,4 +100,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-112](report-112.md) | The replies to a shared-WAN standby's own traffic are dropped on the standby (antispoof, and the reverse-path check where no routing daemon runs) | fixed in 2.1.56 (rig proof pending: N10.standby-internet) |
 | [report-113](report-113.md) | A static route to 10.0.0.0/8 is refused when the LAN is inside it | fixed in 2.1.57 (Q-RT-2; field proof: confirmed by the owner 2026-12-07) |
 | [report-114](report-114.md) | `dmzctl bootstrap` on the primary issues a pairing token but does not print it when a later step refuses (it is only in `pairing.json`) | fixed in 2.1.59 |
-| [report-115](report-115.md) | A second node cannot be brought up from a half-configured state: missing HA secrets, the unrenamed HA NIC and the pairing token form a circle (case study) | open; messages and token fixed in 2.1.62 |
+| [report-115](report-115.md) | A second node cannot be brought up from a half-configured state: missing HA secrets, the unrenamed HA NIC and the pairing token form a circle (case study) | open; messages and token fixed in 2.1.62, the secrets circle in 2.1.64 (HA held) |
+| [report-116](report-116.md) | `bootstrap --join` logs in to the primary as root with a key only; field units allow neither | fixed in 2.1.65 (rig proof pending) |

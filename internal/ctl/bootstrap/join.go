@@ -3,6 +3,7 @@
 package bootstrap
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hassh"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
@@ -233,35 +235,31 @@ func (b *boot) pull(t Token) result {
 	if subtle.ConstantTimeCompare([]byte(got), []byte(t.FP)) != 1 {
 		return refuse("the SSH host key of %s is %s but the token says %s: refusing (a wrong host, or someone in between). Nothing was sent.", dest, got, t.FP)
 	}
+	// report-116 (owner, 2026-12-08: "By defult, root cannot login.  the bootstrap process will need to allow ssh passowrds and sudo passwords."):
+	// the admin's own login on the primary, with their key, agent or password, and sudo there (asked once when it needs a password).
 	if err := ensureDir(filepath.Dir(c.RP(stateDir)), 0o755); err != nil {
 		return refuse("%v", err)
 	}
 	if err := ensureDir(c.RP(stateDir), 0o700); err != nil {
 		return refuse("%v", err)
 	}
-	kh, err := os.CreateTemp(c.RP(stateDir), "known_hosts-")
+	login := joinLogin(c, b.a.Str("ssh-user"))
+	c.Printf("  logging in to the primary as %s@%s (your key, agent or password; the host key is pinned to the token's)\n", login, dest)
+	link, err := dialPrimary(b, login, dest, "ssh-ed25519 "+blob)
 	if err != nil {
-		return refuse("%v", err)
+		return refuse("cannot log in to the primary as %s@%s: %v. The join logs in as an account of yours on the primary (--ssh-user USER, default the account you ran sudo from) with its key or password, and uses sudo there", login, dest, err)
 	}
-	defer os.Remove(kh.Name())
-	fmt.Fprintf(kh, "%s ssh-ed25519 %s\n", dest, blob)
-	kh.Close()
-	base := []string{"ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + kh.Name(), "-o", "GlobalKnownHostsFile=/dev/null",
-		"-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "ConnectTimeout=10"}
-	if id := b.a.Str("ssh-identity"); id != "" {
-		base = append(base, "-i", id)
-	}
-	base = append(base, b.a.Str("ssh-user")+"@"+dest)
+	defer link.Close()
 	ask := func(mode string) (string, error) {
-		r := c.ExecRaw(90*time.Second, apply.Cmd{Argv: append(append([]string{}, base...), "dmzctl bootstrap --export-pairing "+mode), Stdin: t.Nonce + "\n"})
-		if r.Err != nil {
-			why := firstLine(r.Stderr)
+		out, errs, err := link.Run(c.Ctx, "dmzctl bootstrap --export-pairing "+mode, []byte(t.Nonce+"\n"), true)
+		if err != nil {
+			why := firstLine(errs)
 			if why == "" {
-				why = firstLine(r.Err.Error())
+				why = firstLine(err.Error())
 			}
 			return "", fmt.Errorf("the primary %s answered %q: %s", dest, mode, why)
 		}
-		return r.Stdout, nil
+		return out, nil
 	}
 
 	raw, err := ask("bundle")
@@ -475,4 +473,34 @@ func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 		done = append(done, "NOT carried, the primary has none: "+a+" (supply it on both nodes with dmzctl secret set)")
 	}
 	return ts, done, nil
+}
+
+// primaryLink is the join's session with the primary: a command line run there, as root when sudo is true.
+type primaryLink interface {
+	Run(ctx context.Context, cmdline string, stdin []byte, sudo bool) (stdout, stderr string, err error)
+	Close()
+}
+
+// dialPrimary opens the admin's ssh session to the primary with the host key the token pinned, and finds how the login becomes root. Tests replace it.
+var dialPrimary = func(b *boot, login, dest, key string) (primaryLink, error) {
+	s, err := hassh.OpenPinned(b.c, login, dest, key, "dmz-join-", b.a.Str("ssh-identity"))
+	if err != nil {
+		return nil, err
+	}
+	if err := s.BecomeRoot(b.c, "the primary "+dest); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// joinLogin is the account the join logs in as: --ssh-user, else the account that ran sudo, else root (a root shell on the console).
+func joinLogin(c *cli.Ctx, flag string) string {
+	if flag != "" {
+		return flag
+	}
+	if u := c.Env("SUDO_USER"); u != "" && u != "root" {
+		return u
+	}
+	return "root"
 }
