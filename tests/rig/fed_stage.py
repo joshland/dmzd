@@ -374,12 +374,10 @@ def selinux_module(t, src):
     if not t.rec("selinux.load", rc == 0, f"semodule -i dmzd.pp (rc {rc}): {out.strip()[-120:]}"):
         return False
     # while the domain gathers evidence, the dontaudit rules are off: a denial they hide would break dmzd only once enforcing (semodule -B restores them)
-    if "permissive dmzd_t" in read(os.path.join(src, "packaging", "selinux", "dmzd.te")):
-        rc, _ = sh("semodule -DB", timeout=900)
-        t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
-    else:                                  # enforced: the policy as it ships, dontaudit rules included
-        rc, _ = sh("semodule -B", timeout=900)
-        t.rec("selinux.dontaudit-on", rc == 0, "semodule -B: the dontaudit rules are back (the policy as shipped)")
+    # the dontaudit rules stay off on the rig: a denial they hide still denies when enforcing, silently (run 1469: converged timed out after the boot
+    # with no AVC line). The AVC check judges dmzd's denials only, so the base system's that this shows are listed, not judged.
+    rc, _ = sh("semodule -DB", timeout=900)
+    t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
     sh("restorecon -RFi " + " ".join(SELINUX_PATHS))
     enforce_if_ready(src)
     rc, out = sh("ls -Z /usr/bin/dmzd", show=False)
