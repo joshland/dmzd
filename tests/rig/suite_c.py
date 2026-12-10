@@ -791,6 +791,10 @@ def blk_k10_check(ctx):
               f"learned {fixture_prefixes(out)} from the fixture, which announces {list(birdfix.PREFIXES)}; remote_prefixes admit only {birdfix.PREFIXES[0]}")
         k0 = L.sh(f"ip route show {birdfix.PREFIXES[0]}")[1]
         k1 = L.sh(f"ip route show {birdfix.PREFIXES[1]}")[1]
+        if not ok or "bird" not in k0:   # run 1421 (BIRD 3.4.1): session up, nothing learned; keep BIRD's own view
+            L.diag_private(t, "C.K10.import.hosta", ["bird --version", "birdc show protocols all dmz_fixture", "birdc show route all",
+                                                     "birdc show route filtered", "grep -rn -B2 -A12 'filter\\|import' /etc/bird/dmz-vpn.conf | head -n 80",
+                                                     "journalctl -u bird --no-pager -n 40"])
         t.rec("K10.kernel", "PASS" if "bird" in k0 and not k1 else "FAIL",
               f"kernel route for the admitted prefix: {k0!r}; for the filtered one: {k1!r}")
         rc, out = ctx.dut.dmzctl(["vpn", "status"])

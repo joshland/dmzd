@@ -34,6 +34,7 @@ import sys
 import time
 
 import rigcfg
+import rigtime
 import suite_i as I
 import suite_n as N
 import suite_w as W
@@ -245,6 +246,11 @@ def wt8_startup(ctx):
         t.skip("WT8.startup", "no dmzd-witness binary on this node")
         return
     I.write_file(WIT_KEY, rigcfg.WITNESS_KEY + "\n", 0o600)
+    # the witness drops a frame whose timestamp is outside the replay window (internal/witness/server.go): a node whose chronyd the block's apply just
+    # restarted may still be stepping (run 1429, sa nodes with an unsynchronised clock after the update reboot: both probes unanswered, then fine 30 s on)
+    ok, secs, tr = rigtime.wait_sync(timeout=45)
+    if secs:
+        print(f"time: chronyd on {ctx.node} {'synchronised' if ok else 'NOT synchronised'} after {secs:.0f}s, before the witness probes ({tr})", flush=True)
     rc, out = probe_node(ctx, ctx.node)
     ok, detail = judge_mode(out, "startup") if rc == 0 else (False, f"exit {rc}: {out.strip()[:100]}")
     t.rec("WT8.startup.mode", "PASS" if ok else "FAIL", f"{ctx.node}: {detail} (a restarted witness grants nothing new)")

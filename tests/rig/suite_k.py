@@ -570,7 +570,7 @@ def k6_pair(ctx):
     # the cool-down. It is the limiter doing what R-HA-30 says, not a fault of the node under the storm (run 497).
     limiter = [f for f in defects if f.get("check") == "ha.rolerate"] if not SA else []
     defects = [f for f in defects if f not in limiter]
-    t.rec("K6.doctor", "PASS" if not defects else "FAIL", f"{ctx.node}: doctor exit {ex}, defects {[(f.get('check'), f.get('alert')) for f in defects]}"
+    t.rec("K6.doctor", "PASS" if not defects else "FAIL", f"{ctx.node}: doctor exit {ex}, defects {[(f.get('check'), f.get('alert'), (f.get('text') or '')[:160]) for f in defects]}"
           + (" (ha.rolerate left out: the apply's own keepalived restart, Q-HA-29)" if limiter else ""))
 
 

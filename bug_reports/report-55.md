@@ -38,3 +38,5 @@ Q-FW-10.
 ## Sighting 2026-12-01
 
 Run 1047 (2.0.48, `22daf590`, phase N on rig-1 and rig-2): N7.snat-to and N7.static-port.flow failed on cli2 (hostc); the other 130 jobs passed. Same signature as before (cliw sees `None`, the flow times out). Still unexplained; the plan of diagnostics above stands.
+
+Run 1435 (2.1.67, `fb1e7272`, phase N on rig-2, 2026-12-09): the same two checks failed on cli2, the same signature. The private diagnostics (Loki, `[N7.snat.cliw]`) show cliw answering the SYN from 10.77.5.166 with a SYN-ACK to hostc's WAN MAC (bc:..:f8:55, the MAC of .167 too), five times; cli2 never sees the answer, and hostc finally answers with a RST from 10.77.5.166. So the reply reaches hostc and is not translated back to the client: hostc takes it as its own. Still open.

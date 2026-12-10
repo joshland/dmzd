@@ -394,6 +394,9 @@ def d_b9(ctx):
     mem = bird_memory_kb(birdc("show memory"))
     load = open("/proc/loadavg").read().split()[0]
     t.rec("B9.installed", "PASS" if ok else "FAIL", f"{count()} of {SCALE_N} prefixes in the kernel table after {secs:.0f} s (limit {SCALE_S}); BIRD memory {mem} kB, load1 {load}")
+    if not ok:   # run 1436 (BIRD 3.4.1): 0 of 2000 and no memory reading; keep BIRD's own view
+        diag_dut(ctx, "b9")
+        L.diag_private(t, "y.diag.b9-memory.hostc", ["birdc show memory", "bird --version"])
 
 
 def c_b9_end(ctx):
