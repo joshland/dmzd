@@ -16,6 +16,7 @@ import rigcfg  # noqa: E402
 import suite  # noqa: E402
 import suite_ip  # noqa: E402
 import suite_x  # noqa: E402
+import suite_x  # noqa: E402
 import suitelib as L  # noqa: E402
 
 MACS = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20"}
@@ -175,6 +176,14 @@ class Helpers(unittest.TestCase):
             self.assertTrue(suite_ip.holds_none())
         with mock.patch.object(suite_ip.L, "sh", return_value=(0, "active\ninactive")), mock.patch.object(suite_ip, "sas", return_value=suite_ip.parse_sas(SAS)):
             self.assertFalse(suite_ip.holds_none())
+
+
+class PeerLine(unittest.TestCase):
+    def test_only_the_peer_line_is_judged(self):
+        # run 1555: the peer was reachable, a NOT elsewhere in the status failed it
+        out = "role         BACKUP\npeer         10.254.0.1 reachable on ens20\nsync         NOT configured\n"
+        self.assertEqual(suite_x.peer_line(out), "peer         10.254.0.1 reachable on ens20")
+        self.assertEqual(suite_x.peer_line("role BACKUP\n"), "")
 
 
 if __name__ == "__main__":

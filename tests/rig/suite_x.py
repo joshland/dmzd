@@ -192,12 +192,19 @@ def d_haup(ctx):
     ok, out, end = False, "", time.time() + 30
     while True:
         rc, out = ctx.dut.dmzctl(["ha", "status"])
-        ok = "reachable on" in out and "NOT" not in out
+        line = peer_line(out)
+        ok = "reachable on" in line and "not reachable" not in line.lower()
         if ok or time.time() > end:
             break
         time.sleep(3)
-    line = next((ln.strip() for ln in out.splitlines() if "reachable" in ln.lower()), out.strip()[-160:])
-    t.rec("HA.peer", "PASS" if ok else "FAIL", f"the peer answers on the HA link: {line}")
+    if not ok:
+        print(f"--- dmzctl ha status on {n} (rc {rc}):\n{out.rstrip()}", flush=True)
+    t.rec("HA.peer", "PASS" if ok else "FAIL", f"the peer answers on the HA link: {line or out.strip()[-160:]}")
+
+
+def peer_line(out):
+    """The `peer ... reachable on <dev>` line of `dmzctl ha status`: the judge looks at it alone (run 1555: a NOT elsewhere in the status failed a reachable peer)."""
+    return next((ln.strip() for ln in out.splitlines() if ln.strip().startswith("peer") and "reachable" in ln.lower()), "")
 
 
 # ------------------------------------------------------------------ clients
