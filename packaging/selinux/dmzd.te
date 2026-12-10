@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.3.0)
+policy_module(dmzd, 0.3.1)
 
 ########################################
 # Declarations
@@ -126,9 +126,10 @@ allow dmzd_t kernel_t:unix_dgram_socket sendto;
 
 # rpm -q: which packages a plan needs are installed (R-APPLY-43). Query only: dmzd installs nothing (R-APPLY-64)
 can_exec(dmzd_t, rpm_exec_t)
-allow dmzd_t rpm_var_lib_t:dir { getattr search };
-# rpm -q opens the sqlite database read-write for its write-ahead log even for a query
-allow dmzd_t rpm_var_lib_t:file { getattr map open read lock setattr write };
+# rpm -q opens the sqlite database read-write for its write-ahead log even for a query, and after a boot creates the -wal and -shm files
+# (run 1484: the first boot under enforcing denied the directory write; a permissive boot had made them earlier)
+allow dmzd_t rpm_var_lib_t:dir { getattr search write add_name remove_name };
+allow dmzd_t rpm_var_lib_t:file { getattr map open read lock setattr write create unlink };
 allow dmzd_t cert_t:dir { getattr open read search };
 allow dmzd_t cert_t:file { getattr open read };
 
