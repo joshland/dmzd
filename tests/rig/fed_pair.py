@@ -155,9 +155,9 @@ def step_pair(a):
 def step_check(a):
     t = F.T("FP.CHECK")
     if NODE == "fed-cli":
-        cli_addr(True)
         if "dhcp" in features():
-            cli_lease(t)
+            cli_lease(t)        # first: removing the lease's connection flushes ens19 (run 1544 lost the test address that way)
+        cli_addr(True)
         ok = F.wait_for(lambda: F.sh(["ping", "-c", "1", "-W", "1", "-I", CLI_LAN, LAN_VIP], show=False)[0] == 0, 60, 2)
         t.rec("vip.ping", ok, f"the LAN VIP {LAN_VIP} answers on {CLI_LAN}")
         print(f"neighbour of the VIP: {F.sh(['ip', 'neigh', 'show', LAN_VIP, 'dev', CLI_LAN], show=False)[1].strip()}", flush=True)
@@ -217,7 +217,7 @@ def step_failover(a):
 def cli_lease(t):
     """The pair's DHCP (kea on the MASTER): NetworkManager on fed-cli asks for a lease on ens19 for a moment, then its connection is removed again
     (fed-cli keeps no lease of the pair's between runs)."""
-    F.sh(f"nmcli device connect {CLI_LAN}", timeout=60)
+    F.sh(f"nmcli device set {CLI_LAN} managed yes; nmcli device connect {CLI_LAN}", timeout=60)
     got = F.wait_for(lambda: bool(lease_addr()), 90, 3)      # kea's HA hook may still be syncing with its partner
     t.rec("dhcp.lease", got, f"fed-cli took a lease on {CLI_LAN} from the pair: {lease_addr() or 'none'}")
     if not got:     # run 1543: activated, no address; what the client asked and heard
@@ -235,7 +235,12 @@ def cli_addr(on):
     """fed-cli's address on the pair's LAN. The pair serves no DHCP yet, and fed-cli's ens19 has no address of its own (run 1529: NetworkManager had
     it disconnected, so the probes left from the WAN address: a WAN source on the LAN gets no reply). An isolated test LAN: a left-over address
     (a run that stops before the failover step) harms nothing and the next run replaces it."""
-    F.sh(f"ip addr {'replace' if on else 'del'} {CLI_ADDR} dev {CLI_LAN}" + ("" if on else " 2>/dev/null; true"))
+    # NetworkManager owns ens19: its activation attempts flush an address it did not set (runs 1530 to 1544: ping ended after 16 to 59 s, the
+    # address gone). Unmanaged while the test address is there, managed again after.
+    if on:
+        F.sh(f"nmcli device set {CLI_LAN} managed no; ip addr replace {CLI_ADDR} dev {CLI_LAN}")
+    else:
+        F.sh(f"ip addr del {CLI_ADDR} dev {CLI_LAN} 2>/dev/null; nmcli device set {CLI_LAN} managed yes; true")
 
 
 def cli_probe(t, seconds=110, interval=0.2):
