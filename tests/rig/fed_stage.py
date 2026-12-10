@@ -153,8 +153,8 @@ def deadman_script(wan=WAN, lan=LAN):
 # fed_stage.py dead-man: restore the pre-dmzd state of rig-fed-1a. Written by tests/rig/fed_stage.py; runs from a systemd timer.
 exec >>/var/log/{DEADMAN}.log 2>&1
 echo "== $(date -Is) dead-man fired"
-for u in dmzd kea-dhcp4 dnsdist bird; do systemctl stop $u.service 2>&1; done     # one by one: a stop that names an unloaded unit stops nothing
-systemctl disable dmzd.service 2>&1
+for u in dmzd dmz-ha-guard keepalived conntrackd kea-dhcp4 dnsdist bird; do systemctl stop $u.service 2>&1; done     # one by one: a stop that names an unloaded unit stops nothing
+for u in dmzd dmz-ha-guard keepalived conntrackd; do systemctl disable $u.service 2>&1; done     # the pair's units too (tests/rig/fed_pair.py)
 nft delete table inet dmz 2>&1
 rm -f /var/lib/dmz/apply/pending.json /var/lib/dmz/apply/snapshot.json     # else dmzd's boot recovery rolls the pending apply back at the next start and puts the old files back
 rm -f /etc/dmz/nftables.nft /etc/dmz/nftables.hold      # left behind, the next apply's snapshot has them and its rollback keeps the table (report-94, report-95)
@@ -171,6 +171,7 @@ systemctl daemon-reload
 networkctl reload 2>&1
 networkctl reconfigure {wan} 2>&1
 ip -4 addr flush dev {lan} 2>&1          # an address dmzd gave a NIC that had none stays after the files are gone
+ip -4 addr flush dev ens20 2>&1          # the HA link of the pair (fed_pair.py): no address before dmzd
 echo "== done"
 """
 

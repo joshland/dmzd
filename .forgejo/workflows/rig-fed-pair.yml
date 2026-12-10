@@ -1,0 +1,345 @@
+# dmzd on Fedora: the VIP-HA pair rig-fed-1a (primary) + rig-fed-1b (secondary), rig-fed-cli on the LAN (docs/dev/FEDORA-PLAN.md stage 3; R-SEC-49's HA gap).
+# Script tests/rig/fed_pair.py, one step per job. The `needs:` between the steps are the barriers: each step starts on both firewalls once both have
+# finished the one before (no coordinator). prep (build, install, SELinux module, the pair document, apply, confirm), pair (`dmzctl ha pair`, Q-HA-28),
+# check, failover (maintenance on rig-fed-1a, fed-1b takes over, then back; rig-fed-cli pings the LAN VIP throughout), finish (always: the pre-dmzd
+# baseline back, the dead-man disarmed). Each firewall step ends with the SELinux AVC report. Both firewalls must have had the owner's networkd takeover
+# (tools/fedora-networkd-takeover.sh); without it prep changes nothing. rig-fed-isp is not used. Dispatch only; concurrency group `fed`.
+name: rig-fed-pair
+on:
+  workflow_dispatch:
+    inputs:
+      dontaudit:
+        description: "SELinux dontaudit rules while the steps run: off (hidden denials are logged; the evidence rounds) or on (the policy as shipped)"
+        default: "off"
+
+concurrency:
+  group: fed
+  cancel-in-progress: false
+
+jobs:
+
+  prep-1a:
+    runs-on: rig-fed-1a
+    timeout-minutes: 60
+    env:
+      FED_NODE: fed-1a
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: prep on fed-1a
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py prep --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  prep-1b:
+    runs-on: rig-fed-1b
+    timeout-minutes: 60
+    env:
+      FED_NODE: fed-1b
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: prep on fed-1b
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py prep --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  pair-1a:
+    needs: [prep-1a, prep-1b]
+    runs-on: rig-fed-1a
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1a
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: pair on fed-1a
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py pair --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  pair-1b:
+    needs: [prep-1a, prep-1b]
+    runs-on: rig-fed-1b
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1b
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: pair on fed-1b
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py pair --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  check-1a:
+    needs: [pair-1a, pair-1b]
+    runs-on: rig-fed-1a
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1a
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: check on fed-1a
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py check --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  check-1b:
+    needs: [pair-1a, pair-1b]
+    runs-on: rig-fed-1b
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1b
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: check on fed-1b
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py check --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  check-cli:
+    needs: [pair-1a, pair-1b]
+    runs-on: rig-fed-cli
+    timeout-minutes: 15
+    env:
+      FED_NODE: fed-cli
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: check on fed-cli
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py check --src "$PWD"
+
+  failover-1a:
+    needs: [check-1a, check-1b]
+    runs-on: rig-fed-1a
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1a
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: failover on fed-1a
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py failover --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  failover-1b:
+    needs: [check-1a, check-1b]
+    runs-on: rig-fed-1b
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1b
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: failover on fed-1b
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py failover --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  failover-cli:
+    needs: [check-1a, check-1b]
+    runs-on: rig-fed-cli
+    timeout-minutes: 15
+    env:
+      FED_NODE: fed-cli
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: failover on fed-cli
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py failover --src "$PWD"
+
+  finish-1a:
+    needs: [failover-1a, failover-1b]
+    if: ${{ always() }}
+    runs-on: rig-fed-1a
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1a
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: finish on fed-1a
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py finish --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
+
+  finish-1b:
+    needs: [failover-1a, failover-1b]
+    if: ${{ always() }}
+    runs-on: rig-fed-1b
+    timeout-minutes: 30
+    env:
+      FED_NODE: fed-1b
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: finish on fed-1b
+        run: |
+          cd src
+          python3 -u tests/rig/fed_pair.py finish --src "$PWD"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd -u keepalived -u dmz-ha-guard --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
