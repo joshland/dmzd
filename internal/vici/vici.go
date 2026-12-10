@@ -24,9 +24,10 @@ const (
 	cmdResponse   = 1
 	cmdUnknown    = 2
 	eventRegister = 3
-	eventConfirm  = 4
-	eventUnknown  = 5
-	event         = 7
+	// 4 is EVENT_UNREGISTER, which dmzd does not send
+	eventConfirm = 5
+	eventUnknown = 6
+	event        = 7
 )
 
 // Message element types.

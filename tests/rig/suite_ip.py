@@ -117,7 +117,8 @@ def blk_up(ctx):
         rc2, _ = L.sh(f"ip -o link show {TUN}", timeout=15)
         t.rec("IP.S2S.iface", "PASS" if rc == 0 and rc2 != 0 else "FAIL", f"{n}: the XFRM interface {TUN} is in the namespace ipsec and not in the main one (R-IPSEC-6)")
         rc, out = ctx.dut.dmzctl(["vpn", "status"])
-        t.rec("IP.S2S.status", "PASS" if rc == 0 and TUN in out and "ipsec" in out.lower() else "FAIL", out[-300:].replace("\n", " | "))
+        # report-120: a status that could not ask charon ("n/a (charon not reachable ...)") is no status
+        t.rec("IP.S2S.status", "PASS" if rc == 0 and TUN in out and "ipsec" in out.lower() and "not reachable" not in out else "FAIL", out[-300:].replace("\n", " | "))
     else:
         t.rec("IP.S2S.standby", "PASS" if holds_none() else "FAIL", f"{n} is the standby: charon is not running and no SA is held (R-IPSEC-15)")
 
@@ -134,6 +135,26 @@ def blk_probe(ctx, tag="IP.S2S"):
         inner_n, esp_n = int(inner.strip() or 0), int(esp.strip() or 0)
         ctx.t.rec("IP.S2S.underlay", "PASS" if inner_n == 0 and esp_n > 0 else "FAIL",
                   f"hostc's WAN NIC carried {esp_n} ESP/IKE packets and {inner_n} with an inner LAN address (want >0 and 0)")
+    if tag == "IP.S2S" and (n == "hostc" or (n == "hosta" and X.master_of(ctx))):
+        if n == "hosta":
+            time.sleep(15)          # after the clients' probes
+        s2s_diag(n)
+
+
+# where a packet between the two sites stops (run 1475: the SAs were up, nothing crossed): routes and rules of both namespaces, the XFRM
+# interface's counters, the SAs' byte counts and the policies (no key material: the lines with keys are dropped)
+S2S_DIAG = [
+    "ip -o addr", "ip route", "ip rule", "ip -n ipsec -o addr", "ip -n ipsec route", "ip -n ipsec rule",
+    f"ip -n ipsec -s link show {TUN}", "ip netns exec ipsec sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter",
+    "ip -s xfrm state | grep -Ev '^\\s*(enc|auth|aead|auth-trunc|comp) '", "ip xfrm policy",
+    "ip netns exec ipsec nft list ruleset | head -80", "nft list chain inet dmz forward | head -60",
+]
+
+
+def s2s_diag(n):
+    for cmd in S2S_DIAG:
+        rc, out = L.sh(cmd, timeout=20)
+        print(f"--- s2s diag {n}: {cmd} (rc {rc})\n{out.rstrip()}", flush=True)
 
 
 # ------------------------------------------------------------------ rekey

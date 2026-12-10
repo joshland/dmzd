@@ -105,3 +105,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-117](report-117.md) | The daemon keeps reading gateway.yml after the first apply splits it into node.yml and dmzd.yml | fixed in 2.1.68 (rig proof pending) |
 | [report-118](report-118.md) | An apply that adds a VLAN with DHCP fails Kea's check before networkd has made the VLAN | fixed in 2.1.68 (rig proof pending) |
 | [report-119](report-119.md) | The 6in4 broker update job fails at every boot while its password is left for later (critical AL-BOOT-4) | fixed in 2.1.68 (rig proof pending) |
+| [report-120](report-120.md) | dmzctl vpn status and the IPsec metrics never read charon: vici packet types off by one | fixed in 2.1.68 (rig proof pending) |
+| [report-121](report-121.md) | An IPsec site-to-site tunnel with both SAs up carries no traffic between the LANs | open |

@@ -103,3 +103,20 @@ func TestParse_RIPSEC16_Malformed(t *testing.T) {
 		}
 	}
 }
+
+// TestPacketTypes_RIPSEC16_StrongSwanWireValues: the packet types are strongSwan's wire numbers (src/libcharon/plugins/vici/README.md: CMD_REQUEST 0,
+// CMD_RESPONSE 1, CMD_UNKNOWN 2, EVENT_REGISTER 3, EVENT_UNREGISTER 4, EVENT_CONFIRM 5, EVENT_UNKNOWN 6, EVENT 7). The fake charon above shares the
+// constants, so it agreed with a client that read charon's EVENT_CONFIRM as EVENT_UNKNOWN; rig run 1475 showed it ("charon does not know the event list-sa").
+func TestPacketTypes_RIPSEC16_StrongSwanWireValues(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		got, want byte
+	}{
+		{"CMD_REQUEST", cmdRequest, 0}, {"CMD_RESPONSE", cmdResponse, 1}, {"CMD_UNKNOWN", cmdUnknown, 2}, {"EVENT_REGISTER", eventRegister, 3},
+		{"EVENT_CONFIRM", eventConfirm, 5}, {"EVENT_UNKNOWN", eventUnknown, 6}, {"EVENT", event, 7},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %d, strongSwan sends %d", c.name, c.got, c.want)
+		}
+	}
+}
