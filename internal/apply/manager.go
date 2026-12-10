@@ -561,14 +561,17 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 			}
 		}
 	}
-	absent := map[string]bool{} // units the box did not have before the apply: its package came with the apply
+	idle := map[string]bool{} // units that were not running before the apply: their package came with the apply, or the box had it stopped
 	for _, u := range s.Units {
-		if !u.Exists {
-			absent[u.Name] = true
+		if !u.Exists || !u.Active {
+			idle[u.Name] = true
 		}
 	}
-	for h, unit := range rollbackHandlerUnits { // report-88: no restart of a service whose configuration the rollback removed with its first apply (bed: "restart kea")
-		if absent[unit] {
+	// report-88: no restart of a service whose configuration the rollback removed with its first apply (bed: "restart kea"). report-123: nor of
+	// one the box had installed and stopped (Fedora's keepalived with its sample keepalived.conf, run 1515): the restart starts what was not
+	// running and fails on the restored sample; restoreUnit puts it back stopped.
+	for h, unit := range rollbackHandlerUnits {
+		if idle[unit] {
 			delete(notify, h)
 		}
 	}

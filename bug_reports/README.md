@@ -108,3 +108,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-120](report-120.md) | dmzctl vpn status and the IPsec metrics never read charon: vici packet types off by one | fixed in 2.1.68 (rig proof pending) |
 | [report-121](report-121.md) | An IPsec site-to-site tunnel with both SAs up carries no traffic between the LANs (the R-NAT-8 guard dropped the plaintext) | fixed in 2.1.68 (rig proof pending) |
 | [report-122](report-122.md) | rig-sa irtt probes to the fake ISP get no handshake reply (harness) | open |
+| [report-123](report-123.md) | a rollback restarts a service that was stopped before the apply | fixed |

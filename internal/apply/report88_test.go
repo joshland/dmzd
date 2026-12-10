@@ -75,3 +75,34 @@ func TestRollback_RAPPLY53_ServiceOfAPackageTheApplyBrought(t *testing.T) {
 		t.Errorf("kea not put back as not enabled and not running: %v", run.Log)
 	}
 }
+
+// TestRollback_RAPPLY53_Report123_StoppedServiceIsNotRestarted (report-123, rig-fed pair run 1515): keepalived was installed and stopped before the
+// apply, with the distribution's sample configuration. The rollback restores that file and must not restart keepalived (it fails on the sample's
+// interface); it stops the unit the apply started.
+func TestRollback_RAPPLY53_Report123_StoppedServiceIsNotRestarted(t *testing.T) {
+	m, fsys, run, clk := newMgr(t)
+	fsys.Put("/etc/keepalived/keepalived.conf", "! the distribution's sample\n", 0o644)
+	active := false
+	run.OnFunc(`^systemctl is-enabled keepalived`, func() Result { return Result{Stdout: "disabled\n", Code: 1} })
+	run.OnFunc(`^systemctl is-active keepalived`, func() Result {
+		if active {
+			return Result{Stdout: "active\n"}
+		}
+		return Result{Stdout: "inactive\n", Code: 3}
+	})
+	p := mgrPlan("a")
+	p.AddFile("/etc/keepalived/keepalived.conf", "vrrp_instance dmz {}\n", plan.Component("ha"), plan.Notify("restart keepalived"))
+	p.AddService("keepalived.service", "ha", true, "started")
+	if _, _, err := m.Apply(context.Background(), Input{Plan: p}, "d", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	active = true // the apply started it
+	run.Log = nil
+	clk.Advance(6 * time.Minute)
+	if got, _ := fsys.Content("/etc/keepalived/keepalived.conf"); got != "! the distribution's sample\n" {
+		t.Errorf("keepalived.conf not restored: %q", got)
+	}
+	if len(run.Ran("systemctl restart keepalived.service")) != 0 {
+		t.Errorf("keepalived restarted on the restored sample: %v", run.Log)
+	}
+}
