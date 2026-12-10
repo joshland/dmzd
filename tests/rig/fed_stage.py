@@ -683,8 +683,12 @@ def stage1_checks(t, f):
     t.rec("mtu", not mtu, f"{WAN} has MTU 1500 as the document says (a link's .link file applies at the next boot or re-add: {mtu or 'ok'})")
     rc, out = sh(["dmzctl", "test"])
     t.rec("test", rc == 0, f"dmzctl test: the box does what the config says (rc {rc})")
-    rc, out = sh(["dmzctl", "converged"])
+    rc, out = converged_watched()
     t.rec("converged", rc == 0, f"dmzctl converged: nothing waits, the plan is empty (rc {rc})")
+    if rc != 0:    # runs 1469 and 1492: the daemon's check timed out after 10 s about a minute after the boot; a second try says whether it lasts
+        time.sleep(20)
+        rc2, _ = converged_watched()
+        print(f"converged again after 20 s: rc {rc2}", flush=True)
     rc, out = sh("chronyc tracking | head -8; chronyc sources | head -8")
     t.rec("time.running", active("chronyd.service"), "chronyd runs under the rendered /etc/chrony.conf")
     sh("systemctl --failed --no-pager; journalctl -u dmzd -n 40 --no-pager")
@@ -729,6 +733,21 @@ def phase_reboot(a):
     sh("systemd-run --on-active=10s --unit=fed-stage-reboot systemctl reboot")
     time.sleep(150)         # killed by the reboot; the post job waits for the new boot
     return t.summary()
+
+
+def converged_watched():
+    """dmzctl converged, with what dmzd is running while it waits: the daemon's child processes at 3, 6 and 9 s (what a check that times out
+    after 10 s was waiting for; runs 1469, 1492)."""
+    p = subprocess.Popen(["dmzctl", "converged"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(3):
+        try:
+            p.wait(timeout=3)
+            break
+        except subprocess.TimeoutExpired:
+            sh("for p in $(pgrep -x dmzd); do ps -o pid,etimes,stat,wchan:20,args --ppid $p; done; ps -eo pid,etimes,args | grep -E '[r]pm |[n]etworkctl|[k]ea-|[n]ft |[c]hronyc|[s]ystemctl' | head")
+    out, _ = p.communicate()
+    print("$ dmzctl converged  -> rc %d\n    %s" % (p.returncode, out.strip().replace("\n", "\n    ")), flush=True)
+    return p.returncode, out
 
 
 def phase_post(a):
