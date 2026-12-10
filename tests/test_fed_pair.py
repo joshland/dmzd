@@ -113,3 +113,16 @@ class Workflow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Probe(unittest.TestCase):
+    def test_counts_use_what_ping_sent(self):
+        text = "".join(f"[1.0] 64 bytes from 192.168.93.1: icmp_seq={i} ttl=64 time=0.3 ms\n" for i in range(1, 275))
+        text += "--- 192.168.93.1 ping statistics ---\n285 packets transmitted, 274 received, 3.8% packet loss, time 56800ms\n"
+        seqs, sent = P.probe_counts(text)
+        self.assertEqual((len(seqs), sent), (274, 285))
+
+    def test_a_trailing_and_a_leading_outage_count(self):
+        self.assertEqual(P.probe_gaps([3, 4, 5, 9, 10], 20), [2, 3, 10])
+        self.assertEqual(P.probe_gaps([], 50), [50])
+        self.assertEqual(P.probe_gaps([1, 2, 3], 3), [])

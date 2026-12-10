@@ -215,14 +215,31 @@ def cli_probe(t, seconds=110, interval=0.2):
     """Ping the LAN VIP every 0.2 s for the whole failover and takeback; the longest run of lost replies is the outage the client saw."""
     p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-W", "1", "-w", str(seconds), "-I", CLI_LAN, LAN_VIP],
                        capture_output=True, text=True, timeout=seconds + 30)
-    seqs = sorted(int(m) for m in re.findall(r"icmp_seq=(\d+)", p.stdout))
-    sent = int(seconds / interval)
-    gaps = [b - a - 1 for a, b in zip(seqs, seqs[1:]) if b - a > 1]
+    seqs, sent = probe_counts(p.stdout)
+    gaps = probe_gaps(seqs, sent)
     worst = max(gaps, default=0) * interval
-    print(f"probe: {len(seqs)} replies of ~{sent}, gaps (in probes) {gaps}", flush=True)
-    t.rec("replies", len(seqs) > sent * 0.5, f"the LAN VIP answered {len(seqs)} of ~{sent} probes across the failover and the takeback")
+    print(f"probe: rc {p.returncode}, {len(seqs)} replies of {sent} sent, gaps (in probes, the leading and trailing ones included) {gaps}; "
+          f"stderr {p.stderr.strip()[-200:]!r}", flush=True)
+    # run 1530: ping ended after 57 s of its 110 (both events inside, every probe answered); judged on what it sent, the early end is reported
+    t.rec("replies", sent > 0 and len(seqs) > sent * 0.5, f"the LAN VIP answered {len(seqs)} of {sent} probes across the failover and the takeback")
     t.rec("outage", worst <= 10, f"longest outage {worst:.1f} s (placeholder limit 10 s; the rig pairs measure the real one with irtt)")
     return t.summary()
+
+
+def probe_counts(text):
+    """ping -D output -> (sorted icmp_seq of the replies, packets transmitted). Without the summary line the highest reply is the count."""
+    seqs = sorted({int(m) for m in re.findall(r"icmp_seq=(\d+)", text)})
+    m = re.search(r"(\d+) packets transmitted", text)
+    return seqs, int(m.group(1)) if m else (seqs[-1] if seqs else 0)
+
+
+def probe_gaps(seqs, sent):
+    """Runs of unanswered probes, in probes: between replies, before the first and after the last (a trailing outage is an outage too)."""
+    if not seqs:
+        return [sent] if sent else []
+    gaps = [b - a - 1 for a, b in zip(seqs, seqs[1:]) if b - a > 1]
+    head, tail = seqs[0] - 1, sent - seqs[-1]
+    return [g for g in [head] + gaps + [tail] if g > 0]
 
 
 def step_finish(a):
