@@ -46,7 +46,7 @@ Owner (2026-12-09), verbatim, on answer 2: "It is suitable to move all package i
 
 2. **Packages:** the daemon never installs a package. `dmzctl apply` installs what the plan needs in the admin's own session, then hands the
    apply to the daemon; an apply from the API, Terraform or webbs that needs a missing package is refused, naming the packages and the command
-   (R-APPLY-64, planned). On every family, not Fedora only: one behaviour.
+   (R-APPLY-64). On every family, not Fedora only: one behaviour.
 3. **Takeover:** a `dmzctl` operation, outside `dmzd_t`.
 4. **Distributions:** Fedora first, reference-policy form for RHEL/CentOS Stream.
 
@@ -65,7 +65,7 @@ Owner (2026-12-09), verbatim, on answer 2: "It is suitable to move all package i
 
 - [x] AVC report after every Fedora phase in the job log (tests/rig/fed_stage.py `selinux_report`, test `tests/test_fed_stage.py` SELinux).
 - [x] Owner: the four scope questions (2026-12-09).
-- [ ] R-APPLY-64: the daemon installs no package; `dmzctl apply` installs first (spec added as planned).
+- [x] R-APPLY-64: the daemon installs no package; `dmzctl apply` installs first (2.1.68).
 - [ ] Evidence: the Fedora series under permissive with the policy's file contexts in place, AVCs of `dmzd_t` collected.
 - [ ] Spec: requirements for the domain, the file contexts and the zero-AVC rig line (`planned` until built); `dmzctl host check` SELinux row (FEDORA-PLAN 2.1 d).
 - [ ] The module, the `dmzd-selinux` subpackage, `restorecon` in the rig install, then enforcing on rig-fed-1a.

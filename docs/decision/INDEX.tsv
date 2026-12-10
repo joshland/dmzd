@@ -102,7 +102,7 @@ Q-FED-4	FED	decided	2026-12-01	systemd-networkd on Fedora and Debian 13	The take
 Q-FED-5	FED	decided	2026-12-01	rpm signing and channel	rpms are signed per package in the workflow; the key and release signing stay the owner's.		Q-FED-1	project	1	
 Q-FED-6	FED	decided	2026-12-01	rig-fedora addresses and CI group	rig-fedora addresses stay; renumber if the overlap bites.		Q-FED-1	project	1	
 Q-FED-7	FED	decided	2026-12-01	rig-fedora-isp on Fedora or Arch	rig-fed-isp stays on Fedora (the node is already Fedora).		Q-FED-1	project	1	
-Q-FED-8	FED	decided	2026-12-09	A confined SELinux domain, dmzd_t, for dmzd's own operations	dmzd gets its own confined domain, dmzd_t, from AVC evidence; packages are installed by dmzctl, never the daemon; takeover stays in dmzctl.	R-APPLY-3,R-APPLY-64	Q-FED-1,Q-FED-2,report-117	R-APPLY-64	4	
+Q-FED-8	FED	decided	2026-12-09	A confined SELinux domain, dmzd_t, for dmzd's own operations	dmzd gets its own confined domain, dmzd_t, from AVC evidence; packages are installed by dmzctl, never the daemon; takeover stays in dmzctl.	R-APPLY-3,R-APPLY-64	Q-FED-1,Q-FED-2,report-117	R-APPLY-64	3	
 Q-FW-1	FW	decided	2026-10-27	The lock-out guard has holes	One rule: unless allow_lockout is set, at least one zone admits ssh.			R-FW-38	0	
 Q-FW-2	FW	decided	2026-10-27	hold_ssh: lan with a shared WAN admits ssh on the underlay	Security fix in the formula now: the hold ruleset's WAN group includes the underlay.	R-FW-6		R-FW-6	0	
 Q-FW-3	FW	decided	2026-10-27	HA port forwards match only some WAN VIPs	Match every WAN-side shared address, never a LAN-side one.	R-NAT-2		R-NAT-2	0	

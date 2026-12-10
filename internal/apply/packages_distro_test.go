@@ -81,3 +81,35 @@ func TestPlatform_RAPPLY3_FedoraPasses(t *testing.T) {
 		}
 	}
 }
+
+// TestPackages_RAPPLY64_DaemonInstallsNone: with NoInstall (the daemon, Q-FED-8) a missing package fails the apply before anything is written, naming the
+// packages and the command that installs them; nothing is installed. InstallPackages (dmzctl apply, before it hands over) installs them.
+func TestPackages_RAPPLY64_DaemonInstallsNone(t *testing.T) {
+	p := &plan.Plan{Packages: []string{"kea"}}
+	e, fsys, run := newEnv(t, p, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = "Fedora"; o.NoInstall = true })
+	run.On(`^rpm -q `, Result{Stdout: "package kea-hooks is not installed\n", Code: 1})
+	before := strings.Join(fsys.Paths(), "\n")
+	_, err := e.Apply(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "needs packages that are not installed: kea-hooks") || !strings.Contains(err.Error(), "dmzctl apply") ||
+		!strings.Contains(err.Error(), "dnf -y install kea-hooks") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := run.Ran("dnf "); len(got) != 0 {
+		t.Errorf("the daemon installed: %v", got)
+	}
+	if after := strings.Join(fsys.Paths(), "\n"); after != before {
+		t.Errorf("files were written before the refusal:\n%s", after)
+	}
+
+	_, _, run2 := newEnv(t, p, Extras{}, nil)
+	run2.On(`^rpm -q `, Result{Stdout: "package kea-hooks is not installed\n", Code: 1})
+	opt := DefaultOptions()
+	opt.OSFamily, opt.NoInstall = "Fedora", true
+	got, err := InstallPackages(context.Background(), opt, run2, p, nil)
+	if err != nil || len(got) != 1 || got[0] != "kea-hooks" {
+		t.Fatalf("InstallPackages = %v, %v", got, err)
+	}
+	if i := run2.Ran("dnf "); len(i) != 1 || i[0] != "dnf -y install kea-hooks" {
+		t.Errorf("install: %v", i)
+	}
+}

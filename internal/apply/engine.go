@@ -381,6 +381,10 @@ func (e *Engine) packages(ctx context.Context) error {
 		e.fact("missing-packages", strings.Join(missing, " "))
 		return nil
 	}
+	if e.Opt.NoInstall { // R-APPLY-64: before anything changes (step 3 is the first that writes)
+		return fail("this configuration needs packages that are not installed: %s. dmzd installs no package (R-APPLY-64): run `dmzctl apply` on the box, which installs them first, or install them yourself (%s)",
+			strings.Join(missing, " "), strings.Join(pm.InstallArgv(missing), " "))
+	}
 	if r := e.run(ctx, pm.InstallArgv(missing)...); !r.OK() {
 		return fail("%s failed: %s", pm.InstallLabel, strings.TrimSpace(r.Stderr))
 	}
@@ -538,4 +542,15 @@ func (e *Engine) droppedHAInterface() bool {
 		}
 	}
 	return false
+}
+
+// InstallPackages is the package step alone (R-APPLY-43), for `dmzctl apply` before it hands the apply to the daemon, which installs none
+// (R-APPLY-64). It returns the packages it installed.
+func InstallPackages(ctx context.Context, opt Options, run Runner, p *plan.Plan, out io.Writer) ([]string, error) {
+	opt.NoInstall = false
+	e := New(opt, nil, run, Input{Plan: p}, out)
+	if err := e.packages(ctx); err != nil {
+		return nil, err
+	}
+	return e.report.Packages, nil
 }

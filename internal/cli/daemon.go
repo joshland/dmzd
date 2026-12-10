@@ -142,6 +142,11 @@ func daemonServes(path string) bool {
 // confirmNow confirms at once. It returns the exit status.
 func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) int {
 	window := o.WindowMinutes
+	if !o.Check { // R-APPLY-64: the daemon installs no package; this command does, in the admin's own session, before it hands the apply over
+		if err := preinstallPackages(c, doc, o); err != nil {
+			return c.Fail(err)
+		}
+	}
 	hash, ok := warnBeforeApply(c, d, doc, o)
 	if !ok {
 		return 1

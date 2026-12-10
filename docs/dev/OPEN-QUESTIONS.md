@@ -33,7 +33,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
-| 2026-12-09 | [Q-FED-8](../decision/Q-FED-8.md) | A confined SELinux domain for dmzd | dmzd_t from AVC evidence; packages installed by dmzctl, never the daemon (R-APPLY-64, planned); takeover stays in dmzctl; Fedora first |
+| 2026-12-09 | [Q-FED-8](../decision/Q-FED-8.md) | A confined SELinux domain for dmzd | dmzd_t from AVC evidence; packages installed by dmzctl, never the daemon (R-APPLY-64); takeover stays in dmzctl; Fedora first |
 | 2026-12-09 | [Q-CLI-24](../decision/Q-CLI-24.md) | One layered state model for a node | Decided (owner): option C: the seven defects, the state model and `dmzctl state`, one confirm, holds for the service layers, `bootstrap` end to end |
 | 2026-12-09 | [Q-CLI-23](../decision/Q-CLI-23.md) | Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit | Decided (owner): option B: a read-only diagnosis of every leftover with the step that clears it, and `host takeover --restart` that clears only the takeover's own state; secrets, pins, seal and configs stay manual |
 | 2026-12-08 | [Q-CLI-22](../decision/Q-CLI-22.md) | An interface verb so an admin adds, lists and removes NICs without typing a MAC | Decided (owner): `dmzctl iface list\|add\|rm` by interface name (list like `ip -br link`); node.yml matches by MAC but no flow needs one typed; `--mac` optional; an easy fix for a changed MAC |

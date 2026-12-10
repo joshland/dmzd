@@ -42,8 +42,8 @@ func TestApply_RAPPLY49_ASilentSocketIsARefusalNotAnInProcessApply(t *testing.T)
 		d := startFakeDaemon(t)
 		cx, _, errb, r := testCtx()
 		cx.Socket = d.sock
-		if code := Execute(cx, Root("dmzctl"), []string{"-c", cfg, "apply"}); code != 0 || len(d.applies) != 1 || len(r.Log) != 0 {
-			t.Fatalf("exit %d %q, sends %d, in-process %v", code, errb, len(d.applies), r.Log)
+		if code := Execute(cx, Root("dmzctl"), []string{"-c", cfg, "apply"}); code != 0 || len(d.applies) != 1 || len(notPackageQueries(r.Log)) != 0 {
+			t.Fatalf("exit %d %q, sends %d, in-process %v", code, errb, len(d.applies), notPackageQueries(r.Log))
 		}
 	})
 	t.Run("no socket file: the in-process engine, as before", func(t *testing.T) {

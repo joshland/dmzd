@@ -14,15 +14,18 @@ import (
 
 // Options are the role switches of R-APPLY-2 and the flags of R-APPLY-1.
 type Options struct {
-	Root             string // dmz_root: the prefix of every written path (tests only)
-	ManageServices   bool   // dmz_manage_services
-	ManagePackages   bool   // dmz_manage_packages
-	RenameLinks      bool   // dmz_rename_links
-	ManageResolvConf bool   // dmz_manage_resolv_conf
-	Validate         bool   // dmz_validate
-	SetOwner         bool   // dmz_set_owner
-	ForceNetwork     bool   // dmz_force_network
-	Check            bool   // --check
+	Root           string // dmz_root: the prefix of every written path (tests only)
+	ManageServices bool   // dmz_manage_services
+	ManagePackages bool   // dmz_manage_packages
+	// NoInstall: the packages are checked, never installed; a missing one fails the apply naming it (R-APPLY-64: the daemon, whose confined
+	// domain dmzd_t does not run the package manager, Q-FED-8). `dmzctl apply` installs them first with InstallPackages.
+	NoInstall        bool
+	RenameLinks      bool // dmz_rename_links
+	ManageResolvConf bool // dmz_manage_resolv_conf
+	Validate         bool // dmz_validate
+	SetOwner         bool // dmz_set_owner
+	ForceNetwork     bool // dmz_force_network
+	Check            bool // --check
 	Tags             []string
 	OSFamily         string // the OSFamily of an internal/distro family (R-APPLY-3)
 	SSHConnection    string // $SSH_CONNECTION of the process that runs the apply

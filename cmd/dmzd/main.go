@@ -79,6 +79,7 @@ func run(args []string, stdout, stderr *os.File) int {
 // serveOptions are the daemon's apply options: the defaults of R-APPLY-2, with the switches dmzd serve offers.
 func serveOptions(noResolvConf bool) apply.Options {
 	o := apply.DefaultOptions()
+	o.NoInstall = true                       // R-APPLY-64 (Q-FED-8): the daemon installs no package; dmzctl apply installs them first
 	if f := distro.FromRoot(nil); f != nil { // R-APPLY-3: the daemon applies as the family of the host it runs on; an unknown host keeps the default
 		o.OSFamily = f.OSFamily
 	}

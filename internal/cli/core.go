@@ -536,3 +536,42 @@ func knownTag(t string) bool {
 	}
 	return false
 }
+
+// preinstallPackages is the client half of R-APPLY-64 (Q-FED-8): the packages the document needs are installed here, in the admin's session, before
+// the daemon (which installs none) applies it. A document that does not validate is left to the daemon, which reports the errors; a scratch root,
+// dmz_manage_packages=false and an unknown OS family install nothing (the daemon refuses the last itself, R-APPLY-3).
+func preinstallPackages(c *Ctx, doc string, o ApplyOpts) error {
+	if c.Root() != "" {
+		return nil
+	}
+	opt := apply.DefaultOptions()
+	opt.OSFamily = osFamily(c)
+	vars := o.Vars
+	if env := c.Env("DMZ_APPLY_VARS"); env != "" {
+		vars = append(strings.Split(env, ","), vars...)
+	}
+	if err := applyVars(&opt, vars); err != nil {
+		return err
+	}
+	if !opt.ManagePackages || distro.ByOSFamily(opt.OSFamily) == nil {
+		return nil
+	}
+	v, err := config.Parse([]byte(doc))
+	if err != nil {
+		return nil
+	}
+	m, err := model.Resolve(v)
+	if err != nil {
+		return nil
+	}
+	hooverlay.Attach(m, c.RP)
+	distro.Attach(m, c.RP)
+	installed, err := apply.InstallPackages(c.Ctx, opt, c.Runner, render.Render(m), c.Stderr)
+	if err != nil {
+		return err
+	}
+	if len(installed) > 0 {
+		c.Printf("installed packages: %s\n", strings.Join(installed, " "))
+	}
+	return nil
+}

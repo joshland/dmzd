@@ -476,8 +476,8 @@ func TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon(t *testing.T) {
 	if !strings.Contains(out, "wrote /etc/x") || !strings.Contains(out, "changed=2 ") || !strings.Contains(out, "unless confirmed: dmzctl confirm") || len(d.confirm) != 0 {
 		t.Errorf("output:\n%s\nconfirms %v", out, d.confirm)
 	}
-	if len(r.Log) != 0 {
-		t.Errorf("the in-process engine ran too: %v", r.Log)
+	if ran := notPackageQueries(r.Log); len(ran) != 0 { // R-APPLY-64: only the package query (and install) runs here, before the hand-over
+		t.Errorf("the in-process engine ran too: %v", ran)
 	}
 	if code, out, _, _ = run("apply", "--confirm-now", "--window", "10"); code != 0 || len(d.confirm) != 1 || d.confirm[0] != "42" || !strings.Contains(out, "confirmed") || d.applies[1]["window_minutes"] != float64(10) {
 		t.Errorf("confirm-now: exit %d, confirms %v, sent %v\n%s", code, d.confirm, d.applies[1], out)
@@ -664,4 +664,16 @@ func TestApplyTags_RAPPLY46_UnknownRefusedPartialNotRecorded(t *testing.T) {
 	if !strings.Contains(errb.String(), "not recorded as the applied configuration") {
 		t.Errorf("the admin is not told: %s", errb)
 	}
+}
+
+// notPackageQueries drops the package step of R-APPLY-64 (dmzctl installs before the daemon applies) from a command log.
+func notPackageQueries(log []string) []string {
+	var out []string
+	for _, l := range log {
+		if strings.HasPrefix(l, "pacman -T ") || strings.HasPrefix(l, "rpm -q ") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
 }
