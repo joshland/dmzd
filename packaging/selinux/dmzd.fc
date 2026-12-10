@@ -7,3 +7,6 @@
 /run/dmz(/.*)?			gen_context(system_u:object_r:dmzd_runtime_t,s0)
 /var/run/dmz(/.*)?		gen_context(system_u:object_r:dmzd_runtime_t,s0)
 /var/log/dmz(/.*)?		gen_context(system_u:object_r:dmzd_log_t,s0)
+
+# the scripts dmzd renders for keepalived (notify, checks): keepalived runs them unconfined (Fedora's keepalived_unconfined_script_t)
+/usr/lib/dmz(/.*)?		gen_context(system_u:object_r:keepalived_unconfined_script_exec_t,s0)

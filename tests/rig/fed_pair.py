@@ -119,6 +119,8 @@ def step_prep(a):
     t.rec("armed", F.armed(), f"dead-man armed for {DEADMAN_MIN} min (the finish step or the dead-man restores the baseline)")
     rc, out = F.apply_via_daemon(t, "apply", 10)
     if rc != 0:
+        F.sh("systemctl status --no-pager -l dmz-ha-guard.service keepalived.service conntrackd.service | head -60; "
+             "journalctl --no-pager -n 40 -u dmz-ha-guard -u keepalived -u conntrackd")      # why a unit of the pair did not start (run 1512)
         return F.finish_failed(t, "the pair apply failed or was refused: dmzd rolls it back and the dead-man stays armed")
     F.net_intact(t, "net.after")
     F.ssh_still_open(t, "ssh.after")

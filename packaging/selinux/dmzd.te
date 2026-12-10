@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.4.0)
+policy_module(dmzd, 0.5.0)
 
 ########################################
 # Declarations
@@ -94,12 +94,12 @@ allow dmzd_t cgroup_t:file { getattr open read };
 
 # writes (the rendered configuration): files under /etc (kea, bird, dnsdist, chrony, sysctl.d, the resolv.conf link) and the units in
 # /etc/systemd/system, by a temporary file and a rename in the same directory
-allow dmzd_t etc_t:dir { add_name remove_name write };
+allow dmzd_t etc_t:dir { add_name create remove_name write };
 allow dmzd_t etc_t:file { create rename setattr unlink write };
 allow dmzd_t etc_t:lnk_file { create unlink };
 allow dmzd_t net_conf_t:file { getattr open read };
 allow dmzd_t net_conf_t:lnk_file { getattr read unlink };
-allow dmzd_t systemd_unit_file_t:dir { add_name open read remove_name search write };
+allow dmzd_t systemd_unit_file_t:dir { add_name create open read remove_name search write };
 allow dmzd_t systemd_unit_file_t:file { create getattr open read rename setattr unlink write };
 allow dmzd_t conntrackd_conf_t:dir { getattr search };
 
@@ -174,4 +174,34 @@ netutils_domtrans_ping(dmzd_t)
 # /var/log/dmz is created by dmzd on its first write: the new directory gets dmzd_log_t, not var_log_t
 allow dmzd_t var_log_t:dir { add_name search write };
 logging_log_filetrans(dmzd_t, dmzd_log_t, dir)
+
+########################################
+# Round 4: the pair's evidence round (run 1512, dmzd_t permissive on the node, keepalived_t enforcing). The apply went through; keepalived and
+# dmz-ha-guard did not start.
+gen_require(`
+	type keepalived_t, keepalived_exec_t, keepalived_unconfined_script_exec_t, lib_t, ping_t;
+')
+
+# The scripts dmzd renders under /usr/lib/dmz (ha/notify.sh, conntrackd-role.sh, wan.sh, ... and time/role.sh) are keepalived's notify and check
+# scripts: they move addresses, switch conntrackd and start units. Labelled keepalived_unconfined_script_exec_t (dmzd.fc), keepalived runs them in
+# Fedora's keepalived_unconfined_script_t; dmzd writes them (a temporary file and a rename in the directory) and creates the directories.
+allow dmzd_t lib_t:dir { add_name search write };
+filetrans_pattern(dmzd_t, lib_t, keepalived_unconfined_script_exec_t, dir, "dmz")
+manage_dirs_pattern(dmzd_t, keepalived_unconfined_script_exec_t, keepalived_unconfined_script_exec_t)
+manage_files_pattern(dmzd_t, keepalived_unconfined_script_exec_t, keepalived_unconfined_script_exec_t)
+
+# keepalived itself reads and writes dmzd's runtime flags (/run/dmz/ha.maint, the VRRP state file of the notify script)
+allow keepalived_t dmzd_runtime_t:dir { add_name getattr open read search write };
+allow keepalived_t dmzd_runtime_t:file { create getattr open read write };
+
+# keepalived -t: the validator of the rendered keepalived.conf runs in dmzd_t; it keeps the consolidated configuration in a memfd
+can_exec(dmzd_t, keepalived_exec_t)
+allow dmzd_t tmpfs_t:file { getattr read write };
+
+# sysctl -w (ip_forward and the pair's ARP settings): the values are written through /proc/sys/net
+allow dmzd_t sysctl_net_t:file write;
+
+# ping enters ping_t (round 3) from a service with NoNewPrivileges
+allow dmzd_t ping_t:process2 nnp_transition;
+allow dmzd_t ping_t:process { noatsecure rlimitinh siginh };
 

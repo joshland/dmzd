@@ -356,7 +356,7 @@ def install(src, bindir):
     sh("systemd-tmpfiles --create /usr/lib/tmpfiles.d/dmzd.conf; systemctl daemon-reload")
 
 
-SELINUX_PATHS = ("/usr/bin/dmzd", "/etc/dmz", "/var/lib/dmz", "/run/dmz", "/var/log/dmz")
+SELINUX_PATHS = ("/usr/bin/dmzd", "/etc/dmz", "/var/lib/dmz", "/run/dmz", "/var/log/dmz", "/usr/lib/dmz")
 
 
 def selinux_enabled():
