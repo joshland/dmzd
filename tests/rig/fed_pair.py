@@ -253,9 +253,9 @@ def cli_addr(on):
 
 def cli_probe(t, seconds=110, interval=0.2):
     """Ping the LAN VIP every 0.2 s for the whole failover and takeback; the longest run of lost replies is the outage the client saw."""
-    # -c as well as -w: with -w alone ping ended after 41 to 59 s of its 110 in every run (1530 to 1543), before the takeback in run 1543
-    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-w", str(seconds + 10),
-                        "-I", CLI_LAN, LAN_VIP],
+    # -c and no -w: with a deadline iputils ping exits at its first ICMP error (run 1552: "+1 errors" at the takeback, 50 s into 110); the
+    # subprocess timeout is the bound
+    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-I", CLI_LAN, LAN_VIP],
                        capture_output=True, text=True, timeout=seconds + 30)
     seqs, sent = probe_counts(p.stdout)
     gaps = probe_gaps(seqs, sent)
