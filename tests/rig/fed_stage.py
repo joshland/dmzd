@@ -766,6 +766,64 @@ def phase_stage2(a):
     return t.summary()
 
 
+# ------------------------------------------------------------------ SELinux: what the phase was denied (or, permissive, would have been)
+AVC_RE = re.compile(r"avc:\s+denied\s+\{\s*([^}]*?)\s*\}\s+for\s+(.*)")
+AVC_KEYS = ("comm", "name", "path", "scontext", "tcontext", "tclass", "permissive")
+
+
+def selinux_type(context):
+    """system_u:system_r:bird_t:s0 -> bird_t (the type is the third field)."""
+    parts = (context or "").split(":")
+    return parts[2] if len(parts) >= 3 else context or "?"
+
+
+def avc_summary(raw):
+    """ausearch --raw text -> [(count, line)], one line per distinct denial (domain, target type, class, permissions, command, name), most frequent first.
+    pid, inode and time are left out: they differ on every repeat of the same denial."""
+    seen = {}
+    for ln in raw.splitlines():
+        m = AVC_RE.search(ln)
+        if not m:
+            continue
+        kv = dict(re.findall(r'(\w+)=("[^"]*"|\S+)', m.group(2)))
+        kv = {k: v.strip('"') for k, v in kv.items()}
+        perms = " ".join(sorted(m.group(1).split()))
+        key = (selinux_type(kv.get("scontext")), selinux_type(kv.get("tcontext")), kv.get("tclass", "?"), perms, kv.get("comm", "?"),
+               kv.get("name") or kv.get("path") or "")
+        seen[key] = seen.get(key, 0) + 1
+    out = [(n, f"{k[0]} -> {k[1]} {k[2]} {{ {k[3]} }} comm={k[4]}" + (f" name={k[5]}" if k[5] else "")) for k, n in seen.items()]
+    return sorted(out, key=lambda x: (-x[0], x[1]))
+
+
+def selinux_report(phase, since, boot=False):
+    """After every phase: the SELinux mode, the contexts dmzd and the daemons it drives run in, and every AVC since the phase started (since the boot for
+    `post`). Enforcing: a denial fails the phase. Permissive: the denials are listed and the check is a SKIP (they show what a confined dmzd_t needs, Q-FED-8)."""
+    if not shutil.which("getenforce"):
+        return 0
+    t = T(f"FD.SELINUX.{phase}")
+    mode = sh("getenforce", show=False)[1].strip()
+    print(f"SELinux mode: {mode}", flush=True)
+    if mode == "Disabled":
+        t.rec("avc", True, "SELinux is disabled on this node", skip=True)
+        return t.summary()
+    sh("ps -eZ | grep -E 'dmzd|dmz-|kea|dnsdist|bird|chronyd|keepalived|conntrackd|systemd-networkd|nft' | grep -v grep")
+    sh("ls -Z /usr/bin/dmzd /usr/bin/dmzctl /usr/lib/systemd/system/dmzd.service; ls -dZ /etc/dmz /var/lib/dmz /run/dmz /var/log/dmz 2>&1")
+    ts = "-ts boot" if boot else f"-ts $(date -d @{int(since)} +%x) $(date -d @{int(since)} +%T)"
+    rc, raw = sh(f"ausearch -m AVC,USER_AVC,SELINUX_ERR {ts} --raw", show=False)
+    if rc not in (0, 1):   # 1: no matches
+        t.rec("avc", False, f"ausearch failed (rc {rc}): {raw.strip()[:160]}", skip=mode != "Enforcing")
+        return t.summary()
+    rows = avc_summary(raw)
+    for n, line in rows:
+        print(f"AVC {n}x {line}", flush=True)
+    text = f"{sum(n for n, _ in rows)} denials, {len(rows)} distinct ({'since the boot' if boot else 'in this phase'}; mode {mode})"
+    if not rows:
+        t.rec("avc", True, text)
+    else:
+        t.rec("avc", False, text + ("; listed above as AVC lines" if mode == "Enforcing" else "; permissive: listed above, not judged"), skip=mode != "Enforcing")
+    return t.summary()
+
+
 PHASES = {"probe": phase_probe, "proof": phase_proof, "stage1": phase_stage1, "reboot": phase_reboot, "post": phase_post, "stage2": phase_stage2}
 
 
@@ -779,7 +837,9 @@ def main(argv=None):
     if os.geteuid() != 0:
         print("fed_stage: root only", file=sys.stderr)
         return 2
-    return PHASES[a.phase](a)
+    since = time.time() - 2
+    rc = PHASES[a.phase](a)
+    return max(rc or 0, selinux_report(a.phase, since, boot=a.phase == "post"))
 
 
 if __name__ == "__main__":

@@ -103,6 +103,8 @@ Strategy: (a) stages 0 to 3 with `setenforce 0`, `ausearch -m avc` shipped to Lo
 owner; (c) from stage 4 on, enforcing, with "zero AVC denials" as a test line; (d) `dmzctl host check` gets an SELinux row (mode and AVC
 count): a new requirement, no behaviour without one. Never ship unreviewed `audit2allow -M` output.
 
+**2026-12-09:** dmzd gets a confined domain of its own, `dmzd_t` ([Q-FED-8](../decision/Q-FED-8.md)), instead of file contexts around an unconfined dmzd. Every phase of `rig-fed-1a-stage` prints its AVCs in the job log (`AVC` lines and `FD.SELINUX.<phase>.avc`: SKIP while permissive, FAIL when enforcing; `post` reads since the boot).
+
 ## 3. Packaging and the cheapest path to a node
 
 ### 3.1 Packages

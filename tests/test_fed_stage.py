@@ -233,3 +233,23 @@ class SplitLayout(unittest.TestCase):
             F.CONFIG, F.SPLIT_FILES = saved
             import shutil
             shutil.rmtree(d, ignore_errors=True)
+
+
+class SELinux(unittest.TestCase):
+    RAW = (
+        'type=AVC msg=audit(1765324800.123:901): avc:  denied  { read } for  pid=812 comm="bird" name="bird.conf" dev="vda3" ino=1234 '
+        'scontext=system_u:system_r:bird_t:s0 tcontext=system_u:object_r:etc_t:s0 tclass=lnk_file permissive=1\n'
+        'type=AVC msg=audit(1765324801.123:902): avc:  denied  { read } for  pid=815 comm="bird" name="bird.conf" dev="vda3" ino=1234 '
+        'scontext=system_u:system_r:bird_t:s0 tcontext=system_u:object_r:etc_t:s0 tclass=lnk_file permissive=1\n'
+        'type=AVC msg=audit(1765324802.123:903): avc:  denied  { write connectto } for  pid=900 comm="dmzd" path="/run/kea/kea4-ctrl-socket" '
+        'scontext=system_u:system_r:unconfined_service_t:s0 tcontext=system_u:system_r:dhcpd_t:s0 tclass=unix_stream_socket permissive=1\n'
+        'type=SYSCALL msg=audit(1765324802.123:903): arch=c000003e syscall=42 success=yes\n')
+
+    def test_one_line_per_distinct_denial_most_frequent_first(self):
+        rows = F.avc_summary(self.RAW)
+        self.assertEqual(rows[0], (2, "bird_t -> etc_t lnk_file { read } comm=bird name=bird.conf"))
+        self.assertEqual(rows[1], (1, "unconfined_service_t -> dhcpd_t unix_stream_socket { connectto write } comm=dmzd name=/run/kea/kea4-ctrl-socket"))
+        self.assertEqual(len(rows), 2)
+
+    def test_nothing_denied(self):
+        self.assertEqual(F.avc_summary("<no matches>\n"), [])
