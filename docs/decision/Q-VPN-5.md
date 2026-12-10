@@ -21,7 +21,7 @@ Decision: Not decided.
 dmzd renders `start_action = start` and `close_action = start` on both ends of a site-to-site tunnel (internal/render/testdata/ipsec-single,
 R-IPSEC-5). When both ends are dmzd, both initiate at once and strongSwan keeps two IKE SAs, each with a child SA (rig run 1513, phase IP:
 `IP.S2S.sa` shows 2 ESTABLISHED, `IP.REKEY.one-sa` "2 IKE SA(s) after the rekeys"). Traffic is fine (0 of 3000 pings lost over two rekeys); the
-cost is twice the rekeys, DPD and state, and a status that lists the tunnel twice. No requirement says how many IKE SAs a tunnel has.
+cost is twice the rekeys, DPD and state, and a status that lists the tunnel twice. The duplicate is a race: run 1523 had one IKE SA after the rekeys. No requirement says how many IKE SAs a tunnel has.
 
 ## Options
 
