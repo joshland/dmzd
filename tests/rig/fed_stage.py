@@ -378,11 +378,27 @@ def selinux_module(t, src):
         rc, _ = sh("semodule -DB", timeout=900)
         t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
     sh("restorecon -RFi " + " ".join(SELINUX_PATHS))
+    enforce_if_ready(src)
     rc, out = sh("ls -Z /usr/bin/dmzd", show=False)
     t.rec("selinux.label", "dmzd_exec_t" in out, f"/usr/bin/dmzd is labelled dmzd_exec_t: {out.strip()}")
     if active("dmzd.service"):     # the running daemon keeps the domain it started in
         sh("systemctl restart dmzd.service")
     return True
+
+
+SELINUX_MODE0 = []
+
+
+def enforce_if_ready(src):
+    """Q-FED-8: once the module no longer declares dmzd_t permissive, the phase runs with the node enforcing (after the module is loaded), and
+    main() puts back the mode the node had (the owner's choice; a boot comes up in the mode of /etc/selinux/config)."""
+    if not selinux_enabled() or "permissive dmzd_t" in read(os.path.join(src, "packaging", "selinux", "dmzd.te")):
+        return
+    mode = sh("getenforce", show=False)[1].strip()
+    if mode != "Enforcing":
+        SELINUX_MODE0.append(mode)
+        sh("setenforce 1")
+        print("SELinux: enforcing for this phase (the module enforces dmzd_t)", flush=True)
 
 
 def selinux_domain(t):
@@ -887,8 +903,15 @@ def main(argv=None):
         print("fed_stage: root only", file=sys.stderr)
         return 2
     since = time.time() - 2
-    rc = PHASES[a.phase](a)
-    return max(rc or 0, selinux_report(a.phase, since, boot=a.phase == "post"))
+    if a.phase in ("post", "reboot"):     # these phases load no module; the node came back (or goes down) with the module of the last stage
+        enforce_if_ready(a.src)
+    try:
+        rc = PHASES[a.phase](a)
+        return max(rc or 0, selinux_report(a.phase, since, boot=a.phase == "post"))
+    finally:
+        if SELINUX_MODE0 and SELINUX_MODE0[0] == "Permissive":
+            sh("setenforce 0")
+            print("SELinux: back to Permissive (the node's own mode)", flush=True)
 
 
 if __name__ == "__main__":

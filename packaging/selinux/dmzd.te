@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.2.0)
+policy_module(dmzd, 0.3.0)
 
 ########################################
 # Declarations
@@ -10,8 +10,8 @@ type dmzd_t;
 type dmzd_exec_t;
 init_daemon_domain(dmzd_t, dmzd_exec_t)
 
-# Evidence first: the domain is confined and its files are labelled, but denials are logged, not enforced, until a whole rig series shows none.
-permissive dmzd_t;
+# Evidence first: the domain was declared permissive (0.1.0, 0.2.0) until two rounds of a whole rig series left no denial of dmzd_t unexplained
+# (runs 1446-1450, 1452-1456, the second with the dontaudit rules off). From 0.3.0 it is enforced.
 
 # /etc/dmz: the configuration and the secrets
 type dmzd_conf_t;
@@ -57,7 +57,7 @@ gen_require(`
 	type etc_t, net_conf_t, systemd_unit_file_t, conntrackd_conf_t, passwd_file_t, cert_t;
 	type proc_t, sysctl_net_t, cgroup_t, nsfs_t, fs_t, tmpfs_t, udev_var_run_t, mount_var_run_t, fixed_disk_device_t;
 	type var_log_t, syslogd_var_run_t, devlog_t, kernel_t;
-	type systemd_networkd_t, systemd_networkd_var_run_t;
+	type systemd_networkd_t, systemd_networkd_var_run_t, var_run_t, unconfined_service_t;
 	attribute systemd_unit_file_type;
 ')
 
@@ -66,14 +66,14 @@ allow init_t dmzd_t:process2 nnp_transition;
 allow init_t ifconfig_t:process2 nnp_transition;
 
 # the network: nft, ip, conntrack, ss (netlink), arping (a packet socket); the tools run in dmzd_t
-allow dmzd_t self:capability { chown dac_read_search fsetid net_raw setgid setuid sys_ptrace };
+allow dmzd_t self:capability { chown dac_override dac_read_search fsetid net_admin net_raw setgid setuid sys_ptrace };
 allow dmzd_t self:process setcap;
-allow dmzd_t self:netlink_route_socket { create bind getattr setopt nlmsg_read nlmsg_write };
-allow dmzd_t self:netlink_netfilter_socket { create bind getattr getopt setopt };
-allow dmzd_t self:netlink_tcpdiag_socket { create bind getattr setopt nlmsg_read };
-allow dmzd_t self:packet_socket { create bind getattr };
+allow dmzd_t self:netlink_route_socket { create bind getattr setopt read write nlmsg_read nlmsg_write };
+allow dmzd_t self:netlink_netfilter_socket { create bind getattr getopt setopt read write };
+allow dmzd_t self:netlink_tcpdiag_socket { create bind getattr setopt read write nlmsg_read };
+allow dmzd_t self:packet_socket { create bind getattr read write };
 allow dmzd_t self:udp_socket create;
-allow dmzd_t self:unix_dgram_socket { create bind connect getattr ioctl setattr };
+allow dmzd_t self:unix_dgram_socket { create bind connect getattr ioctl setattr read write };
 can_exec(dmzd_t, { iptables_exec_t ifconfig_exec_t netutils_exec_t bin_t shell_exec_t })
 
 # nftables.service (iptables_t) loads the rulesets dmzd writes in /etc/dmz (nftables.nft, nftables.hold).
@@ -86,8 +86,11 @@ can_exec(dmzd_t, systemd_systemctl_exec_t)
 allow dmzd_t systemd_unit_file_type:service { start stop status reload };
 allow dmzd_t init_t:system { reload status };
 allow dmzd_t init_t:lnk_file read;
+# systemctl and networkctl read /proc/1 (the manager's environment) to find the system bus
+allow dmzd_t init_t:dir search;
+allow dmzd_t init_t:file { getattr ioctl open read };
 allow dmzd_t cgroup_t:dir { getattr search };
-allow dmzd_t cgroup_t:file read;
+allow dmzd_t cgroup_t:file { getattr open read };
 
 # writes (the rendered configuration): files under /etc (kea, bird, dnsdist, chrony, sysctl.d, the resolv.conf link) and the units in
 # /etc/systemd/system, by a temporary file and a rename in the same directory
@@ -123,8 +126,9 @@ allow dmzd_t kernel_t:unix_dgram_socket sendto;
 
 # rpm -q: which packages a plan needs are installed (R-APPLY-43). Query only: dmzd installs nothing (R-APPLY-64)
 can_exec(dmzd_t, rpm_exec_t)
-allow dmzd_t rpm_var_lib_t:dir search;
-allow dmzd_t rpm_var_lib_t:file { getattr map open read lock };
+allow dmzd_t rpm_var_lib_t:dir { getattr search };
+# rpm -q opens the sqlite database read-write for its write-ahead log even for a query
+allow dmzd_t rpm_var_lib_t:file { getattr map open read lock setattr write };
 allow dmzd_t cert_t:dir { getattr open read search };
 allow dmzd_t cert_t:file { getattr open read };
 
@@ -139,3 +143,11 @@ allow dmzd_t udev_var_run_t:dir search;
 allow dmzd_t udev_var_run_t:file { getattr open read };
 allow dmzd_t mount_var_run_t:dir search;
 allow dmzd_t fixed_disk_device_t:blk_file getattr;
+
+########################################
+# Round 2 of the evidence: rig-fed-1a runs 1452-1456 (dontaudit off). Besides the additions above (net_admin and dac_override were hidden by
+# dontaudit; socket read/write; /proc/1; the rpm write-ahead log):
+
+# birdc (the routing checks) talks to bird's control socket; on Fedora bird runs unconfined (unconfined_service_t) with its socket in /run/bird
+allow dmzd_t var_run_t:sock_file write;
+allow dmzd_t unconfined_service_t:unix_stream_socket connectto;
