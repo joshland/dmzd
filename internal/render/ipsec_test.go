@@ -401,3 +401,36 @@ func TestIPsec_RIPSEC19_Golden(t *testing.T) {
 		})
 	}
 }
+
+// TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource (report-121): an XFRM interface hands the plaintext of a packet to the main namespace's postrouting with the
+// WAN as the output device before it is encrypted. With IPsec tunnels the NAT chain lets such a packet through first (no rule may rewrite its source, or the SA's
+// policy no longer matches) and the R-NAT-8 guard does not count it as a leak; without tunnels neither line is there. Rig run 1491: the guard dropped every
+// packet the tunnel carried.
+func TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource(t *testing.T) {
+	for _, c := range []struct {
+		ex    string
+		ipsec bool
+	}{{"gateway-ipsec", true}, {"gateway-ipsec-ha", true}, {"gateway-ipsec-shared-wan", true}, {"gateway-dns", false}} {
+		nft := mustFile(t, renderExample(t, c.ex), "/etc/dmz/nftables.nft")
+		post := chainText(t, nft, "chain postrouting {")
+		first := ""
+		for _, l := range strings.Split(post, "\n") {
+			if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "type ") && !strings.HasPrefix(l, "chain ") {
+				first = l
+				break
+			}
+		}
+		guard := ""
+		for _, l := range strings.Split(chainText(t, nft, "chain nat_guard {"), "\n") {
+			if strings.Contains(l, "nat_leak") {
+				guard = l
+			}
+		}
+		if got := strings.HasPrefix(first, "rt ipsec exists accept"); got != c.ipsec {
+			t.Errorf("%s: the first postrouting rule is %q (want the IPsec exemption first: %v)", c.ex, first, c.ipsec)
+		}
+		if got := strings.Contains(guard, "rt ipsec missing"); got != c.ipsec {
+			t.Errorf("%s: the R-NAT-8 guard is %q (want it to skip IPsec-bound packets: %v)", c.ex, guard, c.ipsec)
+		}
+	}
+}

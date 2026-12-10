@@ -74,6 +74,8 @@ Single-node (hostc) runs `IP.S2S`, `IP.REKEY` and `IP.PERF`; VIP-HA adds `IP.HA`
 
 **R-IPSEC-24** (built, gap; TestIPsec_RIPSEC4_Section) A `peer` that is a name is resolved by charon, not by dmzd: the input rules of R-IPSEC-10 then cannot name the peer's address and accept IKE and ESP on the local address from any source. Gap: the rule is wider than for an address peer; `dmzctl validate` warns. `weak_override` names one exact suite, so two weak suites in one tunnel need two tunnels.
 
+**R-IPSEC-25** (built; TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource, tests/test_ipsec_bed.py; report-121) A packet an IPsec tunnel encrypts keeps its source address. The XFRM interface hands the plaintext to the main namespace's `postrouting` with the WAN as the output device, before the encryption; with IPsec tunnels configured, the NAT `postrouting` chain begins with `rt ipsec exists accept` (no source NAT, generated or the admin's, may rewrite it: the SA's policy would no longer match and the packet would leave in the clear), and the R-NAT-8 guard skips it (`rt ipsec missing`): the plaintext before the encryption is not a leak. Without IPsec tunnels neither line is rendered. The local bed sends from the firewall's LAN through the transit link and the tunnel with dmzd's main ruleset loaded.
+
 ## Not built
 
 The IPsec rig phase (R-IPSEC-20) has not run; no IPsec `rtt`; the shared-WAN guard's pivot does not drive strongswan; SA synchronisation and active/active (R-IPSEC-15).

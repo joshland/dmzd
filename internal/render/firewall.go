@@ -1219,6 +1219,13 @@ func buildFirewall(m *model.Model) string {
 	}
 
 	post := newChain("postrouting", "type nat hook postrouting priority srcnat;", cnt)
+	// R-IPSEC-25 (report-121): an XFRM interface hands its plaintext packet to the main namespace's postrouting with the WAN as the output device, before
+	// the encryption; no source NAT may rewrite it (the SA's policy would no longer match and it would leave in the clear)
+	ipsecOut := len(m.IPsecTunnels()) > 0
+	if ipsecOut {
+		post.add("rt ipsec exists accept", "R-IPSEC-25: a packet IPsec encrypts keeps its source")
+	}
+	postBase := len(post.rules)
 	for _, pin := range m.Firewall.Snat { // first: a pinned host must not fall into a broader rule (R-NAT-2: the first match wins)
 		post.add(snatRule(wan, pin), snatLabel(pin))
 	}
@@ -1287,7 +1294,7 @@ func buildFirewall(m *model.Model) string {
 	if len(pre.rules) > 0 {
 		chains = append(chains, pre)
 	}
-	if len(post.rules) > 0 {
+	if len(post.rules) > postBase {
 		chains = append(chains, post)
 	}
 	if natGuard {
@@ -1304,7 +1311,11 @@ func buildFirewall(m *model.Model) string {
 		if len(none) > 0 {
 			skip = "ip saddr != " + fwNets(none) + " "
 		}
-		g.addNamed(fmt.Sprintf(`oifname "%s" %sip saddr @lan_nets counter name %s drop`, wan, skip, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
+		ipsec := ""
+		if ipsecOut { // R-IPSEC-25: the plaintext of a packet IPsec is about to encrypt is not a leak
+			ipsec = "rt ipsec missing "
+		}
+		g.addNamed(fmt.Sprintf(`oifname "%s" %sip saddr @lan_nets %scounter name %s drop`, wan, skip, ipsec, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
 		chains = append(chains, g)
 	}
 	for _, c := range chains {

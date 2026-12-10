@@ -1,6 +1,6 @@
 # report-121: an IPsec site-to-site tunnel with both SAs up carries no traffic between the sites' LANs
 
-**Status:** open (diagnostics added to phase IP; cause not yet known)
+**Status:** fixed in 2.1.68 (rig proof pending: the next phase IP run)
 **Found:** 2026-12-10, rig run 1475 (phase IP, first rig run of the IPsec data path)
 **Area:** ipsec, namespaces
 **Requirements:** R-IPSEC-6, R-IPSEC-20, R-VPN-8
@@ -18,7 +18,21 @@ negotiates the SA again (`sa-new` PASS), and the same probes fail. The client-si
 The local bed (tests/ipsec/bed-dmzd.sh) passes, but it pings between the site namespaces only; the path a LAN client takes (main namespace,
 transit link, namespace `ipsec`, XFRM interface) is not in it. Phase X runs the same path over WireGuard and passes.
 
-## Next
+## Cause
+
+Run 1491's `s2s diag`: both SAs installed with 0 bytes; LAN traffic reached the namespace `ipsec` and its route to the XFRM interface; the interface
+counted TX errors and sent nothing. The XFRM interface hands the plaintext to the main namespace's `postrouting` with the WAN NIC as the output
+device before the encryption; dmzd's R-NAT-8 guard (`oifname <wan> ip saddr @lan_nets drop`) read it as a LAN source leaving on the WAN and
+dropped it. WireGuard encapsulates through its own socket and is not affected; the local bed passed because it did not load dmzd's main
+ruleset and its site addresses were not in `lan_nets`. Reproduced in the bed (the guard's counter took every packet), then fixed.
+
+## Fix and test
+
+R-IPSEC-25: with IPsec tunnels, the NAT `postrouting` chain begins with `rt ipsec exists accept` and the guard has `rt ipsec missing`. Test
+TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource; the bed now sends from the firewall's LAN through the transit link with dmzd's ruleset loaded
+(fails on the old dmzd). Golden: 3 files.
+
+## Before the fix (kept)
 
 The next phase IP run prints routes and rules of both namespaces, the XFRM interface's counters, the SAs' byte counts and the policies on
 both holders (`s2s diag` in the job log). Then the cause, a test in the local bed that sends from the main namespace through the transit

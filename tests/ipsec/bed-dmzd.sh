@@ -31,7 +31,7 @@ cfg() { # side wanaddr peer localnet peernet localid remoteid
 schema_version: 2
 hostname: fw-$1
 wan: {match: {mac: "aa:bb:cc:dd:ee:0$1"}, name: wan0, mode: gateway, address: $2/24, gateway: 192.0.2.254, dns: [9.9.9.9]}
-lan: {match: {mac: "aa:bb:cc:dd:ff:0$1"}, name: lan0, mode: flat, address: 10.$([ $1 = a ] && echo 10 || echo 20).0.1/24, domain: lan.example.net, dhcp: {enabled: false}, dns: {enabled: false}}
+lan: {match: {mac: "aa:bb:cc:dd:ff:0$1"}, name: lan0, mode: flat, address: 10.$([ $1 = a ] && echo 1 || echo 2).0.254/24, domain: lan.example.net, dhcp: {enabled: false}, dns: {enabled: false}}
 firewall: {lan_to_wan: allow, wan_to_local: [icmp], lan_to_local: [ssh, icmp]}
 ipsec:
   tunnels:
@@ -96,6 +96,19 @@ ip -n sa addr add 10.1.0.1/32 dev lo; ip -n sb addr add 10.2.0.1/32 dev lo
 check "ping from site a to site b through the tunnel" ip netns exec sa ping -c2 -W2 -I 10.1.0.1 10.2.0.1
 check "the SA carries the traffic (ESP byte counter above zero)" bash -c "ip -n fa -s xfrm state | grep -Eq '[1-9][0-9]*\(bytes\)'"
 check "the SA is in the firewall's namespace, the decrypted traffic in the site's" bash -c "ip -n fa xfrm state | grep -q 'proto esp' && ! ip -n sa xfrm state | grep -q 'proto esp'"
+
+# the rig's path (report-121, R-IPSEC-25): a host on firewall a's LAN (the tunnel's local network, so in dmzd's lan_nets) reaches site b through the transit
+# link and the tunnel, with dmzd's own main ruleset loaded in the firewall. Before R-IPSEC-25 the R-NAT-8 guard dropped the plaintext the XFRM interface hands
+# to the firewall's postrouting (the WAN is its output device), and nothing crossed.
+ip -n fa link add lan0 type dummy; ip -n fa addr add 10.1.0.254/24 dev lan0; ip -n fa link set lan0 up
+ip -n fa link set va down; ip -n fa link set va name wan0; ip -n fa link set wan0 up
+HOST_IP=$(sed -n 's/.*"host_ip": "\([^"]*\)".*/\1/p' "$W/a/vpn/sa.json"); NS_IP=$(sed -n 's/.*"ns_ip": "\([^"]*\)".*/\1/p' "$W/a/vpn/sa.json")
+ip -n fa addr add "$HOST_IP/30" dev vh-sa; ip -n fa link set vh-sa up     # the host end is networkd's on a firewall (host_config networkd)
+ip -n fa route add 10.2.0.0/24 via "$NS_IP"
+ip netns exec fa sysctl -qw net.ipv4.ip_forward=1
+check "dmzd's main ruleset loads in firewall a" ip netns exec fa nft -f "$W/a/r/etc__dmz__nftables.nft"
+check "a host on a's LAN reaches site b through the transit link and the tunnel, dmzd's ruleset loaded (R-IPSEC-25)" ip netns exec fa ping -c2 -W2 -I 10.1.0.254 10.2.0.1
+check "the R-NAT-8 guard counted nothing (the plaintext before the encryption is not a leak)" bash -c "ip netns exec fa nft list counter inet dmz nat_leak | grep -q 'packets 0 '"
 
 # a reload (R-IPSEC-23): converge again and load again; the SA stays and the traffic flows
 nsenter --net=/run/netns/fa "$DMZ_VPN" --state-dir "$W/a/vpn" reload sa >/dev/null 2>&1

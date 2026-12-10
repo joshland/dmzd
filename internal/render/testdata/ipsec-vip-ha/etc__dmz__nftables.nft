@@ -103,10 +103,11 @@ table inet dmz {
     }
     chain postrouting {
         type nat hook postrouting priority srcnat;
+        rt ipsec exists accept comment "R-IPSEC-25: a packet IPsec encrypts keeps its source"
         oifname "wan0" ip saddr @lan_nets counter snat ip to 203.0.113.3 comment "lan -> wan"
     }
     chain nat_guard {
         type filter hook postrouting priority srcnat + 10; policy accept;
-        oifname "wan0" ip saddr @lan_nets counter name nat_leak drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"
+        oifname "wan0" ip saddr @lan_nets rt ipsec missing counter name nat_leak drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"
     }
 }
