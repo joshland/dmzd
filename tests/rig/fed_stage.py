@@ -522,7 +522,21 @@ def apply_via_daemon(t, tid, window, args=(), settle=60):
         rc, out = sh(["dmzctl", "apply", "--window", str(window), *args], timeout=600)
     via = "through the daemon" in out
     t.rec(tid, rc == 0 and via, f"dmzctl apply --window {window} went through the daemon (rc {rc})")
+    if rc:
+        unit_diagnostics(out)
     return (rc if via else rc or 98), out
+
+
+def unit_diagnostics(out):
+    """Why a unit a handler restarted did not start (runs 1512 to 1518 named only the handler): its status and journal, and the audit lines of the
+    last two minutes."""
+    units = sorted(set(re.findall(r"systemctl (?:re)?start ([\w@.-]+\.service)", out)))
+    if not units:
+        return
+    names = " ".join(units)
+    sh(f"systemctl status --no-pager -l {names} | head -60; journalctl --no-pager -n 50 -o short-monotonic " + " ".join(f"-u {u}" for u in units))
+    if selinux_enabled():
+        sh("ausearch -m AVC,USER_AVC,SELINUX_ERR -ts recent -i 2>/dev/null | tail -30")
 
 
 def wait_for(pred, seconds, step=5):

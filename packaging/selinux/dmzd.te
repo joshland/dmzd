@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.6.0)
+policy_module(dmzd, 0.7.0)
 
 ########################################
 # Declarations
@@ -214,8 +214,18 @@ gen_require(`
 ')
 # keepalived (NoNewPrivileges in Fedora's unit) enters keepalived_unconfined_script_t for dmzd's scripts; keepalived's own `ip` runs as ifconfig_t
 allow keepalived_t keepalived_unconfined_script_t:process { noatsecure rlimitinh siginh };
+allow keepalived_t ifconfig_t:process { noatsecure rlimitinh siginh };
 allow keepalived_t keepalived_unconfined_script_t:process2 nnp_transition;
 sysnet_domtrans_ifconfig(keepalived_t)
 # the unit dmz-conntrackd-role.service runs /usr/lib/dmz/ha/conntrackd-role.sh: systemd starts it in keepalived_unconfined_script_t as well
 domtrans_pattern(init_t, keepalived_unconfined_script_exec_t, keepalived_unconfined_script_t)
 allow init_t keepalived_unconfined_script_t:process2 nnp_transition;
+allow init_t keepalived_unconfined_script_t:process { noatsecure rlimitinh siginh };
+
+########################################
+# Round 6: the pair step (run 1518). systemd-networkd looks into /etc/dmz (a .network file of the pair names a path there).
+gen_require(`
+	type systemd_networkd_t;
+')
+allow systemd_networkd_t dmzd_conf_t:dir search;
+
