@@ -37,3 +37,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-05-1700](2026-12-05-1700.md) | 2.1.15 (master, pushed to 9810be25; two-file configuration, explicit WAN/LAN takeover, FILE-INDEX) | 93e43f3d runs 1253, 1254 (failures: harness, K6, WT1); 9810be25 runs 1257, 1258 running |
 | [2026-12-06-1145](2026-12-06-1145.md) | 2.1.34 | 70818c56 (rig-1b provisioning, run 1328) |
 | [2026-12-06-1330](2026-12-06-1330.md) | 2.1.42 | f7e15d44 (runs 1337-1339), eb76ce81 pushed |
+| [2026-12-10-0940](2026-12-10-0940.md) | 2.1.68 (master, pushed to e412e265) | SELinux module 1.0.0: the Fedora VIP pair and DHCP enforcing (runs 1538, 1542, 1549, 1552); reports 119 to 123; Q-VPN-5 raised |
