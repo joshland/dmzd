@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.5.0)
+policy_module(dmzd, 0.6.0)
 
 ########################################
 # Declarations
@@ -191,8 +191,8 @@ manage_dirs_pattern(dmzd_t, keepalived_unconfined_script_exec_t, keepalived_unco
 manage_files_pattern(dmzd_t, keepalived_unconfined_script_exec_t, keepalived_unconfined_script_exec_t)
 
 # keepalived itself reads and writes dmzd's runtime flags (/run/dmz/ha.maint, the VRRP state file of the notify script)
-allow keepalived_t dmzd_runtime_t:dir { add_name getattr open read search write };
-allow keepalived_t dmzd_runtime_t:file { create getattr open read write };
+allow keepalived_t dmzd_runtime_t:dir { add_name getattr open read remove_name search watch write };
+allow keepalived_t dmzd_runtime_t:file { create getattr open read rename setattr unlink write };
 
 # keepalived -t: the validator of the rendered keepalived.conf runs in dmzd_t; it keeps the consolidated configuration in a memfd
 can_exec(dmzd_t, keepalived_exec_t)
@@ -205,3 +205,17 @@ allow dmzd_t sysctl_net_t:file write;
 allow dmzd_t ping_t:process2 nnp_transition;
 allow dmzd_t ping_t:process { noatsecure rlimitinh siginh };
 
+
+
+########################################
+# Round 5: the pair's second evidence round (run 1515).
+gen_require(`
+	type keepalived_unconfined_script_t;
+')
+# keepalived (NoNewPrivileges in Fedora's unit) enters keepalived_unconfined_script_t for dmzd's scripts; keepalived's own `ip` runs as ifconfig_t
+allow keepalived_t keepalived_unconfined_script_t:process { noatsecure rlimitinh siginh };
+allow keepalived_t keepalived_unconfined_script_t:process2 nnp_transition;
+sysnet_domtrans_ifconfig(keepalived_t)
+# the unit dmz-conntrackd-role.service runs /usr/lib/dmz/ha/conntrackd-role.sh: systemd starts it in keepalived_unconfined_script_t as well
+domtrans_pattern(init_t, keepalived_unconfined_script_exec_t, keepalived_unconfined_script_t)
+allow init_t keepalived_unconfined_script_t:process2 nnp_transition;

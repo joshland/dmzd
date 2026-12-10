@@ -318,8 +318,13 @@ def armed():
 
 
 # ------------------------------------------------------------------ build and install
+# the programs of the dmzd and dmzd-tools packages that a node runs: an HA pair starts dmz-ha-guard (run 1515: the unit failed, the binary was not
+# there), a VPN starts dmz-vpn
+PROGRAMS = ("dmzd", "dmzctl", "dmz-ha-guard", "dmz-vpn")
+
+
 def build(src):
-    """go build cmd/dmzd and cmd/dmzctl from the checked-out commit (the rig's selection of Go: dmzd_build). Returns the bin dir and the version string."""
+    """go build the PROGRAMS from the checked-out commit (the rig's selection of Go: dmzd_build). Returns the bin dir and the version string."""
     sh(f"dnf -y install {HAND_PACKAGES}", timeout=900)
     if os.environ.get("FED_BINDIR"):       # the local bed ships binaries it built on the host
         ver = DB.parse_version_go(read(os.path.join(src, "internal", "version", "version.go")))
@@ -339,7 +344,7 @@ def build(src):
     os.makedirs(out)
     env = dict(os.environ, CGO_ENABLED="0", GOTOOLCHAIN="local", GOCACHE=os.path.join(CACHE, "gocache"), GOPATH=os.path.join(CACHE, "gopath"),
                GOFLAGS="-mod=readonly", PATH=os.path.dirname(go) + os.pathsep + os.environ.get("PATH", os.defpath))
-    for n in ("dmzd", "dmzctl"):
+    for n in PROGRAMS:
         cp = subprocess.run([go, "build", "-trimpath", "-ldflags", DB.ldflags(version, commit[:12]), "-o", os.path.join(out, n), f"./cmd/{n}"],
                             cwd=src, env=env, capture_output=True, text=True, timeout=1800)
         print(f"go build ./cmd/{n} -> rc {cp.returncode} {(cp.stdout + cp.stderr).strip()[-600:]}", flush=True)
@@ -349,7 +354,7 @@ def build(src):
 
 
 def install(src, bindir):
-    for n in ("dmzd", "dmzctl"):
+    for n in PROGRAMS:
         sh(["install", "-m", "0755", os.path.join(bindir, n), f"/usr/bin/{n}"], check=True)
     sh(["install", "-Dm644", os.path.join(src, "packaging", "arch", "dmzd.service"), "/usr/lib/systemd/system/dmzd.service"], check=True)
     sh(["install", "-Dm644", os.path.join(src, "packaging", "arch", "dmzd.tmpfiles"), "/usr/lib/tmpfiles.d/dmzd.conf"], check=True)
