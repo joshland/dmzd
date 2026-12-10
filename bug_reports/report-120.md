@@ -1,6 +1,6 @@
 # report-120: dmzctl vpn status and the IPsec metrics never read charon (vici packet types off by one)
 
-**Status:** fixed in 2.1.68 (rig proof pending: the next phase IP run, `IP.S2S.status` without "not reachable")
+**Status:** fixed in 2.1.68, proven on the rig (cross-rig phase IP, run 1513)
 **Found:** 2026-12-10, rig run 1475 (phase IP): `n/a (charon not reachable: vici: charon does not know the event list-sa)` on hosta and hostc while both held the SAs
 **Area:** ipsec, vici client
 **Requirements:** R-IPSEC-16, R-IPSEC-17

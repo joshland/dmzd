@@ -105,7 +105,7 @@ class Config(unittest.TestCase):
         for key, side in (("outbound", "to"), ("inbound", "from")):
             self.assertEqual(t[key]["default"], "deny")
             ports = [p for r in t[key]["rules"] if r.get("proto") == "tcp" for p in r["ports"]]
-            self.assertEqual(sorted(ports), [80, 9000])
+            self.assertEqual(sorted(ports), [80, 5201, 9000])      # 5201: the iperf3 of IP.PERF (run 1513)
             self.assertTrue(all(side in r for r in t[key]["rules"]))
             self.assertNotIn(22, ports)
 
@@ -124,6 +124,22 @@ class Helpers(unittest.TestCase):
     def test_parse_sas(self):
         s = suite_ip.parse_sas(SAS)
         self.assertEqual((s["ike"], s["child"], s["ike_id"], s["child_spi"], s["n"]), (True, True, "7", "c1a2b3d4", 1))
+
+    def test_parse_sas_reads_the_spi_of_a_child_on_an_xfrm_interface(self):
+        # run 1513: swanctl prints the if_id after the SPI, so the SPI was None and IP.REKEY.spi could never pass
+        s = suite_ip.parse_sas("ip: #4, ESTABLISHED, IKEv2, abc\n  ip: #3, reqid 1, INSTALLED, TUNNEL, ESP:AES_GCM_16-256\n"
+                               "    in  c4f1b2c0 (-|0x00ffb3c6),  1234 bytes,    10 packets\n    out ca5d1e22 (-|0x00ffb3c6),  1 bytes\n")
+        self.assertEqual((s["ike_id"], s["child_spi"], s["n"]), ("4", "c4f1b2c0", 1))
+
+    def test_underlay_split_counts_esp_and_ike_and_names_plaintext(self):
+        esp, inner = suite_ip.underlay_split(
+            "t IP 10.77.9.170 > 10.77.5.162: ESP(spi=0xca5d1e22,seq=0x1), length 120\n"
+            "t IP 10.77.9.170.4500 > 10.77.5.162.4500: UDP-encap: ESP(spi=0x1,seq=0x2), length 100\n"
+            "t IP 10.77.9.170.500 > 10.77.5.162.500: isakmp: child_sa\n"
+            "t IP 192.168.88.50 > 192.168.17.50: ICMP echo request\n")
+        self.assertEqual(esp, 3)
+        self.assertEqual(len(inner), 1)
+        self.assertIn("192.168.88.50 > 192.168.17.50", inner[0])
 
     def test_parse_sas_with_none_or_half_open(self):
         self.assertEqual(suite_ip.parse_sas("")["n"], 0)

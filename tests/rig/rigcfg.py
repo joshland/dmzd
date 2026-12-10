@@ -511,10 +511,10 @@ IPSEC_PSK = "/etc/dmz/ipsec/ip.psk"      # the pre-shared key of phase IP's tunn
 def ipsec(node, macs):
     """Phase IP (cross-rig IPsec, R-IPSEC-20): phase X's configs plus an IPsec site-to-site tunnel `ip` between the pair (local: vip, the WAN VIP the peer dials,
     R-IPSEC-15) and hostc (local: node, R-IPSEC-8). Same policy as the WireGuard site of phase X (tcp/80 and 9000 and icmp to the LAN; tcp/22 stays denied), so
-    the same probes judge both transports."""
+    the same probes judge both transports, and tcp/5201 for the iperf3 of IP.PERF (run 1513: denied, 0 Mbit/s)."""
     cfg = xrig(node, macs)
     pair = node != "hostc"
-    rules = [{"action": "permit", "to": "lan", "proto": "tcp", "ports": [80, 9000]}, {"action": "permit", "to": "lan", "proto": "icmp"}]
+    rules = [{"action": "permit", "to": "lan", "proto": "tcp", "ports": [80, 5201, 9000]}, {"action": "permit", "to": "lan", "proto": "icmp"}]
     cfg["ipsec"] = {"tunnels": [{
         "name": "ip",
         "peer": L.ip_of("hostc") if pair else L.VIP_WAN,

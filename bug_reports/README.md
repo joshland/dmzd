@@ -102,10 +102,10 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-114](report-114.md) | `dmzctl bootstrap` on the primary issues a pairing token but does not print it when a later step refuses (it is only in `pairing.json`) | fixed in 2.1.59 |
 | [report-115](report-115.md) | A second node cannot be brought up from a half-configured state: missing HA secrets, the unrenamed HA NIC and the pairing token form a circle (case study) | open; messages and token fixed in 2.1.62, the secrets circle in 2.1.64 (HA held); pair finished in the field 2026-12-09 |
 | [report-116](report-116.md) | `bootstrap --join` logs in to the primary as root with a key only; field units allow neither | fixed in 2.1.65, field-proved 2026-12-09 (key login and sudo password) |
-| [report-117](report-117.md) | The daemon keeps reading gateway.yml after the first apply splits it into node.yml and dmzd.yml | fixed in 2.1.68 (rig proof pending) |
-| [report-118](report-118.md) | An apply that adds a VLAN with DHCP fails Kea's check before networkd has made the VLAN | fixed in 2.1.68 (rig proof pending) |
-| [report-119](report-119.md) | The 6in4 broker update job fails at every boot while its password is left for later (critical AL-BOOT-4) | fixed in 2.1.68 (rig proof pending) |
-| [report-120](report-120.md) | dmzctl vpn status and the IPsec metrics never read charon: vici packet types off by one | fixed in 2.1.68 (rig proof pending) |
-| [report-121](report-121.md) | An IPsec site-to-site tunnel with both SAs up carries no traffic between the LANs (the R-NAT-8 guard dropped the plaintext) | fixed in 2.1.68 (rig proof pending) |
+| [report-117](report-117.md) | The daemon keeps reading gateway.yml after the first apply splits it into node.yml and dmzd.yml | fixed in 2.1.68 (rig run 1513) |
+| [report-118](report-118.md) | An apply that adds a VLAN with DHCP fails Kea's check before networkd has made the VLAN | fixed in 2.1.68 (rig run 1513) |
+| [report-119](report-119.md) | The 6in4 broker update job fails at every boot while its password is left for later (critical AL-BOOT-4) | fixed in 2.1.68 (rig run 1513) |
+| [report-120](report-120.md) | dmzctl vpn status and the IPsec metrics never read charon: vici packet types off by one | fixed in 2.1.68 (rig run 1513) |
+| [report-121](report-121.md) | An IPsec site-to-site tunnel with both SAs up carries no traffic between the LANs (the R-NAT-8 guard dropped the plaintext) | fixed in 2.1.68 (rig run 1513) |
 | [report-122](report-122.md) | rig-sa irtt probes to the fake ISP get no handshake reply (harness) | open |
 | [report-123](report-123.md) | a rollback restarts a service that was stopped before the apply | fixed |

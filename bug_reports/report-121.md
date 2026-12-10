@@ -1,6 +1,6 @@
 # report-121: an IPsec site-to-site tunnel with both SAs up carries no traffic between the sites' LANs
 
-**Status:** fixed in 2.1.68 (rig proof pending: the next phase IP run)
+**Status:** fixed in 2.1.68, proven on the rig (cross-rig phase IP, run 1513)
 **Found:** 2026-12-10, rig run 1475 (phase IP, first rig run of the IPsec data path)
 **Area:** ipsec, namespaces
 **Requirements:** R-IPSEC-6, R-IPSEC-20, R-VPN-8
