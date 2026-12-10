@@ -371,6 +371,10 @@ def selinux_module(t, src):
         sh("dnf -y install selinux-policy-devel make", timeout=900)
     work = "/var/lib/fed-stage/selinux"
     sh(f"rm -rf {work}; install -d -m 0755 {work}; cp {os.path.join(src, 'packaging', 'selinux')}/dmzd.* {work}/", check=True)
+    if evidence_round():     # dmzd_t alone permissive in the copy built here, never in the committed module: one run logs every denial of a new path
+        with open(f"{work}/dmzd.te", "a") as fh:
+            fh.write("\n# fed_stage evidence round (DMZD_T_PERMISSIVE=on): the rest of the system keeps its mode\npermissive dmzd_t;\n")
+        print("SELinux: evidence round, dmzd_t is permissive in the module built on this node (the committed module is not)", flush=True)
     rc, out = sh(f"cd {work} && make -f /usr/share/selinux/devel/Makefile dmzd.pp", timeout=600)
     if not t.rec("selinux.build", rc == 0, f"dmzd.pp builds from packaging/selinux (rc {rc})"):
         return False
@@ -393,6 +397,12 @@ def selinux_module(t, src):
     if active("dmzd.service"):     # the running daemon keeps the domain it started in
         sh("systemctl restart dmzd.service")
     return True
+
+
+def evidence_round():
+    """DMZD_T_PERMISSIVE=on (a workflow input): dmzd_t is permissive on the node for this run, so a path no run has taken yet logs every denial
+    instead of stopping at the first (run 1509: the pair's apply stopped at /etc/sysctl.d on one node and /etc/conntrackd on the other)."""
+    return os.environ.get("DMZD_T_PERMISSIVE", "off") == "on"
 
 
 SELINUX_MODE0 = []
@@ -972,7 +982,9 @@ def selinux_report(phase, since, boot=False):
     if not rows:
         t.rec("avc", True, text)
     else:
-        t.rec("avc", False, text + ("; listed above as AVC lines" if mode == "Enforcing" else "; permissive: listed above, not judged"), skip=mode != "Enforcing")
+        judged = mode == "Enforcing" and not evidence_round()
+        t.rec("avc", False, text + ("; listed above as AVC lines" if judged else "; permissive (the node or, in an evidence round, dmzd_t): listed above, not judged"),
+              skip=not judged)
     return t.summary()
 
 

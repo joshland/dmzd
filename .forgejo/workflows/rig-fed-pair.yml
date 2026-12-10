@@ -8,6 +8,9 @@ name: rig-fed-pair
 on:
   workflow_dispatch:
     inputs:
+      domain:
+        description: "dmzd_t: enforcing (the module as committed) or permissive (an evidence round: every denial of the pair's paths is logged, none stops it)"
+        default: "enforcing"
       dontaudit:
         description: "SELinux dontaudit rules while the steps run: off (hidden denials are logged; the evidence rounds) or on (the policy as shipped)"
         default: "off"
@@ -24,6 +27,7 @@ jobs:
     env:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -51,6 +55,7 @@ jobs:
     env:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -79,6 +84,7 @@ jobs:
     env:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -107,6 +113,7 @@ jobs:
     env:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -135,6 +142,7 @@ jobs:
     env:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -163,6 +171,7 @@ jobs:
     env:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -191,6 +200,7 @@ jobs:
     env:
       FED_NODE: fed-cli
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -214,6 +224,7 @@ jobs:
     env:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -242,6 +253,7 @@ jobs:
     env:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -270,6 +282,7 @@ jobs:
     env:
       FED_NODE: fed-cli
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -294,6 +307,7 @@ jobs:
     env:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -323,6 +337,7 @@ jobs:
     env:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
+      DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
     steps:
       - name: Fetch the commit
         run: |

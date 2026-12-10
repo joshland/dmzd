@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.3.1)
+policy_module(dmzd, 0.4.0)
 
 ########################################
 # Declarations
@@ -152,3 +152,26 @@ allow dmzd_t fixed_disk_device_t:blk_file getattr;
 # birdc (the routing checks) talks to bird's control socket; on Fedora bird runs unconfined (unconfined_service_t) with its socket in /run/bird
 allow dmzd_t var_run_t:sock_file write;
 allow dmzd_t unconfined_service_t:unix_stream_socket connectto;
+
+########################################
+# Round 3 of the evidence: the VIP-HA pair rig-fed-1a + rig-fed-1b (rig-fed-pair.yml, run 1509, both nodes enforcing). The pair's apply stopped
+# at the first of these on each node; the rest of the pair's paths come from an evidence round (dmzd_t permissive on the node only).
+gen_require(`
+	type system_conf_t;
+')
+
+# /etc/sysctl.d/90-dmz.conf (the pair's sysctls: nonlocal bind, ARP), by a temporary file and a rename in the same directory
+allow dmzd_t system_conf_t:dir { add_name getattr open read remove_name search write };
+allow dmzd_t system_conf_t:file { create getattr open read rename setattr unlink write };
+
+# /etc/conntrackd/conntrackd.conf: the snapshot before an apply reads it, the apply writes it (state sync between the nodes, R-HA-12)
+allow dmzd_t conntrackd_conf_t:dir { add_name getattr open read remove_name write };
+allow dmzd_t conntrackd_conf_t:file { create getattr open read rename setattr unlink write };
+
+# ping: the peer check (`dmzctl ha status`, the guard's readiness) runs ping in its own domain ping_t
+netutils_domtrans_ping(dmzd_t)
+
+# /var/log/dmz is created by dmzd on its first write: the new directory gets dmzd_log_t, not var_log_t
+allow dmzd_t var_log_t:dir { add_name search write };
+logging_log_filetrans(dmzd_t, dmzd_log_t, dir)
+
