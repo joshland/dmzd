@@ -188,8 +188,16 @@ def d_haup(ctx):
     want = "MASTER" if n == "hosta" else "BACKUP"
     st = B.wait_state(ctx.dut, want, 60)
     t.rec("HA.state", "PASS" if st == want else "FAIL", f"{n} is {st} (want {want}: the primary preempts)")
-    rc, out = ctx.dut.dmzctl(["ha", "status"])
-    t.rec("HA.peer", "PASS" if "reachable on" in out and "NOT" not in out else "FAIL", "the peer answers on the HA link")
+    # the peer may still be applying or restarting its guard when this node reaches its state (runs 1513, 1523: one look, FAIL): up to 30 s
+    ok, out, end = False, "", time.time() + 30
+    while True:
+        rc, out = ctx.dut.dmzctl(["ha", "status"])
+        ok = "reachable on" in out and "NOT" not in out
+        if ok or time.time() > end:
+            break
+        time.sleep(3)
+    line = next((ln.strip() for ln in out.splitlines() if "reachable" in ln.lower()), out.strip()[-160:])
+    t.rec("HA.peer", "PASS" if ok else "FAIL", f"the peer answers on the HA link: {line}")
 
 
 # ------------------------------------------------------------------ clients
