@@ -377,6 +377,9 @@ def selinux_module(t, src):
     if "permissive dmzd_t" in read(os.path.join(src, "packaging", "selinux", "dmzd.te")):
         rc, _ = sh("semodule -DB", timeout=900)
         t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
+    else:                                  # enforced: the policy as it ships, dontaudit rules included
+        rc, _ = sh("semodule -B", timeout=900)
+        t.rec("selinux.dontaudit-on", rc == 0, "semodule -B: the dontaudit rules are back (the policy as shipped)")
     sh("restorecon -RFi " + " ".join(SELINUX_PATHS))
     enforce_if_ready(src)
     rc, out = sh("ls -Z /usr/bin/dmzd", show=False)
@@ -838,6 +841,25 @@ def selinux_type(context):
     return parts[2] if len(parts) >= 3 else context or "?"
 
 
+# the programs dmzd runs or whose configuration it writes: a denial of one of them is dmzd's to fix, whatever the domain
+DMZD_COMMS = {"dmzd", "dmzctl", "nft", "ip", "ss", "arping", "conntrack", "conntrackd", "keepalived", "kea-dhcp4", "dnsdist", "bird", "birdc",
+              "chronyd", "chronyc", "networkctl", "systemd-network", "wg", "ethtool", "sysctl", "dmz-ha-guard", "dmz-vpn", "kea-leaselink"}
+
+
+def dmzd_related(line):
+    """An avc_summary line is dmzd's when a dmzd_* type is either end, or the command is one dmzd runs or configures. networkd's own
+    cgroup memory.pressure write and the like are the base system's (they show with any configuration)."""
+    m = re.match(r"(\S+) -> (\S+) (\S+) \{ (.*?) \} comm=(\S+)", line)
+    if not m:
+        return True
+    src, tgt, cls, perms, comm = m.groups()
+    if src.startswith("dmzd") or tgt.startswith("dmzd"):
+        return True
+    if comm in ("systemd-network", "systemd-resolve") and tgt == "cgroup_t":
+        return False
+    return comm in DMZD_COMMS
+
+
 def avc_summary(raw):
     """ausearch --raw text -> [(count, line)], one line per distinct denial (domain, target type, class, permissions, command, name), most frequent first.
     pid, inode and time are left out: they differ on every repeat of the same denial."""
@@ -878,10 +900,15 @@ def selinux_report(phase, since, boot=False):
     if rc not in (0, 1):   # 1: no matches
         t.rec("avc", False, f"ausearch failed (rc {rc}): {raw.strip()[:160]}", skip=mode != "Enforcing")
         return t.summary()
-    rows = avc_summary(raw)
+    allrows = avc_summary(raw)
+    rows = [r for r in allrows if dmzd_related(r[1])]
     for n, line in rows:
         print(f"AVC {n}x {line}", flush=True)
-    text = f"{sum(n for n, _ in rows)} denials, {len(rows)} distinct ({'since the boot' if boot else 'in this phase'}; mode {mode})"
+    for n, line in allrows:
+        if (n, line) not in rows:
+            print(f"AVC-other {n}x {line}", flush=True)
+    text = (f"{sum(n for n, _ in rows)} denials of dmzd or what it drives, {len(rows)} distinct ({'since the boot' if boot else 'in this phase'}; mode {mode});"
+            f" {len(allrows) - len(rows)} distinct of the base system, not judged (AVC-other)")
     if not rows:
         t.rec("avc", True, text)
     else:
@@ -903,7 +930,7 @@ def main(argv=None):
         print("fed_stage: root only", file=sys.stderr)
         return 2
     since = time.time() - 2
-    if a.phase in ("post", "reboot"):     # these phases load no module; the node came back (or goes down) with the module of the last stage
+    if a.phase in ("post", "reboot", "stage2"):     # these phases load no module; the node runs (or comes back with) the module of the last stage
         enforce_if_ready(a.src)
     try:
         rc = PHASES[a.phase](a)

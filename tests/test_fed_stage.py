@@ -253,3 +253,10 @@ class SELinux(unittest.TestCase):
 
     def test_nothing_denied(self):
         self.assertEqual(F.avc_summary("<no matches>\n"), [])
+
+    def test_only_dmzd_denials_are_judged(self):
+        self.assertTrue(F.dmzd_related("dmzd_t -> etc_t file { write } comm=dmzd name=x"))
+        self.assertTrue(F.dmzd_related("iptables_t -> dmzd_conf_t file { read } comm=nft name=nftables.nft"))
+        self.assertTrue(F.dmzd_related("dhcpd_t -> etc_t file { read } comm=kea-dhcp4 name=kea-dhcp4.conf"))
+        self.assertFalse(F.dmzd_related("setroubleshootd_t -> rpm_var_lib_t file { write } comm=rpm name=rpmdb.sqlite-wal"))
+        self.assertFalse(F.dmzd_related("systemd_networkd_t -> cgroup_t file { write } comm=systemd-network name=memory.pressure"))
