@@ -44,7 +44,9 @@ Fedora 43, amd64, testing channel only. With the repository added as above:
 The packages are built in fedora:43 on every push to master and installed on a clean Fedora 43 by CI before they count (`testing.yml`, jobs
 `fedora-testing` and `fedora-install`). Then go on as on Arch from the first configuration ([INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTSTRAP.md)):
 `dmzctl host takeover` installs systemd-networkd's configuration and masks NetworkManager (Q-FED-4). On Fedora, DNS is dnsdist forwarding to the
-upstream servers, without Knot Resolver (R-DNS-31, Q-FED-3); SELinux must be permissive until the shipped policy exists (Q-FED-2).
+upstream servers, without Knot Resolver (R-DNS-31, Q-FED-3); SELinux: the `dmzd-selinux` package (installed with dmzd where the targeted policy is) runs the daemon in its own
+domain `dmzd_t` (R-SEC-49); a single node is tested enforcing. An HA pair is not yet proven under it: keep a pair's nodes permissive until it is
+(`semanage permissive -a dmzd_t` keeps the rest of the system enforcing).
 
 ## Then
 

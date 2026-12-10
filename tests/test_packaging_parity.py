@@ -56,7 +56,8 @@ def deb_packages():
 
 def test_package_sets_match_arch():
     assert arch_packages() == PACKAGES
-    assert spec_packages() == PACKAGES
+    # dmzd-selinux is the rpm family's only (R-SEC-49: SELinux is Fedora's and RHEL's framework; Arch ships none, the deb side gets AppArmor)
+    assert spec_packages() == PACKAGES | {"dmzd-selinux"}
     assert deb_packages() == PACKAGES
 
 
@@ -153,3 +154,18 @@ def test_rpm_scriptlets_match_arch_install_RCLI55():
     post = re.search(r"^%post\n(.*?)^%postun\n", SPEC, re.M | re.S).group(1)
     assert "dmzctl secret migrate" in post and "try-restart dmzd.service" in post and "dmzctl host takeover" in post
     assert "Release:        %{dmz_rel}%{?dist}" in SPEC and "%{!?dmz_rel:%global dmz_rel 1}" in SPEC
+
+
+def test_rpm_selinux_subpackage_ships_and_loads_the_module():
+    """R-SEC-49: the module built from packaging/selinux at build time, installed where Fedora's SELinux packaging puts it, loaded and relabelled by
+    the selinux-policy macros, removed only on the last uninstall; dmzd recommends it where the targeted policy is installed."""
+    for want in (r"make -C packaging/selinux -f %\{_datadir\}/selinux/devel/Makefile dmzd\.pp",
+                 r"%\{_datadir\}/selinux/packages/targeted/dmzd\.pp\.bz2",
+                 r"%selinux_modules_install -s targeted %\{_datadir\}/selinux/packages/targeted/dmzd\.pp\.bz2",
+                 r"if \[ \$1 -eq 0 \]; then\n  %selinux_modules_uninstall -s targeted dmzd",
+                 r"%selinux_relabel_pre -s targeted", r"%selinux_relabel_post -s targeted",
+                 r"BuildRequires:  selinux-policy-devel",
+                 r"Recommends:     \(%\{name\}-selinux if selinux-policy-targeted\)"):
+        assert re.search(want, SPEC), want
+    for f in ("Dockerfile.fedora", "Dockerfile.centos"):
+        assert "selinux-policy-devel" in (PKG / "docker" / f).read_text(), f

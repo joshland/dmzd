@@ -5,6 +5,8 @@
 # distributions ship; the build container installs the official toolchain.
 # dmzctl and dmz-mcp are in the dmzd-tools subpackage (Q-PKG-4, option A); dmzd requires it.
 %bcond_without hook
+# the SELinux module of dmzd (R-SEC-49, Q-FED-8): the dmzd-selinux subpackage; `rpmbuild --without selinux` on a builder without selinux-policy-devel
+%bcond_without selinux
 %global debug_package %{nil}
 %global _missing_build_ids_terminate_build 0
 # CentOS: the macro lives in systemd-rpm-macros, which the build image lacks
@@ -24,6 +26,10 @@ License:        GPL-2.0-only
 URL:            https://git.ashbyte.com/Firewallers/dmzd
 Requires:       %{name}-tools = %{version}-%{release}
 %include %{dmz_inc}/requires-core.inc
+%if %{with selinux}
+# a box with SELinux policy gets dmzd's domain with dmzd; one without it is not asked to install a policy
+Recommends:     (%{name}-selinux if selinux-policy-targeted)
+%endif
 
 %description
 dmzd renders and applies a firewall/router configuration. The package holds dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and
@@ -54,6 +60,20 @@ Requires:       %{name} = %{version}-%{release}
 %description features
 Meta package: DHCP, DNS, high availability, single-IP HA, routing and VPN tools for a box that may run any mode of dmzd.
 
+%if %{with selinux}
+%package selinux
+Summary:        SELinux policy module for dmzd: the confined domain dmzd_t
+BuildArch:      noarch
+BuildRequires:  selinux-policy-devel
+Requires:       selinux-policy-targeted
+Requires(post): selinux-policy-targeted policycoreutils
+%{?selinux_requires}
+
+%description selinux
+The SELinux policy module dmzd (R-SEC-49): systemd starts /usr/bin/dmzd in the confined domain dmzd_t, with types of its own for /etc/dmz,
+/var/lib/dmz, /run/dmz and /var/log/dmz. dmzctl and the programs dmzd drives keep their own domains. Built from packaging/selinux.
+%endif
+
 %prep
 # built in place (rpmbuild --build-in-place): the repository is the build directory
 
@@ -66,6 +86,11 @@ for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-
   [ -d cmd/$p ] || continue
   go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=%{version}" -o %{_builddir}/dmzd-bin/$p ./cmd/$p
 done
+
+%if %{with selinux}
+make -C packaging/selinux -f %{_datadir}/selinux/devel/Makefile dmzd.pp
+bzip2 -9 -k -f packaging/selinux/dmzd.pp
+%endif
 
 # The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/share/kea/scripts/kea-leaselink directly, so the package ships it and a build without zig fails.
 # `rpmbuild --without hook` builds the exception package for a platform without Zig (docs/dev/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
@@ -81,6 +106,10 @@ install -d -m700 %{buildroot}/etc/dmz/he %{buildroot}/etc/dmz/peer %{buildroot}/
 for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
   install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
 done
+%if %{with selinux}
+install -Dm644 packaging/selinux/dmzd.pp.bz2 %{buildroot}%{_datadir}/selinux/packages/targeted/dmzd.pp.bz2
+install -Dm644 packaging/selinux/dmzd.if %{buildroot}%{_datadir}/selinux/devel/include/distributed/dmzd.if
+%endif
 %if %{with hook}
 install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/share/kea/scripts/kea-leaselink
 %endif
@@ -206,6 +235,28 @@ MSG
 %{_datadir}/bash-completion/completions/dmzd-webbs
 
 %files features
+
+%if %{with selinux}
+# Fedora's SELinux packaging: the module is installed at priority 200 and the files whose context it changes are relabelled after the transaction
+%pre selinux
+%selinux_relabel_pre -s targeted
+
+%post selinux
+%selinux_modules_install -s targeted %{_datadir}/selinux/packages/targeted/dmzd.pp.bz2
+
+%postun selinux
+if [ $1 -eq 0 ]; then
+  %selinux_modules_uninstall -s targeted dmzd
+fi
+
+%posttrans selinux
+%selinux_relabel_post -s targeted
+
+%files selinux
+%license LICENSE
+%{_datadir}/selinux/packages/targeted/dmzd.pp.bz2
+%{_datadir}/selinux/devel/include/distributed/dmzd.if
+%endif
 
 %changelog
 * Tue Oct 27 2026 Joshua Schmidlkofer <joshua@ashbyte.com> - %{version}-1

@@ -3,7 +3,7 @@
 #                                                                     docker run --rm -v "$PWD/dist/fedora:/out" dmzd-pkg-fedora
 FROM fedora:latest
 ARG GO_VERSION=1.27.0
-RUN dnf -y install rpm-build git make python3 tar gzip xz curl ca-certificates && dnf clean all
+RUN dnf -y install rpm-build selinux-policy-devel bzip2 git make python3 tar gzip xz curl ca-certificates && dnf clean all
 RUN arch=$(uname -m); case "$arch" in x86_64) a=amd64;; aarch64) a=arm64;; *) echo "unsupported $arch"; exit 1;; esac; \
     curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$a.tar.gz" | tar -C /usr/local -xz
 ENV PATH=/usr/local/go/bin:$PATH

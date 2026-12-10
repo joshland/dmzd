@@ -184,7 +184,7 @@ jobs:
       - name: prepare the Fedora container (nodejs for checkout, rpm-build, Go and Zig as Dockerfile.fedora)
         run: |
           set -eu
-          dnf -y -q install nodejs git rpm-build make python3 tar gzip xz curl ca-certificates
+          dnf -y -q install nodejs git rpm-build selinux-policy-devel bzip2 make python3 tar gzip xz curl ca-certificates
           go=1.27.0
           curl -fsSL "https://go.dev/dl/go${go}.linux-amd64.tar.gz" | tar -C /usr/local -xz
           zs=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
