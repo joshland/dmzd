@@ -172,6 +172,8 @@ def step_check(a):
     t.rec("vips", holds if want == "MASTER" else none, f"{NODE} {'holds both VIPs' if want == 'MASTER' else 'holds no VIP'} (wan {WAN_VIP}, lan {LAN_VIP})")
     for u in ("keepalived", "conntrackd", "dmz-ha-guard"):
         t.rec(f"unit.{u}", F.active(f"{u}.service"), f"{u}.service is active")
+    if "dhcp" in features():    # kea's state (its HA hook waits for the partner before it serves: run 1543 gave fed-cli no lease)
+        F.sh("systemctl is-active kea-dhcp4; journalctl -u kea-dhcp4 -n 40 --no-pager -o cat | cut -c1-220; ss -ltnp | grep -i kea")
     if want == "MASTER":        # what reaches the LAN VIP while fed-cli pings it (check-cli runs beside this job; run 1526: no echo reply)
         F.sh(f"ip -br link show {F.LAN}; timeout 25 tcpdump -nn -e -i {F.LAN} -c 12 'icmp or arp' 2>&1 | tail -14", timeout=60)
     rc, out = F.sh(["dmzctl", "ha", "status"])
@@ -216,8 +218,10 @@ def cli_lease(t):
     """The pair's DHCP (kea on the MASTER): NetworkManager on fed-cli asks for a lease on ens19 for a moment, then its connection is removed again
     (fed-cli keeps no lease of the pair's between runs)."""
     F.sh(f"nmcli device connect {CLI_LAN}", timeout=60)
-    got = F.wait_for(lambda: bool(lease_addr()), 45, 3)
+    got = F.wait_for(lambda: bool(lease_addr()), 90, 3)      # kea's HA hook may still be syncing with its partner
     t.rec("dhcp.lease", got, f"fed-cli took a lease on {CLI_LAN} from the pair: {lease_addr() or 'none'}")
+    if not got:     # run 1543: activated, no address; what the client asked and heard
+        F.sh(f"ip -br addr show {CLI_LAN}; nmcli -f IP4,DHCP4 device show {CLI_LAN}; journalctl -u NetworkManager --since -2min --no-pager | grep -i dhcp | tail -15")
     F.sh(f"for c in $(nmcli -t -f UUID,DEVICE connection show --active | awk -F: '$2==\"{CLI_LAN}\"{{print $1}}'); do nmcli connection delete $c; done")
 
 
@@ -236,7 +240,9 @@ def cli_addr(on):
 
 def cli_probe(t, seconds=110, interval=0.2):
     """Ping the LAN VIP every 0.2 s for the whole failover and takeback; the longest run of lost replies is the outage the client saw."""
-    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-W", "1", "-w", str(seconds), "-I", CLI_LAN, LAN_VIP],
+    # -c as well as -w: with -w alone ping ended after 41 to 59 s of its 110 in every run (1530 to 1543), before the takeback in run 1543
+    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-w", str(seconds + 10),
+                        "-I", CLI_LAN, LAN_VIP],
                        capture_output=True, text=True, timeout=seconds + 30)
     seqs, sent = probe_counts(p.stdout)
     gaps = probe_gaps(seqs, sent)
