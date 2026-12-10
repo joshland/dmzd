@@ -77,7 +77,7 @@ R-APPLY-14	APPLY	built	With manage services, the apply shall fail when systemctl
 R-APPLY-15	APPLY	built	With manage services, before the network files are installed, the apply shall ...	Q-V6-1	0	unit	2,internal/apply/engine.go,internal/apply/links.go
 R-APPLY-16	APPLY	built	The management device is dev of ip -j route get <client>, <client> ...		0	unit	2,internal/apply/engine.go,internal/apply/links.go
 R-APPLY-17	APPLY	built	After the deletions (not in check mode), every .netdev file found in ...		0	unit	1,internal/apply/links.go
-R-APPLY-18	APPLY	built	When R-APPLY-15 dropped something (not in check mode), after the network files ...	Q-APPLY-9	0	none	1,internal/apply/links.go
+R-APPLY-18	APPLY	built	When R-APPLY-15 dropped something (not in check mode), after the network files ...	Q-APPLY-9	1,TestNewLinkWaited_RAPPLY18	unit	2,internal/apply/engine.go,internal/apply/links.go
 R-APPLY-19	APPLY	built	In the same case it shall then run, once, systemctl try-restart kea-dhcp4.service ...		3,TestDropRunsAndWaits_RAPPLY15_19,TestDropRestartsHADaemons_RAPPLY19,TestHAInterfaces_RAPPLY19	unit	2,internal/apply/engine.go,internal/apply/options.go
 R-APPLY-20	APPLY	built	With manage services: systemd-networkd.service enabled and started (not restarted when running).		0	none	1,internal/apply/engine.go
 R-APPLY-21	APPLY	built	With manage services, the apply shall check that every entry of links ...	Q-NET-1	2,TestPreflight_RAPPLY21,TestPreflight_RAPPLY21_AnIdleNICIsRenamedWithoutTheOption	unit	2,internal/apply/links.go,internal/apply/unusednics.go

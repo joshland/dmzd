@@ -258,6 +258,14 @@ func (e *Engine) apply(ctx context.Context) error {
 				return err
 			}
 		}
+		// R-APPLY-18: a virtual link new in this apply is made by networkd after the reload, a moment later; the steps after this one bind it,
+		// and kea-dhcp4 -t refuses an interface that does not exist yet (rig-1 run 1421, a first VLAN with DHCP). Wait for it here, after
+		// networkd is started (a first apply starts it at step 14). A link that exists answers at the first look.
+		if e.live() && !e.dropped && e.services() {
+			if err := e.waitLinks(ctx); err != nil {
+				return err
+			}
+		}
 	}
 	if e.selected("network") {
 		e.sysctlLaterStep(ctx) // Q-CFG-4: per-interface keys of links that appeared after the first sysctl --system

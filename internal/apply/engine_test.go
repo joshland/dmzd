@@ -983,3 +983,24 @@ func TestSecret_RAPPLY10_MissingHoldsHAOnly(t *testing.T) {
 		t.Error("a file was written although the apply refused")
 	}
 }
+
+// TestNewLinkWaited_RAPPLY18: a virtual link new in this apply (nothing dropped) is waited for before the dhcp component, whose validator
+// (kea-dhcp4 -t) refuses an interface that does not exist yet (rig-1 run 1421).
+func TestNewLinkWaited_RAPPLY18(t *testing.T) {
+	x := Extras{VirtualLinks: []VLink{{Name: "v20", Kind: "vlan", Parent: "lan0", ID: 20}}}
+	e, _, run := newEnv(t, &plan.Plan{}, x, nil)
+	run.Rules = nil
+	run.On(`^ip -d -j link show`, Result{Stdout: "[]"})
+	run.On(`^ip link show v20`, Result{Code: 1}, Result{Code: 1}, Result{})
+	run.On(`^ip -j link show`, Result{Stdout: "[]"})
+	run.On(`^nft`, Result{})
+	run.On(`^systemctl is-active`, Result{Stdout: "inactive\n", Code: 3})
+	run.On(`^systemctl is-enabled`, Result{Stdout: "disabled\n", Code: 1})
+	apply(t, e)
+	if n := len(run.Ran("ip link show v20")); n != 3 {
+		t.Errorf("the new link was not waited for until it appeared: %d looks: %v", n, run.Log)
+	}
+	if len(run.Ran("try-restart")) != 0 {
+		t.Errorf("nothing was dropped, yet services were restarted: %v", run.Ran("try-restart"))
+	}
+}

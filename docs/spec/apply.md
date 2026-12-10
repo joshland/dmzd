@@ -194,9 +194,10 @@ of the management device, is blocked; any blocked drop fails the apply before an
 **R-APPLY-17** (built) After the deletions (not in check mode), every `.netdev` file found in R-APPLY-15 whose `Name=` is not a planned virtual
 link shall be removed (errors ignored), so that the coming `networkctl reload` does not create it again. This happens whether or not the device was live.
 
-**R-APPLY-18** (built; Q-APPLY-9) When R-APPLY-15 dropped something (not in check mode), after the network files and their handlers, the apply shall
+**R-APPLY-18** (built; Q-APPLY-9; TestNewLinkWaited_RAPPLY18, report-118) When R-APPLY-15 dropped something (not in check mode), after the network files and their handlers, the apply shall
 wait for every planned virtual link (all of them, not only the dropped ones): `ip link show <name>` until it exits 0, at most 21 attempts
-(1 + 20 retries) 1 s apart; then the apply fails.
+(1 + 20 retries) 1 s apart; then the apply fails. When nothing was dropped, the same wait runs after step 14 (systemd-networkd started), so a
+link new in this apply exists before the components that bind it (`kea-dhcp4 -t` refuses an absent interface); a link that exists answers at the first look.
 
 **R-APPLY-19** (built) In the same case it shall then run, once,
 `systemctl try-restart kea-dhcp4.service knot-resolver.service dnsdist.service`, and with `keepalived.service conntrackd.service` added only when
