@@ -55,8 +55,9 @@ def start_probes(ctx, clients, ip, outdir, profile, seconds, ns=None):
         cmd = F.client_cmd(ip[dst], profile, seconds, out, local=ip[n])
         if ns:
             cmd = ["ip", "netns", "exec", ns] + cmd
-        procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                      start_new_session=True))
+        err = open(out + ".err", "w")      # kept: a probe that leaves no record says why in verify (rig-sa run 1443: three records missing, no cause)
+        procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True))
+        err.close()
     return procs
 
 
@@ -71,6 +72,12 @@ def verify(ctx, name_prefix, clients, ip, outdir, profile, limits, wait_s, tag=N
         path = os.path.join(outdir, f"{n}-{dst}.json")
         while time.time() < deadline and F.load(path) is None:
             time.sleep(2)
+        if F.load(path) is None:
+            try:
+                why = open(path + ".err").read().strip()
+            except OSError:
+                why = "(no stderr file: the probe was not started here, or ran as a unit)"
+            print(f"IRTT {tag or name_prefix}.{n}-{dst} no record; the probe said: {why[-400:] or '(nothing)'}", flush=True)
         res = F.analyze(F.load(path) or {}, profile)
         bad = F.judge(res, limits)
         print(f"IRTT {tag or name_prefix}.{n}-{dst} {F.summary(res)}", flush=True)
