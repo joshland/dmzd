@@ -35,6 +35,7 @@ WAN_VIP = "10.77.9.174"         # free on the common network: rig-sa has .160-.1
 VRID = 93                       # rig-sa's pair runs VRRP on the same segment: an id of its own
 HA_NIC = "ens20"
 CLI_LAN = "ens19"
+CLI_ADDR = "192.168.93.50/24"   # fed-cli's test address on the pair's LAN (cli_addr)
 VRRP_SECRET = "fedha-93"        # VRRP PASS is limited to 8 characters
 SYNC_KEY = "fed-ha-sync-key-0123456789abcdef0123456789abcdef"
 VRRP_FILE, SYNC_FILE = "/etc/dmz/ha/vrrp.secret", "/etc/dmz/ha/sync.key"
@@ -148,6 +149,7 @@ def step_pair(a):
 def step_check(a):
     t = F.T("FP.CHECK")
     if NODE == "fed-cli":
+        cli_addr(True)
         ok = F.wait_for(lambda: F.sh(["ping", "-c", "1", "-W", "1", "-I", CLI_LAN, LAN_VIP], show=False)[0] == 0, 60, 2)
         t.rec("vip.ping", ok, f"the LAN VIP {LAN_VIP} answers on {CLI_LAN}")
         print(f"neighbour of the VIP: {F.sh(['ip', 'neigh', 'show', LAN_VIP, 'dev', CLI_LAN], show=False)[1].strip()}", flush=True)
@@ -175,7 +177,11 @@ def step_check(a):
 def step_failover(a):
     t = F.T("FP.FO")
     if NODE == "fed-cli":
-        return cli_probe(t)
+        cli_addr(True)
+        try:
+            return cli_probe(t)
+        finally:
+            cli_addr(False)
     if NODE == "fed-1a":
         time.sleep(15)                                    # the client's probe runs first
         rc, out = F.sh(["dmzctl", "ha", "maintenance", "on"])
@@ -196,6 +202,13 @@ def step_failover(a):
     st = wait_state("BACKUP", 120)
     t.rec("release", st == "BACKUP", f"fed-1b is the standby again after fed-1a came back: {st}")
     return t.summary()
+
+
+def cli_addr(on):
+    """fed-cli's address on the pair's LAN. The pair serves no DHCP yet, and fed-cli's ens19 has no address of its own (run 1529: NetworkManager had
+    it disconnected, so the probes left from the WAN address: a WAN source on the LAN gets no reply). An isolated test LAN: a left-over address
+    (a run that stops before the failover step) harms nothing and the next run replaces it."""
+    F.sh(f"ip addr {'replace' if on else 'del'} {CLI_ADDR} dev {CLI_LAN}" + ("" if on else " 2>/dev/null; true"))
 
 
 def cli_probe(t, seconds=110, interval=0.2):
