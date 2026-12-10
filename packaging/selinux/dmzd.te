@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.1.0)
+policy_module(dmzd, 0.2.0)
 
 ########################################
 # Declarations
@@ -46,3 +46,96 @@ manage_sock_files_pattern(dmzd_t, dmzd_runtime_t, dmzd_runtime_t)
 
 manage_dirs_pattern(dmzd_t, dmzd_log_t, dmzd_log_t)
 manage_files_pattern(dmzd_t, dmzd_log_t, dmzd_log_t)
+
+########################################
+# Round 1 of the evidence: rig-fed-1a runs 1446-1450 (2.1.68, a whole stage series, permissive). Grouped by what dmzd does; each group names
+# the commands seen. Read-only unless the group says otherwise.
+
+gen_require(`
+	type init_t, iptables_t, iptables_exec_t, ifconfig_t, ifconfig_exec_t, netutils_exec_t, chronyc_exec_t, chronyd_t, chronyd_var_run_t;
+	type journalctl_exec_t, systemd_systemctl_exec_t, rpm_exec_t, rpm_var_lib_t, bin_t, shell_exec_t;
+	type etc_t, net_conf_t, systemd_unit_file_t, conntrackd_conf_t, passwd_file_t, cert_t;
+	type proc_t, sysctl_net_t, cgroup_t, nsfs_t, fs_t, tmpfs_t, udev_var_run_t, mount_var_run_t, fixed_disk_device_t;
+	type var_log_t, syslogd_var_run_t, devlog_t, kernel_t;
+	type systemd_networkd_t, systemd_networkd_var_run_t;
+	attribute systemd_unit_file_type;
+')
+
+# systemd starts dmzd.service (NoNewPrivileges=yes) into dmzd_t, and dmz-nic-tune.service's ethtool into ifconfig_t
+allow init_t dmzd_t:process2 nnp_transition;
+allow init_t ifconfig_t:process2 nnp_transition;
+
+# the network: nft, ip, conntrack, ss (netlink), arping (a packet socket); the tools run in dmzd_t
+allow dmzd_t self:capability { chown dac_read_search fsetid net_raw setgid setuid sys_ptrace };
+allow dmzd_t self:process setcap;
+allow dmzd_t self:netlink_route_socket { create bind getattr setopt nlmsg_read nlmsg_write };
+allow dmzd_t self:netlink_netfilter_socket { create bind getattr getopt setopt };
+allow dmzd_t self:netlink_tcpdiag_socket { create bind getattr setopt nlmsg_read };
+allow dmzd_t self:packet_socket { create bind getattr };
+allow dmzd_t self:udp_socket create;
+allow dmzd_t self:unix_dgram_socket { create bind connect getattr ioctl setattr };
+can_exec(dmzd_t, { iptables_exec_t ifconfig_exec_t netutils_exec_t bin_t shell_exec_t })
+
+# nftables.service (iptables_t) loads the rulesets dmzd writes in /etc/dmz (nftables.nft, nftables.hold).
+# TODO(Q-FED-8): a type of their own, so that iptables_t does not read the rest of /etc/dmz (the secrets)
+allow iptables_t dmzd_conf_t:dir search;
+allow iptables_t dmzd_conf_t:file { getattr ioctl open read };
+
+# services: dmzd starts, stops, reloads and reads the state of the units it drives, and reloads systemd (daemon-reload)
+can_exec(dmzd_t, systemd_systemctl_exec_t)
+allow dmzd_t systemd_unit_file_type:service { start stop status reload };
+allow dmzd_t init_t:system { reload status };
+allow dmzd_t init_t:lnk_file read;
+allow dmzd_t cgroup_t:dir { getattr search };
+allow dmzd_t cgroup_t:file read;
+
+# writes (the rendered configuration): files under /etc (kea, bird, dnsdist, chrony, sysctl.d, the resolv.conf link) and the units in
+# /etc/systemd/system, by a temporary file and a rename in the same directory
+allow dmzd_t etc_t:dir { add_name remove_name write };
+allow dmzd_t etc_t:file { create rename setattr unlink write };
+allow dmzd_t etc_t:lnk_file { create unlink };
+allow dmzd_t net_conf_t:file { getattr open read };
+allow dmzd_t net_conf_t:lnk_file { getattr read unlink };
+allow dmzd_t systemd_unit_file_t:dir { add_name open read remove_name search write };
+allow dmzd_t systemd_unit_file_t:file { create getattr open read rename setattr unlink write };
+allow dmzd_t conntrackd_conf_t:dir { getattr search };
+
+# chronyc (time checks) runs in dmzd_t and talks to chronyd through a socket it makes under /run/chrony
+can_exec(dmzd_t, chronyc_exec_t)
+allow dmzd_t chronyd_var_run_t:dir { add_name create getattr open read remove_name rmdir search setattr write };
+allow dmzd_t chronyd_var_run_t:sock_file { create setattr unlink write };
+allow dmzd_t chronyd_t:unix_dgram_socket sendto;
+allow chronyd_t dmzd_t:unix_dgram_socket sendto;
+
+# networkctl (reload, status) over networkd's varlink socket
+allow dmzd_t systemd_networkd_var_run_t:dir search;
+allow dmzd_t systemd_networkd_var_run_t:sock_file write;
+allow dmzd_t systemd_networkd_t:unix_stream_socket connectto;
+
+# journalctl (diag, the boot check), and the validators (bird -p, dnsdist --check-config) that log to /dev/log
+can_exec(dmzd_t, journalctl_exec_t)
+allow dmzd_t var_log_t:dir read;
+allow dmzd_t var_log_t:file { map open read };
+allow dmzd_t syslogd_var_run_t:dir { getattr open read search };
+allow dmzd_t devlog_t:lnk_file read;
+allow dmzd_t devlog_t:sock_file write;
+allow dmzd_t kernel_t:unix_dgram_socket sendto;
+
+# rpm -q: which packages a plan needs are installed (R-APPLY-43). Query only: dmzd installs nothing (R-APPLY-64)
+can_exec(dmzd_t, rpm_exec_t)
+allow dmzd_t rpm_var_lib_t:dir search;
+allow dmzd_t rpm_var_lib_t:file { getattr map open read lock };
+allow dmzd_t cert_t:dir { getattr open read search };
+allow dmzd_t cert_t:file { getattr open read };
+
+# reading the system's state: users and groups, /proc, net sysctls, namespaces, disks (lsblk), filesystems
+allow dmzd_t passwd_file_t:file { getattr open read };
+allow dmzd_t proc_t:file { getattr ioctl open read };
+allow dmzd_t sysctl_net_t:dir search;
+allow dmzd_t sysctl_net_t:file { getattr open read };
+allow dmzd_t nsfs_t:file getattr;
+allow dmzd_t { fs_t tmpfs_t }:filesystem getattr;
+allow dmzd_t udev_var_run_t:dir search;
+allow dmzd_t udev_var_run_t:file { getattr open read };
+allow dmzd_t mount_var_run_t:dir search;
+allow dmzd_t fixed_disk_device_t:blk_file getattr;

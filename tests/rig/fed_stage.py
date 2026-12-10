@@ -373,6 +373,10 @@ def selinux_module(t, src):
     rc, out = sh(f"semodule -i {work}/dmzd.pp", timeout=600)
     if not t.rec("selinux.load", rc == 0, f"semodule -i dmzd.pp (rc {rc}): {out.strip()[-120:]}"):
         return False
+    # while the domain gathers evidence, the dontaudit rules are off: a denial they hide would break dmzd only once enforcing (semodule -B restores them)
+    if "permissive dmzd_t" in read(os.path.join(src, "packaging", "selinux", "dmzd.te")):
+        rc, _ = sh("semodule -DB", timeout=900)
+        t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
     sh("restorecon -RFi " + " ".join(SELINUX_PATHS))
     rc, out = sh("ls -Z /usr/bin/dmzd", show=False)
     t.rec("selinux.label", "dmzd_exec_t" in out, f"/usr/bin/dmzd is labelled dmzd_exec_t: {out.strip()}")
