@@ -88,7 +88,7 @@ func ipsecPolicy(cfg, t dict, key, p string, tunnels map[string]*vtunnel) []stri
 // (a later requirement does that at apply time) and it does not decide the allocation of interfaces (planned, ipsec.md).
 
 var (
-	ipsecTunnelKeys = []string{"name", "peer", "local", "local_id", "remote_id", "auth", "ike", "esp", "weak_override", "local_networks", "peer_networks", "namespace", "inbound", "outbound"}
+	ipsecTunnelKeys = []string{"name", "peer", "local", "local_id", "remote_id", "auth", "ike", "esp", "weak_override", "initiate", "local_networks", "peer_networks", "namespace", "inbound", "outbound"}
 	// reIPsecName is a tunnel name: the XFRM interface is xfrm-<name>, and an interface name has 15 characters at most.
 	reIPsecName = regexp.MustCompile(`\A[a-z][a-z0-9-]{0,9}\z`)
 	reDNSName   = regexp.MustCompile(`\A[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z`)
@@ -195,6 +195,9 @@ func checkIPsec(cfg dict) []string {
 					err(p+"."+k, "must be a non-empty string")
 				}
 			}
+		}
+		if has(t, "initiate") && !isBool(get(t, "initiate")) {
+			err(p+".initiate", "must be true or false") // R-IPSEC-26
 		}
 		ipsecAuth(t, p, err)
 		weak := ""

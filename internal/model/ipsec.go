@@ -26,6 +26,7 @@ type IPsecSpec struct {
 	LocalNets     []netip.Prefix // the traffic selectors
 	PeerNets      []netip.Prefix
 	IfID          uint32 // R-IPSEC-5
+	Initiate      bool   // R-IPSEC-26 (Q-VPN-5 C): this end starts the IKE SA; false: it answers and traps traffic
 }
 
 // Default proposals (R-IPSEC-12).
@@ -165,6 +166,7 @@ func resolveIPsec(cfg dict, namespaces []*Namespace) []*Namespace {
 			Peer: str(get(d, "peer")), Local: str(getd(d, "local", "node")),
 			LocalID: strOrEmpty(get(d, "local_id")), RemoteID: strOrEmpty(get(d, "remote_id")),
 			WeakOverride: strOrEmpty(get(d, "weak_override")), IfID: validate.IPsecIfID(name),
+			Initiate: truthy(getd(d, "initiate", true)),
 		}
 		if a, err := netip.ParseAddr(spec.Peer); err == nil {
 			spec.PeerAddr = a

@@ -50,6 +50,7 @@ Tunnels in one namespace do not forward to each other. A tunnel you want isolate
 | `auth` | `psk_file`, or `cert`, `key` and `ca` (files; the key under `/etc/dmz/ipsec/`, the certificate and CA where strongSwan reads them) |
 | `ike`, `esp` | proposals, a string or a list. Default `aes256gcm16-prfsha384-ecp384` for IKE and `aes256gcm16` for ESP |
 | `weak_override` | the one proposal string you accept although it is weak (below) |
+| `initiate` | `true` (default): this end starts the tunnel and restarts it when it drops. `false`: it waits for the peer; traffic from this side still starts it. Set `false` on one end when both ends are dmzd, so the tunnel has one IKE SA (below) |
 | `local_networks`, `peer_networks` | the traffic selectors. They must not overlap each other or another tunnel's `peer_networks` in the same namespace |
 | `namespace` | the namespace the tunnel lives in; created if it does not exist |
 | `inbound`, `outbound` | `default` and `rules`, as for a WireGuard site |
@@ -59,6 +60,10 @@ The `if_id` that ties the connection to its interface is a hash of the tunnel na
 ### A peer that only speaks a weak suite
 
 DES, 3DES, MD5, SHA-1 and MODP below 2048 are refused. If a vendor leaves you no choice, name the exact proposal string in `weak_override` on that tunnel, and use it in `ike` (or `esp`). The override is written into the rendered file, so whoever reads it sees what was accepted, and `dmzctl validate` prints a warning. Two weak suites in one tunnel need two tunnels. Give such a tunnel its own `namespace:`.
+
+### Two dmzd sites
+
+When both ends initiate, both start the tunnel at the same moment and strongSwan may keep two IKE SAs. Traffic works, but every rekey and liveness check happens twice and `swanctl --list-sas` shows the tunnel twice. Set `initiate: false` on one end. Choose the end that is less likely to change: on a VIP pair, let the pair initiate, because its new MASTER then starts the tunnel straight after a failover. A third-party peer needs no change; leave dmzd's side at the default.
 
 ## Seeing and measuring
 

@@ -434,3 +434,39 @@ func TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource(t *testing.T) {
 		}
 	}
 }
+
+// R-IPSEC-26. TestIPsec_RIPSEC26_OneEndInitiates (Q-VPN-5 C): a tunnel initiates by default (start, restart, start); with `initiate: false` it answers: trap
+// policies, so its own traffic still brings the tunnel up, and a dead or closed SA is left to the initiator, so a pair of dmzd ends keeps one IKE SA.
+func TestIPsec_RIPSEC26_OneEndInitiates(t *testing.T) {
+	const initiating = "                start_action = start\n                dpd_action = restart\n                close_action = start\n"
+	const answering = "                start_action = trap\n                dpd_action = trap\n                close_action = trap\n"
+	for _, tc := range []struct {
+		name     string
+		initiate bool
+		want     string
+	}{{"default: initiates", true, initiating}, {"initiate: false answers", false, answering}} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := renderShapingCase(t, "ipsec-single")
+			for _, tun := range m.IPsecTunnels() {
+				if !tun.IPsec.Initiate {
+					t.Fatalf("%s: initiate is not the default", tun.Name)
+				}
+				tun.IPsec.Initiate = tc.initiate
+			}
+			conf := swanctlConf(m)
+			if !strings.Contains(conf, tc.want) {
+				t.Errorf("want\n%s\nin\n%s", tc.want, conf)
+			}
+			other := answering
+			if !tc.initiate {
+				other = initiating
+			}
+			if strings.Contains(conf, other) {
+				t.Errorf("both actions rendered:\n%s", conf)
+			}
+			if got := strings.Contains(conf, "# initiate: false"); got == tc.initiate {
+				t.Errorf("the answering comment: present %v, initiate %v", got, tc.initiate)
+			}
+		})
+	}
+}

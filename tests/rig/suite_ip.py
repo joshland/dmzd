@@ -188,9 +188,8 @@ def blk_rekey(ctx):
         after = sas()
         t.rec("IP.REKEY.spi", "PASS" if rc1 == 0 and rc2 == 0 and before["child_spi"] and after["child_spi"] != before["child_spi"] else "FAIL",
               f"child SPI {before['child_spi']} -> {after['child_spi']}, IKE SA {before['ike_id']} -> {after['ike_id']} (rc {rc1}, {rc2}: {o1[-80:]!r} {o2[-80:]!r})")
-        # both ends initiate and strongSwan keeps both IKE SAs: how many a tunnel has is Q-VPN-5, open (run 1513: 2)
-        t.rec("IP.REKEY.one-sa", "PASS" if after["n"] == 1 else ("SKIP" if after["n"] > 1 else "FAIL"),
-              f"{after['n']} IKE SA(s) after the rekeys (want one; more than one is Q-VPN-5, open)")
+        # R-IPSEC-26 (Q-VPN-5 C): hostc answers, the pair initiates, so the tunnel has one IKE SA (runs 1513 and 1523, both initiating: 2 or 1)
+        t.rec("IP.REKEY.one-sa", "PASS" if after["n"] == 1 else "FAIL", f"{after['n']} IKE SA(s) after the rekeys (want one, R-IPSEC-26)")
 
 
 # ------------------------------------------------------------------ failover

@@ -100,6 +100,11 @@ class Config(unittest.TestCase):
         self.assertEqual(a["peer_networks"], c["local_networks"])
         self.assertEqual(a["name"], suite_ip.TUN)
 
+    def test_r_ipsec_26_the_pair_initiates_and_hostc_answers(self):
+        a, c = (rigcfg.ipsec(n, MACS)["ipsec"]["tunnels"][0] for n in ("hosta", "hostc"))
+        self.assertTrue(a.get("initiate", True))
+        self.assertIs(c["initiate"], False)
+
     def test_the_policy_is_the_site_policy_of_phase_x_and_denies_ssh(self):
         t = rigcfg.ipsec("hosta", MACS)["ipsec"]["tunnels"][0]
         for key, side in (("outbound", "to"), ("inbound", "from")):

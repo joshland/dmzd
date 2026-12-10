@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-VPN-5](../decision/Q-VPN-5.md) | open | Both ends of an IPsec tunnel initiate and keep two IKE SAs: accept, `unique = replace`, or one initiating end? | Owner: A, B or C (recommended: C with B) |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
 | [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
@@ -34,6 +33,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-10 | [Q-VPN-5](../decision/Q-VPN-5.md) | Both ends of an IPsec tunnel initiate and keep two IKE SAs | Decided (owner): option C: a per-tunnel `initiate` (default true); the answering end traps (R-IPSEC-26); `unique = replace` not built |
 | 2026-12-09 | [Q-FED-8](../decision/Q-FED-8.md) | A confined SELinux domain for dmzd | dmzd_t from AVC evidence; packages installed by dmzctl, never the daemon (R-APPLY-64); takeover stays in dmzctl; Fedora first |
 | 2026-12-09 | [Q-CLI-24](../decision/Q-CLI-24.md) | One layered state model for a node | Decided (owner): option C: the seven defects, the state model and `dmzctl state`, one confirm, holds for the service layers, `bootstrap` end to end |
 | 2026-12-09 | [Q-CLI-23](../decision/Q-CLI-23.md) | Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit | Decided (owner): option B: a read-only diagnosis of every leftover with the step that clears it, and `host takeover --restart` that clears only the takeover's own state; secrets, pins, seal and configs stay manual |

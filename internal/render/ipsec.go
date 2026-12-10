@@ -50,6 +50,9 @@ func swanctlConf(m *model.Model) string {
 			fmt.Fprintf(&b, "        # WARNING: %s\n", w)
 		}
 		fmt.Fprintf(&b, "        # local: %s; the XFRM interface %s lives in the namespace %s\n", s.Local, t.Name, t.Namespace)
+		if !s.Initiate {
+			b.WriteString("        # initiate: false; the peer starts this tunnel, traffic from this side triggers a start (R-IPSEC-26)\n")
+		}
 		b.WriteString("        version = 2\n")
 		if haveLocal {
 			fmt.Fprintf(&b, "        local_addrs = %s\n", local)
@@ -84,7 +87,13 @@ func swanctlConf(m *model.Model) string {
 		fmt.Fprintf(&b, "                esp_proposals = %s\n", strings.Join(s.ESP, ","))
 		fmt.Fprintf(&b, "                if_id_in = %d\n", s.IfID)
 		fmt.Fprintf(&b, "                if_id_out = %d\n", s.IfID)
-		b.WriteString("                start_action = start\n                dpd_action = restart\n                close_action = start\n")
+		// R-IPSEC-26 (Q-VPN-5 C): the initiating end starts the SA and restarts it; the answering end installs a trap policy, so its traffic still brings
+		// the tunnel up, and leaves a closed or dead SA to the initiator (one IKE SA by construction when both ends are dmzd).
+		if s.Initiate {
+			b.WriteString("                start_action = start\n                dpd_action = restart\n                close_action = start\n")
+		} else {
+			b.WriteString("                start_action = trap\n                dpd_action = trap\n                close_action = trap\n")
+		}
 		b.WriteString("            }\n        }\n    }\n")
 	}
 	b.WriteString("}\n\ninclude " + ipsecSecretsInclude + "\n")

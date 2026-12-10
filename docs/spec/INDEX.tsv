@@ -550,6 +550,7 @@ R-IPSEC-22	IPSEC	built	The rendered swanctl.conf and the plan carry no secret. T
 R-IPSEC-23	IPSEC	built	Two handlers carry the service: reload swanctl (a changed connection: swanctl --load-all, ...		1,TestIPsec_RIPSEC5_PlanIsIdempotentAndHasNoStaleInterfaces	unit	0
 R-IPSEC-24	IPSEC	built, gap	A peer that is a name is resolved by charon, not by ...		1,TestIPsec_RIPSEC4_Section	unit	1,internal/cli/core.go
 R-IPSEC-25	IPSEC	built	A packet an IPsec tunnel encrypts keeps its source address. The XFRM ...		1,TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource	golden+unit	1,internal/render/firewall.go
+R-IPSEC-26	IPSEC	built	A tunnel takes initiate (boolean, default true). An initiating end starts the ...	Q-VPN-5	2,TestIPsec_RIPSEC26_OneEndInitiates,TestIPsec_RIPSEC4_Section	rig+unit	4,internal/model/ipsec.go,internal/render/ipsec.go,internal/sysctl/schema_ipsec.go,internal/validate/ipsec.go
 R-LINK-1	LINK	built	A matched entry and a declared ethernet link shall be renamed by ...		0	unit	1,internal/render/network.go
 R-LINK-2	LINK	built	A member NIC matched in place shall be matched in its member ...		0	none	1,internal/render/network.go
 R-LINK-3	LINK	built	A declared ethernet link with mtu shall carry MTUBytes=<mtu> as the last ...		0	none	1,internal/render/network.go

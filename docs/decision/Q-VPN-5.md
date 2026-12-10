@@ -1,20 +1,20 @@
 ---
 id: Q-VPN-5
 title: "Both ends of an IPsec tunnel initiate: keep two IKE SAs, or make one?"
-status: open
+status: decided
 raised: 2026-12-10
-decided:
+decided: 2026-12-10
 decider: owner
 blocks: []
 spec: [docs/spec/ipsec.md]
 related: [Q-VPN-2, Q-VPN-3]
 superseded_by:
-kind:
+kind: spec
 ---
 
 # Q-VPN-5: Both ends of an IPsec tunnel initiate: keep two IKE SAs, or make one?
 
-Decision: Not decided.
+Decision: C, one end initiates (`initiate: false` on the answering end; R-IPSEC-26).
 
 ## Question
 
@@ -39,8 +39,10 @@ duplicate after a race goes away. A third-party peer (most of them initiate) kee
 
 ## Decision
 
-Not decided.
+The owner, 2026-12-10: "q-vpn-5: option c since we don't have a better alternative"
+
+Option C: a per-tunnel `initiate` key, default `true` (today's behaviour); an answering end renders `start_action`, `dpd_action` and `close_action` as `trap`. B (`unique = replace`) was the recommended companion and was not chosen; it is not built. The rig's pair initiates and hostc answers, so IP.REKEY.one-sa now fails on more than one IKE SA.
 
 ## Actions
 
-- [ ] The spec requirement (R-IPSEC-5 or a new one), the schema key if C, the renderer and its golden, and the rig check IP.REKEY.one-sa.
+- [x] R-IPSEC-26, the schema key `initiate`, validation, the renderer (no golden changes: the default renders as before), the admin guide (docs/admin/IPSEC.md) and the rig check IP.REKEY.one-sa.

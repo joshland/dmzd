@@ -482,6 +482,11 @@
                 },
                 "type": "object"
               },
+              "initiate": {
+                "default": true,
+                "description": "This end starts the tunnel (R-IPSEC-26). Set false on one end when both ends are dmzd, so one IKE SA carries the tunnel; that end then waits for the peer, and its traffic toward the peer triggers a start.",
+                "type": "boolean"
+              },
               "local": {
                 "default": "node",
                 "description": "The local endpoint: the node's own address, the VIP (needs ha), or the shared WAN address (needs ha.wan.shared).",

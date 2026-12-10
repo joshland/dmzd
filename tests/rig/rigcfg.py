@@ -525,6 +525,9 @@ def ipsec(node, macs):
         "inbound": {"default": "deny", "rules": [{("from" if k == "to" else k): v for k, v in r.items()} for r in rules]},
         "outbound": {"default": "deny", "rules": copy.deepcopy(rules)},
     }]}
+    if not pair:
+        # R-IPSEC-26 (Q-VPN-5 C): the pair initiates (its new MASTER starts the tunnel at once after a failover), hostc answers: one IKE SA
+        cfg["ipsec"]["tunnels"][0]["initiate"] = False
     return cfg
 
 

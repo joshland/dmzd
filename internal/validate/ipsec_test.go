@@ -45,6 +45,8 @@ func TestIPsec_RIPSEC4_Section(t *testing.T) {
 		{"same networks in another namespace", base + "ipsec:\n  tunnels:\n    - {name: a, peer: 192.0.2.1, auth: {psk_file: /etc/dmz/ipsec/p}, local_networks: [10.1.0.0/24], peer_networks: [10.2.0.0/24], namespace: one}\n    - {name: b, peer: 192.0.2.2, auth: {psk_file: /etc/dmz/ipsec/p}, local_networks: [10.1.0.0/24], peer_networks: [10.2.0.0/24], namespace: two}\n", ""},
 		{"bad namespace", base + tun(", namespace: Sites"), "invalid namespace name"},
 		{"inbound default", base + tun(", inbound: {default: maybe}"), "must be 'allow' or 'deny'"},
+		{"initiate false", base + tun(", initiate: false"), ""}, // R-IPSEC-26
+		{"initiate not a boolean", base + tun(", initiate: maybe"), "ipsec.tunnels[0].initiate: must be true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc, err := config.Parse([]byte(tc.yml))

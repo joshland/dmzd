@@ -29,6 +29,7 @@ func IPsecSchemaFragment() map[string]any {
 			"ike":            proposals("IKE proposals; default aes256gcm16-prfsha384-ecp384."),
 			"esp":            proposals("ESP proposals; default aes256gcm16."),
 			"weak_override":  str("Names a weak suite on purpose; raises a warning."),
+			"initiate":       map[string]any{"type": "boolean", "default": true, "description": "This end starts the tunnel (R-IPSEC-26). Set false on one end when both ends are dmzd, so one IKE SA carries the tunnel; that end then waits for the peer, and its traffic toward the peer triggers a start."},
 			"local_networks": netList("IPv4 networks this side sends into the tunnel."),
 			"peer_networks":  netList("IPv4 networks behind the peer; may not overlap another tunnel's in the same namespace."),
 			"namespace":      str("The vpn namespace the tunnel is delivered into; created when it does not exist."),
