@@ -151,6 +151,8 @@ def step_check(a):
         ok = F.wait_for(lambda: F.sh(["ping", "-c", "1", "-W", "1", "-I", CLI_LAN, LAN_VIP], show=False)[0] == 0, 60, 2)
         t.rec("vip.ping", ok, f"the LAN VIP {LAN_VIP} answers on {CLI_LAN}")
         print(f"neighbour of the VIP: {F.sh(['ip', 'neigh', 'show', LAN_VIP, 'dev', CLI_LAN], show=False)[1].strip()}", flush=True)
+        if not ok:      # run 1526: the MAC resolved and no echo came back; the source the ping used and the client's lease
+            F.sh(f"ip -br addr show {CLI_LAN}; ip -4 route; ip route get {LAN_VIP}; nmcli -t -f DEVICE,STATE,CONNECTION dev 2>/dev/null")
         return t.summary()
     want = "MASTER" if PAIR[NODE]["role"] == "primary" else "BACKUP"
     st = wait_state(want, 90)
@@ -160,9 +162,11 @@ def step_check(a):
     t.rec("vips", holds if want == "MASTER" else none, f"{NODE} {'holds both VIPs' if want == 'MASTER' else 'holds no VIP'} (wan {WAN_VIP}, lan {LAN_VIP})")
     for u in ("keepalived", "conntrackd", "dmz-ha-guard"):
         t.rec(f"unit.{u}", F.active(f"{u}.service"), f"{u}.service is active")
+    if want == "MASTER":        # what reaches the LAN VIP while fed-cli pings it (check-cli runs beside this job; run 1526: no echo reply)
+        F.sh(f"ip -br link show {F.LAN}; timeout 25 tcpdump -nn -e -i {F.LAN} -c 12 'icmp or arp' 2>&1 | tail -14", timeout=60)
     rc, out = F.sh(["dmzctl", "ha", "status"])
     t.rec("peer", "reachable on" in out and "NOT reachable" not in out, f"the peer answers on {HA_NIC}")
-    rc, out = F.sh(["dmzctl", "doctor"])
+    rc, out = F.sh(["dmzctl", "doctor", "--no-probe", "--json"])        # run 1526: the plain text is no JSON
     defects, _ = F.doctor_defects(out)
     t.rec("doctor", not defects, f"dmzctl doctor: no defect (exit {rc}; defects: {defects})")
     return t.summary()
