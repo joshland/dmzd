@@ -45,7 +45,7 @@ The packages are built in fedora:43 on every push to master and installed on a c
 `fedora-testing` and `fedora-install`). Then go on as on Arch from the first configuration ([INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTSTRAP.md)):
 `dmzctl host takeover` installs systemd-networkd's configuration and masks NetworkManager (Q-FED-4). On Fedora, DNS is dnsdist forwarding to the
 upstream servers, without Knot Resolver (R-DNS-31, Q-FED-3); SELinux: the `dmzd-selinux` package (installed with dmzd where the targeted policy is) runs the daemon in its own
-domain `dmzd_t` (R-SEC-49); a single node and a VIP pair (pairing, failover, takeback) are tested enforcing. DHCP on a pair, VPN, IPsec and BGP
+domain `dmzd_t` (R-SEC-49); a single node and a VIP pair (pairing, failover, takeback, DHCP) are tested enforcing. VPN, IPsec and BGP
 are not yet proven under it: on a node that uses one of them, `semanage permissive -a dmzd_t` keeps dmzd unconfined and the rest of the system
 enforcing until they are.
 

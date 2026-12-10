@@ -35,6 +35,7 @@ WAN_VIP = "10.77.9.174"         # free on the common network: rig-sa has .160-.1
 VRID = 93                       # rig-sa's pair runs VRRP on the same segment: an id of its own
 HA_NIC = "ens20"
 CLI_LAN = "ens19"
+LEASE_CON = "fedpair-lease"     # the NetworkManager profile of fed-cli's DHCP lease (cli_lease); made and deleted by the check step
 CLI_ADDR = "192.168.93.50/24"   # fed-cli's test address on the pair's LAN (cli_addr)
 VRRP_SECRET = "fedha-93"        # VRRP PASS is limited to 8 characters
 SYNC_KEY = "fed-ha-sync-key-0123456789abcdef0123456789abcdef"
@@ -217,12 +218,16 @@ def step_failover(a):
 def cli_lease(t):
     """The pair's DHCP (kea on the MASTER): NetworkManager on fed-cli asks for a lease on ens19 for a moment, then its connection is removed again
     (fed-cli keeps no lease of the pair's between runs)."""
-    F.sh(f"nmcli device set {CLI_LAN} managed yes; nmcli device connect {CLI_LAN}", timeout=60)
+    # an explicit profile: `nmcli device connect` used NetworkManager's own "Wired connection 2" in run 1544 (a lease) and made a profile "ens19"
+    # in runs 1543 and 1549 that never asked kea (no packet of fed-cli's in kea's log)
+    F.sh(f"nmcli device set {CLI_LAN} managed yes; nmcli connection delete {LEASE_CON} 2>/dev/null; "
+         f"nmcli connection add type ethernet ifname {CLI_LAN} con-name {LEASE_CON} autoconnect no ipv4.method auto ipv6.method disabled && "
+         f"nmcli connection up {LEASE_CON}", timeout=90)
     got = F.wait_for(lambda: bool(lease_addr()), 90, 3)      # kea's HA hook may still be syncing with its partner
     t.rec("dhcp.lease", got, f"fed-cli took a lease on {CLI_LAN} from the pair: {lease_addr() or 'none'}")
     if not got:     # run 1543: activated, no address; what the client asked and heard
         F.sh(f"ip -br addr show {CLI_LAN}; nmcli -f IP4,DHCP4 device show {CLI_LAN}; journalctl -u NetworkManager --since -2min --no-pager | grep -i dhcp | tail -15")
-    F.sh(f"for c in $(nmcli -t -f UUID,DEVICE connection show --active | awk -F: '$2==\"{CLI_LAN}\"{{print $1}}'); do nmcli connection delete $c; done")
+    F.sh(f"nmcli connection delete {LEASE_CON}")
 
 
 def lease_addr():
@@ -238,7 +243,10 @@ def cli_addr(on):
     # NetworkManager owns ens19: its activation attempts flush an address it did not set (runs 1530 to 1544: ping ended after 16 to 59 s, the
     # address gone). Unmanaged while the test address is there, managed again after.
     if on:
-        F.sh(f"nmcli device set {CLI_LAN} managed no; ip addr replace {CLI_ADDR} dev {CLI_LAN}")
+        # NetworkManager takes the device down after `managed no`, a moment later (run 1549: ping ended after 3 probes): settle, then add
+        F.sh(f"nmcli device set {CLI_LAN} managed no; sleep 3; ip link set {CLI_LAN} up; ip addr replace {CLI_ADDR} dev {CLI_LAN}")
+        time.sleep(3)
+        F.sh(f"ip -br addr show {CLI_LAN}; nmcli -t -f DEVICE,STATE dev | grep {CLI_LAN}")
     else:
         F.sh(f"ip addr del {CLI_ADDR} dev {CLI_LAN} 2>/dev/null; nmcli device set {CLI_LAN} managed yes; true")
 
@@ -252,6 +260,7 @@ def cli_probe(t, seconds=110, interval=0.2):
     seqs, sent = probe_counts(p.stdout)
     gaps = probe_gaps(seqs, sent)
     worst = max(gaps, default=0) * interval
+    print("ping's last lines: " + " | ".join(p.stdout.strip().splitlines()[-4:]), flush=True)
     print(f"probe: rc {p.returncode}, {len(seqs)} replies of {sent} sent, gaps (in probes, the leading and trailing ones included) {gaps}; "
           f"stderr {p.stderr.strip()[-200:]!r}", flush=True)
     # run 1530: ping ended after 57 s of its 110 (both events inside, every probe answered); judged on what it sent, the early end is reported
