@@ -21,6 +21,9 @@ on:
       wan_prefix:
         description: "force the WAN prefix length in the document (empty: as the NIC has it)"
         default: ""
+      dontaudit:
+        description: "SELinux dontaudit rules while the phase runs: off (hidden denials are logged; the evidence rounds) or on (the policy as shipped)"
+        default: "off"
 
 concurrency:
   group: fed
@@ -35,6 +38,7 @@ jobs:
       PHASE: ${{ inputs.phase || 'probe' }}
       BLOCKS: ${{ inputs.blocks || 'time-dhcp-dns-routing' }}
       WAN_PREFIX: ${{ inputs.wan_prefix }}
+      DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
     steps:
       - name: Fetch the commit
         run: |

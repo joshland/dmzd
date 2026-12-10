@@ -376,8 +376,12 @@ def selinux_module(t, src):
     # while the domain gathers evidence, the dontaudit rules are off: a denial they hide would break dmzd only once enforcing (semodule -B restores them)
     # the dontaudit rules stay off on the rig: a denial they hide still denies when enforcing, silently (run 1469: converged timed out after the boot
     # with no AVC line). The AVC check judges dmzd's denials only, so the base system's that this shows are listed, not judged.
-    rc, _ = sh("semodule -DB", timeout=900)
-    t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
+    if os.environ.get("DONTAUDIT", "off") == "on":     # the policy as shipped (the confirmation round)
+        rc, _ = sh("semodule -B", timeout=900)
+        t.rec("selinux.dontaudit-on", rc == 0, "semodule -B: the dontaudit rules are in force (the policy as shipped)")
+    else:
+        rc, _ = sh("semodule -DB", timeout=900)
+        t.rec("selinux.dontaudit-off", rc == 0, "semodule -DB: denials the dontaudit rules hide are logged too")
     sh("restorecon -RFi " + " ".join(SELINUX_PATHS))
     enforce_if_ready(src)
     rc, out = sh("ls -Z /usr/bin/dmzd", show=False)
@@ -388,6 +392,37 @@ def selinux_module(t, src):
 
 
 SELINUX_MODE0 = []
+SELINUX_CONFIG = "/etc/selinux/config"
+SELINUX_CONFIG_WAS = "/var/lib/fed-stage/selinux-config-was"
+
+
+def boot_enforcing(src):
+    """Q-FED-8: with dmzd_t enforced, the reboot comes up enforcing too (the boot is part of the proof); the node's own setting is kept in
+    SELINUX_CONFIG_WAS and put back by the post phase."""
+    if not selinux_enabled() or "permissive dmzd_t" in read(os.path.join(src, "packaging", "selinux", "dmzd.te")):
+        return
+    cfg = read(SELINUX_CONFIG)
+    m = re.search(r"(?m)^SELINUX=(\w+)", cfg)
+    if not m or m.group(1) == "enforcing":
+        return
+    os.makedirs(os.path.dirname(SELINUX_CONFIG_WAS), exist_ok=True)
+    open(SELINUX_CONFIG_WAS, "w").write(m.group(1))
+    open(SELINUX_CONFIG, "w").write(cfg[:m.start()] + "SELINUX=enforcing" + cfg[m.end():])
+    print(f"SELinux: the reboot comes up enforcing ({SELINUX_CONFIG} was SELINUX={m.group(1)}; the post phase puts it back)", flush=True)
+
+
+def restore_boot_mode(t):
+    """The post phase: the node's own SELINUX= setting and its running mode come back."""
+    was = read(SELINUX_CONFIG_WAS).strip()
+    if not was:
+        return
+    if t:
+        t.rec("selinux.booted", sh("getenforce", show=False)[1].strip() == "Enforcing", "the node booted enforcing (the boot under dmzd_t)")
+    cfg = read(SELINUX_CONFIG)
+    open(SELINUX_CONFIG, "w").write(re.sub(r"(?m)^SELINUX=\w+", f"SELINUX={was}", cfg, count=1))
+    os.remove(SELINUX_CONFIG_WAS)
+    SELINUX_MODE0[:] = ["Permissive" if was == "permissive" else "Enforcing"]
+    print(f"SELinux: {SELINUX_CONFIG} back to SELINUX={was}; the running mode follows after the phase", flush=True)
 
 
 def enforce_if_ready(src):
@@ -687,6 +722,7 @@ def phase_reboot(a):
     t.rec("nft", nft_dmz()[0] == 0, "table inet dmz is loaded before the reboot")
     arm(30)
     t.rec("armed", armed(), "dead-man armed for 30 min (it survives the reboot)")
+    boot_enforcing(a.src)
     os.makedirs(STATE, exist_ok=True)
     open(BOOT_ID, "w").write(read("/proc/sys/kernel/random/boot_id"))
     print("rebooting rig-fed-1a in 10 s", flush=True)
@@ -711,6 +747,7 @@ def phase_post(a):
     f = safety(t)
     stage1_checks(t, f or {})
     selinux_domain(t)    # after a boot: systemd started the daemon into dmzd_t, the labels held
+    restore_boot_mode(t)
     t.rec("machineid", bool(read("/etc/machine-id").strip()), "machine-id present")
     if t.n["FAIL"] == 0:
         disarm()
@@ -934,6 +971,8 @@ def main(argv=None):
         rc = PHASES[a.phase](a)
         return max(rc or 0, selinux_report(a.phase, since, boot=a.phase == "post"))
     finally:
+        if a.phase == "post":      # a post phase that stopped early still puts the node's own boot mode back
+            restore_boot_mode(None)
         if SELINUX_MODE0 and SELINUX_MODE0[0] == "Permissive":
             sh("setenforce 0")
             print("SELinux: back to Permissive (the node's own mode)", flush=True)
