@@ -50,6 +50,12 @@ Owner (2026-12-09), verbatim, on answer 2: "It is suitable to move all package i
 3. **Takeover:** a `dmzctl` operation, outside `dmzd_t`.
 4. **Distributions:** Fedora first, reference-policy form for RHEL/CentOS Stream.
 
+**The CI runner** (owner, 2026-12-09, verbatim: "We also need to setup a selinux consideration for forgejo-runner, since it installs frmo source ,runs and root, andneeds to be abel to do all of the work on the system."):
+forgejo-runner stays unconfined (`unconfined_service_t`, started by systemd); `FD.SELINUX.<phase>.runner` fails a run whose runner is
+confined. A file the runner creates takes its directory's default type, not the module's (`install` to `/usr/bin/dmzd` gives `bin_t`, `mv`
+keeps the old label), so every install step is followed by `restorecon` (`fed_stage.py` `selinux_module`, checked by `selinux.label` and
+`selinux.domain`); without it the daemon would run unconfined and the series would prove nothing.
+
 ## The proposal the questions were asked on
 
 1. **Which programs enter `dmzd_t`.** Proposal: the daemon `dmzd` and its helpers started by systemd (`dmz-ha-guard`, `dmz-vpn`,

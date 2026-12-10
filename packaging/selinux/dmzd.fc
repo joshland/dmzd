@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# File contexts of the dmzd module (Q-FED-8). Only the daemon enters dmzd_t; dmzctl and the other programs keep bin_t.
+/usr/bin/dmzd		--	gen_context(system_u:object_r:dmzd_exec_t,s0)
+
+/etc/dmz(/.*)?			gen_context(system_u:object_r:dmzd_conf_t,s0)
+/var/lib/dmz(/.*)?		gen_context(system_u:object_r:dmzd_var_lib_t,s0)
+/run/dmz(/.*)?			gen_context(system_u:object_r:dmzd_runtime_t,s0)
+/var/run/dmz(/.*)?		gen_context(system_u:object_r:dmzd_runtime_t,s0)
+/var/log/dmz(/.*)?		gen_context(system_u:object_r:dmzd_log_t,s0)

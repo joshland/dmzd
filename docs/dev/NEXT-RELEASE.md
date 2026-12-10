@@ -114,6 +114,14 @@ Moved to [../investigation/](../investigation/README.md) (owner, 2026-11-30): on
 - The release tarballs (`packaging/ci/build-binaries.sh`) lack the hook (docs/dev/DEPS.md).
 - Registry fill after Publish (`publish`) has not run; read its job summary after the first publish.
 
+- **Mandatory access control (owner, 2026-12-09).** SELinux `dmzd_t` on Fedora is in progress ([Q-FED-8](../decision/Q-FED-8.md), R-SEC-49,
+  `packaging/selinux/`). AppArmor comes with apt/deb support (owner, verbatim: "We will start supportin apt/deb and we want to comply with apparmor";
+  "We'll plan to enable apparmor on rig-sa, and probably rig2.  For now, we won't do anything, but plan for it."). Plan, not started: one boundary
+  for both (the daemon confined; `dmzctl`, packages and the takeover in the admin's domain, R-APPLY-64), a profile for `/usr/bin/dmzd` in complain
+  mode first (`apparmor="ALLOWED"` lines in the job log like the Fedora AVC lines), enforce when a series shows none; systemd hardening of
+  `dmzd.service` on every family underneath. AppArmor on rig-sa, probably rig-2, enabled by the owner (`lsm=` on the kernel line). A decision
+  record when the work starts. `apparmor_parser -Q` checks a profile locally.
+
 ## 6. Tests not yet run (run)
 
 Each needs the owner's announcement first (CLAUDE.md), and the soak is last.

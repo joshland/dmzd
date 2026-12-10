@@ -352,6 +352,43 @@ def install(src, bindir):
     sh("systemd-tmpfiles --create /usr/lib/tmpfiles.d/dmzd.conf; systemctl daemon-reload")
 
 
+SELINUX_PATHS = ("/usr/bin/dmzd", "/etc/dmz", "/var/lib/dmz", "/run/dmz", "/var/log/dmz")
+
+
+def selinux_enabled():
+    return bool(shutil.which("getenforce")) and sh("getenforce", show=False)[1].strip() in ("Enforcing", "Permissive")
+
+
+def selinux_module(t, src):
+    """Q-FED-8: build packaging/selinux/dmzd.pp on the node (selinux-policy-devel), load it, label dmzd's paths. A node without SELinux skips."""
+    if not selinux_enabled():
+        return True
+    if sh("rpm -q selinux-policy-devel make", show=False)[0] != 0:
+        sh("dnf -y install selinux-policy-devel make", timeout=900)
+    work = "/var/lib/fed-stage/selinux"
+    sh(f"rm -rf {work}; install -d -m 0755 {work}; cp {os.path.join(src, 'packaging', 'selinux')}/dmzd.* {work}/", check=True)
+    rc, out = sh(f"cd {work} && make -f /usr/share/selinux/devel/Makefile dmzd.pp", timeout=600)
+    if not t.rec("selinux.build", rc == 0, f"dmzd.pp builds from packaging/selinux (rc {rc})"):
+        return False
+    rc, out = sh(f"semodule -i {work}/dmzd.pp", timeout=600)
+    if not t.rec("selinux.load", rc == 0, f"semodule -i dmzd.pp (rc {rc}): {out.strip()[-120:]}"):
+        return False
+    sh("restorecon -RFi " + " ".join(SELINUX_PATHS))
+    rc, out = sh("ls -Z /usr/bin/dmzd", show=False)
+    t.rec("selinux.label", "dmzd_exec_t" in out, f"/usr/bin/dmzd is labelled dmzd_exec_t: {out.strip()}")
+    if active("dmzd.service"):     # the running daemon keeps the domain it started in
+        sh("systemctl restart dmzd.service")
+    return True
+
+
+def selinux_domain(t):
+    """The daemon runs in dmzd_t (systemd enters it from dmzd_exec_t, init_daemon_domain)."""
+    if not selinux_enabled():
+        return
+    rc, out = sh("ps -eo label,comm | grep -w dmzd | grep -v grep", show=False)
+    t.rec("selinux.domain", ":dmzd_t:" in out, f"the daemon's context: {out.strip()[:160]}")
+
+
 def write_config(cfg):
     """The whole document as the one-file gateway.yml. Once an apply has split a box (R-CFG-58, R-CFG-61) node.yml is in force and gateway.yml is not
     read (run 1280: every stage2 block applied the stage1 document), so the split files go and the next apply splits the new document again."""
@@ -449,6 +486,8 @@ def prepare(t, a, window_note="", clean=False):
     if not t.rec("build", bool(bindir), f"dmzd and dmzctl built from the checked-out commit: {ver}"):
         return None
     install(a.src, bindir)
+    if not selinux_module(t, a.src):
+        return None
     rc, out = sh(["dmzctl", "--version"], show=True)
     t.rec("installed", rc == 0 and ver.split("+")[0] in out, f"/usr/bin/dmzctl runs and reports {ver}")
     if f["observed_prefix"] == 32:
@@ -460,6 +499,7 @@ def prepare(t, a, window_note="", clean=False):
         return None
     if not start_daemon(t):
         return None
+    selinux_domain(t)
     return f
 
 
@@ -649,6 +689,7 @@ def phase_post(a):
     t.rec("timer", armed(), "the dead-man timer survived the reboot (Persistent=true)")
     f = safety(t)
     stage1_checks(t, f or {})
+    selinux_domain(t)    # after a boot: systemd started the daemon into dmzd_t, the labels held
     t.rec("machineid", bool(read("/etc/machine-id").strip()), "machine-id present")
     if t.n["FAIL"] == 0:
         disarm()
@@ -806,7 +847,11 @@ def selinux_report(phase, since, boot=False):
     if mode == "Disabled":
         t.rec("avc", True, "SELinux is disabled on this node", skip=True)
         return t.summary()
-    sh("ps -eZ | grep -E 'dmzd|dmz-|kea|dnsdist|bird|chronyd|keepalived|conntrackd|systemd-networkd|nft' | grep -v grep")
+    sh("ps -eZ | grep -E 'dmzd|dmz-|kea|dnsdist|bird|chronyd|keepalived|conntrackd|systemd-networkd|nft|forgejo|act_runner' | grep -v grep")
+    # the CI runner builds from source, installs and drives the whole node as root: it must stay unconfined, or enforcing would break the rig, not dmzd
+    rc, out = sh("ps -eo label,comm | grep -E 'forgejo-runner|act_runner' | grep -v grep", show=False)
+    if out.strip():
+        t.rec("runner", "unconfined_service_t" in out or "unconfined_t" in out, f"the CI runner's context (it must be unconfined): {out.strip()[:120]}")
     sh("ls -Z /usr/bin/dmzd /usr/bin/dmzctl /usr/lib/systemd/system/dmzd.service; ls -dZ /etc/dmz /var/lib/dmz /run/dmz /var/log/dmz 2>&1")
     ts = "-ts boot" if boot else f"-ts $(date -d @{int(since)} +%x) $(date -d @{int(since)} +%T)"
     rc, raw = sh(f"ausearch -m AVC,USER_AVC,SELINUX_ERR {ts} --raw", show=False)

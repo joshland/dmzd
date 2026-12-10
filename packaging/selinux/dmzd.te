@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
+# output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
+policy_module(dmzd, 0.1.0)
+
+########################################
+# Declarations
+
+type dmzd_t;
+type dmzd_exec_t;
+init_daemon_domain(dmzd_t, dmzd_exec_t)
+
+# Evidence first: the domain is confined and its files are labelled, but denials are logged, not enforced, until a whole rig series shows none.
+permissive dmzd_t;
+
+# /etc/dmz: the configuration and the secrets
+type dmzd_conf_t;
+files_config_file(dmzd_conf_t)
+
+# /var/lib/dmz: state (applied record, restore points, pending apply)
+type dmzd_var_lib_t;
+files_type(dmzd_var_lib_t)
+
+# /run/dmz: the API socket and runtime state
+type dmzd_runtime_t;
+files_pid_file(dmzd_runtime_t)
+
+# /var/log/dmz: the operations journal, the audit log and the bootstrap run logs
+type dmzd_log_t;
+logging_log_file(dmzd_log_t)
+
+########################################
+# Local policy: dmzd's own files. The rest is added from the rig's AVC lines, one reviewed rule at a time.
+
+manage_dirs_pattern(dmzd_t, dmzd_conf_t, dmzd_conf_t)
+manage_files_pattern(dmzd_t, dmzd_conf_t, dmzd_conf_t)
+manage_lnk_files_pattern(dmzd_t, dmzd_conf_t, dmzd_conf_t)
+
+manage_dirs_pattern(dmzd_t, dmzd_var_lib_t, dmzd_var_lib_t)
+manage_files_pattern(dmzd_t, dmzd_var_lib_t, dmzd_var_lib_t)
+manage_lnk_files_pattern(dmzd_t, dmzd_var_lib_t, dmzd_var_lib_t)
+
+manage_dirs_pattern(dmzd_t, dmzd_runtime_t, dmzd_runtime_t)
+manage_files_pattern(dmzd_t, dmzd_runtime_t, dmzd_runtime_t)
+manage_sock_files_pattern(dmzd_t, dmzd_runtime_t, dmzd_runtime_t)
+
+manage_dirs_pattern(dmzd_t, dmzd_log_t, dmzd_log_t)
+manage_files_pattern(dmzd_t, dmzd_log_t, dmzd_log_t)
