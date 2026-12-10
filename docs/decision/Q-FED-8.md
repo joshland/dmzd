@@ -14,7 +14,7 @@ superseded_by:
 
 # Q-FED-8: A confined SELinux domain, dmzd_t, for dmzd's own operations
 
-Decision: dmzd gets its own confined domain, dmzd_t, built from AVC evidence; enforcing stays the goal (Q-FED-2). Scope questions below are open.
+Decision: dmzd gets its own confined domain, dmzd_t, from AVC evidence; packages are installed by dmzctl, never the daemon; takeover stays in dmzctl.
 
 ## Question
 
@@ -36,7 +36,21 @@ dmzd runs in `dmzd_t` (entry `dmzd_exec_t`), with file types for its own state, 
 from AVC evidence in permissive mode on rig-fed-1a and the KVM bed, never from unreviewed `audit2allow -M` output. firewalld (`firewalld_t`)
 is the nearest existing model: a confined daemon that writes nftables and talks to NetworkManager.
 
-## Open within the decision (for the owner)
+## Scope answers
+
+Owner (2026-12-09), verbatim: "I don't know anything about real SELinux policies. 1. I don't know.  2. install through dmzctl or other explicit means.  3. agreed.  4. Agreed"
+
+1. **Programs:** the owner leaves it to the evidence. Working plan, the proposal below: `dmzd` and its systemd-started helpers in `dmzd_t`, the witness in
+   `dmzd_witness_t`, `dmzctl` in the admin's domain. It is revisited when the first policy has run on rig-fed-1a.
+Owner (2026-12-09), verbatim, on answer 2: "It is suitable to move all package installations to the dmzctl, since apply is the correct space for altering system packages."
+
+2. **Packages:** the daemon never installs a package. `dmzctl apply` installs what the plan needs in the admin's own session, then hands the
+   apply to the daemon; an apply from the API, Terraform or webbs that needs a missing package is refused, naming the packages and the command
+   (R-APPLY-64, planned). On every family, not Fedora only: one behaviour.
+3. **Takeover:** a `dmzctl` operation, outside `dmzd_t`.
+4. **Distributions:** Fedora first, reference-policy form for RHEL/CentOS Stream.
+
+## The proposal the questions were asked on
 
 1. **Which programs enter `dmzd_t`.** Proposal: the daemon `dmzd` and its helpers started by systemd (`dmz-ha-guard`, `dmz-vpn`,
    `dmzd-witness` in its own `dmzd_witness_t`); `dmzctl` stays in the admin's domain (it is the admin's tool and runs `sudo`).
@@ -50,7 +64,8 @@ is the nearest existing model: a confined daemon that writes nftables and talks 
 ## Actions
 
 - [x] AVC report after every Fedora phase in the job log (tests/rig/fed_stage.py `selinux_report`, test `tests/test_fed_stage.py` SELinux).
-- [ ] Owner: the four scope questions above.
+- [x] Owner: the four scope questions (2026-12-09).
+- [ ] R-APPLY-64: the daemon installs no package; `dmzctl apply` installs first (spec added as planned).
 - [ ] Evidence: the Fedora series under permissive with the policy's file contexts in place, AVCs of `dmzd_t` collected.
 - [ ] Spec: requirements for the domain, the file contexts and the zero-AVC rig line (`planned` until built); `dmzctl host check` SELinux row (FEDORA-PLAN 2.1 d).
 - [ ] The module, the `dmzd-selinux` subpackage, `restorecon` in the rig install, then enforcing on rig-fed-1a.
