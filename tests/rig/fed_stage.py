@@ -967,6 +967,24 @@ def avc_summary(raw):
     return sorted(out, key=lambda x: (-x[0], x[1]))
 
 
+MODULE_TE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "packaging", "selinux", "dmzd.te")
+
+
+def module_dontaudits(text):
+    """The dontaudit rules of the module's .te -> {(source, target, class): {permissions}}. A denial they cover is one the module chose not to
+    allow and not to log; `semodule -DB` (DONTAUDIT=off) logs it anyway, so the judge reports it apart (run 1535: keepalived's /etc/iproute2)."""
+    out = {}
+    for m in re.finditer(r"^\s*dontaudit\s+(\w+)\s+(\w+):(\w+)\s+(\{[^}]*\}|\w+)\s*;", text, re.M):
+        out.setdefault((m.group(1), m.group(2), m.group(3)), set()).update(m.group(4).strip("{} ").split())
+    return out
+
+
+def dontaudited(line, rules):
+    """An avc_summary line ("src -> tgt class { perms } comm=...") that the module's dontaudit rules cover in full."""
+    m = re.match(r"(\S+) -> (\S+) (\S+) \{ ([^}]*) \}", line)
+    return bool(m) and set(m.group(4).split()) <= rules.get((m.group(1), m.group(2), m.group(3)), set())
+
+
 def selinux_report(phase, since, boot=False):
     """After every phase: the SELinux mode, the contexts dmzd and the daemons it drives run in, and every AVC since the phase started (since the boot for
     `post`). Enforcing: a denial fails the phase. Permissive: the denials are listed and the check is a SKIP (they show what a confined dmzd_t needs, Q-FED-8)."""
@@ -990,14 +1008,21 @@ def selinux_report(phase, since, boot=False):
         t.rec("avc", False, f"ausearch failed (rc {rc}): {raw.strip()[:160]}", skip=mode != "Enforcing")
         return t.summary()
     allrows = avc_summary(raw)
-    rows = [r for r in allrows if dmzd_related(r[1])]
+    try:
+        rules = module_dontaudits(read(MODULE_TE))
+    except OSError:
+        rules = {}
+    quiet = [r for r in allrows if dontaudited(r[1], rules)]
+    rows = [r for r in allrows if dmzd_related(r[1]) and r not in quiet]
     for n, line in rows:
         print(f"AVC {n}x {line}", flush=True)
+    for n, line in quiet:
+        print(f"AVC-dontaudit {n}x {line} (the module's dontaudit rule: denied by design, shown because the dontaudit rules are off)", flush=True)
     for n, line in allrows:
-        if (n, line) not in rows:
+        if (n, line) not in rows and (n, line) not in quiet:
             print(f"AVC-other {n}x {line}", flush=True)
     text = (f"{sum(n for n, _ in rows)} denials of dmzd or what it drives, {len(rows)} distinct ({'since the boot' if boot else 'in this phase'}; mode {mode});"
-            f" {len(allrows) - len(rows)} distinct of the base system, not judged (AVC-other)")
+            f" {len(allrows) - len(rows) - len(quiet)} distinct of the base system, not judged (AVC-other); {len(quiet)} the module dontaudits")
     if not rows:
         t.rec("avc", True, text)
     else:

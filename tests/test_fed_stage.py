@@ -260,3 +260,15 @@ class SELinux(unittest.TestCase):
         self.assertTrue(F.dmzd_related("dhcpd_t -> etc_t file { read } comm=kea-dhcp4 name=kea-dhcp4.conf"))
         self.assertFalse(F.dmzd_related("setroubleshootd_t -> rpm_var_lib_t file { write } comm=rpm name=rpmdb.sqlite-wal"))
         self.assertFalse(F.dmzd_related("systemd_networkd_t -> cgroup_t file { write } comm=systemd-network name=memory.pressure"))
+
+
+class ModuleDontaudit(unittest.TestCase):
+    def test_a_denial_the_module_dontaudits_is_reported_apart(self):
+        rules = F.module_dontaudits("dontaudit keepalived_t etc_t:dir write;\ndontaudit a_t b_t:file { read open };\nallow x_t y_t:dir write;\n")
+        self.assertEqual(rules, {("keepalived_t", "etc_t", "dir"): {"write"}, ("a_t", "b_t", "file"): {"open", "read"}})
+        self.assertTrue(F.dontaudited("keepalived_t -> etc_t dir { write } comm=keepalived name=iproute2", rules))
+        self.assertFalse(F.dontaudited("keepalived_t -> etc_t dir { add_name write } comm=keepalived", rules))
+        self.assertFalse(F.dontaudited("x_t -> y_t dir { write } comm=x", rules))
+
+    def test_the_committed_module_parses(self):
+        self.assertIn(("keepalived_t", "etc_t", "dir"), F.module_dontaudits(F.read(F.MODULE_TE)))
