@@ -94,6 +94,7 @@ def step_prep(a):
     if NODE not in PAIR:
         return t.rec("node", False, f"{NODE} is not a firewall of the pair") or 1
     f = F.safety(t)
+    F.sh(["rm", "-f", ROLERATE])
     if not f or not F.clean_slate(t):
         return t.summary() or 1
     rc, out = F.sh(["arping", "-D", "-q", "-c", "2", "-I", F.WAN, WAN_VIP], show=False)
@@ -242,10 +243,16 @@ def probe_gaps(seqs, sent):
     return [g for g in [head] + gaps + [tail] if g > 0]
 
 
+# the guard's role-change counter (R-HA-30) survives a restart by design, and the dead-man leaves /var/lib/dmz: the role changes of one run counted
+# in the next (run 1539: AL-HA-30 on fed-1b at the check, after ten runs in two hours). The pair's runs start and end without it.
+ROLERATE = "/var/lib/dmz/ha-rolerate.json"
+
+
 def step_finish(a):
     t = F.T("FP.FIN")
     F.sh(["dmzctl", "ha", "maintenance", "off"], show=False)
     F.sh([F.DEADMAN_SH], timeout=180)
+    F.sh(["rm", "-f", ROLERATE])
     time.sleep(5)
     F.disarm()
     left = F.leftovers()
