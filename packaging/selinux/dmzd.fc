@@ -3,6 +3,8 @@
 /usr/bin/dmzd		--	gen_context(system_u:object_r:dmzd_exec_t,s0)
 
 /etc/dmz(/.*)?			gen_context(system_u:object_r:dmzd_conf_t,s0)
+/etc/dmz/ha(/.*)?		gen_context(system_u:object_r:dmzd_netkey_t,s0)
+/etc/dmz/admin(/.*)?		gen_context(system_u:object_r:dmzd_netkey_t,s0)
 /var/lib/dmz(/.*)?		gen_context(system_u:object_r:dmzd_var_lib_t,s0)
 /run/dmz(/.*)?			gen_context(system_u:object_r:dmzd_runtime_t,s0)
 /var/run/dmz(/.*)?		gen_context(system_u:object_r:dmzd_runtime_t,s0)

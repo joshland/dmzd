@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 0.7.0)
+policy_module(dmzd, 0.8.0)
 
 ########################################
 # Declarations
@@ -16,6 +16,12 @@ init_daemon_domain(dmzd_t, dmzd_exec_t)
 # /etc/dmz: the configuration and the secrets
 type dmzd_conf_t;
 files_config_file(dmzd_conf_t)
+
+# /etc/dmz/ha and /etc/dmz/admin: the secrets of the links systemd-networkd builds (wgha0.key of the HA overlay, overlay.key of the admin overlay;
+# beside them the pair's VRRP secret and sync key). networkd reads this type and no other of /etc/dmz (run 1522: wgha0 had no key, so no address,
+# and conntrackd could not bind its channel).
+type dmzd_netkey_t;
+files_config_file(dmzd_netkey_t)
 
 # /var/lib/dmz: state (applied record, restore points, pending apply)
 type dmzd_var_lib_t;
@@ -35,6 +41,8 @@ logging_log_file(dmzd_log_t)
 manage_dirs_pattern(dmzd_t, dmzd_conf_t, dmzd_conf_t)
 manage_files_pattern(dmzd_t, dmzd_conf_t, dmzd_conf_t)
 manage_lnk_files_pattern(dmzd_t, dmzd_conf_t, dmzd_conf_t)
+manage_dirs_pattern(dmzd_t, dmzd_netkey_t, dmzd_netkey_t)
+manage_files_pattern(dmzd_t, dmzd_netkey_t, dmzd_netkey_t)
 
 manage_dirs_pattern(dmzd_t, dmzd_var_lib_t, dmzd_var_lib_t)
 manage_files_pattern(dmzd_t, dmzd_var_lib_t, dmzd_var_lib_t)
@@ -228,4 +236,17 @@ gen_require(`
 	type systemd_networkd_t;
 ')
 allow systemd_networkd_t dmzd_conf_t:dir search;
+allow systemd_networkd_t dmzd_netkey_t:dir search;
+allow systemd_networkd_t dmzd_netkey_t:file { getattr open read };
+
+# the directories get their type when they are made: by dmzd, or by dmzctl run from an admin's shell or a service (`dmzctl ha pair`, the installer)
+gen_require(`
+	type unconfined_t, unconfined_service_t;
+')
+filetrans_pattern(dmzd_t, dmzd_conf_t, dmzd_netkey_t, dir, "ha")
+filetrans_pattern(dmzd_t, dmzd_conf_t, dmzd_netkey_t, dir, "admin")
+filetrans_pattern(unconfined_t, dmzd_conf_t, dmzd_netkey_t, dir, "ha")
+filetrans_pattern(unconfined_t, dmzd_conf_t, dmzd_netkey_t, dir, "admin")
+filetrans_pattern(unconfined_service_t, dmzd_conf_t, dmzd_netkey_t, dir, "ha")
+filetrans_pattern(unconfined_service_t, dmzd_conf_t, dmzd_netkey_t, dir, "admin")
 
