@@ -169,3 +169,15 @@ func TestNAT_RNAT1_PortForwardDestination(t *testing.T) {
 		t.Error("a prerouting nat chain without port forwards")
 	}
 }
+
+// TestHE_RHE5_Report119_UpdateSkippedWithoutItsSecret: the update job runs only when its password file exists. A password left for later is a
+// warning (R-APPLY-63); without the condition the job failed at every boot and the doctor raised the critical AL-BOOT-4 (rig-sa run 1468).
+func TestHE_RHE5_Report119_UpdateSkippedWithoutItsSecret(t *testing.T) {
+	for _, ex := range []string{"gateway-6in4", "gateway-ha-6in4"} {
+		svc := mustFile(t, renderExample(t, ex), "/etc/systemd/system/dmz-he-update.service")
+		unit := svc[strings.Index(svc, "[Unit]"):strings.Index(svc, "[Service]")]
+		if !strings.Contains(unit, "\nConditionPathExists=/etc/dmz/he/update.secret\n") {
+			t.Errorf("%s: the [Unit] section does not condition the job on its password file:\n%s", ex, unit)
+		}
+	}
+}

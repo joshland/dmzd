@@ -2,6 +2,7 @@
 [Unit]
 Description=dmz 6in4 tunnel broker update
 After=network-online.target systemd-networkd.service
+ConditionPathExists=/etc/dmz/he/update.secret
 
 [Service]
 Type=oneshot

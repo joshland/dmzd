@@ -108,10 +108,17 @@ func tunnel6UpdateJSON(m *model.Model) string {
 	return b.String()
 }
 
-const tunnel6Unit = `# dmzd: tell the tunnel broker our IPv4 address when it changed
+// tunnel6Unit is the update job for the broker password file passwordFile: without the file the job is skipped, not failed (R-HE-5, report-119:
+// a secret left for later is a warning, R-APPLY-63, and a failed unit at boot is the critical AL-BOOT-4).
+func tunnel6Unit(passwordFile string) string {
+	return fmt.Sprintf(tunnel6UnitFmt, passwordFile)
+}
+
+const tunnel6UnitFmt = `# dmzd: tell the tunnel broker our IPv4 address when it changed
 [Unit]
 Description=dmz 6in4 tunnel broker update
 After=network-online.target systemd-networkd.service
+ConditionPathExists=%s
 
 [Service]
 Type=oneshot
@@ -158,7 +165,7 @@ func renderTunnel6(m *model.Model, p *plan.Plan) {
 	p.AddFile(networkDir+"/10-dmz-tunnel-"+name+".network", tunnel6Network(m), plan.Component("network"), plan.Notify("reload networkd"))
 	if v6.Tunnel.Update != nil {
 		p.AddFile(tunnel6UpdateConf, tunnel6UpdateJSON(m), plan.Component("network"))
-		p.AddFile(tunnel6Service, tunnel6Unit, plan.Component("network"), plan.Notify("daemon-reload"))
+		p.AddFile(tunnel6Service, tunnel6Unit(v6.Tunnel.Update.PasswordFile), plan.Component("network"), plan.Notify("daemon-reload"))
 		p.AddFile(tunnel6Timer, tunnel6TimerUnit, plan.Component("network"), plan.Notify("daemon-reload"))
 		if m.Ha != nil {
 			p.AddService(tunnel6TimerName, "network", false, "") // ipv6.sh starts and stops it with the VRRP state; an apply leaves the run state alone (Q-V6-2)
