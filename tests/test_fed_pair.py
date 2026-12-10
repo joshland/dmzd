@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -126,3 +127,15 @@ class Probe(unittest.TestCase):
         self.assertEqual(P.probe_gaps([3, 4, 5, 9, 10], 20), [2, 3, 10])
         self.assertEqual(P.probe_gaps([], 50), [50])
         self.assertEqual(P.probe_gaps([1, 2, 3], 3), [])
+
+
+class Features(unittest.TestCase):
+    def test_the_workflow_input_turns_dhcp_on_and_the_pool_misses_the_clients_test_address(self):
+        with mock.patch.dict(os.environ, {"FED_PAIR_FEATURES": "dhcp"}):
+            both = docs()
+        for d in both.values():
+            self.assertTrue(d["lan"]["dhcp"]["enabled"])
+            lo, hi = (int(a.rsplit(".", 1)[1]) for a in d["lan"]["dhcp"]["range"].split(" - "))
+            self.assertFalse(lo <= int(P.CLI_ADDR.split("/")[0].rsplit(".", 1)[1]) <= hi)
+        with mock.patch.dict(os.environ, {"FED_PAIR_FEATURES": ""}):
+            self.assertFalse(docs()["fed-1a"]["lan"]["dhcp"]["enabled"])

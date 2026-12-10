@@ -42,10 +42,15 @@ VRRP_FILE, SYNC_FILE = "/etc/dmz/ha/vrrp.secret", "/etc/dmz/ha/sync.key"
 DEADMAN_MIN = 40
 
 
+def features():
+    """What the pair serves beside VRRP (the workflow's input `features`): () or ("dhcp",)."""
+    return tuple(f for f in os.environ.get("FED_PAIR_FEATURES", "").replace(" ", "").split(",") if f)
+
+
 def pair_config(facts, node=NODE):
     """The pair document of one node: the stage 1 document of fed_stage with the node's own LAN address and an `ha:` section (schema 2, VIP-HA)."""
     me = PAIR[node]
-    cfg = F.build_config(facts, lan_cidr=me["lan"])
+    cfg = F.build_config(facts, features=features(), lan_cidr=me["lan"])
     cfg["hostname"] = f"rig-{node}"
     cfg["ha"] = {
         "enabled": True,
@@ -151,6 +156,8 @@ def step_check(a):
     t = F.T("FP.CHECK")
     if NODE == "fed-cli":
         cli_addr(True)
+        if "dhcp" in features():
+            cli_lease(t)
         ok = F.wait_for(lambda: F.sh(["ping", "-c", "1", "-W", "1", "-I", CLI_LAN, LAN_VIP], show=False)[0] == 0, 60, 2)
         t.rec("vip.ping", ok, f"the LAN VIP {LAN_VIP} answers on {CLI_LAN}")
         print(f"neighbour of the VIP: {F.sh(['ip', 'neigh', 'show', LAN_VIP, 'dev', CLI_LAN], show=False)[1].strip()}", flush=True)
@@ -203,6 +210,21 @@ def step_failover(a):
     st = wait_state("BACKUP", 120)
     t.rec("release", st == "BACKUP", f"fed-1b is the standby again after fed-1a came back: {st}")
     return t.summary()
+
+
+def cli_lease(t):
+    """The pair's DHCP (kea on the MASTER): NetworkManager on fed-cli asks for a lease on ens19 for a moment, then its connection is removed again
+    (fed-cli keeps no lease of the pair's between runs)."""
+    F.sh(f"nmcli device connect {CLI_LAN}", timeout=60)
+    got = F.wait_for(lambda: bool(lease_addr()), 45, 3)
+    t.rec("dhcp.lease", got, f"fed-cli took a lease on {CLI_LAN} from the pair: {lease_addr() or 'none'}")
+    F.sh(f"for c in $(nmcli -t -f UUID,DEVICE connection show --active | awk -F: '$2==\"{CLI_LAN}\"{{print $1}}'); do nmcli connection delete $c; done")
+
+
+def lease_addr():
+    """fed-cli's address on the pair's LAN other than the test address: the lease."""
+    rc, out = F.sh(f"ip -4 -o addr show {CLI_LAN}", show=False)
+    return next((a for a in re.findall(r"inet (192\.168\.93\.\d+)/", out) if a != CLI_ADDR.split("/")[0]), "")
 
 
 def cli_addr(on):

@@ -14,6 +14,9 @@ on:
       dontaudit:
         description: "SELinux dontaudit rules while the steps run: off (hidden denials are logged; the evidence rounds) or on (the policy as shipped)"
         default: "off"
+      features:
+        description: "what the pair serves beside VRRP, comma-separated: empty, or dhcp (kea on the LAN; fed-cli takes a lease)"
+        default: ""
 
 concurrency:
   group: fed
@@ -28,6 +31,7 @@ jobs:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -56,6 +60,7 @@ jobs:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -85,6 +90,7 @@ jobs:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -114,6 +120,7 @@ jobs:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -143,6 +150,7 @@ jobs:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -172,6 +180,7 @@ jobs:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -201,6 +210,7 @@ jobs:
       FED_NODE: fed-cli
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -225,6 +235,7 @@ jobs:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -254,6 +265,7 @@ jobs:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -283,6 +295,7 @@ jobs:
       FED_NODE: fed-cli
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -308,6 +321,7 @@ jobs:
       FED_NODE: fed-1a
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
@@ -338,6 +352,7 @@ jobs:
       FED_NODE: fed-1b
       DONTAUDIT: ${{ inputs.dontaudit || 'off' }}
       DMZD_T_PERMISSIVE: ${{ inputs.domain == 'permissive' && 'on' || 'off' }}
+      FED_PAIR_FEATURES: ${{ inputs.features || '' }}
     steps:
       - name: Fetch the commit
         run: |
