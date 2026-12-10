@@ -55,9 +55,13 @@ def start_probes(ctx, clients, ip, outdir, profile, seconds, ns=None):
         cmd = F.client_cmd(ip[dst], profile, seconds, out, local=ip[n])
         if ns:
             cmd = ["ip", "netns", "exec", ns] + cmd
-        err = open(out + ".err", "w")      # kept: a probe that leaves no record says why in verify (rig-sa run 1443: three records missing, no cause)
-        procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True))
-        err.close()
+        try:                                 # kept: a probe that leaves no record says why in verify (rig-sa run 1443: three records missing, no cause)
+            err = open(out + ".err", "w")
+        except OSError:
+            err = None
+        procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err or subprocess.DEVNULL, start_new_session=True))
+        if err:
+            err.close()
     return procs
 
 
