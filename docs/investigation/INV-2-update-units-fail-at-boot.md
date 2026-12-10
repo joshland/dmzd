@@ -11,6 +11,7 @@
 |---|---|---|---|
 | 2026-11-29 | primary of the field pair, the boot of INV-1 | 2.0.32 | both units failed at boot, beside the 120 s wait-online |
 | 2026-11-29 | secondary of the field pair (BACKUP) | 2.0.32 | both units failed at boot; later ddns runs exit 0 ("not the HA master (state BACKUP)") |
+| 2026-12-10 | rig-sa (sa-a), not the field | 2.1.67 | `dmz-he-update` failed at every boot: its password file was never set. A different cause, fixed by report-119 (the job is skipped without its secret); the field pair has its secrets, so its failure is still this investigation's |
 
 ## Leading guess
 
