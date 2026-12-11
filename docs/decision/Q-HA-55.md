@@ -1,9 +1,9 @@
 ---
 id: Q-HA-55
 title: "With a cold page cache and a hung disk the VIPs move but notify.sh does not run until the disk returns: what keeps the failover's work in memory?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md, docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-55: With a cold page cache and a hung disk the VIPs move but notify.sh does not run until the disk returns: what keeps the failover's work in memory?
 
-Decision: Not decided.
+Decision: C: pin the failover's files in memory now; the in-process path (the guard does notify's work) with keepalive-dmzd.
 
 ## Question
 
@@ -76,8 +76,13 @@ still hangs). B is where the failover path is going anyway (Q-HA-43, keepalive-d
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-ha-55: Option c is correct."
+
+Option C: now, a resident helper (the guard) maps and locks every file a transition runs, from a list the renderer writes, and keepalived locks its own memory (`vrrp_no_swap`, `checker_no_swap`); V27 must show notify.sh finishing while the disk still hangs. Later, with keepalive-dmzd, the guard does notify's work in-process (B, Q-HA-43) and the pinning goes.
 
 ## Actions
 
-- [ ] The owner's choice; then the spec (R-HA-9 or a new requirement), the renderer's file list, the helper, and V27 as the check.
+- [ ] Spec: R-HA-9 (or a new requirement) for the pinned failover files, and keepalived's `vrrp_no_swap` / `checker_no_swap`.
+- [ ] The renderer writes the list of every file a transition runs (scripts, interpreters, programs and their libraries); the guard maps and locks them and alerts on a file it cannot lock.
+- [ ] V27 as the check: notify.sh finishes while the disk still hangs.
+- [ ] Later (keepalive-dmzd): the guard does notify's work in-process; the pinning goes.

@@ -1,9 +1,9 @@
 ---
 id: Q-HA-54
 title: "keepalive-dmzd with a different heartbeat key on each node is a permanent split brain. What should a node do with frames from its pinned peer that fail the MAC?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-ELECT-21]
 spec: [docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-54: keepalive-dmzd with a different heartbeat key on each node is a permanent split brain. What should a node do with frames from its pinned peer that fail the MAC?
 
-Decision: Not decided.
+Decision: A, C, and B on the HA link only: alert on a bad MAC from the pinned peer, accept the previous key in a rotation, no takeover on the HA link.
 
 ## Question
 
@@ -53,9 +53,11 @@ its most likely cause, and B on the HA link closes the split brain where it cann
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-ha-54: good recommendation. That is the best possible approach."
+
+The recommendation: A (frames from the pinned peer that fail the MAC raise an alert at once and `dmzctl ha status` names it), C (a node accepts the current and the previous key, so a two-step rotation never mismatches), and B only on the HA link (a node that is not MASTER and hears the pinned peer from its pinned address and MAC with a bad MAC does not take over; never on a LAN path, where the address and MAC can be forged).
 
 ## Actions
 
-- [ ] The owner's choice; then R-ELECT-21 and an alert in docs/admin/ALERT-CATALOGUE.md, a simulator fault (a peer with another key), and
-  the lab's `key-mismatch` becomes a check.
+- [ ] R-ELECT-21 rewritten for A, B (HA link only) and C; an alert in docs/admin/ALERT-CATALOGUE.md.
+- [ ] A simulator fault (a peer with another key), and the lab's `key-mismatch` becomes a check: an alert within a second, no dual hold on the HA link, a two-step rotation with no mismatch.
