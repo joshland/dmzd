@@ -83,6 +83,7 @@ S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw
    comes back and does not take the slice back (no preemption, R-SPLIT-5). Placement of the slices at start is an election of both nodes together (both keepalived restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
+import traceback
 import json
 import os
 import subprocess
@@ -2204,7 +2205,8 @@ def main(argv):
             try:
                 {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
-                rec(f"{n}.exception", False, repr(e))
+                tb = traceback.extract_tb(e.__traceback__)
+                rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))
             finally:
                 if not keep:
                     vm.stop(n.lower())

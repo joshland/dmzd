@@ -391,7 +391,7 @@ def tunnel_after_takeback(t):
 def journal_since(seconds):
     """report-127: the takeback's timeline on this node (run 1585: fed-1a's tunnel was back 30 to 37 s after it took the VIPs, fed-1b's in 1.4 s)."""
     F.sh(f"journalctl -o short-precise --no-pager --since '-{seconds}s' -u strongswan -u keepalived -u 'dmz-vpn@*' -t dmz-ha -t charon "
-         f"-t charon-systemd -t Keepalived_vrrp -t dmzd -u dmzd | grep -v -E 'TLS|api: ' | tail -150", timeout=60)
+         f"-t charon-systemd -t Keepalived_vrrp -t keepalived -t dmzd -u dmzd | grep -v -E 'TLS|api: ' | tail -150", timeout=60)
 
 
 def step_failover(a):
@@ -429,10 +429,30 @@ def step_failover(a):
     t.rec("takeover.vips", has_addr(F.WAN, WAN_VIP) and has_addr(F.LAN, LAN_VIP), "fed-1b holds both VIPs")
     st = wait_state("BACKUP", 120)
     t.rec("release", st == "BACKUP", f"fed-1b is the standby again after fed-1a came back: {st}")
+    time.sleep(2)
+    ha_log(t)
     if "ipsec" in features():
-        time.sleep(5)
+        time.sleep(3)
         journal_since(200)
     return t.summary()
+
+
+def ha_log(t):
+    """R-HA-56 (Q-HA-53): keepalived and its scripts log to /run/dmz/keepalived.log, and dmzd copies the lines into the journal, where an admin
+    finds them with -u keepalived (OBJECT_SYSTEMD_UNIT from a root sender) and -t dmz-ha, marked DMZ_FORWARDED=1. fed-1b took over and gave
+    the VIPs back in this step: each of its transitions is in the file and in the journal."""
+    rc, f = F.sh("grep -c -E 'Entering (MASTER|BACKUP) STATE' /run/dmz/keepalived.log; grep -c '^dmz-ha: VRRP state' /run/dmz/keepalived.log",
+                 show=False)
+    n = [int(x) for x in f.split()[:2]] + [0, 0]
+    t.rec("log.file", n[0] >= 2 and n[1] >= 2, f"/run/dmz/keepalived.log has {n[0]} keepalived transitions and {n[1]} notify state lines")
+    rc, u = F.sh("journalctl -u keepalived --since -400s -o cat --no-pager | grep -c -E 'Entering (MASTER|BACKUP) STATE'", show=False)
+    t.rec("log.unit", rc == 0 and int(u.strip() or 0) >= 2, f"journalctl -u keepalived shows {u.strip() or 0} transitions")
+    rc, d = F.sh("journalctl -t dmz-ha --since -400s -o cat --no-pager | grep -c 'VRRP state'", show=False)
+    t.rec("log.tag", rc == 0 and int(d.strip() or 0) >= 2, f"journalctl -t dmz-ha shows {d.strip() or 0} notify state lines")
+    rc, m = F.sh("journalctl DMZ_FORWARDED=1 --since -400s -o cat --no-pager | wc -l", show=False)
+    t.rec("log.mark", int(m.strip() or 0) >= 4, f"{m.strip() or 0} journal entries carry DMZ_FORWARDED=1")
+    F.sh("journalctl -u keepalived -t keepalived -t dmz-ha --since -400s -o short-precise --no-pager | tail -25; "
+         "journalctl -u keepalived --since -400s -o short-precise --no-pager | tail -8")
 
 
 def cli_lease(t):
