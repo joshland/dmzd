@@ -11,12 +11,28 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
-// Socket is where charon listens by default.
+// Socket is where charon listens by default (Arch's build).
 const Socket = "/run/charon.vici"
+
+// Sockets are the places a distribution's charon listens: the default, and Fedora's build (/run/strongswan/charon.vici). R-IPSEC-16, report-126.
+var Sockets = []string{Socket, "/run/strongswan/charon.vici"}
+
+// Find is the first of Sockets that exists under root ("" or "/" is the host), else the default: the one charon on the host listens on one of them.
+func Find(root string) string {
+	r := strings.TrimRight(root, "/")
+	for _, s := range Sockets {
+		if _, err := os.Stat(r + s); err == nil {
+			return r + s
+		}
+	}
+	return r + Socket
+}
 
 // Packet types (strongSwan's vici README).
 const (

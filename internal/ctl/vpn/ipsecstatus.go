@@ -11,7 +11,7 @@ import (
 )
 
 // listSAs reads charon's SAs over VICI; the tests replace it (R-IPSEC-16).
-var listSAs = func(c *cli.Ctx) ([]vici.SA, error) { return vici.ListSAs(c.RP(vici.Socket), 3*time.Second) }
+var listSAs = func(c *cli.Ctx) ([]vici.SA, error) { return vici.ListSAs(vici.Find(c.Root()), 3*time.Second) }
 
 // ipsecHeader is the header of the IPsec table of `dmzctl vpn status` (R-IPSEC-16).
 var ipsecHeader = []string{"NS", "TUNNEL", "PEER", "STATE", "IKE SA", "CHILD SA", "PROPOSAL", "IN", "OUT", "REKEY", "HOLDER"}

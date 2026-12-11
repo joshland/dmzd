@@ -110,4 +110,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-122](report-122.md) | rig-sa irtt probes to the fake ISP get no handshake reply (harness) | open |
 | [report-123](report-123.md) | a rollback restarts a service that was stopped before the apply | fixed |
 | [report-124](report-124.md) | An IPsec tunnel whose peer is away for more than about three minutes stays down (strongSwan gives up after one retransmission sequence) | fixed in 2.1.69 (local bed, rig run 1558) |
-| [report-125](report-125.md) | The first apply with a VPN namespace through the daemon is refused: "Could not find the requested service dmz-vpn@<ns>.service" | fixed in 2.1.70 (rig proof pending) |
+| [report-125](report-125.md) | The first apply with a VPN namespace through the daemon is refused: "Could not find the requested service dmz-vpn@<ns>.service" | fixed in 2.1.70 (run 1564) |
+| [report-126](report-126.md) | On Fedora `dmzctl vpn status` and the IPsec metrics find no charon: its socket is /run/strongswan/charon.vici | fixed in 2.1.71 (rig proof pending) |

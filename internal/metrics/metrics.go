@@ -77,7 +77,7 @@ type Source struct {
 	Now       func() time.Time
 	SitePeers func() []string           // the first 8 characters of the public key of each WireGuard site peer (R-IPSEC-18: only a site is expected to be up)
 	IPsec     func() []IPsecTunnel      // the configured IPsec tunnels (R-IPSEC-17); nil or empty: none
-	SAs       func() ([]vici.SA, error) // the SAs charon holds; nil: read them over VICI at Root+vici.Socket
+	SAs       func() ([]vici.SA, error) // the SAs charon holds; nil: read them over VICI at vici.Find(Root)
 
 	store  storageCache // the directory sizes, refreshed every storageEvery (R-API-16)
 	wg     wgState      // rekey counts and tunnel round trips (R-IPSEC-17)

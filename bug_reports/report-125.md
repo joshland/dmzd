@@ -1,6 +1,6 @@
 # report-125: the first apply with a VPN namespace through the daemon is refused: "Could not find the requested service dmz-vpn@<ns>.service"
 
-**Status:** fixed in 2.1.70 (rig proof pending)
+**Status:** fixed in 2.1.70; proven by rig-fed pair run 1564 (the first IPsec apply through the daemon on both nodes)
 **Found:** 2026-12-10, rig-fed pair run 1561 (feature ipsec, Fedora 45, both nodes)
 **Area:** internal/apply (check mode, convergeOne)
 **Requirements:** R-APPLY-45, R-APPLY-49, R-VPN-5

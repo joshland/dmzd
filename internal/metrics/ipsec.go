@@ -49,7 +49,7 @@ func (s *Source) ipsec(now time.Time, add func(string, float64, ...string)) {
 	if s.SAs != nil {
 		sas, err = s.SAs()
 	} else {
-		sas, err = vici.ListSAs(s.path(vici.Socket), 3*time.Second)
+		sas, err = vici.ListSAs(vici.Find(s.Root), 3*time.Second)
 	}
 	for _, t := range tunnels {
 		l := []string{"tunnel", t.Name, "kind", "ipsec", "peer", t.Name}

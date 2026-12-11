@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -118,5 +119,36 @@ func TestPacketTypes_RIPSEC16_StrongSwanWireValues(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("%s = %d, strongSwan sends %d", c.name, c.got, c.want)
 		}
+	}
+}
+
+// R-IPSEC-16, report-126: Fedora's charon listens at /run/strongswan/charon.vici, not the default /run/charon.vici; status and metrics found no
+// charon there. Find takes whichever of the two exists, the default when neither does.
+func TestFind_RIPSEC16_Report126_FedorasSocket(t *testing.T) {
+	cases := []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{"neither: the default", nil, "/run/charon.vici"},
+		{"Arch", []string{"run/charon.vici"}, "/run/charon.vici"},
+		{"Fedora", []string{"run/strongswan/charon.vici"}, "/run/strongswan/charon.vici"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, f := range c.files {
+				p := filepath.Join(root, f)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := Find(root); got != root+c.want {
+				t.Fatalf("Find = %s, want %s", got, root+c.want)
+			}
+		})
 	}
 }
