@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.0.0)
+policy_module(dmzd, 1.1.0)
 
 ########################################
 # Declarations
@@ -259,3 +259,17 @@ allow dmzd_t self:netlink_generic_socket create_socket_perms;
 # enforcing (1518 to 1530), and the pair works: not allowed, and not logged.
 dontaudit keepalived_t etc_t:dir write;
 
+
+########################################
+# Round 8: the pair's IPsec tunnel to rig-fed-isp (run 1564, feature ipsec, dmzd_t permissive). dmzd writes strongSwan's files where Fedora's
+# package keeps them (/etc/strongswan/swanctl/swanctl.conf, conf.d/dmzd-secrets.conf, /etc/strongswan/strongswan.d/zz-dmzd.conf: a temporary file
+# beside each, renamed over it) and lists the key directory for its own stale dmzd-*.pem (R-IPSEC-5, R-IPSEC-11). Not yet seen: a certificate
+# tunnel's key copied into private/ (only the listing is allowed). `ip -n <ns>` in dmzd_t opens the namespace files dmz-vpn made in /run/netns.
+require {
+	type ipsec_conf_file_t, ipsec_key_file_t, ifconfig_var_run_t;
+}
+allow dmzd_t ipsec_conf_file_t:dir rw_dir_perms;
+allow dmzd_t ipsec_conf_file_t:file manage_file_perms;
+allow dmzd_t ipsec_key_file_t:dir list_dir_perms;
+allow dmzd_t ifconfig_var_run_t:dir list_dir_perms;
+allow dmzd_t ifconfig_var_run_t:file read_file_perms;
