@@ -44,7 +44,9 @@ script, and later keepalive-dmzd) so that no step of a failover waits on the jou
   longer than its sync interval, dirty-page throttling, a storage stack that never completes), not what a short or a clean disk failure does.
   A 6-minute hang (no write completes, past journald's 5-minute sync) also moved nothing (367 samples, one holder throughout). Not
   measured: whether journald itself blocked in those 6 minutes (keepalived logged nothing in steady state, so it would not have noticed);
-  a transition during such a hang is the case the bed shows failing.
+  a transition during such a hang is the case the bed shows failing. Then that case: the backup's disk blocked for 330 s, then the master
+  paused: **the backup took over** as without the hang (no dual hold, about 4.5 s without a holder). On these guests a blocked disk never
+  blocked journald's socket for keepalived.
 - **The notify script** (R-HA-9, `/usr/lib/dmz/ha/notify.sh`) calls `logger` before `dmzctl conn nat-heal` (R-NAT-9) and the conntrackd
   steps: with a stuck journal those never run. keepalived forks the script, so the VIPs still move; the NAT heal and the conntrack resync
   do not.
@@ -66,9 +68,10 @@ script, and later keepalive-dmzd) so that no step of a failover waits on the jou
 
 ## Recommendation
 
-A. Losing the disk must not lose the pair (the owner's question), and the cases show B leaves two of three failures. The forwarder keeps the
-journal as the one place operators look. The urgency is moderate: on the VMs a hung or removed disk did not stall keepalived in 6 minutes;
-the failure needs journald itself to block while a transition is logged.
+B now, and notify.sh's order (the work before the `logger` line, R-HA-9) with it; A only if a field unit or the rig shows journald
+blocking. The bed proves the mechanism (a journald that stops reading stops keepalived), but on real guests a blocked or removed disk did
+not stop journald for keepalived in 6 minutes, before or during a takeover. Dropping `-D` removes the one case that needs no transition
+(the steady-state dual hold) at no cost.
 
 ## Decision
 
