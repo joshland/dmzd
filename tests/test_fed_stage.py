@@ -270,5 +270,11 @@ class ModuleDontaudit(unittest.TestCase):
         self.assertFalse(F.dontaudited("keepalived_t -> etc_t dir { add_name write } comm=keepalived", rules))
         self.assertFalse(F.dontaudited("x_t -> y_t dir { write } comm=x", rules))
 
+    def test_a_dontaudit_on_self_covers_the_source_type(self):
+        # run 1573: `dontaudit ifconfig_t self:capability sys_module;` and the denial line "ifconfig_t -> ifconfig_t capability { sys_module }"
+        rules = F.module_dontaudits("dontaudit ifconfig_t self:capability sys_module;\n")
+        self.assertTrue(F.dontaudited("ifconfig_t -> ifconfig_t capability { sys_module } comm=ethtool", rules))
+        self.assertFalse(F.dontaudited("dmzd_t -> ifconfig_t capability { sys_module } comm=ethtool", rules))
+
     def test_the_committed_module_parses(self):
         self.assertIn(("keepalived_t", "etc_t", "dir"), F.module_dontaudits(F.read(F.MODULE_TE)))

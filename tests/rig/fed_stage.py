@@ -985,7 +985,8 @@ def module_dontaudits(text):
     allow and not to log; `semodule -DB` (DONTAUDIT=off) logs it anyway, so the judge reports it apart (run 1535: keepalived's /etc/iproute2)."""
     out = {}
     for m in re.finditer(r"^\s*dontaudit\s+(\w+)\s+(\w+):(\w+)\s+(\{[^}]*\}|\w+)\s*;", text, re.M):
-        out.setdefault((m.group(1), m.group(2), m.group(3)), set()).update(m.group(4).strip("{} ").split())
+        tgt = m.group(1) if m.group(2) == "self" else m.group(2)            # `self` is the source type (the denial line names it twice; run 1573)
+        out.setdefault((m.group(1), tgt, m.group(3)), set()).update(m.group(4).strip("{} ").split())
     return out
 
 
