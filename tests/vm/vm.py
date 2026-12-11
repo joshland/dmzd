@@ -138,6 +138,29 @@ def put(name, local, remote):
     g.close()
 
 
+def qmp(name, cmd, **args):
+    """One QMP command on a guest's monitor; returns its "return" value (raises on an error reply). Events before the reply are skipped."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect(p(name, "qmp"))
+    f = s.makefile("rwb")
+    f.readline()
+    try:
+        for c, a in (("qmp_capabilities", {}), (cmd, args)):
+            f.write(json.dumps({"execute": c, "arguments": a}).encode() + b"\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "event" in r:
+                    continue
+                if "error" in r:
+                    raise RuntimeError(f"qmp {c}: {r['error']}")
+                break
+        return r.get("return")
+    finally:
+        s.close()
+
+
 def stop(name):
     try:
         s = socket.socket(socket.AF_UNIX)

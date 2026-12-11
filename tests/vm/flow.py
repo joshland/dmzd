@@ -662,6 +662,101 @@ def v10():
     stop_("v10c", "v10b", "v10a", "v10i")
 
 
+def v26():
+    """Disk loss on a VIP pair (owner, 2026-12-10: "If we lose disk, can we still successfully failover?"; Q-HA-52, Q-HA-53). A pair as V10,
+    keepalived as dmzd renders it. The referee is the ISP: every half second it ARPs the WAN VIP and logs the MACs that answer (two MACs: two
+    holders), so a guest whose disk hangs cannot hold up the measurement. A: the master's disk throttled to a hang (1 byte a second, $V26_BPS:
+    no write completes; 512 in the first run, 2026-12-11, which journald rode out in the page cache) for 60 s, nothing else happening. B: the backup's disk the same, then the master paused (as a power loss): does the backup take over?
+    C: the master's disk removed (drive_del: every I/O fails), then 60 s. Recorded, not judged: these are the findings Q-HA-52 and Q-HA-53 are for."""
+    boot("v26i", idx=5, push=False, lans=(12396,))
+    sh("v26i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > /etc/systemd/network/31-wan.network; "
+               "systemctl restart systemd-networkd; sleep 4")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "v26" + n
+        boot(name, idx=idx, wan=False, lans=(12396, 12397, 12398))
+        sh(name, f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\nDNS=10.0.2.3\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        rec(f"V26.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:]))
+    _, opts = sh("v26a", "systemctl show keepalived -p ExecStart --value | head -c 200; cat /etc/sysconfig/keepalived 2>/dev/null | grep -v '^#'")
+    rec("V26.keepalived-options", True, "keepalived as started: " + " ".join(opts.split()))
+    time.sleep(10)
+    # the referee: MACs answering for the WAN VIP, every half second
+    sh("v26i", "nohup sh -c 'while :; do echo \"$(date +%s.%N) $(arping -c 2 -w 1 -I eth1 203.0.113.3 2>/dev/null | grep -o \"\\[[0-9A-Fa-f:]*\\]\" | sort -u | tr -d \"[]\" | tr \"\\n\" \" \")\"; done' > /root/ref.log 2>&1 &")
+    time.sleep(5)
+
+    def window(t0, t1):
+        _, log = sh("v26i", f"awk '$1 >= {t0} && $1 <= {t1}' /root/ref.log")
+        rows = [ln.split() for ln in log.splitlines() if ln.strip()]
+        n = len(rows) or 1
+        dual = sum(1 for r in rows if len(r) > 2)
+        none = sum(1 for r in rows if len(r) == 1)
+        macs = sorted({m for r in rows for m in r[1:]})
+        return f"{len(rows)} samples: {dual} with two holders, {none} with none, MACs seen {macs}", dual, none, rows
+
+    def guest_now():
+        _, t = sh("v26i", "date +%s.%N")
+        return float(t.strip() or 0)
+
+    def drive(name):
+        for b in vm.qmp(name, "query-block"):
+            if b.get("inserted"):
+                return b["device"] or b["qdev"]
+        return None
+
+    def throttle(name, on):
+        d = drive(name)
+        v = dict(bps=int(os.environ.get("V26_BPS", "1")), iops=1) if on else dict(bps=0, iops=0)   # 1 byte a second: no write completes
+        vm.qmp(name, "block_set_io_throttle", device=d, bps_rd=0, bps_wr=0, iops_rd=0, iops_wr=0, **v)
+
+    r0 = window(guest_now() - 5, guest_now())
+    rec("V26.referee", r0[1] == 0 and r0[2] == 0 and "52:54:00:aa:00:01" in r0[0].lower(), "before: " + r0[0])
+    # A
+    t = guest_now()
+    hang = int(os.environ.get("V26_HANG", "60"))   # 360 crosses journald's SyncIntervalSec (5 min), when it fsyncs
+    throttle("v26a", True)
+    time.sleep(hang)
+    throttle("v26a", False)
+    time.sleep(10)
+    ra = window(t, guest_now())
+    rec("V26.A-master-disk-hung", True, f"the master's disk at 1 IO and {os.environ.get('V26_BPS', '1')} bytes a second for {hang} s: " + ra[0])
+    time.sleep(20)
+    # B
+    throttle("v26b", True)
+    time.sleep(5)
+    t = guest_now()
+    vm.qmp("v26a", "stop")
+    time.sleep(40)
+    rb = window(t, guest_now())
+    took = any("52:54:00:aa:00:02" in " ".join(r).lower() for r in rb[3])
+    rec("V26.B-backup-disk-hung-master-lost", True, f"the backup's disk hung, the master paused 40 s: the backup {'took over' if took else 'did NOT take over'}; " + rb[0])
+    throttle("v26b", False)
+    time.sleep(15)
+    rb2 = window(guest_now() - 10, guest_now())
+    rec("V26.B-after-unthrottle", True, "10 s after the backup's disk came back: " + rb2[0])
+    vm.qmp("v26a", "cont")
+    time.sleep(30)
+    # C
+    t = guest_now()
+    try:
+        vm.qmp("v26a", "human-monitor-command", **{"command-line": f"drive_del {drive('v26a')}"})
+        gone = "removed"
+    except Exception as e:  # noqa: BLE001
+        gone = f"not removed: {e}"
+    time.sleep(60)
+    rc_ = window(t, guest_now())
+    rec("V26.C-master-disk-removed", True, f"the master's disk {gone}, 60 s: " + rc_[0])
+    _, st = sh("v26b", "cat /run/dmz/ha.state; ip -br addr show wan0")
+    rec("V26.C-backup-view", True, "fw-b: " + " ".join(st.split()))
+    stop_("v26b", "v26a", "v26i")
+
+
 def v14():
     """The VIP pair of the second field unit: it starts with one LAN (as V10), then grows a second zone with its own VIP (ha.vip.zones) where a BGP
     router sits with nested networks behind it; both nodes peer, the standby announces with a prepend, the master's failure keeps the routes."""
@@ -2106,7 +2201,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "S1": s1}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

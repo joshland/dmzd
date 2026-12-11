@@ -36,6 +36,13 @@ script, and later keepalive-dmzd) so that no step of a failover waits on the jou
   | B. the BACKUP's journal stuck, the MASTER killed | **no takeover** until the journal reads again | **no takeover** | takeover in 3.6 s |
   | C. the MASTER's journal stuck, clean stop (SIGTERM) | **the VIP is never released**; the peer takes over beside it after 3.5 s | **never released; no takeover** | released in 58 ms, the peer holds it after 0.7 s |
 
+- **On real VMs** (tests/vm V26, 2026-12-11; a VIP pair as dmzd renders it, keepalived with the distro's `-D`, the referee the ISP's ARP
+  view of the WAN VIP): the master's disk throttled to 1 I/O and 512 bytes a second, then to 1 byte a second (no write completes), for 60 s:
+  **nothing moved**; the backup's disk hung and the master paused: **the backup took over** (about 4 s without a holder, the normal takeover);
+  the master's disk removed (`drive_del`, every I/O fails): **nothing moved**. journald writes into the page cache and fsyncs every 5
+  minutes, and on a removed disk it gets errors, not a hang; so the bed's stuck journal is the worst case (a journald that blocks: a hang
+  longer than its sync interval, dirty-page throttling, a storage stack that never completes), not what a short or a clean disk failure does.
+  A 6-minute hang is being measured.
 - **The notify script** (R-HA-9, `/usr/lib/dmz/ha/notify.sh`) calls `logger` before `dmzctl conn nat-heal` (R-NAT-9) and the conntrackd
   steps: with a stuck journal those never run. keepalived forks the script, so the VIPs still move; the NAT heal and the conntrack resync
   do not.
