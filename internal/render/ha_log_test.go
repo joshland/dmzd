@@ -82,3 +82,54 @@ func TestHA_RHA56_ScriptLogLineIsTheForwardersDmzHa(t *testing.T) {
 		t.Errorf("second line %q", lines[1])
 	}
 }
+
+// R-HA-56 (report-129). TestHA_RHA56_StepsTheScriptsStartNeverCallLogger: what notify.sh and wan.sh start on a transition writes to the HA log file
+// too. The shaping script's role step on a pair (R-HA-40) logs through its log() to the file, logger only without HA; the shared WAN's dhcpcd hook
+// (run on the takeover's lease) never calls logger. Run by /bin/sh, the shaper's log() on a pair appends a dmz-shaping line the forwarder tags.
+func TestHA_RHA56_StepsTheScriptsStartNeverCallLogger(t *testing.T) {
+	for _, name := range []string{"shaping-vip-ha", "shaping-shared-ha"} {
+		_, p := renderShapingCase(t, name)
+		s, _ := fileText(p, paths_ShapingScript)
+		for _, l := range strings.Split(s, "\n") {
+			if strings.Contains(l, "logger") && !strings.HasPrefix(l, "log() { if [ \"$HA\" = 1 ]; then printf 'dmz-shaping: %s\\n' \"$*\" >> "+paths.HALogFile) {
+				t.Errorf("%s: shaping.sh calls logger outside its log(): %s", name, l)
+			}
+		}
+		if !strings.Contains(s, "\nHA=1\n") {
+			t.Errorf("%s: shaping.sh of a pair is not HA=1", name)
+		}
+		fn := ""
+		for _, l := range strings.Split(s, "\n") {
+			if strings.HasPrefix(l, "log() {") {
+				fn = l
+			}
+		}
+		f := filepath.Join(t.TempDir(), "keepalived.log")
+		if out, err := exec.Command("/bin/sh", "-c", "HA=1\n"+strings.Replace(fn, paths.HALogFile, f, 1)+"\nlog \"cannot create ifb4wan0\"").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		b, _ := os.ReadFile(f)
+		if string(b) != "dmz-shaping: cannot create ifb4wan0\n" {
+			t.Errorf("%s: log() wrote %q", name, b)
+		}
+		if e := halog.Entry(strings.TrimSuffix(string(b), "\n")); e[2].V != "dmz-shaping" {
+			t.Errorf("%s: the forwarder tags it %v", name, e)
+		}
+	}
+	n := 0
+	exs, _ := filepath.Glob(filepath.Join("..", "..", "reference", "examples", "*.yml"))
+	for _, f := range exs {
+		ex := strings.TrimSuffix(filepath.Base(f), ".yml")
+		hook, ok := fileText(renderExample(t, ex), sharedwanHook)
+		if !ok {
+			continue
+		}
+		n++
+		if strings.Contains(hook, "logger") {
+			t.Errorf("%s: the dhcpcd hook calls logger", ex)
+		}
+	}
+	if n < 3 {
+		t.Fatalf("only %d shared-WAN examples rendered the dhcpcd hook", n)
+	}
+}

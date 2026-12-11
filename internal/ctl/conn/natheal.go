@@ -10,7 +10,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/halog"
 	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // NatExec is natleak.Exec over the command's runner: stdout, or an error that carries the tool's stderr (conntrack's "0 flow entries" included).
@@ -58,12 +60,16 @@ func cmdNatHeal(c *cli.Ctx, a *cli.Args) int {
 		}
 		return 0
 	}
-	r, err := natleak.HealTimed(c.Ctx, run, s, why, load)
+	var logf func(string)
+	if a.Str("why") != "" { // the HA notify step and the dhcpcd hook: a takeover step, so the line goes to the HA log file, never the journal (R-HA-56, report-129)
+		logf = func(line string) { halog.Append(c.RP(paths.HALogFile), natleak.Tag, line) }
+	}
+	r, err := natleak.HealTimed(c.Ctx, run, s, why, load, logf)
 	if err != nil {
 		return c.Fail(cli.Errorf("%v (need root?)", err))
 	}
 	if a.Str("why") != "" { // the HA notify step and the dhcpcd hook: every heal on a takeover path is timed in the journal (Q-HA-47)
-		natleak.LogTiming(c.Ctx, run, r)
+		natleak.LogTiming(c.Ctx, run, r, logf)
 	}
 	c.Println(r.Summary() + " " + r.Timing())
 	if len(r.Failed) > 0 {

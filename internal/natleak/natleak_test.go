@@ -338,7 +338,7 @@ func TestHeal_RNAT9_LogsWhereTheTimeWent(t *testing.T) {
 		}
 		return "", nil
 	}
-	if _, err := HealTimed(context.Background(), run, s, "VRRP MASTER", 7*time.Millisecond); err != nil {
+	if _, err := HealTimed(context.Background(), run, s, "VRRP MASTER", 7*time.Millisecond, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(logs) != 1 || !strings.Contains(logs[0], "(load 7 ms, dump ") || !strings.Contains(logs[0], "for 1 entries, routes ") || !strings.Contains(logs[0], "for 1 destinations, delete ") {
@@ -350,15 +350,52 @@ func TestHeal_RNAT9_LogsWhereTheTimeWent(t *testing.T) {
 			logs = append(logs, strings.Join(argv[3:], " "))
 		}
 		return "", nil
-	}, s, "VRRP MASTER", 0)
+	}, s, "VRRP MASTER", 0, nil)
 	if err != nil || len(logs) != 0 {
 		t.Fatalf("a run that found nothing logged by itself: %v %q", err, logs)
 	}
 	LogTiming(context.Background(), func(_ context.Context, argv ...string) (string, error) {
 		logs = append(logs, strings.Join(argv[3:], " "))
 		return "", nil
-	}, r)
+	}, r, nil)
 	if len(logs) != 1 || !strings.Contains(logs[0], "no conntrack entry leaves the WAN without NAT (load 0 ms") {
 		t.Errorf("LogTiming: %q", logs)
+	}
+}
+
+// TestHeal_RHA56_TakeoverLineNeverRunsLogger is report-129: with a log function (dmzctl's --why, the takeover's heal) every line goes to it and
+// logger(1), which blocks once journald stops reading, is never started.
+func TestHeal_RHA56_TakeoverLineNeverRunsLogger(t *testing.T) {
+	s := Scope{Nets: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}, Wan: "wan0"}
+	table := "ipv4     2 udp      17 29 src=10.20.0.150 dst=203.0.113.1 sport=51820 dport=9200 src=203.0.113.1 dst=10.20.0.150 sport=9200 dport=51820 mark=0 use=1\n"
+	for _, c := range []struct {
+		name  string
+		table string
+		err   error
+	}{{"found one", table, nil}, {"found none", "", nil}, {"table unreadable", "", errors.New("conntrack: operation not permitted")}} {
+		var got []string
+		var argv0 []string
+		run := func(_ context.Context, argv ...string) (string, error) {
+			argv0 = append(argv0, argv[0])
+			switch argv[0] {
+			case "conntrack":
+				if argv[1] == "-L" {
+					return c.table, c.err
+				}
+			case "ip":
+				return `[{"dst":"203.0.113.1","dev":"wan0"}]`, nil
+			}
+			return "", nil
+		}
+		logf := func(l string) { got = append(got, l) }
+		if r, err := HealTimed(context.Background(), run, s, "VRRP MASTER", 0, logf); err == nil { // as dmzctl: LogTiming after a heal that ran
+			LogTiming(context.Background(), run, r, logf)
+		}
+		if slices.Contains(argv0, "logger") {
+			t.Errorf("%s: logger was started: %v", c.name, argv0)
+		}
+		if len(got) != 1 || !strings.Contains(got[0], "nat-heal (VRRP MASTER)") {
+			t.Errorf("%s: lines %q, want one nat-heal line", c.name, got)
+		}
 	}
 }

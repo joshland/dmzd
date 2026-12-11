@@ -56,13 +56,28 @@ var kaTime = regexp.MustCompile(`^[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{
 // ScriptTag is the prefix the HA scripts write before their lines (R-HA-9): the journal identifier they had with logger.
 const ScriptTag = "dmz-ha: "
 
+// Tags are the identifiers a line of the file may start with ("<tag>: "): the HA scripts' dmz-ha, the takeover's NAT heal (dmz-nat, R-NAT-9) and
+// WAN shaping's role step (dmz-shaping, R-HA-40). Each had its own journal identifier with logger, and keeps it (report-129).
+var Tags = []string{"dmz-ha", "dmz-nat", "dmz-shaping"}
+
+// Append writes one line, "<tag>: <line>", to the file at path without waiting: the takeover's programs log through it, never through the
+// journal (R-HA-56). Errors are ignored: a line that cannot be written is lost, a step that waits is worse.
+func Append(path, tag, line string) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NONBLOCK, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.WriteString(tag + ": " + strings.ReplaceAll(line, "\n", " ") + "\n")
+	_ = f.Close()
+}
+
 // Entry turns one line of the file into the journal fields: the identifier keepalived or dmz-ha, the unit it belongs to (journalctl -u
 // keepalived finds it: OBJECT_SYSTEMD_UNIT from a root sender), and the DMZ_FORWARDED mark.
 func Entry(line string) []Field {
 	id := "keepalived"
 	msg := line
-	if rest, ok := strings.CutPrefix(line, ScriptTag); ok {
-		id, msg = "dmz-ha", rest
+	if t, rest, ok := cutTag(line); ok {
+		id, msg = t, rest
 	} else if loc := kaTime.FindStringIndex(line); loc != nil {
 		msg = line[loc[1]:]
 	}
@@ -71,6 +86,15 @@ func Entry(line string) []Field {
 		prio = "4"
 	}
 	return []Field{{"MESSAGE", msg}, {"PRIORITY", prio}, {"SYSLOG_IDENTIFIER", id}, {"OBJECT_SYSTEMD_UNIT", "keepalived.service"}, {"DMZ_FORWARDED", "1"}}
+}
+
+func cutTag(line string) (tag, rest string, ok bool) {
+	for _, t := range Tags {
+		if rest, ok := strings.CutPrefix(line, t+": "); ok {
+			return t, rest, true
+		}
+	}
+	return "", line, false
 }
 
 func (f *Forwarder) load() {

@@ -58,6 +58,9 @@ func TestEntry_RHA56_FieldsPerSource(t *testing.T) {
 		{"dmz-ha: VRRP state: MASTER", "dmz-ha", "VRRP state: MASTER", "6"},
 		{"dmz-ha: conntrackd -f (flush caches) failed", "dmz-ha", "conntrackd -f (flush caches) failed", "4"},
 		{"no time here", "keepalived", "no time here", "6"},
+		{"dmz-nat: nat-heal (VRRP MASTER): no conntrack entry leaves the WAN without NAT", "dmz-nat", "nat-heal (VRRP MASTER): no conntrack entry leaves the WAN without NAT", "6"}, // report-129
+		{"dmz-shaping: cannot create ifb4wan0", "dmz-shaping", "cannot create ifb4wan0", "4"},
+		{"dmz-other: kept whole", "keepalived", "dmz-other: kept whole", "6"},
 	} {
 		e := Entry(c.line)
 		if field(e, "SYSLOG_IDENTIFIER") != c.id || field(e, "MESSAGE") != c.msg || field(e, "PRIORITY") != c.prio {
@@ -67,6 +70,19 @@ func TestEntry_RHA56_FieldsPerSource(t *testing.T) {
 			t.Errorf("%q: mark or unit missing: %v", c.line, e)
 		}
 	}
+}
+
+// TestAppend_RHA56_OneTaggedLine is report-129: a takeover program's line is appended to the file as "<tag>: <line>", one line however many
+// newlines it held, and a file that cannot be opened costs the line, never a wait or a panic.
+func TestAppend_RHA56_OneTaggedLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "keepalived.log")
+	Append(p, "dmz-nat", "first")
+	Append(p, "dmz-nat", "two\nlines")
+	b, err := os.ReadFile(p)
+	if err != nil || string(b) != "dmz-nat: first\ndmz-nat: two lines\n" {
+		t.Fatalf("file %q %v", b, err)
+	}
+	Append(filepath.Join(p, "not-a-dir", "x"), "dmz-nat", "lost") // no panic, no wait
 }
 
 // R-HA-56. TestForward_RHA56_CopiesWholeLinesOnceAndResumes: whole lines are sent once, a partial line waits for its newline, the place

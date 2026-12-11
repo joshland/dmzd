@@ -19,7 +19,7 @@ BOUND|REBOOT|RENEW|REBIND)
     [ -e /run/dmz/ha.ack ] || date +%s.%N > /run/dmz/ha.ack
     # the ISP gave another address than the copied lease: NAT'd flows to the old one cannot survive (SPEC 9.9.6 step 5)
     if [ -n "$old" ] && [ "$old" != "$new_ip_address" ]; then
-        logger -t dmz-ha "WAN address changed $old -> $new_ip_address: flushing conntrack entries of the old one"
+        printf 'dmz-ha: %s\n' "WAN address changed $old -> $new_ip_address: flushing conntrack entries of the old one" >> /run/dmz/keepalived.log 2>/dev/null     # R-HA-56: never the journal on a takeover (report-129)
         /usr/bin/conntrack -D -q "$old" >/dev/null 2>&1
     fi
     # R-NAT-9: a flow that began while this node had no NAT for it (a pivot, conntrackd's commit) is translated from its next packet

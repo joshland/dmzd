@@ -114,3 +114,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-126](report-126.md) | On Fedora `dmzctl vpn status` and the IPsec metrics find no charon: its socket is /run/strongswan/charon.vici | fixed in 2.1.71 (run 1579) |
 | [report-127](report-127.md) | After a takeback the IPsec tunnel seemed to stop answering (a harness artefact) | closed: the harness's finish jobs started before the site's probe ended (run 1591) |
 | [report-128](report-128.md) | dmzd-webbs answers a pairing search on an interface it was not started on, naming another link's address | fixed in 2.1.72 |
+| [report-129](report-129.md) | The takeover's NAT heal, WAN shaping's role step and the shared WAN's dhcpcd hook log through logger, which blocks on a stuck journal | fixed in 2.1.76 |

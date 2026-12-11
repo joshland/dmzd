@@ -305,15 +305,16 @@ func Find(ctx context.Context, run Exec, s Scope) (Report, error) {
 // Heal finds the entries and deletes them (at most MaxDelete), then writes one journal line (tag dmz-nat) when it found any: why it ran, how many it
 // deleted, the flows (MaxNamed of them). It writes nothing when there was nothing to do, so a caller may run it at every event.
 func Heal(ctx context.Context, run Exec, s Scope, why string) (Report, error) {
-	return HealTimed(ctx, run, s, why, 0)
+	return HealTimed(ctx, run, s, why, 0, nil)
 }
 
-// HealTimed is Heal for a caller that measured its own load time first (dmzctl reads the configuration), so the journal line carries it.
-func HealTimed(ctx context.Context, run Exec, s Scope, why string, load time.Duration) (Report, error) {
+// HealTimed is Heal for a caller that measured its own load time first (dmzctl reads the configuration), so the journal line carries it. logf, when
+// not nil, takes the line instead of logger(1): a takeover step must not wait on the journal (R-HA-56, report-129).
+func HealTimed(ctx context.Context, run Exec, s Scope, why string, load time.Duration, logf func(string)) (Report, error) {
 	r, err := Find(ctx, run, s)
 	r.Why, r.Load = why, load
 	if err != nil {
-		logLine(ctx, run, fmt.Sprintf("nat-heal (%s): the conntrack table cannot be read: %v", why, err))
+		logLine(ctx, run, logf, fmt.Sprintf("nat-heal (%s): the conntrack table cannot be read: %v", why, err))
 		return r, err
 	}
 	t0 := time.Now()
@@ -333,16 +334,16 @@ func HealTimed(ctx context.Context, run Exec, s Scope, why string, load time.Dur
 	}
 	if len(r.Found) > 0 {
 		r.Delete = time.Since(t0)
-		logLine(ctx, run, r.Summary()+" "+r.Timing())
+		logLine(ctx, run, logf, r.Summary()+" "+r.Timing())
 	}
 	return r, nil
 }
 
 // LogTiming writes the summary and the split to the journal whatever was found: the HA notify step and the dhcpcd hook ask for it (`--why`), so the
 // time of every heal on a takeover path is on record. The daemon's own heal, which runs at every counter look, does not.
-func LogTiming(ctx context.Context, run Exec, r Report) {
+func LogTiming(ctx context.Context, run Exec, r Report, logf func(string)) {
 	if len(r.Found) == 0 {
-		logLine(ctx, run, r.Summary()+" "+r.Timing())
+		logLine(ctx, run, logf, r.Summary()+" "+r.Timing())
 	}
 }
 
@@ -362,7 +363,11 @@ func (r Report) Summary() string {
 	return s
 }
 
-func logLine(ctx context.Context, run Exec, line string) {
+func logLine(ctx context.Context, run Exec, logf func(string), line string) {
+	if logf != nil {
+		logf(line)
+		return
+	}
 	_, _ = run(ctx, "logger", "-t", Tag, line)
 }
 

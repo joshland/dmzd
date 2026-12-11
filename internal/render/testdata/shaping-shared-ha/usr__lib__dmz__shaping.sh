@@ -7,18 +7,20 @@ IFB=ifb-wan0p
 HA=1
 STATEFILE=/run/dmz/ha.state
 TIMER=dmz-shaping-sample.timer
+# R-HA-56 (report-129): with HA, role runs on a VRRP transition, so its lines go to the HA log file and never wait on the journal
+log() { if [ "$HA" = 1 ]; then printf 'dmz-shaping: %s\n' "$*" >> /run/dmz/keepalived.log 2>/dev/null; else logger -t dmz-shaping "$*"; fi; }
 
 up() {
-    ip link show dev "$WAN" >/dev/null 2>&1 || { logger -t dmz-shaping "$WAN is not there: not shaping"; return 1; }
-    ip link show dev "$IFB" >/dev/null 2>&1 || ip link add name "$IFB" type ifb || { logger -t dmz-shaping "cannot create $IFB"; return 1; }
+    ip link show dev "$WAN" >/dev/null 2>&1 || { log "$WAN is not there: not shaping"; return 1; }
+    ip link show dev "$IFB" >/dev/null 2>&1 || ip link add name "$IFB" type ifb || { log "cannot create $IFB"; return 1; }
     ip link set dev "$IFB" up || return 1
-    tc qdisc replace dev "$WAN" root cake bandwidth 100mbit overhead 38 nonat dual-srchost || { logger -t dmz-shaping "egress cake on $WAN failed"; return 1; }
-    tc qdisc replace dev "$IFB" root cake bandwidth 900mbit overhead 38 nonat dual-dsthost ingress || { logger -t dmz-shaping "ingress cake on $IFB failed"; return 1; }
+    tc qdisc replace dev "$WAN" root cake bandwidth 100mbit overhead 38 nonat dual-srchost || { log "egress cake on $WAN failed"; return 1; }
+    tc qdisc replace dev "$IFB" root cake bandwidth 900mbit overhead 38 nonat dual-dsthost ingress || { log "ingress cake on $IFB failed"; return 1; }
     tc qdisc replace dev "$WAN" handle ffff: ingress || return 1
     tc filter del dev "$WAN" parent ffff: 2>/dev/null
-    tc filter add dev "$WAN" parent ffff: protocol all prio 10 matchall action mirred egress redirect dev "$IFB" || { logger -t dmz-shaping "ingress redirect failed"; return 1; }
+    tc filter add dev "$WAN" parent ffff: protocol all prio 10 matchall action mirred egress redirect dev "$IFB" || { log "ingress redirect failed"; return 1; }
     systemctl --no-block start "$TIMER" 2>/dev/null
-    logger -t dmz-shaping "shaping $WAN: up 100mbit, down 900mbit"
+    log "shaping $WAN: up 100mbit, down 900mbit"
 }
 
 down() {
