@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.3.0)
+policy_module(dmzd, 1.4.0)
 
 ########################################
 # Declarations
@@ -292,3 +292,14 @@ allow dmzd_t nsfs_t:file { open read };
 # offload settings) asks the kernel to load a module on every run and works without it (seen in runs 1564 and 1570): not allowed, not logged.
 allow dmzd_t self:capability sys_admin;
 dontaudit ifconfig_t self:capability sys_module;
+
+########################################
+# Round 11: run 1576 (enforcing). After setns(2), `ip -n <ns>` (iproute2's netns_switch) unshares the mount namespace, marks / a recursive slave
+# (denied: root_t dir mounton), detaches /sys and mounts a sysfs of the namespace on it. The whole sequence is allowed at once from the source
+# rather than one denial a run; it happens in ip's private mount namespace, never in the host's.
+require {
+	type root_t, sysfs_t;
+}
+allow dmzd_t root_t:dir mounton;
+allow dmzd_t sysfs_t:dir mounton;
+allow dmzd_t sysfs_t:filesystem { mount unmount };
