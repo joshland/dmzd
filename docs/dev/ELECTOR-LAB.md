@@ -54,6 +54,29 @@ Times in milliseconds. gap and dual are median (max), takeover is the median.
 3. **Dual time under heavy loss** (9): after a takeover the old master should be told to yield by something that does not depend on the lossy path, or the new master should wait for confirmation; to be designed and put back through this lab.
 4. **The takeover floor** (10): do we want a shorter default advert than keepalived's 1 s, given 2.7 s measured?
 
+## Results, 2026-12-10 and 11: starvation, disk, attackers, congestion
+
+Scenarios added for the torture phase (the node cgroups are delegated: run under `systemd-run --user --scope -p Delegate=yes`). keepalive-dmzd
+is now the netlink host (`--impl dmzd`: the VIPs over rtnetlink, carrier from link events); `--impl dmzd-exec` is the earlier host that execs
+`ip` per action. 2 or 3 runs each; gap / takeover / dual (median, max) in ms.
+
+| Scenario | keepalived | keepalive-dmzd (netlink) | keepalive-dmzd (exec) |
+|---|---|---|---|
+| `cpu-cap`: the master's HA unit at 0.1 % of a CPU, 20 s | nothing moves | nothing moves, or a clean move; **0 dual** in 5 runs | 1.0 s dual (1.3) |
+| `cpu-hog`: weight 1 against busy loops on every CPU, 20 s | 100 gap, nothing moves | 200 gap, takeover, 0 dual | 120 gap, 0 dual |
+| `freeze-2s` / `freeze-2.5s` | nothing / nothing | nothing / takeover 2.2 s, 0 dual | the same |
+| `loss50` | 381 dual | 338 dual (414) | 2120 dual (4024) |
+| `disk-hang`: the epoch write never returns | n/a | **no takeover: nobody holds the VIPs** (Q-HA-52) | |
+| `disk-ro`: the epoch write fails | n/a | takeover 2.3 s, the failure unreported (Q-HA-52) | |
+| `flood` (424800 forged frames) / `replay` | n/a | nothing moves / normal takeover | |
+| `ha-congest`: a sync storm on a slow HA link, deep FIFO / fq_codel | 2.4 s dual / nothing | needless failover, 0 dual / nothing | |
+| `key-mismatch`: the standby restarted with another key | n/a | **26 s dual, unresolved** (Q-HA-54) | |
+
+What it showed: a starved master's late refresh outlived the takeover until the refresh deadline counted from the last advert sent and
+the host drained its sockets before each tick (ELECTOR-TORTURE.md layer 1, finding 6); an exec host still lapses under a CPU cap, the in-process
+host does not, which is Q-HA-43's rule measured; the steady CPU of the host is 5 ms a second (keepalived 0.1). keepalived itself has a
+disk dependency through syslog (tests/keepalived6/journal.sh, Q-HA-53).
+
 ## Not covered yet
 
 A stateful firewall and conntrackd behind the VIPs, load on the stream and on the nodes (the torture phase), more than two nodes, the virtual MAC, IPv6 VIPs, a real switch's MAC aging, and the guard. The scenario table is in `tests/elector/lab.py`; a new case is one function.
