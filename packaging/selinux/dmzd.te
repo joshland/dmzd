@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.1.0)
+policy_module(dmzd, 1.2.0)
 
 ########################################
 # Declarations
@@ -273,3 +273,15 @@ allow dmzd_t ipsec_conf_file_t:file manage_file_perms;
 allow dmzd_t ipsec_key_file_t:dir list_dir_perms;
 allow dmzd_t ifconfig_var_run_t:dir list_dir_perms;
 allow dmzd_t ifconfig_var_run_t:file read_file_perms;
+
+########################################
+# Round 9: the same pair enforcing (run 1567, 2.1.71). With report-126 fixed, dmzd's status and metrics reach charon at Fedora's
+# /run/strongswan/charon.vici (R-IPSEC-16, R-IPSEC-17): the directory search and the connect were denied; writing the socket file is the third
+# permission every unix connect needs (stream_connect_pattern). `ip -n ipsec` opens the namespace's nsfs file once it is mounted.
+require {
+	type ipsec_t, ipsec_var_run_t;
+}
+allow dmzd_t ipsec_var_run_t:dir search_dir_perms;
+allow dmzd_t ipsec_var_run_t:sock_file write_sock_file_perms;
+allow dmzd_t ipsec_t:unix_stream_socket connectto;
+allow dmzd_t nsfs_t:file { open read };
