@@ -1,6 +1,6 @@
 # report-127: after a takeback the IPsec tunnel seemed to stop answering (a harness artefact)
 
-**Status:** closed 2026-12-11, not a product defect: the rig harness removed the address the site was pinging (run 1588)
+**Status:** closed 2026-12-11, not a product defect: the rig harness tore the pair down while the site still pinged (run 1591; run 1588's first reading, the client's address, was wrong)
 **Found:** 2026-12-11, rig-fed pair run 1582 (feature ipsec, Fedora 45, 2.1.71, dmzd_t enforcing)
 **Area:** IPsec in a VIP pair (internal/render ipsec, the notify chain, conntrack sync)
 **Requirements:** R-IPSEC-15, R-IPSEC-8, R-HA-14
@@ -47,6 +47,14 @@ client: fed-cli's own probe (110 s) ends before fed-isp's, and its `finally` rem
 pings. Every run's "trailing gap" was that, and run 1582's counters too. The tunnel follows the takeback in milliseconds.
 
 Fix (harness): with the ipsec feature fed-cli keeps its address 45 s longer, past the site's probe. R-IPSEC-15 holds.
+
+## Run 1591: the real cause
+
+With the address kept (fed-cli removed it at 07:11:36, after the site's probe ended at 07:10:44) the trailing gap was still there (31.6 s,
+from 07:10:13). The finish jobs of fed-1a and fed-1b need only the firewalls' failover jobs: they started at 07:09:37 and tore the pair down
+(dmzd's configuration, charon) from about 07:10:00, while the site still pinged. The fix of run 1588 was right that the gap is the
+harness's, wrong about which step: the finish jobs now also need failover-cli and failover-isp. fed-cli's longer hold of its address stays
+(harmless). R-IPSEC-15 holds: fed-1a's SA is up 13 ms after it takes the VIPs, and the XFRM interface counts both ways after it.
 
 ## Related decisions
 

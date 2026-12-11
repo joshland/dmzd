@@ -473,7 +473,9 @@ jobs:
           python3 -u tests/rig/fed_pair.py failover --src "$PWD"
 
   finish-1a:
-    needs: [failover-1a, failover-1b]
+    # the client's and the site's probes too: a firewall's finish tears the pair down, and starting it while the site still pinged through the
+    # tunnel looked like a tunnel that stopped answering after the takeback (report-127, run 1591)
+    needs: [failover-1a, failover-1b, failover-cli, failover-isp]
     if: ${{ always() }}
     runs-on: rig-fed-1a
     timeout-minutes: 30
@@ -504,7 +506,9 @@ jobs:
           journalctl -u dmzd -u keepalived -u dmz-ha-guard -u strongswan --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
 
   finish-1b:
-    needs: [failover-1a, failover-1b]
+    # the client's and the site's probes too: a firewall's finish tears the pair down, and starting it while the site still pinged through the
+    # tunnel looked like a tunnel that stopped answering after the takeback (report-127, run 1591)
+    needs: [failover-1a, failover-1b, failover-cli, failover-isp]
     if: ${{ always() }}
     runs-on: rig-fed-1b
     timeout-minutes: 30
@@ -535,7 +539,9 @@ jobs:
           journalctl -u dmzd -u keepalived -u dmz-ha-guard -u strongswan --no-pager -n 400 > /var/lib/fed-stage/pair-journal.log 2>&1 || true
 
   finish-isp:
-    needs: [failover-1a, failover-1b]
+    # the client's and the site's probes too: a firewall's finish tears the pair down, and starting it while the site still pinged through the
+    # tunnel looked like a tunnel that stopped answering after the takeback (report-127, run 1591)
+    needs: [failover-1a, failover-1b, failover-cli, failover-isp]
     if: ${{ always() }}
     runs-on: rig-fed-isp
     timeout-minutes: 15
