@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.5.0)
+policy_module(dmzd, 1.5.1)
 
 ########################################
 # Declarations
@@ -133,6 +133,8 @@ allow dmzd_t devlog_t:sock_file write;
 allow dmzd_t kernel_t:unix_dgram_socket sendto;
 # R-HA-56: the HA log forwarder sends to journald's native socket (/run/systemd/journal/socket), which journald itself may own
 allow dmzd_t syslogd_t:unix_dgram_socket sendto;
+# run 1599 (module 1.5.0, enforcing): the native socket is syslogd_var_run_t on Fedora, not devlog_t (16x on fed-1a, 40x on fed-1b)
+allow dmzd_t syslogd_var_run_t:sock_file write;
 
 # rpm -q: which packages a plan needs are installed (R-APPLY-43). Query only: dmzd installs nothing (R-APPLY-64)
 can_exec(dmzd_t, rpm_exec_t)
