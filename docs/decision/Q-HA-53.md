@@ -97,6 +97,7 @@ What it means (R-HA-56):
 - [x] R-HA-7, R-HA-9, R-HA-56 (new), R-LOG-14, R-ELECT-19; the drop-in and the scripts (goldens: 10 drop-ins, 10 notify.sh, 1 ipv6.sh,
   4 wan.sh, and 8 render testdata files); `internal/halog` and its start in `dmzd`; the Vector renderer and the contrib example; SELinux module
   1.5.0.
-- [ ] A Fedora enforcing pair run (rig-fed-pair) for the SELinux rules and the forwarder on a real node.
+- [x] A Fedora enforcing pair run: run 1599 (module 1.5.0) was refused journald's native socket (`syslogd_var_run_t`); 1.5.1 (2.1.74): runs 1602
+  and 1605 clean, 0 denials; 1605's FP.FO.log checks: the file, `journalctl -u keepalived`, `-t dmz-ha`, `DMZ_FORWARDED`.
 - [ ] `vector validate` and `vector test` on the rendered configuration (not run: no Vector on the build host).
 - [ ] tests/keepalived6/journal.sh's checks moved to the rendered drop-in and scripts.
