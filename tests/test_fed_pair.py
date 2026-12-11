@@ -179,5 +179,24 @@ class IPsecFeature(unittest.TestCase):
             self.assertIn(part, s)
 
 
+class TimedPing(unittest.TestCase):
+    """run 1579: a probe that outlasts its bound is interrupted and keeps what it printed (it used to be killed with its output lost)."""
+
+    def test_interrupted_ping_keeps_its_output(self):
+        fake = ("import signal,sys,time\n"
+                "print('64 bytes from x: icmp_seq=1 ttl=64', flush=True)\n"
+                "signal.signal(2, lambda *a: (print('3 packets transmitted, 1 received'), sys.exit(1)))\n"
+                "time.sleep(30)\n")
+        p = P.timed_ping([sys.executable, "-c", fake], 1)
+        self.assertIsNone(p.returncode)
+        self.assertEqual(P.probe_counts(p.stdout), ([1], 3))
+        self.assertIn("interrupted", p.stderr)
+
+    def test_a_ping_that_ends_in_time_is_untouched(self):
+        p = P.timed_ping([sys.executable, "-c", "print('1 packets transmitted, 1 received, icmp_seq=1')"], 10)
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(P.probe_counts(p.stdout), ([1], 1))
+
+
 if __name__ == "__main__":
     unittest.main()

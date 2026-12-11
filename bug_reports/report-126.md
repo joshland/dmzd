@@ -1,6 +1,6 @@
 # report-126: on Fedora `dmzctl vpn status` and the IPsec metrics find no charon: its socket is /run/strongswan/charon.vici
 
-**Status:** fixed in 2.1.71 (rig proof pending)
+**Status:** fixed in 2.1.71; proven by rig-fed pair run 1579 (FP.TUN.status: the status reads the tunnel from charon on Fedora, dmzd_t enforcing)
 **Found:** 2026-12-10, rig-fed pair run 1564 (feature ipsec, Fedora 45), check FP.TUN.status
 **Area:** internal/vici, internal/ctl/vpn, internal/metrics
 **Requirements:** R-IPSEC-16, R-IPSEC-17

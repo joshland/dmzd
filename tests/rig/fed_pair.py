@@ -331,12 +331,12 @@ def isp_tunnel(t):
 def isp_failover(t, seconds=110, interval=0.2):
     """The site pings fed-cli through the tunnel for the whole failover and takeback: the tunnel follows the WAN VIP (R-IPSEC-15)."""
     target = CLI_ADDR.split("/")[0]
-    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-I", SITE_ADDR, target],
-                       capture_output=True, text=True, timeout=seconds + 30)
+    p = timed_ping(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-I", SITE_ADDR, target], seconds + 30)
     seqs, sent = probe_counts(p.stdout)
     gaps = probe_gaps(seqs, sent)
     worst = max(gaps, default=0) * interval
-    print(f"site probe: {len(seqs)} replies of {sent}, gaps {gaps}", flush=True)
+    print("ping's last lines: " + " | ".join(p.stdout.strip().splitlines()[-4:]), flush=True)
+    print(f"site probe: rc {p.returncode}, {len(seqs)} replies of {sent}, gaps {gaps}; stderr {p.stderr.strip()[-200:]!r}", flush=True)
     F.sh(["swanctl", "--list-sas"])
     t.rec("tunnel.replies", sent > 0 and len(seqs) > sent * 0.5, f"fed-cli answered the site {len(seqs)} of {sent} probes through the tunnel across the failover and the takeback")
     t.rec("tunnel.outage", worst <= 60, f"longest outage through the tunnel {worst:.1f} s (placeholder limit 60 s; the new MASTER starts charon and initiates)")
@@ -430,8 +430,7 @@ def cli_probe(t, seconds=110, interval=0.2):
     """Ping the LAN VIP every 0.2 s for the whole failover and takeback; the longest run of lost replies is the outage the client saw."""
     # -c and no -w: with a deadline iputils ping exits at its first ICMP error (run 1552: "+1 errors" at the takeback, 50 s into 110); the
     # subprocess timeout is the bound
-    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-I", CLI_LAN, LAN_VIP],
-                       capture_output=True, text=True, timeout=seconds + 30)
+    p = timed_ping(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-I", CLI_LAN, LAN_VIP], seconds + 30)
     seqs, sent = probe_counts(p.stdout)
     gaps = probe_gaps(seqs, sent)
     worst = max(gaps, default=0) * interval
@@ -442,6 +441,30 @@ def cli_probe(t, seconds=110, interval=0.2):
     t.rec("replies", sent > 0 and len(seqs) > sent * 0.5, f"the LAN VIP answered {len(seqs)} of {sent} probes across the failover and the takeback")
     t.rec("outage", worst <= 10, f"longest outage {worst:.1f} s (placeholder limit 10 s; the rig pairs measure the real one with irtt)")
     return t.summary()
+
+
+class Probe:
+    """What a timed ping printed: stdout, stderr, returncode (None when it had to be interrupted)."""
+    def __init__(self, stdout, stderr, returncode):
+        self.stdout, self.stderr, self.returncode = stdout, stderr, returncode
+
+
+def timed_ping(argv, seconds):
+    """Run ping for at most <seconds>, then interrupt it (SIGINT: it prints its summary) and keep what it printed. iputils ping slows down
+    while replies are missing, so a count that crosses a long outage outlasts any fixed bound (run 1579: both probes killed at 140 s with all
+    their output lost); a deadline (-w) is no answer either, ping exits at its first ICMP error (run 1552)."""
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        out, err = p.communicate(timeout=seconds)
+        return Probe(out, err, p.returncode)
+    except subprocess.TimeoutExpired:
+        p.send_signal(2)
+        try:
+            out, err = p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, err = p.communicate()
+        return Probe(out, (err or "") + f" (interrupted after {seconds} s)", None)
 
 
 def probe_counts(text):
