@@ -1,0 +1,70 @@
+---
+id: Q-HA-53
+title: "A stuck journal stops keepalived's failover: keepalived logs through syslog(3), which blocks. Take the failover path off the journal?"
+status: open
+raised: 2026-12-11
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/ha.md, docs/spec/ha-elector.md]
+related: [Q-HA-52, Q-HA-43, Q-HA-50]
+superseded_by:
+kind:
+---
+
+# Q-HA-53: A stuck journal stops keepalived's failover: keepalived logs through syslog(3), which blocks. Take the failover path off the journal?
+
+Decision: Not decided.
+
+## Question
+
+The owner asked (2026-12-10): "If we lose disk, can we still successfully failover?" keepalived itself touches no file on a takeover, but it
+logs every step through syslog(3) to journald's socket, and journald on a hung disk stops reading. Should dmzd run keepalived (and its notify
+script, and later keepalive-dmzd) so that no step of a failover waits on the journal?
+
+## Context
+
+- **The mechanism.** journald's syslog socket is a datagram socket with a queue of 512 messages (`net.unix.max_dgram_qlen`). When journald
+  stops reading (it is one thread; a write to a journal file on a hung disk blocks it), the box's other loggers fill the queue and every
+  further `syslog()` blocks. Measured: `logger` blocks for good at the 513th message to a socket nobody reads.
+- **The bed** (tests/keepalived6/journal.sh, no root; a stand-in journal per firewall that stops reading with its queue full), keepalived
+  2.4.3 as the distro starts it (`KEEPALIVED_OPTIONS="-D"`, Fedora and Arch; dmzd does not override it):
+
+  | Case | Through syslog, `-D` (today) | Through syslog, no `-D` | Syslog off (`-G -l`, console to a file) |
+  |---|---|---|---|
+  | A. the MASTER's journal stuck 20 s, nothing else | **14.4 s of dual hold**: the master blocks in a log call, stops advertising, the peer takes over beside it | nothing moves | nothing moves |
+  | B. the BACKUP's journal stuck, the MASTER killed | **no takeover** until the journal reads again | **no takeover** | takeover in 3.6 s |
+  | C. the MASTER's journal stuck, clean stop (SIGTERM) | **the VIP is never released**; the peer takes over beside it after 3.5 s | **never released; no takeover** | released in 58 ms, the peer holds it after 0.7 s |
+
+- **The notify script** (R-HA-9, `/usr/lib/dmz/ha/notify.sh`) calls `logger` before `dmzctl conn nat-heal` (R-NAT-9) and the conntrackd
+  steps: with a stuck journal those never run. keepalived forks the script, so the VIPs still move; the NAT heal and the conntrack resync
+  do not.
+- **keepalive-dmzd** (R-ELECT): its host logs through stdout to journald's stream socket, which blocks once its buffer (some hundred KB)
+  fills. The same rule applies to it.
+- keepalived 2.4.3 as packaged has no `--log-file` (`-g`); `-G` (no syslog) with `-l` (console) and systemd's
+  `StandardOutput=append:<file>` gives a log that never blocks on a disk when the file is on tmpfs.
+
+## Options
+
+- **A. Off the journal.** dmzd's keepalived drop-in (already rendered, R-HA-3) replaces `ExecStart` with `keepalived --dont-fork -G -l`
+  (no `-D`) and `StandardOutput=append:/run/dmz/keepalived.log` (tmpfs, size-capped by a trim in the guard); a best-effort forwarder (the guard)
+  copies new lines into the journal, so operators still find them there, and the forwarder blocking costs nothing. notify.sh does its work
+  first and logs after, in the background. keepalive-dmzd's host gets the same rule: logging never blocks the loop (a bounded buffer that
+  drops and counts). Cost: one more moving part (the forwarder); `journalctl -u keepalived` shows the lines a little later.
+- **B. Only drop `-D`.** Closes A (the steady-state dual hold); B and C remain: a stuck journal on either node still stops a failover.
+- **C. A without the forwarder.** The log is a file in `/run/dmz`, read by `dmzctl ha log` and the support bundle; nothing in the journal.
+- **D. Leave it.**
+
+## Recommendation
+
+A. Losing the disk must not lose the pair (the owner's question), and the cases show B leaves two of three failures. The forwarder keeps the
+journal as the one place operators look.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] The owner's choice; then R-HA-3 (the drop-in), R-HA-9 (notify.sh's order) and the R-ELECT host contract change, the goldens follow,
+  and tests/keepalived6/journal.sh's checks move to the rendered configuration.
