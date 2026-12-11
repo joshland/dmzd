@@ -156,6 +156,23 @@ The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witn
 
 A test (`internal/metrics/contrib_test.go`) parses every file and checks that each `dmz_` metric they name is one the exporter writes. The packaging step installs these files (docs/dev/PLAN.md, distribution).
 
+## HA logs: keepalived and the failover scripts (R-HA-56)
+
+On an HA node keepalived and the scripts it runs on a failover (notify.sh, ipv6.sh, wan.sh) do not write to the journal: a journald stuck on a
+hung disk would stop them, and with them the failover (Q-HA-53). They write to `/run/dmz/keepalived.log` (tmpfs), and dmzd copies each line into
+the journal within a quarter second, so these still work:
+
+```
+journalctl -u keepalived          # keepalived's lines and the scripts' lines
+journalctl -t dmz-ha              # the scripts' lines only (VRRP state, failures, the steps line)
+tail -f /run/dmz/keepalived.log   # the source, also when the journal is not reading
+```
+
+A shipper should read the file, not the journal copy: the copies carry `DMZ_FORWARDED=1`. The Vector configuration in
+`contrib/observability/vector/` does both (a `file` source on the log, and the copies dropped from its journal source), so each line reaches
+Loki once and a stuck journal delays nothing from the file. The file is trimmed at 4 MiB once copied (16 MiB if the journal is not reading);
+the file does not survive a reboot; the journal copies do.
+
 ## What is missing
 
 See [TODO-OBSERVABILITY.md](../dev/TODO-OBSERVABILITY.md): the HA guard metrics and alerts first (owner: super important), then the other metrics and the rest of the alert work.

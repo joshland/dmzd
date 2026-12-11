@@ -14,7 +14,8 @@ type = "filter"
 inputs = ["journal"]
 condition = '''
 unit = string(._SYSTEMD_UNIT) ?? ""
-starts_with(unit, "dmz")
+!exists(.DMZ_FORWARDED) && (
+  starts_with(unit, "dmz")
   || unit == "kea-dhcp4-server.service"
   || starts_with(unit, "kresd@")
   || unit == "dnsdist.service"
@@ -23,11 +24,32 @@ starts_with(unit, "dmz")
   || unit == "conntrackd.service"
   || starts_with(unit, "wg-quick@")
   || starts_with(string(.message) ?? "", "dmz-drop: ")
+)
+'''
+
+[sources.halog]
+type = "file"
+include = ["/run/dmz/keepalived.log"]
+read_from = "beginning"
+
+[transforms.halog_fields]
+type = "remap"
+inputs = ["halog"]
+source = '''
+line = string(.message) ?? ""
+._SYSTEMD_UNIT = "keepalived.service"
+if starts_with(line, "dmz-ha: ") {
+  .SYSLOG_IDENTIFIER = "dmz-ha"
+  .message = slice!(line, 8)
+} else {
+  .SYSLOG_IDENTIFIER = "keepalived"
+  .message = replace(line, r'^[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}: ', "")
+}
 '''
 
 [transforms.redact]
 type = "remap"
-inputs = ["select"]
+inputs = ["select", "halog_fields"]
 source = '''
 msg = string(.message) ?? ""
 msg = replace(msg, r'(?i)(token|password|passwd|secret|authorization|psk|private[ _]key)(\s*[=:]\s*|\s+)("[^"]*"|\S+)', "$${1}$${2}[redacted]")

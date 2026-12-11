@@ -128,6 +128,9 @@ configuration or a log line: the file is a path that Vector reads itself.
 the labels `node`, `ha_role`, `zone` (where known), `unit` and `tag` (`dmz-drop`, `dmz-ha`, `dmz-dns`) and the operator's `labels`. Before it leaves the box the message passes a
 redaction step that blanks the value after `token`, `password`, `passwd`, `secret`, `authorization`, `psk`, `private key` and any `Bearer` word; a secret is thus never shipped
 even if a unit logs one.
+On an HA node the keepalived lines come from the HA log file, not the journal (R-HA-56, Q-HA-53): a `file` source on `/run/dmz/keepalived.log`, given
+the unit `keepalived.service` and the tag `keepalived` or `dmz-ha`, through the same redaction; journal entries carrying `DMZ_FORWARDED` (dmzd's copies of
+that file) are not shipped.
 
 **R-LOG-15** (planned; TestVector_RLOG15_ConfigShape; Q-LOG-4) dmzd writes the Vector configuration (`/etc/vector/dmz.toml`, mode 0644, no secret in it) from the typed key, and a unit
 drop-in that runs Vector as the `systemd-journal` group at low CPU and IO priority. It asks for the `vector` package only when `logging.ship.loki` is present, and removes the

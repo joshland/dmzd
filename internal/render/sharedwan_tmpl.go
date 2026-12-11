@@ -80,12 +80,12 @@ LATEST=$RUN/wan.latest
 BURSTPID=$RUN/ha.burst.pid
 DHCPCD="@@paths_DHCPCD_BIN@@ -f @@paths_DHCPCD_CONF@@"
 STATE="${1:-}"
-log() { logger -t dmz-ha "$*"; }
+log() { printf 'dmz-ha: %s\n' "$*" >> @@paths_HA_LOG_FILE@@ 2>/dev/null; } # R-HA-56: never the journal directly (Q-HA-53)
 now() { date +%s.%N; }
 # R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
 # milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.
 tm() { read tu _ < /proc/uptime; TL="$TL $1=$tu"; }
-steps() { logger -t dmz-ha "wan.sh $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
+steps() { log "wan.sh $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
 addr() { ip -4 -o addr show dev $WAN scope global 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n 1; }
 # R-SW-41: the lease env file is read, never sourced: one key per call, and the value is checked again before use (report-04)
 lease_get() { sed -n "s/^$1=//p" $ENVF 2>/dev/null | head -n 1; }

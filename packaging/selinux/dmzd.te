@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.4.0)
+policy_module(dmzd, 1.5.0)
 
 ########################################
 # Declarations
@@ -64,7 +64,7 @@ gen_require(`
 	type journalctl_exec_t, systemd_systemctl_exec_t, rpm_exec_t, rpm_var_lib_t, bin_t, shell_exec_t;
 	type etc_t, net_conf_t, systemd_unit_file_t, conntrackd_conf_t, passwd_file_t, cert_t;
 	type proc_t, sysctl_net_t, cgroup_t, nsfs_t, fs_t, tmpfs_t, udev_var_run_t, mount_var_run_t, fixed_disk_device_t;
-	type var_log_t, syslogd_var_run_t, devlog_t, kernel_t;
+	type var_log_t, syslogd_var_run_t, devlog_t, kernel_t, syslogd_t;
 	type systemd_networkd_t, systemd_networkd_var_run_t, var_run_t, unconfined_service_t;
 	attribute systemd_unit_file_type;
 ')
@@ -131,6 +131,8 @@ allow dmzd_t syslogd_var_run_t:dir { getattr open read search };
 allow dmzd_t devlog_t:lnk_file read;
 allow dmzd_t devlog_t:sock_file write;
 allow dmzd_t kernel_t:unix_dgram_socket sendto;
+# R-HA-56: the HA log forwarder sends to journald's native socket (/run/systemd/journal/socket), which journald itself may own
+allow dmzd_t syslogd_t:unix_dgram_socket sendto;
 
 # rpm -q: which packages a plan needs are installed (R-APPLY-43). Query only: dmzd installs nothing (R-APPLY-64)
 can_exec(dmzd_t, rpm_exec_t)
@@ -201,6 +203,14 @@ manage_files_pattern(dmzd_t, keepalived_unconfined_script_exec_t, keepalived_unc
 # keepalived itself reads and writes dmzd's runtime flags (/run/dmz/ha.maint, the VRRP state file of the notify script)
 allow keepalived_t dmzd_runtime_t:dir { add_name getattr open read remove_name search watch write };
 allow keepalived_t dmzd_runtime_t:file { create getattr open read rename setattr unlink write };
+
+# R-HA-56 (Q-HA-53, module 1.5.0, not yet from AVC evidence: the next rig-fed round checks it): keepalived's console log goes to
+# /run/dmz/keepalived.log through the unit's StandardOutput=append:, which systemd opens and keepalived inherits; dmzd copies it into the
+# journal over journald's native socket and trims it. The file is dmzd_runtime_t (the directory's type).
+allow init_t dmzd_runtime_t:dir { add_name getattr search write };
+allow init_t dmzd_runtime_t:file { append create getattr ioctl open };
+allow keepalived_t init_t:fd use;
+allow keepalived_t dmzd_runtime_t:file { append ioctl };
 
 # keepalived -t: the validator of the rendered keepalived.conf runs in dmzd_t; it keeps the consolidated configuration in a memfd
 can_exec(dmzd_t, keepalived_exec_t)

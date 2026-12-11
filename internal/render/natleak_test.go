@@ -79,7 +79,7 @@ func TestNatGuard_RNAT8_NotInTheHold(t *testing.T) {
 	}
 }
 
-const natHealNotify = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n"
+const natHealNotify = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n"
 
 // R-NAT-9, R-HA-9. TestNotify_RNAT9_MasterHealsFirst: on every HA example (VIP and shared WAN) the MASTER step of notify.sh runs the self-heal first
 // (Q-HA-47 1B: the peer's entries are already in the kernel, an entry without NAT included, report-84) and before the caches
@@ -165,7 +165,7 @@ func TestNotify_RNAT9_AFailingHealLogsItsOutput(t *testing.T) {
 			if strings.Contains(sh, `after the commit" >/dev/null 2>&1`) {
 				t.Errorf("the heal's output is thrown away:\n%s", sh)
 			}
-			if !strings.Contains(sh, `2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $`) {
+			if !strings.Contains(sh, `2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $`) {
 				t.Errorf("the failure line does not carry the output:\n%s", sh)
 			}
 		})

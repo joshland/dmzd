@@ -1,9 +1,9 @@
 ---
 id: Q-HA-53
 title: "A stuck journal stops keepalived's failover: keepalived logs through syslog(3), which blocks. Take the failover path off the journal?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md, docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-53: A stuck journal stops keepalived's failover: keepalived logs through syslog(3), which blocks. Take the failover path off the journal?
 
-Decision: Not decided.
+Decision: A: keepalived and its scripts log to a tmpfs file, never to the journal; dmzd copies it into the journal without waiting; Vector reads the file directly and skips the copies.
 
 ## Question
 
@@ -75,9 +75,28 @@ not stop journald for keepalived in 6 minutes, before or during a takeover. Drop
 
 ## Decision
 
-Not decided.
+The owner, 2026-12-11, verbatim: "q-ha-53: option a seems better than the others. Is there an argument not to do it?  Our core mission is
+reliable firewalling, good performance and idempotence.  Lost log messages have muktple means of mitigiation, and my intent is to push adopters
+to use external logs and/or seims." Then, asked whether Vector would lose the messages too: "q-ha-53: Option A, put vector direcly on the
+file.  Giving admins the best chance to diagnose real faiures. You also have the correct idea to skip log duplicates."
+
+What it means (R-HA-56):
+
+1. **keepalived** runs as `keepalived --dont-fork -G -l` (no `-D`) with `StandardOutput=append:/run/dmz/keepalived.log` (R-HA-7's drop-in).
+2. **The scripts keepalived runs** (notify.sh, ipv6.sh, wan.sh, split-ha's notify.sh) write through a `log()` function that appends to the same
+   file; none calls `logger`. With a log that cannot block, the order of the work and the log lines no longer matters.
+3. **The forwarder** is in the daemon `dmzd` (it runs on every node; the guard does not run on every pair): new lines go to journald's native
+   socket without waiting, as `keepalived` or `dmz-ha` with `OBJECT_SYSTEMD_UNIT=keepalived.service` and `DMZ_FORWARDED=1`; the file is trimmed
+   in place once copied (4 MiB) or at 16 MiB regardless, and a loss is reported.
+4. **Vector** reads the file itself (a `file` source) and drops the journal entries with `DMZ_FORWARDED`, so each line is shipped once and
+   a journal that stops reading delays nothing from the file.
 
 ## Actions
 
-- [ ] The owner's choice; then R-HA-3 (the drop-in), R-HA-9 (notify.sh's order) and the R-ELECT host contract change, the goldens follow,
-  and tests/keepalived6/journal.sh's checks move to the rendered configuration.
+- [x] The owner's choice: A, with Vector on the file and no duplicates.
+- [x] R-HA-7, R-HA-9, R-HA-56 (new), R-LOG-14, R-ELECT-19; the drop-in and the scripts (goldens: 10 drop-ins, 10 notify.sh, 1 ipv6.sh,
+  4 wan.sh, and 8 render testdata files); `internal/halog` and its start in `dmzd`; the Vector renderer and the contrib example; SELinux module
+  1.5.0.
+- [ ] A Fedora enforcing pair run (rig-fed-pair) for the SELinux rules and the forwarder on a real node.
+- [ ] `vector validate` and `vector test` on the rendered configuration (not run: no Vector on the build host).
+- [ ] tests/keepalived6/journal.sh's checks moved to the rendered drop-in and scripts.

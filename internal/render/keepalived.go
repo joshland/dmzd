@@ -243,7 +243,7 @@ func kaV6Actions(m *model.Model) (up, down []string) {
 		}
 		if l.IPv6.Vip != nil {
 			vip := l.IPv6.Vip.String()
-			up = append(up, fmt.Sprintf(`ip -6 addr replace %s dev %s nodad || logger -t dmz-ha "cannot add the IPv6 gateway address %s on %s"`, vip, l.Name, vip, l.Name))
+			up = append(up, fmt.Sprintf(`ip -6 addr replace %s dev %s nodad || log "cannot add the IPv6 gateway address %s on %s"`, vip, l.Name, vip, l.Name))
 			down = append(down, fmt.Sprintf("ip -6 addr del %s dev %s 2>/dev/null", vip, l.Name))
 		}
 		if l.IPv6.Ra {
@@ -252,18 +252,18 @@ func kaV6Actions(m *model.Model) (up, down []string) {
 	}
 	if t != nil {
 		tun := m.Wan.TunnelName()
-		up = append(up, fmt.Sprintf(`ip link set %s up || logger -t dmz-ha "cannot bring %s up"`, tun, tun))
+		up = append(up, fmt.Sprintf(`ip link set %s up || log "cannot bring %s up"`, tun, tun))
 		if t.Update != nil {
 			down = append(down, fmt.Sprintf("systemctl --no-block stop %s 2>/dev/null", kaTimerName))
 		}
 		down = append(down, fmt.Sprintf("ip link set %s down 2>/dev/null", tun))
 		if t.Update != nil {
-			up = append(up, fmt.Sprintf(`systemctl --no-block start %s || logger -t dmz-ha "cannot start %s"`, kaTimerName, kaTimerName))
+			up = append(up, fmt.Sprintf(`systemctl --no-block start %s || log "cannot start %s"`, kaTimerName, kaTimerName))
 			up = append(up, "( /usr/bin/dmzctl ipv6 tunnel update >/dev/null 2>&1 & )     # the tunnel broker learns where the tunnel ends now")
 		}
 	}
 	if ra {
-		up = append(up, fmt.Sprintf(`systemctl --no-block restart %s || logger -t dmz-ha "cannot start radvd"`, kaRadvdUnit))
+		up = append(up, fmt.Sprintf(`systemctl --no-block restart %s || log "cannot start radvd"`, kaRadvdUnit))
 		down = append([]string{fmt.Sprintf("systemctl --no-block stop %s 2>/dev/null", kaRadvdUnit)}, down...)
 	}
 	return up, down
@@ -283,10 +283,10 @@ func kaNotifyScript(m *model.Model) string {
 	}
 	vpn := ""
 	for _, ns := range m.HASiteNamespaces() { // Q-HA-6: the site peers follow the VRRP state; dmz-vpn reads the state file written above
-		vpn += fmt.Sprintf("systemctl --no-block reload dmz-vpn@%s.service 2>/dev/null || logger -t dmz-ha \"cannot reload dmz-vpn@%s\"\n", ns, ns)
+		vpn += fmt.Sprintf("systemctl --no-block reload dmz-vpn@%s.service 2>/dev/null || log \"cannot reload dmz-vpn@%s\"\n", ns, ns)
 	}
 	if m.IPsecGated() { // R-IPSEC-14, R-IPSEC-15: charon runs on the node that holds the tunnels' local address and nowhere else: the role starts and stops it, after the WAN pivot above
-		vpn += "case \"$STATE\" in\nMASTER) systemctl --no-block start strongswan.service || logger -t dmz-ha \"cannot start strongswan\" ;;\n" +
+		vpn += "case \"$STATE\" in\nMASTER) systemctl --no-block start strongswan.service || log \"cannot start strongswan\" ;;\n" +
 			"*) systemctl --no-block stop strongswan.service 2>/dev/null || true ;;\nesac\ntm ipsec\n"
 	}
 	if m.Ha.Shared != nil {
@@ -299,10 +299,10 @@ func kaNotifyScript(m *model.Model) string {
 	heal := ""
 	if len(m.LanNatNets()) > 0 { // R-NAT-9: the sync carries the peer's entries as they were, an entry without NAT included (report-84): it goes now
 		// the output is kept: a failing heal said nothing in the journal and the rig1-hostb failures of 2026-12-04 had no cause (R-NAT-9)
-		heal = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n    tm heal\n" // Q-HA-47: the heal's own mark, so the steps line splits it from the cache steps
+		heal = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n    tm heal\n" // Q-HA-47: the heal's own mark, so the steps line splits it from the cache steps
 	}
 	if m.Wan.Shaping != nil { // R-HA-40: only the active node shapes the WAN; the standby's qdiscs and IFB device go
-		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || logger -t dmz-ha \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)
+		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || log \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)
 	}
 	return `#!/bin/sh
 # dmzd. keepalived notify hook: notify.sh MASTER|BACKUP|FAULT|STOP
@@ -310,10 +310,11 @@ func kaNotifyScript(m *model.Model) string {
 # conntrack-tools primary-backup.sh example) and gates BIRD announcements.
 STATE="${1:-}"
 CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
+` + haLogFn + `
 # R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
 # milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.
 tm() { read tu _ < /proc/uptime; TL="$TL $1=$tu"; }
-steps() { logger -t dmz-ha "notify $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
+steps() { log "notify $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
 tm start
 mkdir -p /run/dmz
 PREV="$(cat ` + paths.HAStateFile + ` 2>/dev/null)"
@@ -324,24 +325,24 @@ case "$STATE" in FAULT) CAUSE=fault ;; STOP) CAUSE=stop ;; esac
 [ "$(cat ` + paths.HAMaintFile + ` 2>/dev/null)" = 1 ] && CAUSE=maintenance
 printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "$(date +%s)" "${PREV:-none}" "$STATE" "$CAUSE" >> ` + paths.HAHistoryFile + `
 tail -n 100 ` + paths.HAHistoryFile + ` > ` + paths.HAHistoryFile + `.$$ && mv -f ` + paths.HAHistoryFile + `.$$ ` + paths.HAHistoryFile + `
-logger -t dmz-ha "VRRP state: $STATE"
+log "VRRP state: $STATE"
 tm history
 # R-HA-14 (Q-HA-47 1B): conntrackd runs without an external cache, so the peer's entries are already in this node's kernel table: nothing to commit.
 ` + wan + `tm wan
 case "$STATE" in
 MASTER)
-` + heal + `    $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
-    $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
-    $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"
+` + heal + `    $CT -f || log "conntrackd -f (flush caches) failed"
+    $CT -R || log "conntrackd -R (resync internal cache) failed"
+    $CT -B || log "conntrackd -B (bulk update to peer) failed"
     ;;
 BACKUP)
     # the kernel timers are shortened only on leaving MASTER (this node's own flows, which the new master now owns): the kernel table also holds
     # the peer's flows (Q-HA-47 1B), and after a FAULT the peer may be dead and never refresh them (report-81: the idle flows would be lost)
-    [ "$PREV" = MASTER ] && { $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"; }
-    $CT -n || logger -t dmz-ha "conntrackd -n (request resync) failed"
+    [ "$PREV" = MASTER ] && { $CT -t || log "conntrackd -t (shorten kernel timers) failed"; }
+    $CT -n || log "conntrackd -n (request resync) failed"
     ;;
 FAULT)
-    [ "$PREV" = MASTER ] && { $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"; }
+    [ "$PREV" = MASTER ] && { $CT -t || log "conntrackd -t (shorten kernel timers) failed"; }
     ;;
 esac
 tm conntrackd
@@ -364,6 +365,7 @@ func kaIPv6Script(m *model.Model) string {
 	return `#!/bin/sh
 # dmzd. The IPv6 pieces of an HA pair follow the VRRP state: ipv6.sh MASTER|BACKUP|FAULT|STOP
 # (SPEC 9.3 R-3.7, 9.4 R-4.6). Safe to run again for the state the node is already in.
+` + haLogFn + `
 case "${1:-}" in
 MASTER)
 ` + ind(up) + `    ;;
@@ -374,6 +376,14 @@ exit 0
 `
 }
 
+// haLogFn is the HA scripts' log (R-HA-56, Q-HA-53): a line appended to the tmpfs log file, which never blocks; dmzd copies it into the journal
+// and a shipper reads the file itself. logger(1) blocks once journald stops reading, and with it the failover step after it.
+const haLogFn = `log() { printf 'dmz-ha: %s\n' "$*" >> ` + paths.HALogFile + ` 2>/dev/null; } # R-HA-56: never the journal directly (Q-HA-53)`
+
+// kaExec is keepalived's command line (R-HA-7, Q-HA-53): the console log only (-l), no syslog (-G), no -D; with the unit's StandardOutput it
+// goes to the tmpfs log file. It replaces the distro's ExecStart, so KEEPALIVED_OPTIONS in /etc/sysconfig/keepalived is not read.
+const kaExec = "ExecStart=\nExecStart=/usr/sbin/keepalived --dont-fork -G -l\nStandardOutput=append:" + paths.HALogFile + "\nStandardError=inherit\n"
+
 // R-HA-7: the keepalived drop-in
 func kaDropinText(m *model.Model) string {
 	if vipGuarded(m) { // Q-HA-18, R-HA-33: the guard is the authority of a VIP pair too, so it is up first (hold file)
@@ -382,7 +392,7 @@ func kaDropinText(m *model.Model) string {
 			"After=conntrackd.service dmz-ha-guard.service network-online.target\n" +
 			"\n" +
 			"[Service]\n" +
-			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n"
+			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" + kaExec
 	}
 	if m.Ha.Shared != nil { // the guard is up first (hold file)
 		return "[Unit]\n" +
@@ -391,14 +401,14 @@ func kaDropinText(m *model.Model) string {
 			"\n" +
 			"[Service]\n" +
 			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" +
-			"ExecStopPost=-" + kaWanSh + " STOP\n"
+			"ExecStopPost=-" + kaWanSh + " STOP\n" + kaExec
 	}
 	return "[Unit]\n" +
 		"Wants=conntrackd.service\n" +
 		"After=conntrackd.service network-online.target\n" +
 		"\n" +
 		"[Service]\n" +
-		"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n"
+		"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" + kaExec
 }
 
 // renderKeepalived is R-HA-1 to R-HA-4 (keepalived, notify scripts, drop-in).

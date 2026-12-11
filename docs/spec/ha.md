@@ -87,9 +87,11 @@ maintenance. `dmzctl ha maintenance on|off` writes `1` or `0`; `dmzctl ha failov
 MASTER; maintenance stays on afterwards ([cli.md](cli.md)). Under `nopreempt` a lower priority does not move the master role (that is why the shared WAN uses weight 0,
 11.3.1); the static-VIP renderer keeps weight -80 also with `preempt: false`.
 
-**R-HA-7** (built; TestHA_RHA7_Dropin; golden `*/etc__systemd__system__keepalived.service.d__dmz-ha.conf`) The keepalived drop-in (static
+**R-HA-7** (built; TestHA_RHA7_Dropin, TestHA_RHA56_KeepalivedAndItsScriptsLogOffTheJournal; golden `*/etc__systemd__system__keepalived.service.d__dmz-ha.conf`) The keepalived drop-in (static
 VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service network-online.target`, `[Service] ExecStartPre=/usr/bin/mkdir -p /run/dmz`. Shared WAN: also
-`dmz-ha-guard.service` and `ExecStopPost=-/usr/lib/dmz/ha/wan.sh STOP` (11.3.1).
+`dmz-ha-guard.service` and `ExecStopPost=-/usr/lib/dmz/ha/wan.sh STOP` (11.3.1). Every drop-in also replaces the distro's command line (Q-HA-53, R-HA-56): `ExecStart=` (cleared),
+`ExecStart=/usr/sbin/keepalived --dont-fork -G -l` (no syslog, the console log only, no `-D`), `StandardOutput=append:/run/dmz/keepalived.log`, `StandardError=inherit`;
+`KEEPALIVED_OPTIONS` in `/etc/sysconfig/keepalived` is therefore not read.
 
 **R-HA-8** (built; TestHA_RHA8_SecretPlaceholder) The VRRP password:
 - A rendered file whose content contains `@@HA_SECRET@@` is a secret-bearing file (only `keepalived.conf`). When the plan has one, the apply shall require that
@@ -105,7 +107,7 @@ VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service n
 
 **R-HA-9** (built; TestHA_RHA9_QHA6_SiteGate, TestConntrackd_RHA12_NoExternalCache, TestNotify_RNAT9_MasterHealsFirst; goldens `gateway-ha-vpn`, `gateway-bird-ha` `usr__lib__dmz__ha__notify.sh`; rig B.L.conntrackd-sync) `/usr/lib/dmz/ha/notify.sh <STATE>` (`/bin/sh`) shall, in order:
 1. `mkdir -p /run/dmz`; write `<STATE>` and a newline to `/run/dmz/ha.state.<pid>` and rename it to `/run/dmz/ha.state` (atomic);
-2. `logger -t dmz-ha "VRRP state: <STATE>"`;
+2. `log "VRRP state: <STATE>"`, where `log` is the script's function of R-HA-56 (every line the script writes goes through it; no script keepalived runs calls `logger`);
 3. shared WAN only: the WAN pivot `/usr/lib/dmz/ha/wan.sh <STATE>` (11.6);
 4. conntrackd, with `CT = /usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf` (the conntrack-tools `primary-backup.sh` pattern):
    - MASTER: nothing to commit (R-HA-12, no external cache: the peer's entries are already in the kernel); when the `lan -> wan` NAT rule exists, `/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER"` (a failure logged as `dmzctl conn nat-heal failed (R-NAT-9)`; [firewall.md](firewall.md) R-NAT-9: the sync carries an entry without NAT as the peer had it, report-84), `CT -f` (flush the caches), `CT -R` (resync the internal cache with the kernel), `CT -B` (bulk send to the peer);
@@ -114,10 +116,18 @@ VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service n
    (Q-HA-47 1B: the kernel table also holds the peer's flows, and after a FAULT the peer may be dead and never refresh them; shortening their timers
    would lose the idle ones, as report-81 did);
    - STOP: nothing;
-   each failure is logged with `logger -t dmz-ha "conntrackd -<x> (<what>) failed"` and does not stop the script;
+   each failure is logged with `log "conntrackd -<x> (<what>) failed"` and does not stop the script;
 5. when R-HA-11 renders `ipv6.sh`: `[ -x /usr/lib/dmz/ha/ipv6.sh ] && /usr/lib/dmz/ha/ipv6.sh "$STATE"`;
 6. when BIRD is in use: `[ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh` ([bird.md](bird.md) R-BGP-8);
 7. `exit 0`.
+
+**R-HA-56** (built, gap; TestHA_RHA56_KeepalivedAndItsScriptsLogOffTheJournal, TestHA_RHA56_ScriptLogLineIsTheForwardersDmzHa, TestEntry_RHA56_FieldsPerSource, TestForward_RHA56_CopiesWholeLinesOnceAndResumes, TestForward_RHA56_TrimsCopiedFileAndHardCap, TestJournal_RHA56_NeverBlocks, TestEncode_RHA56_NativeFormat, TestVector_RHA56_HALogReadFromTheFileNotTwice; [Q-HA-53](../decision/Q-HA-53.md)) **No failover step waits on the journal.** journald on a hung disk stops reading its sockets, and syslog(3) and `logger` then block (the bed, tests/keepalived6/journal.sh: 14.4 s of dual hold with keepalived's `-D`, no takeover with the backup's journal stuck, a VIP never released on a clean stop; with `-G -l` to a file, a normal takeover in 3.6 s and a release in 58 ms). So:
+1. keepalived logs to its console only, into `/run/dmz/keepalived.log` on tmpfs (R-HA-7's drop-in);
+2. every script keepalived runs on a transition (notify.sh, ipv6.sh, wan.sh, split-ha's notify.sh) writes its lines with `log() { printf 'dmz-ha: %s\n' "$*" >> /run/dmz/keepalived.log 2>/dev/null; }`, never `logger`;
+3. the daemon `dmzd` copies new whole lines of the file into the journal every 250 ms over journald's native socket, non-blocking (a full queue is retried, never waited for), with `SYSLOG_IDENTIFIER` `keepalived` or `dmz-ha` (keepalived's ctime prefix dropped), `OBJECT_SYSTEMD_UNIT=keepalived.service` (so `journalctl -u keepalived` and `-t dmz-ha` find them as before) and `DMZ_FORWARDED=1`; its place is kept in `/run/dmz/keepalived.log.pos`;
+4. the file is truncated in place once copied and at least 4 MiB, and at 16 MiB whether copied or not (a journal that does not read); the bytes lost to the journal are reported in one line when it reads again;
+5. a log shipper reads the file itself and skips the forwarded copies: Vector's configuration (R-LOG-14) has a `file` source on it and drops journal entries with `DMZ_FORWARDED`, so each line reaches Loki once and a stuck journal delays nothing shipped from the file (owner: "put vector direcly on the file. Giving admins the best chance to diagnose real faiures.").
+The same rule binds keepalive-dmzd's host (R-ELECT): its logging never blocks the loop. Gap: the SELinux rules (module 1.5.0: systemd's append to `dmzd_runtime_t`, keepalived using the inherited descriptor, dmzd's send to journald) are not yet from AVC evidence of a Fedora enforcing pair run; the Vector configuration is not yet checked by `vector validate` (the renderer is not wired, R-LOG-15).
 
 **R-HA-10** (built) `/run/dmz/ha.state` holds the last VRRP state (`MASTER` | `BACKUP` | `FAULT` | `STOP`) and is the only state source for `dmzctl ha status`, conntrackd's role step (R-HA-35),
 `dmzctl status` and `bird-gate.sh`. Missing (no transition since boot): `dmzctl ha status` infers the state from whether the VIPs are on this node and says so; `bird-gate.sh`

@@ -406,7 +406,7 @@ R-ELECT-15	ELECT	planned	On a transition to MASTER, after the VIPs are added, th
 R-ELECT-16	ELECT	planned	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		0	unit	0
 R-ELECT-17	ELECT	planned	The segment, not only the HA link. VRRP notices a partition of ...		0	none	0
 R-ELECT-18	ELECT	planned	Tracked inputs are read by the elector directly, without the file indirection, ...		0	none	0
-R-ELECT-19	ELECT	planned	A transition shall do, in this order: add or remove the VIPs, ...		0	none	0
+R-ELECT-19	ELECT	planned	A transition shall do, in this order: add or remove the VIPs, ...	Q-HA-53	0	none	0
 R-ELECT-20	ELECT	planned	dmzctl ha status shall show the elector: state, epoch, effective priority and ...		0	none	0
 R-ELECT-21	ELECT	planned	Authority is the pair's sync key (ha.sync_key_file, ../contracts/ha-guard.md section 2) and the ...		0	none	0
 R-ELECT-22	ELECT	planned	The elector shall be deterministic under test (built as internal/ha/elector with its ...		0	unit	0
@@ -477,9 +477,9 @@ R-HA-3	HA	built	With HA the plan shall have packages keepalived and conntrack-to
 R-HA-4	HA	built	keepalived.conf is the golden byte for byte; its rules, in file order: ...	Q-HA-34	2,TestHAWanCheck_QHA34_FallReachesKeepalivedAndTheGuard,TestHAWanCheck_QHA34_Validate	rig+unit	1,internal/render/keepalived.go
 R-HA-5	HA	built	Priority arithmetic (static VIPs). A tracked interface down puts the node in ...		0	rig	1,internal/render/keepalived.go
 R-HA-6	HA	built	/run/dmz/ha.maint is a keepalived track_file: 0 = normal, any other integer = ...		0	none	3,internal/apply/component.go,internal/ctl/ha/seal.go,internal/ha/sealflag/sealflag.go
-R-HA-7	HA	built	The keepalived drop-in (static VIPs) shall be [Unit] Wants=conntrackd.service and After=conntrackd.service network-online.target, ...		1,TestHA_RHA7_Dropin	unit	1,internal/render/keepalived.go
+R-HA-7	HA	built	The keepalived drop-in (static VIPs) shall be [Unit] Wants=conntrackd.service and After=conntrackd.service network-online.target, ...	Q-HA-53	2,TestHA_RHA7_Dropin,TestHA_RHA56_KeepalivedAndItsScriptsLogOffTheJournal	unit	1,internal/render/keepalived.go
 R-HA-8	HA	built	The VRRP password: - A rendered file whose content contains @@HA_SECRET@@ is ...	Q-CLI-13	2,TestHA_RHA8_SecretPlaceholder,TestBootstrap_QHA9_JoinRefusesSameMachineID	unit	1,internal/ctl/bootstrap/files.go
-R-HA-9	HA	built	/usr/lib/dmz/ha/notify.sh <STATE> (/bin/sh) shall, in order: 1. mkdir -p /run/dmz; write <STATE> ...	Q-HA-47	3,TestHA_RHA9_QHA6_SiteGate,TestConntrackd_RHA12_NoExternalCache,TestNotify_RNAT9_MasterHealsFirst	rig+unit	1,internal/render/conntrackd.go
+R-HA-9	HA	built	/usr/lib/dmz/ha/notify.sh <STATE> (/bin/sh) shall, in order: 1. mkdir -p /run/dmz; write <STATE> ...	Q-HA-47	3,TestHA_RHA9_QHA6_SiteGate,TestConntrackd_RHA12_NoExternalCache,TestNotify_RNAT9_MasterHealsFirst	rig+unit	2,internal/halog/halog.go,internal/render/conntrackd.go
 R-HA-10	HA	built	/run/dmz/ha.state holds the last VRRP state (MASTER | BACKUP | FAULT | ...		0	none	1,internal/ctl/ctlnet/ctlnet.go
 R-HA-11	HA	built	/usr/lib/dmz/ha/ipv6.sh <STATE> makes the IPv6 pieces follow the VRRP state: on MASTER ...	Q-V6-2	1,TestHA_RHA11_Ipv6ScriptFollowsVrrpState	unit	2,internal/apply/engine.go,internal/render/keepalived.go
 R-HA-12	HA	built	/etc/conntrackd/conntrackd.conf is the golden byte for byte (FTFW over UDP, conntrack-tools' doc/sync/ftfw/conntrackd.conf). ...	Q-HA-47	3,TestHA_RHA12_Conntrackd,TestConntrackd_RHA12_NoExternalCache,TestConntrackd_RHA12_PeerOwnLanAddressIgnored	rig+unit	1,internal/render/conntrackd.go
@@ -518,6 +518,7 @@ R-HA-52	HA	built	The seal on a pair's secrets. Each node has a seal, dmzctl ...	
 R-HA-53	HA	built	What a seal refuses, what stays allowed, and who seals. While this ...	Q-CLI-22	11,TestSeal_RHA53_BootstrapRefusesJoinAndRotateWhileSealed,TestSeal_RHA53_BootstrapSealsThePrimaryWhenPairingCompletes,TestSeal_RHA53_NoPairingNoSeal	unit	6,internal/ctl/bootstrap/bootstrap.go,internal/ctl/ha/pair.go,internal/ctl/ha/seal.go,internal/ctl/haadd/add.go,internal/ctl/secret/secret.go,internal/ha/sealflag/sealflag.go
 R-HA-54	HA	built	dmzctl ha peer recover: diagnosis and plan. For a pair whose takeover ...	Q-CLI-22	3,TestRecover_RHA54_DiagnosisItemsAndExit,TestRecover_RHA54_PlanOrderAndNoSecretContent,TestRecover_RHA54_PeerComparedByHashOnly	unit	2,internal/ctl/hapeer/cmd.go,internal/ctl/hapeer/recover.go
 R-HA-55	HA	built	Conflicting evidence: console steps, no change, no default. When the evidence contradicts ...		2,TestRecover_RHA55_ConflictPrintsConsoleStepsAndChangesNothing,TestRecover_RHA55_NoConflictNoRefusalWithoutPeer	unit	2,internal/ctl/hapeer/cmd.go,internal/ctl/hapeer/recover.go
+R-HA-56	HA	built, gap	No failover step waits on the journal. journald on a hung disk ...	Q-HA-53	8,TestHA_RHA56_KeepalivedAndItsScriptsLogOffTheJournal,TestHA_RHA56_ScriptLogLineIsTheForwardersDmzHa,TestEntry_RHA56_FieldsPerSource	golden+unit	6,cmd/dmzd/main.go,internal/halog/halog.go,internal/paths/paths.go,internal/render/keepalived.go,internal/render/sharedwan_tmpl.go,internal/render/vector.go
 R-HE-1	HE	built	/etc/systemd/network/05-dmz-tunnel-he-<wan>.netdev (networkd file rules of network.md R-NET-1): # dmzd (6in4 tunnel <type>). ...		0	unit	1,internal/render/tunnel6.go
 R-HE-2	HE	built	Local= is: local_ipv4 when it is an address; else, with HA, the ...		0	unit	1,internal/render/tunnel6.go
 R-HE-3	HE	built	10-dmz-tunnel-he-<wan>.network: [Match] Name=he-<wan>; [Network] Address=<client_ipv6> (the tunnel /64, prefix /126 or larger), ...		0	none	1,internal/render/tunnel6.go
@@ -582,7 +583,7 @@ R-LOG-10	LOG	built	The status commands read state, not logs: dmzctl status reads
 R-LOG-11	LOG	built, gap	Shipping logs off the box is outside dmzd: dmzd installs no shipper ...		0	none	0
 R-LOG-12	LOG	built, gap	The operations journal. For field debugging, dmzd shall keep, when it is ...	Q-LOG-3	12,TestEnabled_RLOG12_SwitchAndEnvironment,TestSwitch_RLOG12_OnOffStatus,TestOpen_RLOG12_OffWritesNothing	rig+bed+unit	6,cmd/dmzd/main.go,internal/cli/args.go,internal/cli/ctx.go,internal/ctl/diag/diag.go,internal/ctl/journalcmd/journalcmd.go,internal/journal/journal.go
 R-LOG-13	LOG	built	The key logging.ship.loki is absent by default (no shipping). When present it ...	Q-LOG-4,Q-LOG-5	3,TestLogging_RLOG13_Validate,TestLogging_RLOG13_Resolve,TestVector_RLOG13_Validate	unit	4,internal/features/features.go,internal/model/model.go,internal/model/resolve.go,internal/validate/logging.go
-R-LOG-14	LOG	planned	What is shipped: the journal lines of dmz* units (the daemon, dmz-* ...	Q-LOG-4	2,TestVector_RLOG14_UnitsAndLabels,TestVector_RLOG14_RedactsSecrets	unit	0
+R-LOG-14	LOG	planned	What is shipped: the journal lines of dmz* units (the daemon, dmz-* ...	Q-HA-53,Q-LOG-4	2,TestVector_RLOG14_UnitsAndLabels,TestVector_RLOG14_RedactsSecrets	unit	0
 R-LOG-15	LOG	planned	dmzd writes the Vector configuration (/etc/vector/dmz.toml, mode 0644, no secret in it) ...	Q-LOG-4	1,TestVector_RLOG15_ConfigShape	unit	0
 R-LOG-16	LOG	planned	Failure behaviour. Loki unreachable never blocks or slows the box: the sink ...	Q-LOG-4	1,TestVector_RLOG16_BufferPolicy	unit	0
 R-MIG-1	MIG	built	The migrator shall be offline and read-only: the backup is read, nothing ...		2,TestMigrateOPNsense_RMIG1_WritesFilesAndExitCode,TestConvert_RMIG1_PairValidates	unit	2,internal/ctl/migrate/check/check.go,internal/ctl/migrate/migrate.go

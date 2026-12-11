@@ -55,6 +55,23 @@ func TestVector_RLOG14_UnitsAndLabels(t *testing.T) {
 	}
 }
 
+// R-HA-56, R-LOG-14 (Q-HA-53). TestVector_RHA56_HALogReadFromTheFileNotTwice: on an HA node Vector reads keepalived's log file itself (a
+// journal that stops reading delays nothing shipped from it), its lines go through the same redaction and labels, and the copies dmzd
+// forwarded into the journal (DMZ_FORWARDED) are skipped, so Loki gets each line once. A standalone node has no file source.
+func TestVector_RHA56_HALogReadFromTheFileNotTwice(t *testing.T) {
+	ha, _ := VectorConfig{URL: "http://l:3100", Node: "n", HALog: true}.Render()
+	for _, w := range []string{"[sources.halog]\ntype = \"file\"\ninclude = [\"/run/dmz/keepalived.log\"]", "inputs = [\"halog\"]",
+		`._SYSTEMD_UNIT = "keepalived.service"`, `inputs = ["select", "halog_fields"]`, "!exists(.DMZ_FORWARDED) && ("} {
+		if !strings.Contains(ha, w) {
+			t.Errorf("HA config lacks %q:\n%s", w, ha)
+		}
+	}
+	one, _ := VectorConfig{URL: "http://l:3100", Node: "n"}.Render()
+	if strings.Contains(one, "[sources.halog]") || !strings.Contains(one, "!exists(.DMZ_FORWARDED)") {
+		t.Errorf("standalone config:\n%s", one)
+	}
+}
+
 func TestVector_RLOG14_RedactsSecrets(t *testing.T) {
 	got, _ := VectorConfig{URL: "http://l:3100", Node: "n"}.Render()
 	for _, w := range []string{"token|password|passwd|secret|authorization|psk|private[ _]key", "[redacted]", "bearer"} {
@@ -120,7 +137,7 @@ func TestVector_RLOG13_Validate(t *testing.T) {
 
 // The example in contrib/observability/vector is the renderer's output for this key, so it cannot drift (R-LOG-15). VECTOR_UPDATE=1 rewrites it.
 func TestVector_RLOG15_ContribExampleIsRendered(t *testing.T) {
-	got, err := VectorConfig{URL: "https://loki.example.net:3100", CredentialsFile: "/etc/dmz/loki-credentials.json", Tenant: "site1", Node: "hosta", HARole: "master", Zone: "lan"}.Render()
+	got, err := VectorConfig{URL: "https://loki.example.net:3100", CredentialsFile: "/etc/dmz/loki-credentials.json", Tenant: "site1", Node: "hosta", HARole: "master", Zone: "lan", HALog: true}.Render()
 	if err != nil {
 		t.Fatal(err)
 	}

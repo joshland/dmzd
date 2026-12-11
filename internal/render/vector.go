@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // VectorConfig is the typed form of `logging.ship.loki` plus the node facts that become labels. It holds no secret: CredentialsFile is a path that Vector itself
@@ -22,6 +24,7 @@ type VectorConfig struct {
 	Labels          map[string]string // extra static labels
 	BufferMB        int               // 0: memory buffer; 256..4096: disk buffer in DataDir
 	DataDir         string            // default /var/lib/vector
+	HALog           bool              // an HA node: keepalived's log file is read directly (R-HA-56, Q-HA-53)
 }
 
 // VectorUnits are the journal units that are shipped (a trailing * is a prefix match); the kernel lines tagged dmz-drop are shipped as well.
@@ -89,8 +92,22 @@ func vecKeep() string {
 		}
 	}
 	parts = append(parts, `starts_with(string(.message) ?? "", "dmz-drop: ")`)
-	return "unit = string(._SYSTEMD_UNIT) ?? \"\"\n" + strings.Join(parts, "\n  || ")
+	// R-HA-56: a line dmzd copied from the HA log file into the journal is skipped; the file source ships the original
+	return "unit = string(._SYSTEMD_UNIT) ?? \"\"\n!exists(.DMZ_FORWARDED) && (\n  " + strings.Join(parts, "\n  || ") + "\n)"
 }
+
+// vecHALog is the remap of the HA log file's lines (R-HA-56): the unit and the identifier they would have had in the journal, keepalived's
+// ctime prefix dropped, so the labels and the redaction treat them like the journal's lines.
+const vecHALog = `line = string(.message) ?? ""
+._SYSTEMD_UNIT = "keepalived.service"
+if starts_with(line, "dmz-ha: ") {
+  .SYSLOG_IDENTIFIER = "dmz-ha"
+  .message = slice!(line, 8)
+} else {
+  .SYSLOG_IDENTIFIER = "keepalived"
+  .message = replace(line, r'^[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}: ', "")
+}
+`
 
 // Render returns the Vector configuration (TOML) for the key. Everything in it is derived from the typed struct; there is no secret in it.
 func (c VectorConfig) Render() (string, error) {
@@ -109,7 +126,13 @@ func (c VectorConfig) Render() (string, error) {
 	}
 	b.WriteString("[sources.journal]\ntype = \"journald\"\ncurrent_boot_only = false\n\n")
 	b.WriteString("[transforms.select]\ntype = \"filter\"\ninputs = [\"journal\"]\ncondition = '''\n" + vecKeep() + "\n'''\n\n")
-	b.WriteString("[transforms.redact]\ntype = \"remap\"\ninputs = [\"select\"]\nsource = '''\n" + vecRedact + "'''\n\n")
+	inputs := `["select"]`
+	if c.HALog { // R-HA-56: keepalived's log is read from its file, so a journal that stops reading delays nothing shipped from it
+		fmt.Fprintf(&b, "[sources.halog]\ntype = \"file\"\ninclude = [%q]\nread_from = \"beginning\"\n\n", paths.HALogFile)
+		b.WriteString("[transforms.halog_fields]\ntype = \"remap\"\ninputs = [\"halog\"]\nsource = '''\n" + vecHALog + "'''\n\n")
+		inputs = `["select", "halog_fields"]`
+	}
+	b.WriteString("[transforms.redact]\ntype = \"remap\"\ninputs = " + inputs + "\nsource = '''\n" + vecRedact + "'''\n\n")
 	b.WriteString("[sinks.loki]\ntype = \"loki\"\ninputs = [\"redact\"]\n")
 	fmt.Fprintf(&b, "endpoint = %q\n", c.URL)
 	b.WriteString("encoding.codec = \"text\"\nremove_label_fields = true\nout_of_order_action = \"accept\"\n")

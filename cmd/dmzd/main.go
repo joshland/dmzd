@@ -16,6 +16,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
+	"git.ashbyte.com/Firewallers/dmzd/internal/halog"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net"
 	"net/http"
@@ -268,6 +269,10 @@ func cmdServe(args []string, stderr *os.File) int {
 			}
 		}
 	}()
+	// R-HA-56 (Q-HA-53): keepalived and the HA scripts log to a tmpfs file, never to the journal directly; this copies the file into the journal
+	// without waiting (a journal that does not read costs a retry here, never a failover step)
+	go forwardHALog(ctx, &halog.Forwarder{Path: os.Getenv("DMZ_ROOT") + paths.HALogFile, PosPath: os.Getenv("DMZ_ROOT") + paths.HALogPos, Send: &halog.Journal{}},
+		func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) })
 	srv := api.Harden(&http.Server{Handler: audit.Middleware("root(socket)", api.TrustScopeHeader(api.Handler(svc)))})
 	go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
 	// R-API-20: with the pair CA on this node, its API certificate is the CA's, issued now (before any listener opens) and renewed when it nears its
@@ -660,5 +665,28 @@ func followProvision(ctx context.Context, pl *api.Listener, root string, now fun
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// forwardHALog runs the HA log forwarder every quarter second; an error other than a busy journal is reported once until it changes.
+func forwardHALog(ctx context.Context, f *halog.Forwarder, log func(string)) {
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	last := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		_, err := f.Step()
+		msg := ""
+		if err != nil && !errors.Is(err, halog.ErrBusy) {
+			msg = "HA log forwarder: " + err.Error()
+		}
+		if msg != last && msg != "" {
+			log(msg)
+		}
+		last = msg
 	}
 }
