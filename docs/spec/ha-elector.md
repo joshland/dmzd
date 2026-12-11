@@ -33,6 +33,31 @@ Owner's goals (2026-12-03, verbatim): "replace all of ti's functionality, suppor
 | More than two nodes (a VRRP group of N routers) | not used by dmzd | kept: a ranked group of N | R-ELECT-26 |
 | Shared-WAN pairs (both BACKUP, pivots by `wan.sh`) | keepalived `BACKUP`/`nopreempt` plus the hold file | later phase | R-ELECT-24 |
 
+### 2.1 Against keepalived 2.4.3's source (Q-HA-50)
+
+[../dev/KEEPALIVED-REVIEW.md](../dev/KEEPALIVED-REVIEW.md) reads keepalived 2.4.3's VRRP from its source, with citations, and ends in a parity table;
+tests/keepalived6/ checks the parts split-ha's bridge depends on (bed.sh, slices.sh). Where keepalived does something else than a requirement here,
+the requirement stands unless the list says otherwise; each difference is deliberate or is an open point of section 12.
+
+- **Removal order** (R-ELECT-12): keepalived removes the VIPs in config order, not in reverse. Deliberate: reverse order releases the WAN before the
+  LAN, so a client never has a LAN gateway with no way out.
+- **Announcement schedule** (R-ELECT-15): keepalived sends its five gratuitous ARPs back to back, then five more after `garp_delay`; R-ELECT-15 sends
+  them one second apart. Open (section 12).
+- **Startup** (R-ELECT-5): keepalived waits one down interval (3 adverts plus skew) before it takes MASTER, and a `state MASTER` non-owner less;
+  R-ELECT-5 waits three dead intervals and never starts MASTER. Deliberate: the longer wait is the price of no dual MASTER after a reboot.
+- **IPv6 /128 VIPs** (R-ELECT-14): keepalived adds them deprecated (`preferred_lft 0`) unless told otherwise; R-ELECT-14 never deprecates a held
+  VIP. Deliberate: a deprecated VIP is not chosen as a source address.
+- **A yield** (R-ELECT-9): keepalived's MASTER that sees a higher advert leaves without a priority-0 advert; the native elector announces BACKUP.
+- **Stale VIPs at start** (R-ELECT-12): both remove them; keepalived does not repair a VIP deleted under a running MASTER, the native elector's tick
+  does.
+- **Not in a requirement yet** (the table's NEW rows, to be placed before phase 1): the advert sent before the VIPs are added on takeover (so the
+  old MASTER drops them first); the burst of announcements a MASTER sends when it hears a lower MASTER; the skew formula `(256 - priority) x
+  interval / 256`; an advert interval taken from the MASTER; FAULT while the advert source address is missing; every VIP device tracked (one
+  device's carrier takes the whole instance to FAULT); notify scripts not awaited; sync groups (split-ha's bridge uses one per slice,
+  tests/keepalived6/slices.sh).
+- **On an IPv6 instance an IPv4 VIP is announced by gratuitous ARP** (keepalived chooses by the address's family, not the instance's), which is what
+  lets split-ha's bridge (Q-HA-50) elect over link-local and move IPv4 VIPs: bed.sh counts the ARPs at the client.
+
 ## 3. Election
 
 **R-ELECT-5** (planned; Q-HA-39) States are the ones the rest of dmzd already reads (`/run/dmz/ha.state`, [../contracts/ha-state.md](../contracts/ha-state.md)): `INIT`, `BACKUP`, `MASTER`, `FAULT`, `STOP`. A node starts in `INIT`, then `BACKUP`. It never starts in `MASTER` (as `preempt: true` primary does under keepalived, R-HA-4): it listens for one **startup grace** (default three dead intervals) and takes `MASTER` only if no live peer is heard, and the higher-ranked one wins when both come up at once.
@@ -115,6 +140,7 @@ These are not decided; each becomes a decision record (the next free Q-HA id) be
 - **Shadow mode as a shipped value** (section 11, phase 0): or only a development switch.
 - **Decided (2026-12-03)**: a virtual MAC, more than two nodes and authentication are kept (R-ELECT-21, R-ELECT-25, R-ELECT-26). Still open from keepalived's list: several independent VRRP instances in one node, and arbitrary admin-written track scripts (dmzd has fixed inputs today, R-ELECT-18).
 - **Decided (2026-12-03)**: the first N-node target is N electors with one conntrackd and Kea pair, the others cold or routing-only standbys (R-ELECT-26); the witness is an optional enhancement (R-ELECT-10). Open: which key names the state pair in `ha.peers`, and whether a cold standby may be the MASTER at all by default (the text above says only when both pair nodes are down).
+- **Announcement schedule** (R-ELECT-15, section 2.1): keepalived's back-to-back burst, which reaches every neighbour within milliseconds of the takeover, or one second apart, which survives a short loss on the segment. The lab can measure both.
 - **Dependencies** (R-ELECT-15): hand-built ARP and NA packets over `golang.org/x/sys`, or a vetted library; a library needs its [DEPS](../dev/DEPS.md) entry first.
 
 **R-ELECT-27** (built; TestElect_RELECT27_TakeoverBurst; lab `tests/elector/lab.py` scenario `loss50`, docs/dev/ELECTOR-LAB.md) **A takeover burst.** A node that has just taken MASTER sends four more adverts, one tenth of the advert interval apart, then returns to the normal rate; a node that is not MASTER sends none. The old master behind a lossy path yields only when it hears the new epoch: with one advert a second and half of them lost that is a coin toss per second. Measured in the lab on `loss50` (8 runs each, 2026-12-04): dual-holder time median 1140 ms and worst 4376 ms without the burst, median 684 ms and worst 1881 ms with it. It shortens the window, it does not close it.
