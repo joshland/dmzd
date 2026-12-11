@@ -358,6 +358,35 @@ def isp_finish(t):
     return t.summary()
 
 
+def xfrm_packets():
+    """(rx, tx) packets of the XFRM interface in the namespace ipsec, or None."""
+    rc, out = F.sh(["ip", "-n", "ipsec", "-s", "-j", "link", "show", TUN], show=False)
+    try:
+        st = __import__("json").loads(out)[0]["stats64"]
+        return st["rx"]["packets"], st["tx"]["packets"]
+    except (ValueError, LookupError, TypeError):
+        return None
+
+
+def tunnel_after_takeback(t):
+    """run 1582: after the takeback fed-isp's new SA carried 157 packets out and 1 in for 79 s: the site's pings reached the pair and no reply
+    went back through the tunnel. The SA must come back, and while fed-isp still pings, the XFRM interface must count packets both ways."""
+    ok = F.wait_for(lambda: "ESTABLISHED" in F.sh(["swanctl", "--list-sas"], show=False)[1], 60, 2)
+    t.rec("tunnel.sa", ok, "fed-1a's charon holds the SA with fed-isp again after the takeback (R-IPSEC-15)")
+    a = xfrm_packets()
+    time.sleep(10)
+    b = xfrm_packets()
+    both = a is not None and b is not None and b[0] > a[0] and b[1] > a[1]
+    t.rec("tunnel.both-ways", both, f"the XFRM interface {TUN} counts the site's pings in and the replies out after the takeback: rx/tx {a} -> {b}")
+    for cmd in (["swanctl", "--list-sas"], f"ip -n ipsec -s link show {TUN}", "ip -n ipsec route; ip -n ipsec -6 route; ip -n ipsec rule",
+                "ip -n ipsec addr", "ip -s xfrm state | head -40", "ip xfrm policy | head -20", "ip -n ipsec neigh",
+                "nft list counters 2>/dev/null | grep -B1 -A1 -E 'packets [1-9]' | head -60",
+                "ip netns exec ipsec nft list counters 2>/dev/null | grep -B1 -A1 -E 'packets [1-9]' | head -40",
+                "conntrack -L -p icmp 2>/dev/null | head -20; ip netns exec ipsec conntrack -L -p icmp 2>/dev/null | head -20",
+                f"ip route get {SITE_ADDR}; ip route get {CLI_ADDR.split('/')[0]}"):
+        F.sh(cmd)
+
+
 def step_failover(a):
     t = F.T("FP.FO")
     if NODE == "fed-isp":
@@ -381,6 +410,8 @@ def step_failover(a):
         st = wait_state("MASTER", 90)
         t.rec("back", st == "MASTER", f"fed-1a took the VIPs back: {st} (preempt)")
         t.rec("back.vips", has_addr(F.WAN, WAN_VIP) and has_addr(F.LAN, LAN_VIP), "fed-1a holds both VIPs again")
+        if "ipsec" in features():
+            tunnel_after_takeback(t)
         return t.summary()
     st = wait_state("MASTER", 90)                          # fed-1b
     t.rec("takeover", st == "MASTER", f"fed-1b took over while fed-1a is in maintenance: {st}")
