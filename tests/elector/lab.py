@@ -78,6 +78,7 @@ def ip(ns, *a, check=True):
 class Lab:
     def __init__(self, impl, scenario, work, profile="voice"):
         self.impl, self.sc, self.work, self.profile = impl, scenario, work, profile
+        self.keys = {}  # a node's heartbeat key, when a scenario gives it another than "lab"
         self.procs = {}          # name -> Popen
         self.logs = {}
         self.samples = []
@@ -179,10 +180,11 @@ class Lab:
         pre = self.sc.get("preempt", False) if preempt is None else preempt
         other = "n2" if n == "n1" else "n1"
         d = self.node_dir(n)
-        if self.impl == "dmzd":
+        if self.impl.startswith("dmzd"):
             hb = self.sc.get("hb", "ha0")
             argv = [os.path.join(self.work, "labd"), "-id", n, "-peers", other, "-prio", str(PRIO[n]), f"-preempt={'true' if pre else 'false'}",
-                    "-vips", f"{VIP}/24@lan0,{WVIP}/24@wan0", "-hb", hb, "-dir", d, "-grace", grace or self.sc.get("grace", "3s")]
+                    "-vips", f"{VIP}/24@lan0,{WVIP}/24@wan0", "-hb", hb, "-dir", d, "-grace", grace or self.sc.get("grace", "3s"),
+                    "-addr", "ip" if self.impl == "dmzd-exec" else "netlink", "-key", self.keys.get(n, "lab")]
             self.spawn(f"elect-{n}", argv, n, f"{n}.elect.log")
         else:
             notify = os.path.join(d, "notify.sh")
@@ -511,6 +513,25 @@ def flood(lab):
     return f"an attacker on the LAN floods forged heartbeat frames (no key) for 20 s: {out} frames"
 
 
+def key_mismatch(lab):
+    lab.stop_node("n2", signal.SIGTERM, group=True)
+    time.sleep(1)
+    lab.procs.pop("elect-n2", None)
+    lab.keys["n2"] = "rotated"
+    lab.start_node("n2", grace="3s")
+    time.sleep(20)
+    return "the standby restarted with another heartbeat key (a key rotation done on one node), 20 s"
+
+
+def flood_hard(lab):
+    fl = [subprocess.Popen(["ip", "netns", "exec", "cli", "python3", "-I", FRAMES, "flood", "lan0", "7946", "20"], stdout=subprocess.PIPE, text=True)
+          for _ in range(4)]
+    for _ in range(4):
+        fl.append(subprocess.Popen(["ip", "netns", "exec", "srv", "python3", "-I", FRAMES, "flood", "wan0", "7946", "20"], stdout=subprocess.PIPE, text=True))
+    n = sum(int((p.communicate()[0] or "0").strip() or 0) for p in fl)
+    return f"attackers on the LAN and the WAN flood forged heartbeat frames (no key), four senders each, for 20 s: {n} frames"
+
+
 def record_setup(lab):
     lab.spawn("rec", ["python3", "-I", FRAMES, "record", "lan0", "7946", os.path.join(lab.work, "frames.jsonl")], "cli", "rec.log")
 
@@ -587,6 +608,8 @@ SCENARIOS = {
     "cpu-hog": {"inject": cpu_hog, "needs_cg": True},
     "mem-squeeze": {"inject": mem_squeeze, "needs_cg": True},
     "flood": {"inject": flood, "hb": "ha0,lan0", "dmzd_only": True},
+    "key-mismatch": {"inject": key_mismatch, "dmzd_only": True},
+    "flood-hard": {"inject": flood_hard, "hb": "ha0,lan0,wan0", "dmzd_only": True},
     "replay": {"inject": replay, "setup": record_setup, "hb": "ha0,lan0", "dmzd_only": True},
     "ha-congest": {"inject": ha_congest("fifo")},
     "ha-congest-fq": {"inject": ha_congest("fq_codel")},
@@ -624,7 +647,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     r = sub.add_parser("run")
-    r.add_argument("--impl", nargs="+", default=["keepalived", "dmzd"], choices=["keepalived", "dmzd"])
+    r.add_argument("--impl", nargs="+", default=["keepalived", "dmzd"], choices=["keepalived", "dmzd", "dmzd-exec"])
     r.add_argument("--scenario", nargs="+", default=list(SCENARIOS))
     r.add_argument("--reps", type=int, default=3)
     r.add_argument("--out", default=None)

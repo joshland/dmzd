@@ -89,6 +89,26 @@ type vipSpec struct{ cidr, dev string }
 
 var vipList []vipSpec
 
+var addrMode = flag.String("addr", "netlink", "how the VIPs are set: netlink (in-process, the design) or ip (exec per action, the comparison)")
+
+var rtnl *nl
+
+// setVIP adds or refreshes (lifetime > 0) or removes (lifetime < 0) one VIP, in-process or by `ip`.
+func setVIP(v vipSpec, lifetime int) {
+	if *addrMode == "ip" {
+		if lifetime < 0 {
+			sh("ip", "addr", "del", v.cidr, "dev", v.dev)
+			return
+		}
+		lt := strconv.Itoa(lifetime)
+		sh("ip", "addr", "replace", v.cidr, "dev", v.dev, "valid_lft", lt, "preferred_lft", lt)
+		return
+	}
+	if err := rtnl.addr(lifetime >= 0, v.cidr, v.dev, max(lifetime, 0)); err != nil {
+		logf("netlink-error", "%v", err)
+	}
+}
+
 func linkUp(name string) bool {
 	ifc, err := net.InterfaceByName(name)
 	return err == nil && ifc.Flags&net.FlagUp != 0 && ifc.Flags&net.FlagRunning != 0
@@ -115,8 +135,50 @@ func carrierDown() bool {
 	return any
 }
 
+// The carrier is learnt from rtnetlink link events (RTMGRP_LINK), not polled: a poll dumps every link each tick (net.InterfaceByName), most of
+// the host's CPU, and sees a carrier loss only at the next tick.
+var (
+	linkFD  = -1
+	carrier bool // carrierDown(), as of the last link event
+)
+
+func openLinkEvents() {
+	fd, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC|syscall.SOCK_NONBLOCK, syscall.NETLINK_ROUTE)
+	if err != nil {
+		logf("fatal", "rtnetlink link events: %v", err)
+		os.Exit(2)
+	}
+	if err := syscall.Bind(fd, &syscall.SockaddrNetlink{Family: syscall.AF_NETLINK, Groups: syscall.RTNLGRP_LINK}); err != nil {
+		logf("fatal", "rtnetlink link events: %v", err)
+		os.Exit(2)
+	}
+	linkFD = fd
+	carrier = carrierDown()
+}
+
+// linkChanged drains the link events; on any (or an overflow, which loses some) the carrier is read again.
+func linkChanged() bool {
+	buf := make([]byte, 16384)
+	got := false
+	for {
+		n, _, err := syscall.Recvfrom(linkFD, buf, syscall.MSG_DONTWAIT)
+		if err == syscall.ENOBUFS {
+			got = true
+			continue
+		}
+		if err != nil || n <= 0 {
+			break
+		}
+		got = true
+	}
+	if got {
+		carrier = carrierDown()
+	}
+	return got
+}
+
 func readInputs() elector.Inputs {
-	in := elector.Inputs{CarrierDown: carrierDown()}
+	in := elector.Inputs{CarrierDown: carrier}
 	if _, err := os.Stat(filepath.Join(*dir, "maint")); err == nil {
 		in.Maintenance = true
 	}
@@ -160,9 +222,15 @@ func openPaths() []*path {
 func wait(ps []*path, timeout time.Duration) {
 	var set syscall.FdSet
 	maxfd := 0
+	fds := []int{linkFD}
 	for _, p := range ps {
-		set.Bits[p.fd/64] |= 1 << (uint(p.fd) % 64)
-		maxfd = max(maxfd, p.fd)
+		fds = append(fds, p.fd)
+	}
+	for _, fd := range fds {
+		if fd >= 0 {
+			set.Bits[fd/64] |= 1 << (uint(fd) % 64)
+			maxfd = max(maxfd, fd)
+		}
 	}
 	if timeout < 0 {
 		timeout = 0
@@ -187,9 +255,10 @@ func parse(b []byte) (elector.Advert, bool) {
 // drain reads, without waiting, every frame already in a path's socket (the host contract of the core: everything that arrived before a
 // Tick is delivered before it). A starved host otherwise ticks first, finds its view of the peers stale and takes MASTER from a live one
 // (lab cpu-cap, 2026-12-10).
+// A drain reads at most maxDrain frames: a flooded socket is never empty, and an unbounded drain would starve the tick (the advert, the refresh).
 func drain(p *path, out []event) []event {
 	buf := make([]byte, 2048)
-	for {
+	for i := 0; i < maxDrain; i++ {
 		n, _, err := syscall.Recvfrom(p.fd, buf, syscall.MSG_DONTWAIT)
 		if err != nil || n <= 0 {
 			return out
@@ -198,7 +267,10 @@ func drain(p *path, out []event) []event {
 			out = append(out, event{p.name, a})
 		}
 	}
+	return out
 }
+
+const maxDrain = 256
 
 // secs is a kernel address lifetime for a deadline on the core's clock: whole seconds, rounded down (valid_lft counts in seconds).
 func secs(until, now time.Duration) int {
@@ -224,6 +296,13 @@ func main() {
 	}
 	cfg := elector.Config{ID: *id, Peers: peerIDs, Priority: *prio, Preempt: *preempt, PreemptDelay: *pdelay, AdvertInterval: *advert, StartupGrace: *grace, Epoch: readEpoch()}
 	m := elector.New(cfg, uint64(time.Now().UnixNano())|1)
+	if *addrMode != "ip" {
+		var err error
+		if rtnl, err = openNL(); err != nil {
+			logf("fatal", "rtnetlink: %v", err)
+			os.Exit(2)
+		}
+	}
 	paths := openPaths()
 	t0 := time.Now()
 	now := func() time.Duration { return time.Since(t0) }
@@ -241,9 +320,9 @@ func main() {
 			case elector.ActPersistEpoch:
 				writeEpoch(a.Epoch)
 			case elector.ActAddVIPs:
-				lt := strconv.Itoa(max(secs(a.Until, now()), 1))
+				lt := max(secs(a.Until, now()), 1)
 				for _, v := range vipList {
-					sh("ip", "addr", "replace", v.cidr, "dev", v.dev, "valid_lft", lt, "preferred_lft", lt)
+					setVIP(v, lt)
 				}
 				lastRefresh = time.Now()
 				logf("vip-add", "epoch=%d why=%s", a.Epoch, a.Reason)
@@ -254,13 +333,13 @@ func main() {
 						if lt < 1 {
 							break
 						}
-						sh("ip", "addr", "replace", v.cidr, "dev", v.dev, "valid_lft", strconv.Itoa(lt), "preferred_lft", strconv.Itoa(lt))
+						setVIP(v, lt)
 					}
 					lastRefresh = time.Now()
 				}
 			case elector.ActRemoveVIPs:
 				for i := len(vipList) - 1; i >= 0; i-- {
-					sh("ip", "addr", "del", vipList[i].cidr, "dev", vipList[i].dev)
+					setVIP(vipList[i], -1)
 				}
 				logf("vip-del", "why=%s", a.Reason)
 			case elector.ActAnnounce:
@@ -281,6 +360,7 @@ func main() {
 	for _, v := range vipList {
 		exec.Command("ip", "addr", "del", v.cidr, "dev", v.dev).Run()
 	}
+	openLinkEvents()
 	exec1(m.Start(now(), readInputs()))
 	logf("started", "epoch=%d prio=%d", cfg.Epoch, cfg.Priority)
 
@@ -305,6 +385,12 @@ func main() {
 		}
 		for _, e := range pend {
 			exec1(m.Recv(now(), e.path, e.adv))
+		}
+		if linkChanged() { // a carrier change is acted on at once, not at the next tick
+			if n := readInputs(); n != in {
+				in = n
+				exec1(m.SetInputs(now(), in))
+			}
 		}
 		if time.Now().Before(next) {
 			continue
