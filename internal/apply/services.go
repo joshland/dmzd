@@ -31,6 +31,23 @@ func (e *Engine) unitEnabled(ctx context.Context, name string) (enabled, exists 
 	return r.OK(), true
 }
 
+// planInstallsUnit: the plan writes the unit's file, or for an instance (`dmz-vpn@ipsec.service`) its template (`dmz-vpn@.service`): report-125, the
+// first apply with a VPN namespace through the daemon was refused on a node that had never had the template.
+func (e *Engine) planInstallsUnit(name string) bool {
+	names := []string{name}
+	if at := strings.IndexByte(name, '@'); at > 0 {
+		if dot := strings.LastIndexByte(name, '.'); dot > at+1 {
+			names = append(names, name[:at+1]+name[dot:])
+		}
+	}
+	for _, n := range names {
+		if e.in.Plan.File("/etc/systemd/system/"+n) != nil || e.in.Plan.File("/usr/lib/systemd/system/"+n) != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) unitActive(ctx context.Context, name string) bool {
 	return strings.TrimSpace(e.run(ctx, "systemctl", "is-active", name).Stdout) == "active"
 }
@@ -78,8 +95,7 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 		// R-APPLY-49, report-89: the same for a unit that a package brings. When the apply would install packages (check mode records them at step 3) the
 		// absent unit is one of the changes, not a failure: the daemon's plan is this check run, and a refusal here meant that no feature whose package is
 		// missing could be applied through the daemon. With nothing to install the unit is really missing.
-		if e.Opt.Check && (e.in.Plan.File("/etc/systemd/system/"+s.Name) != nil || e.in.Plan.File("/usr/lib/systemd/system/"+s.Name) != nil ||
-			e.Opt.ManagePackages && len(e.report.Packages) > 0) {
+		if e.Opt.Check && (e.planInstallsUnit(s.Name) || e.Opt.ManagePackages && len(e.report.Packages) > 0) {
 			e.report.Services = append(e.report.Services, ServiceChange{s.Name, "enable"})
 			e.report.change("would enable %s (installed by this apply)", s.Name)
 			if s.State != nil && *s.State == "started" {

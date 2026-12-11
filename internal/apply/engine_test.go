@@ -846,6 +846,38 @@ func TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing(t *testing.T) {
 	}
 }
 
+// TestCheck_RAPPLY45_Report125_AnInstanceOfATemplateThePlanInstalls: the plan brings dmz-vpn@.service and starts dmz-vpn@ipsec.service; on a node that never
+// had the template the instance does not exist yet, and check mode reports it as a change (rig-fed pair run 1561: the daemon's check refused the first
+// apply with an IPsec namespace, "Could not find the requested service dmz-vpn@ipsec.service"). An instance of a template nothing installs is still missing.
+func TestCheck_RAPPLY45_Report125_AnInstanceOfATemplateThePlanInstalls(t *testing.T) {
+	started := "started"
+	for _, tc := range []struct {
+		name     string
+		template bool
+	}{{"the plan brings the template", true}, {"nothing brings it", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &plan.Plan{}
+			if tc.template {
+				p.AddFile("/etc/systemd/system/dmz-vpn@.service", "[Service]\n", plan.Component("vpn"))
+			}
+			p.Services = append(p.Services, plan.Service{Name: "dmz-vpn@ipsec.service", Component: "vpn", Enabled: true, State: &started})
+			e, _, run := newEnv(t, p, Extras{}, nil)
+			e.Opt.Check = true
+			run.On(`^systemctl is-enabled dmz-vpn@ipsec.service`, Result{Stderr: "Failed to get unit file state for dmz-vpn@ipsec.service: No such file or directory", Code: 1})
+			rep, err := e.Apply(context.Background())
+			if tc.template && err != nil {
+				t.Fatalf("check mode refused an instance of a template the plan installs: %v", err)
+			}
+			if !tc.template && err == nil {
+				t.Fatal("an instance of a template nothing installs is still missing")
+			}
+			if tc.template && !strings.Contains(strings.Join(rep.Changes, "\n"), "would start dmz-vpn@ipsec.service") {
+				t.Errorf("the start is reported: %v", rep.Changes)
+			}
+		})
+	}
+}
+
 // TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile: the handler applies 90-dmz.conf alone. `sysctl --system` re-applies every sysctl file, and inside
 // dmzd.service's private mount namespace the kernel refuses the distribution's coredump pipe (kernel.core_pattern): every daemon apply that changed
 // sysctl failed (report-48, local KVM test V13, the standalone-to-pair conversion).

@@ -414,7 +414,7 @@ vpn (namespaces): `wireguard-tools`, `iproute2`; sharedwan: `dhcpcd`, `iputils`.
 
 ## 12.13 Check mode and tags
 
-**R-APPLY-45** (built; TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing, TestCheck_RAPPLY49_UninstalledServiceIsNotAFailure, report-46, report-89) `--check --diff` shall change nothing on the host and report what
+**R-APPLY-45** (built; TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing, TestCheck_RAPPLY45_Report125_AnInstanceOfATemplateThePlanInstalls, TestCheck_RAPPLY49_UninstalledServiceIsNotAFailure, report-46, report-89, report-125) `--check --diff` shall change nothing on the host and report what
 would change (with a content diff, except for `has_secret` files). In check mode: render, secret checks, `pacman -T`, the conflict check, the
 virtual-link computation (including the management block) and the link reads run; file installs, unit enable/start/stop and stale removal
 report without acting (a unit whose file this apply installs counts as present, not yet enabled or running: report-46; so does a unit that is not found while the check reports packages it would install, because the package brings the unit: report-89, which is what lets the daemon's apply, whose plan is a check run, start on a bare box; with nothing to install a missing unit is still an error); `validate` commands do not run; skipped entirely: the hold load, link deletion and `.netdev` removal, the link wait,
