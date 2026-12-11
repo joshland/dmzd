@@ -1,6 +1,6 @@
-# report-127: after a takeback the IPsec tunnel is down for 30 s or more (first read as one-way)
+# report-127: after a takeback the IPsec tunnel seemed to stop answering (a harness artefact)
 
-**Status:** open (run 1585 narrowed it; the journal of the takeback in the next run)
+**Status:** closed 2026-12-11, not a product defect: the rig harness removed the address the site was pinging (run 1588)
 **Found:** 2026-12-11, rig-fed pair run 1582 (feature ipsec, Fedora 45, 2.1.71, dmzd_t enforcing)
 **Area:** IPsec in a VIP pair (internal/render ipsec, the notify chain, conntrack sync)
 **Requirements:** R-IPSEC-15, R-IPSEC-8, R-HA-14
@@ -38,6 +38,15 @@ fed-isp still sending on the SA it had, nothing coming back. The defect is the t
 37 s after fed-1a holds the VIPs** (fed-isp's trailing gap 36.8 s; the SA 12 s old at the dump that followed the SA wait and a 10 s sample),
 while **fed-1b's takes 1.4 s** in the other direction. The XFRM interface counted 6 transmit errors: replies sent before an SA existed.
 tests/rig/fed_pair.py now dumps the journal of charon, keepalived, the notify chain and dmz-vpn on both nodes for the takeback.
+
+## Run 1588: the cause
+
+fed-1a's journal: it holds the VIPs, charon starts, initiates and has the IKE and child SA in 13 ms (21:47:36.504 to .517). fed-isp's SA,
+established at that moment: `in c9db85b2, 147 packets, 59s ago`: the replies came for about 30 s and then stopped. What stopped them is the
+client: fed-cli's own probe (110 s) ends before fed-isp's, and its `finally` removes its test address 192.168.93.50, the address fed-isp
+pings. Every run's "trailing gap" was that, and run 1582's counters too. The tunnel follows the takeback in milliseconds.
+
+Fix (harness): with the ipsec feature fed-cli keeps its address 45 s longer, past the site's probe. R-IPSEC-15 holds.
 
 ## Related decisions
 

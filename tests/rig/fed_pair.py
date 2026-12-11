@@ -403,6 +403,10 @@ def step_failover(a):
         try:
             return cli_probe(t)
         finally:
+            if "ipsec" in features():
+                # report-127: the site (fed-isp) pings this address through the tunnel and its probe ends later than this one: taking the
+                # address away first looked like a tunnel that stopped answering 30 s after the takeback (runs 1582, 1585, 1588)
+                time.sleep(45)
             cli_addr(False)
     if NODE == "fed-1a":
         time.sleep(15)                                    # the client's probe runs first
