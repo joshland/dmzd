@@ -93,27 +93,31 @@ class Workflow(unittest.TestCase):
             node = job["env"]["FED_NODE"]
             self.assertEqual(job["runs-on"], "rig-" + node, name)
             if node == "fed-cli":
-                self.assertIn(step, ("check", "failover"), name)
+                self.assertIn(step, ("check", "tunnel", "failover"), name)
+            if node == "fed-isp":
+                self.assertIn(step, ("prep", "tunnel", "failover", "finish"), name)
 
     def test_steps_wait_for_both_firewalls(self):
-        order = ["prep", "pair", "check", "failover", "finish"]
+        order = ["prep", "pair", "check", "tunnel", "failover", "finish"]
         for i, step in enumerate(order[1:], 1):
             for node in ("1a", "1b"):
                 needs = self.jobs[f"{step}-{node}"].get("needs", [])
-                self.assertEqual(sorted(needs), sorted(f"{order[i - 1]}-{n}" for n in ("1a", "1b")), f"{step}-{node}")
+                want = [f"{order[i - 1]}-{n}" for n in ("1a", "1b")] + (["prep-isp"] if step == "tunnel" else [])   # fed-isp's site is up first
+                self.assertEqual(sorted(needs), sorted(want), f"{step}-{node}")
 
     def test_finish_always_runs(self):
-        for node in ("1a", "1b"):
+        for node in ("1a", "1b", "isp"):
             self.assertIn("always()", self.jobs[f"finish-{node}"]["if"])
+
+    def test_every_job_has_the_features_input(self):
+        for name, job in self.jobs.items():
+            self.assertEqual(job["env"]["FED_PAIR_FEATURES"], "${{ inputs.features || '' }}", name)
 
     def test_plain_steps_no_actions(self):
         for name, job in self.jobs.items():
             for s in job["steps"]:
                 self.assertNotIn("uses", s, name)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Probe(unittest.TestCase):
@@ -139,3 +143,41 @@ class Features(unittest.TestCase):
             self.assertFalse(lo <= int(P.CLI_ADDR.split("/")[0].rsplit(".", 1)[1]) <= hi)
         with mock.patch.dict(os.environ, {"FED_PAIR_FEATURES": ""}):
             self.assertFalse(docs()["fed-1a"]["lan"]["dhcp"]["enabled"])
+
+
+class IPsecFeature(unittest.TestCase):
+    """Feature ipsec: the pair's tunnel to rig-fed-isp (R-IPSEC-5, R-IPSEC-8, R-IPSEC-26, R-IPSEC-27) and fed-isp's answering side agree."""
+
+    def test_both_nodes_carry_the_same_tunnel_from_the_vip_and_initiate(self):
+        with mock.patch.dict(os.environ, {"FED_PAIR_FEATURES": "ipsec"}):
+            both = docs()
+        a, b = (both[n]["ipsec"]["tunnels"][0] for n in ("fed-1a", "fed-1b"))
+        self.assertEqual(a, b)
+        self.assertEqual((a["local"], a["peer"], a["initiate"], a["unique"]), ("vip", P.ISP_ADDR, True, "replace"))
+        self.assertEqual((a["local_networks"], a["peer_networks"]), ([P.LAN_NET], [P.SITE_NET]))
+        self.assertTrue(a["auth"]["psk_file"].startswith("/etc/dmz/ipsec/"))      # R-SEC-41
+        self.assertIn({"action": "permit", "to": "lan", "proto": "icmp"}, a["outbound"]["rules"])
+        with mock.patch.dict(os.environ, {"FED_PAIR_FEATURES": "dhcp"}):
+            self.assertNotIn("ipsec", docs()["fed-1a"])
+
+    def test_fed_isp_answers_for_the_identities_the_pair_uses_by_default(self):
+        conf = P.isp_swanctl()
+        for line in (f"local_addrs = {P.ISP_ADDR}", f"remote_addrs = {P.WAN_VIP}", f"id = {P.ISP_ADDR}", f"id = {P.WAN_VIP}",
+                     f"local_ts = {P.SITE_NET}", f"remote_ts = {P.LAN_NET}", "start_action = trap", f'secret = "{P.IPSEC_PSK}"'):
+            self.assertIn(line, conf)
+        self.assertNotIn("start_action = start", conf)       # fed-isp only answers: one IKE SA (R-IPSEC-26)
+
+    def test_the_site_is_outside_the_pair_and_the_client(self):
+        import ipaddress
+        site = ipaddress.ip_network(P.SITE_NET)
+        for a in (P.LAN_VIP, P.CLI_ADDR.split("/")[0], P.WAN_VIP, P.ISP_ADDR):
+            self.assertNotIn(ipaddress.ip_address(a), site)
+
+    def test_the_dead_man_removes_the_tunnels_state(self):
+        s = P.F.deadman_script()
+        for part in ("strongswan", "ip netns del", "/etc/strongswan/swanctl/conf.d/dmzd-secrets.conf", "/etc/strongswan/strongswan.d/zz-dmzd.conf"):
+            self.assertIn(part, s)
+
+
+if __name__ == "__main__":
+    unittest.main()

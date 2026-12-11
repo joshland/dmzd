@@ -153,8 +153,14 @@ def deadman_script(wan=WAN, lan=LAN):
 # fed_stage.py dead-man: restore the pre-dmzd state of rig-fed-1a. Written by tests/rig/fed_stage.py; runs from a systemd timer.
 exec >>/var/log/{DEADMAN}.log 2>&1
 echo "== $(date -Is) dead-man fired"
-for u in dmzd dmz-ha-guard keepalived conntrackd kea-dhcp4 dnsdist bird; do systemctl stop $u.service 2>&1; done     # one by one: a stop that names an unloaded unit stops nothing
-for u in dmzd dmz-ha-guard keepalived conntrackd; do systemctl disable $u.service 2>&1; done     # the pair's units too (tests/rig/fed_pair.py)
+for u in dmzd dmz-ha-guard keepalived conntrackd kea-dhcp4 dnsdist bird strongswan; do systemctl stop $u.service 2>&1; done     # one by one: a stop that names an unloaded unit stops nothing
+for u in dmzd dmz-ha-guard keepalived conntrackd strongswan; do systemctl disable $u.service 2>&1; done     # the pair's units too (tests/rig/fed_pair.py)
+# the pair's IPsec tunnel (fed_pair.py feature ipsec): the namespace dmz-vpn made (its XFRM interface goes with it) and dmzd's strongSwan files
+systemctl stop 'dmz-vpn@*.service' 2>&1
+for ns in $(ip netns list 2>/dev/null | awk '{{print $1}}'); do ip netns del "$ns" 2>&1; done
+grep -qs '^# dmzd' /etc/strongswan/swanctl/swanctl.conf && rm -f /etc/strongswan/swanctl/swanctl.conf
+rm -f /etc/strongswan/swanctl/conf.d/dmzd-secrets.conf /etc/strongswan/strongswan.d/zz-dmzd.conf /etc/strongswan/swanctl/private/dmzd-*.pem
+rm -rf /etc/dmz/vpn
 nft delete table inet dmz 2>&1
 rm -f /var/lib/dmz/apply/pending.json /var/lib/dmz/apply/snapshot.json     # else dmzd's boot recovery rolls the pending apply back at the next start and puts the old files back
 rm -f /etc/dmz/nftables.nft /etc/dmz/nftables.hold      # left behind, the next apply's snapshot has them and its rollback keeps the table (report-94, report-95)
@@ -602,6 +608,9 @@ def leftovers():
         out.append(f"an address on {LAN}")
     if read("/etc/nftables.conf").startswith("#!/usr/bin/nft -f\n# dmzd"):
         out.append("dmzd's /etc/nftables.conf")
+    ns = sh(["ip", "netns", "list"], show=False)[1].split()
+    if ns:
+        out.append(f"network namespace {ns[0]}")       # dmz-vpn's (the pair's IPsec tunnel)
     return out
 
 
@@ -932,7 +941,8 @@ def selinux_type(context):
 
 # the programs dmzd runs or whose configuration it writes: a denial of one of them is dmzd's to fix, whatever the domain
 DMZD_COMMS = {"dmzd", "dmzctl", "nft", "ip", "ss", "arping", "conntrack", "conntrackd", "keepalived", "kea-dhcp4", "dnsdist", "bird", "birdc",
-              "chronyd", "chronyc", "networkctl", "systemd-network", "wg", "ethtool", "sysctl", "dmz-ha-guard", "dmz-vpn", "kea-leaselink"}
+              "chronyd", "chronyc", "networkctl", "systemd-network", "wg", "ethtool", "sysctl", "dmz-ha-guard", "dmz-vpn", "kea-leaselink",
+              "charon", "charon-systemd", "swanctl", "strongswan"}     # the IPsec tunnel of the pair (fed_pair.py feature ipsec, R-IPSEC-5)
 
 
 def dmzd_related(line):

@@ -2,15 +2,18 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The VIP-HA pair on rig-fedora (docs/dev/FEDORA-PLAN.md stage 3; R-SEC-49's HA gap): rig-fed-1a (primary) and rig-fed-1b (secondary) over ens20,
 the LAN VIP on ens19 that rig-fed-cli sees, the WAN VIP on the common network. Run by `.forgejo/workflows/rig-fed-pair.yml`, one step per job; the
-workflow's `needs:` are the barriers between the nodes (no coordinator: rig-fed-isp runs firewalld and is not needed). Stdlib only, on the node, as root.
+workflow's `needs:` are the barriers between the nodes (no coordinator). rig-fed-isp, on the common network, is the remote site of the feature
+`ipsec` (stock strongSwan, firewalld opened for IPsec for the run). Stdlib only, on the node, as root.
 
 Steps (`fed_pair.py <step>`, the node from FED_NODE):
     prep      fed-1a and fed-1b: safety (the owner's networkd takeover), the pre-dmzd baseline, build, install, the SELinux module, the pair's
               secrets and document, the dead-man (40 min), the daemon, an apply on a rollback window, confirmed
     pair      fed-1a and fed-1b at the same time: `dmzctl ha pair --yes` (Q-HA-28), then one more apply, confirmed
     check     fed-1a MASTER with both VIPs, fed-1b BACKUP with none; fed-cli: the LAN VIP answers from fed-1a's MAC
+    tunnel    feature ipsec (else nothing): the MASTER holds the SA with fed-isp and the XFRM interface in its namespace, the BACKUP runs no
+              charon; fed-cli: its test address and a route to the site through the LAN VIP; fed-isp: pings fed-cli from the site through the tunnel
     failover  fed-1a: maintenance on (fed-1b takes over), then off (fed-1a takes back); fed-1b: sees both; fed-cli: pings the LAN VIP throughout
-              and reports the longest gap
+              and reports the longest gap; fed-isp (feature ipsec): pings fed-cli through the tunnel throughout (the tunnel follows the VIP)
     finish    fed-1a and fed-1b: the dead-man script restores the pre-dmzd baseline now, the dead-man is disarmed
 Every step on a firewall ends with the SELinux report of fed_stage (AVC lines of dmzd and what it drives, judged when enforcing).
 """
@@ -42,9 +45,21 @@ SYNC_KEY = "fed-ha-sync-key-0123456789abcdef0123456789abcdef"
 VRRP_FILE, SYNC_FILE = "/etc/dmz/ha/vrrp.secret", "/etc/dmz/ha/sync.key"
 DEADMAN_MIN = 40
 
+# feature ipsec: a site-to-site tunnel from the WAN VIP (local: vip, R-IPSEC-8) to rig-fed-isp, a stock strongSwan on the common network that only
+# answers (start_action = trap); the pair initiates (R-IPSEC-26) and replaces a duplicate (R-IPSEC-27). The site network is a dummy on fed-isp.
+ISP_ADDR = "10.77.9.173"        # rig-fed-isp on ens18 (docs/ci/RIG-NETWORK.md); prep-isp checks it
+ISP_NIC = "ens18"
+SITE_NET, SITE_ADDR, SITE_DEV = "10.200.93.0/24", "10.200.93.1", "fedsite"
+LAN_NET = "192.168.93.0/24"
+TUN = "fisp"
+IPSEC_PSK_FILE = "/etc/dmz/ipsec/fisp.psk"
+IPSEC_PSK = "fed-pair-ipsec-lab-key-0123456789abcdef"      # a lab key of an isolated rig, as the VRRP secret above
+ISP_CONF = "/etc/strongswan/swanctl/conf.d/fedpair.conf"
+ISP_STATE = "/var/lib/fed-stage/isp-state"                 # whether strongswan ran on fed-isp before the run (finish puts it back)
+
 
 def features():
-    """What the pair serves beside VRRP (the workflow's input `features`): () or ("dhcp",)."""
+    """What the pair serves beside VRRP (the workflow's input `features`): a subset of ("dhcp", "ipsec")."""
     return tuple(f for f in os.environ.get("FED_PAIR_FEATURES", "").replace(" ", "").split(",") if f)
 
 
@@ -64,6 +79,15 @@ def pair_config(facts, node=NODE):
         "sync_key_file": SYNC_FILE,      # Q-HA-27: the guard's key, the same on both nodes
         "preempt": True,
     }
+    if "ipsec" in features():
+        rules = [{"action": "permit", "to": "lan", "proto": "icmp"}]
+        cfg["ipsec"] = {"tunnels": [{
+            "name": TUN, "peer": ISP_ADDR, "local": "vip", "auth": {"psk_file": IPSEC_PSK_FILE},
+            "local_networks": [LAN_NET], "peer_networks": [SITE_NET],
+            "inbound": {"default": "deny", "rules": [{"action": "permit", "from": "lan", "proto": "icmp"}]},
+            "outbound": {"default": "deny", "rules": rules},
+            "initiate": True, "unique": "replace",
+        }]}
     return cfg
 
 
@@ -97,6 +121,8 @@ def has_addr(nic, addr):
 
 def step_prep(a):
     t = F.T("FP.PREP")
+    if NODE == "fed-isp":
+        return isp_prep(t)
     if NODE not in PAIR:
         return t.rec("node", False, f"{NODE} is not a firewall of the pair") or 1
     f = F.safety(t)
@@ -115,6 +141,8 @@ def step_prep(a):
         return t.summary() or 1
     write_secret(VRRP_FILE, VRRP_SECRET)
     write_secret(SYNC_FILE, SYNC_KEY)
+    if "ipsec" in features():
+        write_secret(IPSEC_PSK_FILE, IPSEC_PSK)
     F.write_config(pair_config(f))
     F.sh("dmzctl journal on")
     rc, out = F.sh(["dmzctl", "validate"])
@@ -185,8 +213,155 @@ def step_check(a):
     return t.summary()
 
 
+def step_tunnel(a):
+    """Feature ipsec (R-IPSEC-5, R-IPSEC-15, R-IPSEC-26) under dmzd_t: the MASTER's charon holds the SA with fed-isp, the XFRM interface is in the
+    namespace dmz-vpn made, `dmzctl vpn status` reads charon; the BACKUP runs none. fed-cli and fed-isp make and use the path through it."""
+    t = F.T("FP.TUN")
+    if "ipsec" not in features():
+        print("feature ipsec is off: no tunnel step", flush=True)
+        return t.summary()
+    if NODE == "fed-cli":
+        cli_addr(True)
+        F.sh(f"ip route replace {SITE_NET} via {LAN_VIP} dev {CLI_LAN}; ip route get {SITE_ADDR}")
+        t.rec("route", f"via {LAN_VIP}" in F.sh(["ip", "route", "get", SITE_ADDR], show=False)[1], f"fed-cli reaches the site {SITE_NET} through the LAN VIP")
+        return t.summary()
+    if NODE == "fed-isp":
+        return isp_tunnel(t)
+    master = PAIR[NODE]["role"] == "primary"
+    if master:
+        ok = F.wait_for(lambda: "ESTABLISHED" in F.sh(["swanctl", "--list-sas"], show=False)[1], 90, 3)
+        F.sh(["swanctl", "--list-sas"])
+        t.rec("sa", ok, f"the MASTER's charon holds an IKE SA with fed-isp ({ISP_ADDR}) from the WAN VIP (R-IPSEC-8, R-IPSEC-26)")
+        rc, out = F.sh(["ip", "-n", "ipsec", "-o", "link", "show", TUN])
+        t.rec("xfrm", rc == 0, f"the XFRM interface {TUN} is in the namespace ipsec (R-IPSEC-6)")
+        t.rec("strongswan", F.active("strongswan.service"), "strongswan.service runs on the MASTER")
+        rc, out = F.sh(["dmzctl", "vpn", "status"])
+        t.rec("status", rc == 0 and TUN in out and "not reachable" not in out, "dmzctl vpn status reads the tunnel from charon (report-120)")
+        time.sleep(30)                          # fed-isp pings through the tunnel now: the AVC window covers the traffic
+    else:
+        t.rec("none", not F.active("strongswan.service"), "the BACKUP runs no charon (R-IPSEC-15)")
+    return t.summary()
+
+
+def isp_prep(t):
+    """fed-isp, feature ipsec: stock strongSwan answering for the site 10.200.93.0/24 (a dummy), firewalld opened for IKE and ESP for the run."""
+    if "ipsec" not in features():
+        print("feature ipsec is off: fed-isp is not used", flush=True)
+        return t.summary()
+    have = F.sh(["ip", "-4", "-o", "addr", "show", "dev", ISP_NIC], show=False)[1]
+    if not t.rec("addr", f" {ISP_ADDR}/" in have, f"fed-isp has {ISP_ADDR} on {ISP_NIC} (the pair's documents name it)"):
+        return t.summary() or 1
+    os.makedirs(os.path.dirname(ISP_STATE), exist_ok=True)
+    if not os.path.exists(ISP_STATE):       # the state before the first run; a run that stopped early keeps the first one
+        with open(ISP_STATE, "w") as fh:
+            fh.write("active\n" if F.active("strongswan.service") else "inactive\n")
+    if F.sh(["rpm", "-q", "strongswan"], show=False)[0] != 0:
+        F.sh("dnf -y install strongswan", timeout=900)
+    t.rec("pkg", F.sh(["rpm", "-q", "strongswan"], show=False)[0] == 0, "strongswan is installed on fed-isp")
+    with open(ISP_CONF, "w") as fh:
+        fh.write(isp_swanctl())
+    os.chmod(ISP_CONF, 0o600)
+    F.sh(f"ip link add {SITE_DEV} type dummy 2>/dev/null; ip addr replace {SITE_ADDR}/24 dev {SITE_DEV}; ip link set {SITE_DEV} up")
+    F.sh("firewall-cmd --add-service=ipsec; firewall-cmd --list-services")
+    F.sh("systemctl restart strongswan.service", timeout=60)
+    rc, out = F.sh("swanctl --load-all --noprompt", timeout=60)
+    t.rec("loaded", rc == 0 and "loaded connection 'fedpair'" in out, "fed-isp's charon loaded the site's connection (answering, trap)")
+    return t.summary()
+
+
+def isp_swanctl():
+    """fed-isp's side: policy-based, answering (trap), the identities the pair expects by default (the two addresses, R-IPSEC-5)."""
+    return f"""# fed_pair.py (feature ipsec): rig-fed-isp, the remote site of the Fedora pair's tunnel {TUN}. Removed by the finish step.
+connections {{
+    fedpair {{
+        version = 2
+        local_addrs = {ISP_ADDR}
+        remote_addrs = {WAN_VIP}
+        proposals = aes256gcm16-prfsha384-ecp384
+        unique = replace
+        local {{
+            auth = psk
+            id = {ISP_ADDR}
+        }}
+        remote {{
+            auth = psk
+            id = {WAN_VIP}
+        }}
+        children {{
+            fedpair {{
+                local_ts = {SITE_NET}
+                remote_ts = {LAN_NET}
+                esp_proposals = aes256gcm16
+                start_action = trap
+                dpd_action = trap
+            }}
+        }}
+    }}
+}}
+secrets {{
+    ike-fedpair {{
+        id-1 = {ISP_ADDR}
+        id-2 = {WAN_VIP}
+        secret = "{IPSEC_PSK}"
+    }}
+}}
+"""
+
+
+def isp_ping(count, wait=60):
+    """Ping fed-cli's test address from the site through the tunnel: (replies, sent)."""
+    target = CLI_ADDR.split("/")[0]
+    F.wait_for(lambda: F.sh(["ping", "-c", "1", "-W", "1", "-I", SITE_ADDR, target], show=False)[0] == 0, wait, 2)
+    p = subprocess.run(["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "1", "-I", SITE_ADDR, target], capture_output=True, text=True, timeout=count + 30)
+    return probe_counts(p.stdout)
+
+
+def isp_tunnel(t):
+    ok = F.wait_for(lambda: "ESTABLISHED" in F.sh(["swanctl", "--list-sas"], show=False)[1], 120, 3)
+    F.sh(["swanctl", "--list-sas"])
+    t.rec("sa", ok, f"fed-isp holds an IKE SA with the pair's WAN VIP {WAN_VIP}, started by the pair (fed-isp only answers)")
+    seqs, sent = isp_ping(25)
+    t.rec("ping", sent > 0 and len(seqs) >= sent - 1, f"the site {SITE_ADDR} reaches fed-cli {CLI_ADDR.split('/')[0]} through the tunnel: {len(seqs)} of {sent} replies")
+    n = F.sh(["swanctl", "--list-sas"], show=False)[1].count("ESTABLISHED")
+    t.rec("one-sa", n == 1, f"{n} IKE SA(s) (want one: the pair initiates, fed-isp answers, R-IPSEC-26)")
+    F.sh("ip -s xfrm state | head -30")
+    return t.summary()
+
+
+def isp_failover(t, seconds=110, interval=0.2):
+    """The site pings fed-cli through the tunnel for the whole failover and takeback: the tunnel follows the WAN VIP (R-IPSEC-15)."""
+    target = CLI_ADDR.split("/")[0]
+    p = subprocess.run(["ping", "-n", "-D", "-i", str(interval), "-c", str(int(seconds / interval)), "-W", "1", "-I", SITE_ADDR, target],
+                       capture_output=True, text=True, timeout=seconds + 30)
+    seqs, sent = probe_counts(p.stdout)
+    gaps = probe_gaps(seqs, sent)
+    worst = max(gaps, default=0) * interval
+    print(f"site probe: {len(seqs)} replies of {sent}, gaps {gaps}", flush=True)
+    F.sh(["swanctl", "--list-sas"])
+    t.rec("tunnel.replies", sent > 0 and len(seqs) > sent * 0.5, f"fed-cli answered the site {len(seqs)} of {sent} probes through the tunnel across the failover and the takeback")
+    t.rec("tunnel.outage", worst <= 60, f"longest outage through the tunnel {worst:.1f} s (placeholder limit 60 s; the new MASTER starts charon and initiates)")
+    return t.summary()
+
+
+def isp_finish(t):
+    if "ipsec" not in features() and not os.path.exists(ISP_CONF):
+        return t.summary()
+    F.sh(f"rm -f {ISP_CONF}; swanctl --load-all --noprompt; swanctl --terminate --ike fedpair --timeout 5", timeout=60)
+    before = open(ISP_STATE).read().strip() if os.path.exists(ISP_STATE) else "inactive"
+    if before != "active":
+        F.sh("systemctl stop strongswan.service", timeout=60)
+    F.sh(f"ip link del {SITE_DEV} 2>/dev/null; firewall-cmd --remove-service=ipsec; true")
+    if os.path.exists(ISP_STATE):
+        os.remove(ISP_STATE)
+    t.rec("restored", not os.path.exists(ISP_CONF) and F.active("strongswan.service") == (before == "active"),
+          f"fed-isp is back as it was: no site connection, no {SITE_DEV}, strongswan {before}")
+    return t.summary()
+
+
 def step_failover(a):
     t = F.T("FP.FO")
+    if NODE == "fed-isp":
+        return isp_failover(t) if "ipsec" in features() else t.summary()
     if NODE == "fed-cli":
         cli_addr(True)
         try:
@@ -292,6 +467,8 @@ ROLERATE = "/var/lib/dmz/ha-rolerate.json"
 
 def step_finish(a):
     t = F.T("FP.FIN")
+    if NODE == "fed-isp":
+        return isp_finish(t)
     F.sh(["dmzctl", "ha", "maintenance", "off"], show=False)
     F.sh([F.DEADMAN_SH], timeout=180)
     F.sh(["rm", "-f", ROLERATE])
@@ -304,7 +481,7 @@ def step_finish(a):
     return t.summary()
 
 
-STEPS = {"prep": step_prep, "pair": step_pair, "check": step_check, "failover": step_failover, "finish": step_finish}
+STEPS = {"prep": step_prep, "pair": step_pair, "check": step_check, "tunnel": step_tunnel, "failover": step_failover, "finish": step_finish}
 
 
 def main(argv=None):
@@ -316,7 +493,7 @@ def main(argv=None):
     if os.geteuid() != 0:
         print("fed_pair: root only", file=sys.stderr)
         return 2
-    if NODE == "fed-cli":                                   # the client has no dmzd and no module: its steps only probe
+    if NODE in ("fed-cli", "fed-isp"):                      # the client and the remote site have no dmzd and no module: their steps only probe
         return STEPS[a.step](a)
     since = time.time() - 2
     if a.step != "prep":                                    # prep loads the module first, then enforces (selinux_module)
