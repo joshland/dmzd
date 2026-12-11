@@ -519,6 +519,48 @@ func TestDiscover_RWEB19_FindsAPeerOnTheLink(t *testing.T) {
 	}
 }
 
+// TestDiscover_RWEB19_NotFoundOnAnInterfaceItWasNotStartedOn: a node started on interface A only is not found by a search on interface B of
+// the same machine. Its socket is bound to the wildcard address and an IPv6 group's frames reach every socket on the port, so before the
+// fix it answered a search from B, from A's socket and with A's link-local address (2026-12-11, found by the elector lab's flood-hard).
+// Needs two interfaces with a link-local address and multicast, and skips without.
+func TestDiscover_RWEB19_NotFoundOnAnInterfaceItWasNotStartedOn(t *testing.T) {
+	var names []string
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagMulticast == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		if _, err := linkLocal(i.Name); err == nil {
+			names = append(names, i.Name)
+		}
+	}
+	if len(names) < 2 {
+		t.Skip("fewer than two interfaces with an IPv6 link-local address and multicast")
+	}
+	a, b := names[0], names[1]
+	s, err := New(Options{Listen: "127.0.0.1:8444", OutDir: t.TempDir(), StateDir: t.TempDir(), Code: "testcode", PairIfaces: []string{a}, PairName: "fw2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, err := s.Pairing().Start(ctx); err != nil {
+		t.Skipf("pairing channel did not start here: %v", err)
+	}
+	searcher, err := newPairing(s, "fw1", []string{b}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	searcher.fp = "searcher-fp"
+	found, err := searcher.Discover(ctx, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 0 {
+		t.Fatalf("a search on %s found %+v; the node was started on %s only", b, found, a)
+	}
+}
+
 // TestFlow_Pair_RWEB24_APeerThatCannotBeReachedLeavesBothUnsaved: when the peer does not take its draft, the page says so and this node
 // writes nothing either, so the two files never differ in age.
 func TestFlow_Pair_RWEB24_APeerThatCannotBeReachedLeavesBothUnsaved(t *testing.T) {

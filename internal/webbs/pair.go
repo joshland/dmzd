@@ -502,6 +502,12 @@ func (p *Pairing) respond(ctx context.Context, name string) {
 		if err != nil {
 			return
 		}
+		// R-WEB-19: the chosen interface only. The socket is bound to the wildcard address and IPv6 delivers a group's frames to every socket
+		// on the port, so a search on another interface reaches this one too; answering it would name this link's address on the other link.
+		// The zone of a link-local source is the interface the frame came in on (no SO_BINDTODEVICE: webbs runs without root, R-WEB-25).
+		if from.Zone != name {
+			continue
+		}
 		var probe struct {
 			V     int    `json:"v"`
 			Probe string `json:"probe"`
