@@ -1,6 +1,6 @@
 # report-124: an IPsec tunnel whose peer is away for more than about three minutes stays down
 
-**Status:** fixed in 2.1.69 (local bed; rig proof pending)
+**Status:** fixed in 2.1.69 (local bed; rig run 1558: phase IP 26/26 with the new rendering, one IKE SA after the rekeys, 0 of 3000 pings lost, both failovers renegotiated)
 **Found:** 2026-12-10, reading strongSwan 6.1's swanctl.conf(5) while building R-IPSEC-26 (owner: "Is it possible to make any backoff for initiation when we have failure?")
 **Area:** internal/render (swanctl.conf, charon settings)
 **Requirements:** R-IPSEC-28 (new), R-IPSEC-5
