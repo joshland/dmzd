@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.2.0)
+policy_module(dmzd, 1.3.0)
 
 ########################################
 # Declarations
@@ -285,3 +285,10 @@ allow dmzd_t ipsec_var_run_t:dir search_dir_perms;
 allow dmzd_t ipsec_var_run_t:sock_file write_sock_file_perms;
 allow dmzd_t ipsec_t:unix_stream_socket connectto;
 allow dmzd_t nsfs_t:file { open read };
+
+########################################
+# Round 10: run 1570 (enforcing). `ip -n <ns>` runs in dmzd_t and enters the namespace with setns(2), which needs CAP_SYS_ADMIN: denied once
+# 1.2.0 let it open the nsfs file. dmzd already manages the namespaces themselves (R-VPN-5, R-IPSEC-6). ethtool (ifconfig_t, run for the
+# offload settings) asks the kernel to load a module on every run and works without it (seen in runs 1564 and 1570): not allowed, not logged.
+allow dmzd_t self:capability sys_admin;
+dontaudit ifconfig_t self:capability sys_module;
