@@ -550,6 +550,16 @@
                 "description": "IKE remote identity; default: the peer address.",
                 "type": "string"
               },
+              "unique": {
+                "default": "no",
+                "description": "What charon does with a second IKE SA for the same peer identity (R-IPSEC-27): no (replace only on INITIAL_CONTACT), never, keep (refuse the new one), replace (delete the old one).",
+                "enum": [
+                  "no",
+                  "never",
+                  "keep",
+                  "replace"
+                ]
+              },
               "weak_override": {
                 "description": "Names a weak suite on purpose; raises a warning.",
                 "type": "string"

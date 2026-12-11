@@ -41,7 +41,7 @@ duplicate after a race goes away. A third-party peer (most of them initiate) kee
 
 The owner, 2026-12-10: "q-vpn-5: option c since we don't have a better alternative"
 
-Option C: a per-tunnel `initiate` key, default `true` (today's behaviour); an answering end renders `start_action`, `dpd_action` and `close_action` as `trap`. B (`unique = replace`) was the recommended companion and was not chosen; it is not built. The rig's pair initiates and hostc answers, so IP.REKEY.one-sa now fails on more than one IKE SA. Rig run 1555: one IKE SA after the rekeys, and both failovers renegotiated from the pair's new MASTER.
+Option C: a per-tunnel `initiate` key, default `true` (today's behaviour); an answering end renders `start_action`, `dpd_action` and `close_action` as `trap`. B (`unique = replace`) was the recommended companion and was not chosen at first; the owner then asked for it as a setting (2026-12-10: "yeah, there should be a setting for unique=replace"): R-IPSEC-27, a per-tunnel `unique`, default `no`. The rig's pair initiates and hostc answers, so IP.REKEY.one-sa now fails on more than one IKE SA. Rig run 1555: one IKE SA after the rekeys, and both failovers renegotiated from the pair's new MASTER.
 
 ## Actions
 

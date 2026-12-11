@@ -524,6 +524,7 @@ def ipsec(node, macs):
         "peer_networks": [f"{LAN['hostc' if pair else 'hosta']}.0/24"],
         "inbound": {"default": "deny", "rules": [{("from" if k == "to" else k): v for k, v in r.items()} for r in rules]},
         "outbound": {"default": "deny", "rules": copy.deepcopy(rules)},
+        "unique": "replace",      # R-IPSEC-27: a duplicate after a race is removed
     }]}
     if not pair:
         # R-IPSEC-26 (Q-VPN-5 C): the pair initiates (its new MASTER starts the tunnel at once after a failover), hostc answers: one IKE SA

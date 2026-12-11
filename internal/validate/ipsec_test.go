@@ -46,6 +46,8 @@ func TestIPsec_RIPSEC4_Section(t *testing.T) {
 		{"bad namespace", base + tun(", namespace: Sites"), "invalid namespace name"},
 		{"inbound default", base + tun(", inbound: {default: maybe}"), "must be 'allow' or 'deny'"},
 		{"initiate false", base + tun(", initiate: false"), ""}, // R-IPSEC-26
+		{"unique replace", base + tun(", unique: replace"), ""}, // R-IPSEC-27
+		{"unique unknown", base + tun(", unique: always"), "ipsec.tunnels[0].unique: must be no, never, keep or replace"},
 		{"initiate not a boolean", base + tun(", initiate: maybe"), "ipsec.tunnels[0].initiate: must be true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

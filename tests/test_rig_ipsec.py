@@ -105,6 +105,7 @@ class Config(unittest.TestCase):
         a, c = (rigcfg.ipsec(n, MACS)["ipsec"]["tunnels"][0] for n in ("hosta", "hostc"))
         self.assertTrue(a.get("initiate", True))
         self.assertIs(c["initiate"], False)
+        self.assertEqual((a["unique"], c["unique"]), ("replace", "replace"))     # R-IPSEC-27
 
     def test_the_policy_is_the_site_policy_of_phase_x_and_denies_ssh(self):
         t = rigcfg.ipsec("hosta", MACS)["ipsec"]["tunnels"][0]

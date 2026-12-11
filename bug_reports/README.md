@@ -109,3 +109,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-121](report-121.md) | An IPsec site-to-site tunnel with both SAs up carries no traffic between the LANs (the R-NAT-8 guard dropped the plaintext) | fixed in 2.1.68 (rig run 1513) |
 | [report-122](report-122.md) | rig-sa irtt probes to the fake ISP get no handshake reply (harness) | open |
 | [report-123](report-123.md) | a rollback restarts a service that was stopped before the apply | fixed |
+| [report-124](report-124.md) | An IPsec tunnel whose peer is away for more than about three minutes stays down (strongSwan gives up after one retransmission sequence) | fixed in 2.1.69 (local bed; rig proof pending) |

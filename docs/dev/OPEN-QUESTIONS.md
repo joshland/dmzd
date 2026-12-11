@@ -33,7 +33,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
-| 2026-12-10 | [Q-VPN-5](../decision/Q-VPN-5.md) | Both ends of an IPsec tunnel initiate and keep two IKE SAs | Decided (owner): option C: a per-tunnel `initiate` (default true); the answering end traps (R-IPSEC-26); `unique = replace` not built |
+| 2026-12-10 | [Q-VPN-5](../decision/Q-VPN-5.md) | Both ends of an IPsec tunnel initiate and keep two IKE SAs | Decided (owner): option C: a per-tunnel `initiate` (default true); the answering end traps (R-IPSEC-26); then a `unique` setting (R-IPSEC-27, default no) |
 | 2026-12-09 | [Q-FED-8](../decision/Q-FED-8.md) | A confined SELinux domain for dmzd | dmzd_t from AVC evidence; packages installed by dmzctl, never the daemon (R-APPLY-64); takeover stays in dmzctl; Fedora first |
 | 2026-12-09 | [Q-CLI-24](../decision/Q-CLI-24.md) | One layered state model for a node | Decided (owner): option C: the seven defects, the state model and `dmzctl state`, one confirm, holds for the service layers, `bootstrap` end to end |
 | 2026-12-09 | [Q-CLI-23](../decision/Q-CLI-23.md) | Restarting a failed or half-finished takeover, bootstrap or pairing on a field unit | Decided (owner): option B: a read-only diagnosis of every leftover with the step that clears it, and `host takeover --restart` that clears only the takeover's own state; secrets, pins, seal and configs stay manual |

@@ -438,7 +438,7 @@ func TestIPsec_RIPSEC25_EncryptedPacketsKeepTheirSource(t *testing.T) {
 // R-IPSEC-26. TestIPsec_RIPSEC26_OneEndInitiates (Q-VPN-5 C): a tunnel initiates by default (start, restart, start); with `initiate: false` it answers: trap
 // policies, so its own traffic still brings the tunnel up, and a dead or closed SA is left to the initiator, so a pair of dmzd ends keeps one IKE SA.
 func TestIPsec_RIPSEC26_OneEndInitiates(t *testing.T) {
-	const initiating = "                start_action = start\n                dpd_action = restart\n                close_action = start\n"
+	const initiating = "                start_action = trap|start\n                dpd_action = restart\n                close_action = start\n"
 	const answering = "                start_action = trap\n                dpd_action = trap\n                close_action = trap\n"
 	for _, tc := range []struct {
 		name     string
@@ -468,5 +468,48 @@ func TestIPsec_RIPSEC26_OneEndInitiates(t *testing.T) {
 				t.Errorf("the answering comment: present %v, initiate %v", got, tc.initiate)
 			}
 		})
+	}
+}
+
+// R-IPSEC-27. TestIPsec_RIPSEC27_Unique: `unique` reaches the connection; the default `no` is charon's own and is not written.
+func TestIPsec_RIPSEC27_Unique(t *testing.T) {
+	for _, u := range []string{"no", "never", "keep", "replace"} {
+		m, _ := renderShapingCase(t, "ipsec-single")
+		for _, tun := range m.IPsecTunnels() {
+			if tun.IPsec.Unique != "no" {
+				t.Fatalf("%s: unique defaults to %q", tun.Name, tun.IPsec.Unique)
+			}
+			tun.IPsec.Unique = u
+		}
+		conf := swanctlConf(m)
+		if got, want := strings.Contains(conf, "unique = "+u+"\n"), u != "no"; got != want {
+			t.Errorf("unique %s: line rendered %v, want %v\n%s", u, got, want, conf)
+		}
+		if u == "no" && strings.Contains(conf, "unique =") {
+			t.Errorf("the default is written:\n%s", conf)
+		}
+	}
+}
+
+// R-IPSEC-28. TestIPsec_RIPSEC28_InitiatorNeverGivesUp (report-124): an initiating end retries until the tunnel is up (keyingtries = 0; strongSwan's default
+// of 1 gives up after one retransmission sequence, about 165 s); an answering end keeps the default (its trap starts the tunnel on traffic); charon jitters
+// the retransmission timeouts so two ends do not retry in step.
+func TestIPsec_RIPSEC28_InitiatorNeverGivesUp(t *testing.T) {
+	for _, initiate := range []bool{true, false} {
+		m, p := renderShapingCase(t, "ipsec-single")
+		for _, tun := range m.IPsecTunnels() {
+			tun.IPsec.Initiate = initiate
+		}
+		conf := swanctlConf(m)
+		if got := strings.Count(conf, "        keyingtries = 0\n"); initiate && got != len(m.IPsecTunnels()) || !initiate && got != 0 {
+			t.Errorf("initiate %v: %d keyingtries lines for %d tunnels\n%s", initiate, got, len(m.IPsecTunnels()), conf)
+		}
+		if initiate && !strings.Contains(conf, "start_action = trap|start\n") {
+			t.Errorf("the initiating end installs no trap (traffic would not restart a tunnel whose start failed for good):\n%s", conf)
+		}
+		_, _, drop, _ := ipsecPaths(m)
+		if c, _ := fileText(p, drop); !strings.Contains(c, "    retransmit_jitter = 20\n") {
+			t.Errorf("charon's settings have no retransmit jitter:\n%s", c)
+		}
 	}
 }

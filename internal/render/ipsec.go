@@ -60,6 +60,12 @@ func swanctlConf(m *model.Model) string {
 		fmt.Fprintf(&b, "        remote_addrs = %s\n", s.Peer)
 		fmt.Fprintf(&b, "        proposals = %s\n", strings.Join(s.IKE, ","))
 		b.WriteString("        dpd_delay = 30s\n")
+		if s.Unique != "no" {
+			fmt.Fprintf(&b, "        unique = %s\n", s.Unique) // R-IPSEC-27; "no" is charon's default
+		}
+		if s.Initiate {
+			b.WriteString("        keyingtries = 0\n") // R-IPSEC-28 (report-124): never give up; each sequence backs off (retransmit_base), the next starts after it
+		}
 		b.WriteString("        local {\n")
 		if s.PSKFile != "" {
 			b.WriteString("            auth = psk\n")
@@ -88,9 +94,11 @@ func swanctlConf(m *model.Model) string {
 		fmt.Fprintf(&b, "                if_id_in = %d\n", s.IfID)
 		fmt.Fprintf(&b, "                if_id_out = %d\n", s.IfID)
 		// R-IPSEC-26 (Q-VPN-5 C): the initiating end starts the SA and restarts it; the answering end installs a trap policy, so its traffic still brings
-		// the tunnel up, and leaves a closed or dead SA to the initiator (one IKE SA by construction when both ends are dmzd).
+		// the tunnel up, and leaves a closed or dead SA to the initiator (one IKE SA by construction when both ends are dmzd). R-IPSEC-28 (report-124): the
+		// initiating end traps as well, so traffic starts the tunnel again after an initiation that failed for good (a peer without the connection loaded
+		// answers NO_PROPOSAL_CHOSEN, which keyingtries does not retry).
 		if s.Initiate {
-			b.WriteString("                start_action = start\n                dpd_action = restart\n                close_action = start\n")
+			b.WriteString("                start_action = trap|start\n                dpd_action = restart\n                close_action = start\n")
 		} else {
 			b.WriteString("                start_action = trap\n                dpd_action = trap\n                close_action = trap\n")
 		}
@@ -157,10 +165,13 @@ func ipsecSecrets(m *model.Model) string {
 	return b.String()
 }
 
-// ipsecCharonConf is charon's own settings: route-based tunnels take their routes from the namespaces (vpnrun), so charon installs none (R-IPSEC-6).
+// ipsecCharonConf is charon's own settings: route-based tunnels take their routes from the namespaces (vpnrun), so charon installs none (R-IPSEC-6); the
+// retransmission timeouts get a random jitter, so two ends that retry the same tunnel do not stay in step (R-IPSEC-28).
 const ipsecCharonConf = `# dmzd (R-IPSEC-6): the routes of an IPsec tunnel are in its namespace, set by dmz-vpn; charon installs none in the main table.
+# dmzd (R-IPSEC-28): up to 20% random jitter on each retransmission timeout, so retries of two ends do not stay in step.
 charon {
     install_routes = no
+    retransmit_jitter = 20
 }
 `
 
