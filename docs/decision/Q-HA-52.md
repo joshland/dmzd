@@ -1,9 +1,9 @@
 ---
 id: Q-HA-52
 title: "keepalive-dmzd writes its epoch to disk before it takes the VIPs: a hung disk stops every takeover. Where does the epoch live?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-ELECT-9, R-ELECT-19]
 spec: [docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-52: keepalive-dmzd writes its epoch to disk before it takes the VIPs: a hung disk stops every takeover. Where does the epoch live?
 
-Decision: Not decided.
+Decision: B: the epoch from the peers and a wall-clock floor; the epoch file is a hint written in the background.
 
 ## Question
 
@@ -53,9 +53,22 @@ case the file was for, without a dependency on the disk. Plus the alert of A whe
 
 ## Decision
 
-Not decided.
+The owner, 2026-12-11, verbatim: "q-ha-52: option b sounds best. It also reduces writes."
+
+What it means:
+
+1. **The epoch** a transition into MASTER takes is at least one above every epoch the node has seen and at least the wall clock in
+   milliseconds since 2026-01-01 UTC. The floor holds while the nodes' clocks agree within the startup grace (NTP).
+2. **The file is a hint**: written in the background after the transition, only on a transition into MASTER (no longer on every higher
+   epoch seen: fewer writes), and read at start as one more floor. No step of a takeover waits on the disk; a failed write is reported.
 
 ## Actions
 
-- [ ] The owner's choice; then R-ELECT-9 and R-ELECT-19 change, the simulator's S2 is restated for it, and the lab's disk-hang and disk-ro
-  scenarios become checks.
+- [x] The owner's choice: B.
+- [x] R-ELECT-9 and R-ELECT-19 changed; S2 restated (docs/dev/ELECTOR-TORTURE.md); `internal/ha/elector`: `Config.Floor`, the persist
+  action last and in the background, no write on an epoch seen; the simulator writes the file late (up to 30 s on a slow disk) and loses
+  in-flight writes in a crash, and S2 is checked in every run, the disk-wipe case included; the mutation `no clock floor` is caught.
+  ELECTOR_SEEDS=5000: no violation.
+- [x] The lab (2026-12-11, labd writes the file from a goroutine): `disk-hang` (the backup's write never returns, the master killed): the
+  backup takes over in 2.2 s, no dual (before: no takeover at all); `disk-ro`: 2.3 s, no dual.
+- [ ] The epoch-file alert (R-ELECT-20) when the guard hosts the elector.

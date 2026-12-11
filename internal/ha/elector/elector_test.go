@@ -118,6 +118,7 @@ func randomRun(seed int64, mut mutation) result {
 	}
 	w.dropPaused = r.Intn(2) == 0
 	w.epochLoss = r.Intn(6) == 0
+	w.slowDisk = r.Intn(4) == 0
 	w.startAll()
 	w.run(30 * time.Second)
 	for t := time.Duration(0); t < 150*time.Second; t += step {
@@ -133,7 +134,7 @@ func randomRun(seed int64, mut mutation) result {
 	res.viol = append(res.viol, w.converged(preempt)...)
 	res.dual, res.none, res.maxDual, res.maxNone = w.dual, w.none, w.maxDual, w.maxNone
 	if len(res.viol) > 0 {
-		res.viol = append(res.viol, fmt.Sprintf("(seed %d: n=%d paths=%d prio=%v preempt=%v epochLoss=%v)", seed, n, paths, prio, preempt, w.epochLoss))
+		res.viol = append(res.viol, fmt.Sprintf("(seed %d: n=%d paths=%d prio=%v preempt=%v epochLoss=%v slowDisk=%v)", seed, n, paths, prio, preempt, w.epochLoss, w.slowDisk))
 	}
 	return res
 }
@@ -423,7 +424,7 @@ func TestElect_RELECT9_TheNodeThatTookOverKeepsTheVIPs(t *testing.T) {
 // R-ELECT-22. TestMutations_RELECT22_TheSuiteCatchesBrokenVariants: each deliberately broken variant of the machine must fail the directed tests or
 // the random runs; a variant that passes means the torture does not look where that bug lives.
 func TestMutations_RELECT22_TheSuiteCatchesBrokenVariants(t *testing.T) {
-	names := map[mutation]string{mutNoPersist: "no epoch persist", mutNeverDead: "peer never dead", mutNoYield: "no yield", mutNoStall: "no stall check",
+	names := map[mutation]string{mutNoFloor: "no clock floor on the epoch", mutNeverDead: "peer never dead", mutNoYield: "no yield", mutNoStall: "no stall check",
 		mutNoGrace: "no startup grace", mutIgnoreEpoch: "contention ignores the epoch", mutNoSeq: "no sequence check", mutNoStopAdvert: "no stop advert",
 		mutRefreshFromNow: "refresh counts from now"}
 	for mut, name := range names {
@@ -630,41 +631,59 @@ func TestElect_RELECT27_TakeoverBurst(t *testing.T) {
 
 // R-ELECT-13 (lab scenario cpu-cap, 2026-12-10): a master starved of CPU runs once every period, so a refresh of its VIPs can land long after
 // its last advert. The peer takes over one dead interval after that advert; the VIPs must be gone by then: their lifetime counts from the last
-// advert sent, not from when the host got round to the refresh (the old core held two holders for 5 to 8 s here). Two hosts: one that execs a
-// tool per action (labd: each action a whole period) and one that makes its calls in-process (the guard: a batch a period). The in-process host
-// keeps the VIPs without a break while the period is at most the VIP lifetime less one advert interval (between adverts a refresh can have that
-// little left); the exec host cannot (Q-HA-43: no started tools on the critical path). Whichever node holds the VIPs when the starvation ends
-// keeps them, alone.
+// advert sent, not from when the host got round to the refresh (the old core held two holders for 5 to 8 s here), and a MASTER whose lease has
+// lapsed steps down instead of taking the VIPs back with its next advert (that advert can arrive after the peer took over: 149 of 1800 seeded
+// runs gave two holders, up to 2 s, 2026-12-11; one seed had hidden it) and then ranks lowest for a while, so the healthy peer takes the role
+// and keeps it (without that the starved node took it back each time it ran: 8.5 s without a holder in 20 s at a 2.5 s period). Two hosts:
+// one that makes its calls in-process (the guard: a batch a period), which keeps the VIPs without a break while the period is at most the VIP
+// lifetime less one advert interval and otherwise has no gap longer than a takeover; and one that execs a tool per action (labd -addr ip:
+// each action a whole period). Neither may give two holders. Whichever node holds the VIPs when the starvation ends keeps them, alone.
 func TestElect_RELECT13_StarvedMasterLosesItsVIPsBeforeTheTakeover(t *testing.T) {
-	for _, batch := range []bool{false, true} {
+	seeds := int64(30)
+	if testing.Short() {
+		seeds = 5
+	}
+	for _, batch := range []bool{true, false} {
 		for _, period := range []time.Duration{300 * time.Millisecond, 700 * time.Millisecond, time.Second, 1500 * time.Millisecond, 2 * time.Second, 2500 * time.Millisecond, 4 * time.Second} {
-			w := directed([]int{150, 100}, false, 0, mutNone)
-			w.startAll()
-			w.run(30 * time.Second)
-			w.warm = w.now
-			m := w.byID["n0"]
-			if w.holder() != m {
-				t.Fatal("n0 should be master")
+			duals, lapses := 0, 0
+			var none, worst time.Duration
+			for seed := int64(1); seed <= seeds; seed++ {
+				w := newWorld(seed, 2, 2, mutNone, []int{150, 100}, false, 0)
+				for _, n := range w.nodes {
+					n.rate = 1
+				}
+				w.startAll()
+				w.run(30 * time.Second)
+				w.warm = w.now
+				m := w.byID["n0"]
+				if w.holder() != m {
+					t.Fatalf("seed %d: n0 should be master", seed)
+				}
+				m.starveUntil, m.starvePeriod, m.nextRun, m.starveBatch = w.now+20*time.Second, period, w.now+period, batch
+				w.run(40 * time.Second)
+				none += w.none
+				if w.maxDual != 0 {
+					duals++
+					worst = max(worst, w.maxDual)
+				}
+				if w.none != 0 {
+					lapses++
+				}
+				if w.holder() == nil {
+					t.Errorf("in-process %v, period %v, seed %d: no single holder after the starvation", batch, period, seed)
+				}
+				if w.maxDual != 0 {
+					t.Errorf("in-process %v, period %v, seed %d: two holders for %v (longest %v)", batch, period, seed, w.dual, w.maxDual)
+				}
+				if batch && w.maxNone > m.m.Dead() {
+					t.Errorf("in-process, period %v, seed %d: no holder for %v at a stretch, longer than a takeover", period, seed, w.maxNone)
+				}
+				if batch && period <= m.m.VIPLifetime()-time.Second && w.none != 0 {
+					t.Errorf("in-process, period %v, seed %d: the VIPs lapsed for %v although the host ran within their lifetime", period, seed, w.none)
+				}
 			}
-			m.starveUntil, m.starvePeriod, m.nextRun, m.starveBatch = w.now+20*time.Second, period, w.now+period, batch
-			w.run(40 * time.Second)
-			h := "none"
-			if x := w.holder(); x != nil {
-				h = x.id
-			}
-			t.Logf("in-process %v, period %v: dual %v, no holder %v (longest %v), holder at the end %s", batch, period, w.dual, w.none, w.maxNone, h)
-			if w.maxDual != 0 {
-				t.Errorf("in-process %v, period %v: two holders for %v (longest %v): a refresh outlived the takeover", batch, period, w.dual, w.maxDual)
-			}
-			if h == "none" {
-				t.Errorf("in-process %v, period %v: no single holder after the starvation", batch, period)
-			}
-			if batch && period <= m.m.VIPLifetime()-time.Second && w.none != 0 {
-				t.Errorf("in-process, period %v: the VIPs lapsed for %v although the host ran within their lifetime", period, w.none)
-			}
-			if len(w.viol) > 0 {
-				t.Errorf("in-process %v, period %v: %v", batch, period, w.viol)
-			}
+			t.Logf("in-process %v, period %v: %d of %d seeds with two holders (longest %v), %d with a gap, mean no-holder %v", batch, period, duals, seeds,
+				worst, lapses, none/time.Duration(seeds))
 		}
 	}
 }

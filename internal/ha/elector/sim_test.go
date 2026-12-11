@@ -30,6 +30,11 @@ type pending struct {
 	adv  Advert
 }
 
+type pendingWrite struct {
+	at time.Duration
+	ep uint64
+}
+
 type node struct {
 	id         string
 	cfg        Config
@@ -38,6 +43,8 @@ type node struct {
 	pauseUntil time.Duration
 	restartAt  time.Duration
 	epochFile  uint64
+	fileWrites []pendingWrite // epoch-file writes in flight (the host writes in the background; a crash loses them)
+	wallOff    time.Duration  // this node's wall clock minus the true time (NTP error)
 	vip        bool
 	vipUntil   time.Duration
 	maxVipEp   uint64
@@ -67,7 +74,8 @@ type world struct {
 	history    []pending
 	mut        mutation
 	crashP     float64
-	epochLoss  bool // a restart may lose the epoch file (the "disk wiped" case); the epoch invariants then do not apply
+	epochLoss  bool // a restart may lose the epoch file (the "disk wiped" case); the clock floor still keeps S2 (Q-HA-52 B)
+	slowDisk   bool // epoch-file writes take up to 30 s to land (a hung disk), so a crash often loses them
 	dropPaused bool // a paused node's incoming datagrams are lost instead of held
 	viol       []string
 	// the referee
@@ -99,7 +107,7 @@ func newWorld(seed int64, n int, paths int, mut mutation, prio []int, preempt bo
 				peers = append(peers, o)
 			}
 		}
-		nd := &node{id: id, rate: 1 + (w.rng.Float64()-0.5)*0.04, up: true,
+		nd := &node{id: id, rate: 1 + (w.rng.Float64()-0.5)*0.04, up: true, wallOff: time.Duration(w.rng.Intn(2000)-1000) * time.Millisecond,
 			cfg: Config{ID: id, Peers: peers, Priority: prio[i], Preempt: preempt, PreemptDelay: pdelay}}
 		w.nodes = append(w.nodes, nd)
 		w.byID[id] = nd
@@ -119,6 +127,12 @@ func newWorld(seed int64, n int, paths int, mut mutation, prio []int, preempt bo
 
 func (w *world) local(n *node) time.Duration { return time.Duration(float64(w.now) * n.rate) }
 
+// wall is the node's wall clock as an epoch floor (milliseconds since a fixed point): a year in, its local rate, its NTP offset. The rates
+// (2 % apart) and offsets (1 s) keep the nodes within a few seconds of each other over a run, inside the startup grace (Q-HA-52 B's premise).
+func (w *world) wall(n *node) uint64 {
+	return uint64(31_536_000_000 + (w.local(n)+n.wallOff)/time.Millisecond)
+}
+
 func (w *world) violate(f string, a ...any) {
 	if len(w.viol) < 20 {
 		w.viol = append(w.viol, fmt.Sprintf("t=%v: ", w.now)+fmt.Sprintf(f, a...))
@@ -128,6 +142,7 @@ func (w *world) violate(f string, a ...any) {
 func (w *world) startNode(n *node, startNow bool) {
 	cfg := n.cfg
 	cfg.Epoch = n.epochFile
+	cfg.Floor = func() uint64 { return w.wall(n) }
 	n.boots++
 	n.m = New(cfg, uint64(w.rng.Int63())|1)
 	n.m.mut = w.mut
@@ -140,7 +155,8 @@ func (w *world) startNode(n *node, startNow bool) {
 
 func (w *world) crash(n *node) {
 	n.up = false
-	n.backlog = nil // what the dead process had not yet done dies with it
+	n.backlog = nil    // what the dead process had not yet done dies with it
+	n.fileWrites = nil // and so do its background writes
 	n.restartAt = w.now + 100*time.Millisecond + time.Duration(w.rng.Intn(8000))*time.Millisecond
 }
 
@@ -207,18 +223,15 @@ func (w *world) applyNow(n *node, acts []Action) {
 					}
 				}
 			}
-		case ActPersistEpoch:
-			if a.Epoch > n.epochFile {
-				n.epochFile = a.Epoch
+		case ActPersistEpoch: // in the background: lands later, or never if the node crashes first
+			d := time.Duration(w.rng.Intn(500)) * time.Millisecond
+			if w.slowDisk {
+				d = time.Duration(w.rng.Intn(30000)) * time.Millisecond
 			}
+			n.fileWrites = append(n.fileWrites, pendingWrite{at: w.now + d, ep: a.Epoch})
 		case ActAddVIPs:
-			if !w.epochLoss {
-				if n.epochFile < a.Epoch {
-					w.violate("%s adds the VIPs at epoch %d before it persisted it (file %d)", n.id, a.Epoch, n.epochFile)
-				}
-				if a.Epoch <= n.maxVipEp {
-					w.violate("%s becomes master at epoch %d, not above its earlier %d", n.id, a.Epoch, n.maxVipEp)
-				}
+			if a.Epoch <= n.maxVipEp { // S2, whether the file kept up or not (Q-HA-52 B)
+				w.violate("%s becomes master at epoch %d, not above its earlier %d (file %d)", n.id, a.Epoch, n.maxVipEp, n.epochFile)
 			}
 			if a.Epoch > n.maxVipEp {
 				n.maxVipEp = a.Epoch
@@ -271,6 +284,16 @@ func (w *world) tick() {
 	w.now += step
 	w.deliver()
 	for _, n := range w.nodes {
+		k := 0
+		for _, fw := range n.fileWrites {
+			if fw.at <= w.now {
+				n.epochFile = max(n.epochFile, fw.ep)
+			} else {
+				n.fileWrites[k] = fw
+				k++
+			}
+		}
+		n.fileWrites = n.fileWrites[:k]
 		if !n.up {
 			if w.now >= n.restartAt {
 				if w.epochLoss && w.rng.Intn(3) == 0 {
@@ -297,11 +320,11 @@ func (w *world) tick() {
 				continue
 			}
 			n.paused = false
-			for _, p := range n.held {
-				w.apply(n, n.m.Recv(w.local(n), p.path, p.adv))
-			}
-			n.held = nil
 		}
+		for _, p := range n.held { // after a pause or a starvation: what arrived meanwhile is read before the next tick (the host contract)
+			w.apply(n, n.m.Recv(w.local(n), p.path, p.adv))
+		}
+		n.held = nil
 		if w.now >= n.nextTick {
 			n.nextTick += 100 * time.Millisecond
 			w.apply(n, n.m.Tick(w.local(n)))

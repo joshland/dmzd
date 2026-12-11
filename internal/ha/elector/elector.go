@@ -2,7 +2,7 @@
 
 // Package elector is the election core of keepalive-dmzd: a pure state machine, a function of (state, event, now) with a caller-supplied
 // monotonic clock. It does no I/O. A host (the guard) feeds it received adverts, ticks and input changes and carries out the actions it returns,
-// in order; the order is part of the contract (the epoch is persisted before the VIPs are added). The simulator in this package's tests drives it
+// in order; the order is part of the contract (the VIPs are added before the announcement; the epoch file is a hint written last, which nothing waits for). The simulator in this package's tests drives it
 // through faults the real network produces.
 //
 // The design is in docs/spec/ha-elector.md (planned). This package is not wired into the guard yet.
@@ -34,8 +34,9 @@ const (
 	WANWeight   = 60
 )
 
-// maxEpochJump bounds how far above its own epoch an advert may claim to be; a larger jump is a corrupt or hostile frame and is dropped.
-const maxEpochJump = 1 << 32
+// maxEpochJump bounds how far above its own epoch an advert may claim to be; a larger jump is a corrupt or hostile frame and is dropped. Epochs
+// carry a millisecond clock floor (Config.Floor), so a node whose epoch file says 7 must still accept a peer at some 10^10: the bound is wide.
+const maxEpochJump = 1 << 48
 
 // Config is the static part of a node's election.
 type Config struct {
@@ -47,7 +48,11 @@ type Config struct {
 	AdvertInterval time.Duration // default 1 s
 	DeadFactor     int           // adverts missed before a peer is dead, default 3
 	StartupGrace   time.Duration // how long a starting node only listens, default three dead intervals
-	Epoch          uint64        // the persisted epoch at start
+	Epoch          uint64        // the epoch file's value at start: a hint, one more floor (Q-HA-52)
+	// Floor, if set, is the wall clock as an epoch (milliseconds since 2026-01-01 UTC): a transition into MASTER takes an epoch at least this,
+	// so a node that restarts without its epoch file (or with a stale one) still moves forward, provided the nodes' clocks agree within the
+	// startup grace (Q-HA-52 B). Nil: no floor (tests).
+	Floor func() uint64
 }
 
 // Inputs are the tracked conditions the host reads (maintenance file, WAN check, carrier, the role-rate limiter).
@@ -75,7 +80,7 @@ type Kind int
 
 const (
 	ActSend         Kind = iota // send Advert on every path
-	ActPersistEpoch             // write Epoch to the epoch file before anything after it happens
+	ActPersistEpoch             // write Epoch to the epoch file in the background: a hint for the next start; nothing waits for it (Q-HA-52)
 	ActAddVIPs                  // add the VIPs (with a finite lifetime)
 	ActRefreshVIPs              // extend the VIPs' lifetime
 	ActRemoveVIPs
@@ -108,7 +113,7 @@ type mutation int
 
 const (
 	mutNone           mutation = iota
-	mutNoPersist               // the epoch is not persisted before the VIPs
+	mutNoFloor                 // no clock floor: a transition takes the epoch file's or the peers' epoch plus one only
 	mutNeverDead               // a peer is never declared dead
 	mutNoYield                 // a MASTER ignores a higher-ranked MASTER
 	mutNoStall                 // a resumed, stalled MASTER keeps its VIPs and its belief
@@ -127,7 +132,6 @@ type Machine struct {
 	state    State
 	epoch    uint64 // the highest epoch seen or taken
 	masterEp uint64 // the epoch this node became MASTER with; what a MASTER advertises and defends
-	persist  uint64 // the epoch last handed out for persisting
 	startAt  time.Duration
 	lastStep time.Duration
 	lastSend time.Duration
@@ -140,6 +144,7 @@ type Machine struct {
 	outSince time.Duration
 	outing   bool
 	contend  map[string]time.Duration // since when a peer MASTER that does not hear us has been contending
+	lapsedTo time.Duration            // until when this node ranks lowest: its VIP lease lapsed (a starved host), see stall
 	mut      mutation                 // test hook: a deliberately broken variant, to prove the suite catches it
 }
 
@@ -155,7 +160,7 @@ func New(cfg Config, boot uint64) *Machine {
 	if cfg.StartupGrace <= 0 {
 		cfg.StartupGrace = 3 * dead
 	}
-	m := &Machine{cfg: cfg, dead: dead, grace: cfg.StartupGrace, epoch: cfg.Epoch, persist: cfg.Epoch, boot: boot, peers: map[string]*peerView{}, contend: map[string]time.Duration{}}
+	m := &Machine{cfg: cfg, dead: dead, grace: cfg.StartupGrace, epoch: cfg.Epoch, boot: boot, peers: map[string]*peerView{}, contend: map[string]time.Duration{}}
 	return m
 }
 
@@ -175,8 +180,15 @@ func (m *Machine) Priority() int {
 	if m.in.WANDown {
 		p -= WANWeight
 	}
+	if m.lapsedTo != 0 {
+		p = min(p, 1) // lowest, not 0: alone it may still be MASTER
+	}
 	return p
 }
+
+// lapseHold is how long a node whose VIP lease lapsed ranks lowest, in dead intervals: long enough for a healthy peer to take the role and keep
+// it while the starvation lasts, instead of the starved node taking it back each time it gets to run.
+const lapseHold = 10
 
 // Dead is the dead interval.
 func (m *Machine) Dead() time.Duration { return m.dead }
@@ -271,9 +283,14 @@ func (m *Machine) refreshes(now time.Duration, a []Action) []Action {
 	if len(sends) == 0 {
 		return rest
 	}
-	// the advert first, unless the step adds the VIPs (a transition into MASTER: persist, add, then announce and advertise as before)
+	// the advert first, unless the step adds the VIPs (a transition into MASTER: add, announce, then advertise as before); the epoch hint
+	// stays last, behind the advert
 	if containsKind(rest, ActAddVIPs) || containsKind(rest, ActRemoveVIPs) {
-		return append(rest, sends...)
+		var hint []Action
+		if n := len(rest); n > 0 && rest[n-1].Kind == ActPersistEpoch {
+			rest, hint = rest[:n-1], []Action{rest[n-1]} // a copy: the append below reuses rest's array
+		}
+		return append(append(rest, sends...), hint...)
 	}
 	return append(sends, rest...)
 }
@@ -320,11 +337,7 @@ func (m *Machine) Recv(now time.Duration, path string, adv Advert) []Action {
 	v.heard[path] = now
 	v.stopped = adv.State == Stop
 	if adv.Epoch > m.epoch {
-		m.epoch = adv.Epoch
-		if m.epoch > m.persist {
-			m.persist = m.epoch
-			a = append(a, Action{Kind: ActPersistEpoch, Epoch: m.epoch, Reason: "seen"})
-		}
+		m.epoch = adv.Epoch // not written to the file: the peers carry it (Q-HA-52)
 	}
 	st, pr := m.state, m.Priority()
 	a = m.evaluate(now, a)
@@ -376,16 +389,38 @@ func (m *Machine) send(now time.Duration) Action {
 }
 
 // stall: a master that was not run for longer than the dead interval (a frozen process, a paused VM) cannot trust its belief: the peers have
-// declared it dead and may have taken over. It gives the VIPs up before it does anything else and listens for a new grace.
+// declared it dead and may have taken over. It gives the VIPs up before it does anything else and listens for a new grace. So does a MASTER
+// whose VIP lease has lapsed (no advert sent for longer than the VIP lifetime: a starved host): its VIPs are already gone, the peers may be
+// timing it out right now, and an advert sent now can arrive after one of them took over, so it must not take them back on its own (a refresh
+// counted from that advert gave two holders, simulator, 2026-12-11).
 func (m *Machine) stall(now time.Duration, a []Action) []Action {
-	if m.mut == mutNoStall || m.state == Init || now-m.lastStep <= m.dead {
+	if m.mut == mutNoStall || m.state == Init {
+		return a
+	}
+	if m.lapsedTo != 0 && now >= m.lapsedTo {
+		m.lapsedTo = 0
+	}
+	why := "stalled"
+	switch {
+	case now-m.lastStep > m.dead:
+	case m.state == Master && m.sent && now-m.lastSend > m.VIPLifetime() && m.mut != mutRefreshFromNow:
+		why = "VIP lease lapsed"
+	default:
 		return a
 	}
 	if m.state == Master {
 		m.state = Backup
-		a = append(a, Action{Kind: ActRemoveVIPs, Reason: "stalled"}, Action{Kind: ActNotify, State: Backup, Reason: "stalled"})
+		a = append(a, Action{Kind: ActRemoveVIPs, Reason: why}, Action{Kind: ActNotify, State: Backup, Reason: why})
 	}
 	m.startAt = now
+	if why != "stalled" {
+		m.lapsedTo = now + lapseHold*m.dead
+	}
+	if why != "stalled" && m.grace > m.dead {
+		// a lapsed lease: the node ran, only late. One dead interval is enough to hear a peer that took over; a whole grace would leave the
+		// pair without a master for it when the peer still defers to this node's rank
+		m.startAt = now - m.grace + m.dead
+	}
 	m.outing = false
 	return a
 }
@@ -548,19 +583,18 @@ func (m *Machine) evaluate(now time.Duration, a []Action) []Action {
 
 func (m *Machine) become(now time.Duration, a []Action, why string) []Action {
 	m.epoch++
+	if m.cfg.Floor != nil && m.mut != mutNoFloor {
+		m.epoch = max(m.epoch, m.cfg.Floor())
+	}
 	m.masterEp = m.epoch
 	m.state = Master
 	m.outing = false
-	if m.mut != mutNoPersist {
-		a = append(a, Action{Kind: ActPersistEpoch, Epoch: m.epoch, Reason: why})
-	}
-	if m.epoch > m.persist {
-		m.persist = m.epoch
-	}
+	// No step waits on the disk (Q-HA-52 B): the epoch file is written last, in the background, as a hint for the next start.
 	return append(a,
 		Action{Kind: ActAddVIPs, Epoch: m.epoch, Reason: why, Until: now + m.VIPLifetime()}, // the MASTER advert follows in this step
 		Action{Kind: ActAnnounce},
-		Action{Kind: ActNotify, State: Master, Reason: why})
+		Action{Kind: ActNotify, State: Master, Reason: why},
+		Action{Kind: ActPersistEpoch, Epoch: m.epoch, Reason: why})
 }
 
 func contains(l []string, s string) bool {

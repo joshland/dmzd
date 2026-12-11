@@ -9,10 +9,10 @@ The rule behind all of it: **a safety property is stated as a number or a boolea
 Safety, always:
 
 - **S1** A VIP is held only by a node that is MASTER. (No drift.)
-- **S2** A node adds the VIPs only after the epoch it uses is persisted, and every epoch it uses is above its earlier ones. (Crash-safe epochs.)
+- **S2** Every epoch a node uses is above its earlier ones, across restarts, whether its epoch file kept up, lagged or was lost: the clock floor carries it (Q-HA-52 B; the simulator writes the file in the background, up to 30 s late on a slow disk, and a crash loses what was in flight). (Crash-safe epochs without the disk.)
 - **S3** A killed, hung or paused master loses its VIPs by itself before the peers take over: **zero time with two holders** after a crash, a hang, a pause, a clean stop.
 - **S4** A stale master (lower epoch) yields to the node that took over, whatever its priority.
-- **S5** Nothing outside the group, nothing replayed and nothing absurd (an epoch jump above 2^32) changes the election.
+- **S5** Nothing outside the group, nothing replayed and nothing absurd (an epoch jump above 2^48) changes the election.
 - **S6** A frame, advert or input never makes a node take MASTER while the role limiter holds.
 
 Liveness, once the faults stop:

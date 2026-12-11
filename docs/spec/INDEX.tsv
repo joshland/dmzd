@@ -396,7 +396,7 @@ R-ELECT-5	ELECT	planned	States are the ones the rest of dmzd already reads (/run
 R-ELECT-6	ELECT	planned	Priority is the arithmetic of R-HA-5, unchanged, so every number in the ...		0	unit	0
 R-ELECT-7	ELECT	planned	Advertisement. Each heartbeat frame on every path carries the sender's state, effective ...		0	unit	0
 R-ELECT-8	ELECT	planned	Preemption. With ha.preempt: true the higher effective priority takes MASTER from a ...		0	unit	0
-R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter in /var/lib/dmz/ha/epoch (0600), raised ...		0	unit	0
+R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter raised on every transition ...	Q-HA-52	0	unit	0
 R-ELECT-10	ELECT	planned	Fencing with the witness: an optional enhancement. The witness is never required: ...	Q-LEASE-1,Q-LEASE-8	0	none	0
 R-ELECT-11	ELECT	planned	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		0	unit	0
 R-ELECT-12	ELECT	planned	VIPs are added and removed through netlink, in the order R-HA-4 gives ...		0	none	0
@@ -406,7 +406,7 @@ R-ELECT-15	ELECT	planned	On a transition to MASTER, after the VIPs are added, th
 R-ELECT-16	ELECT	planned	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		0	unit	0
 R-ELECT-17	ELECT	planned	The segment, not only the HA link. VRRP notices a partition of ...		0	none	0
 R-ELECT-18	ELECT	planned	Tracked inputs are read by the elector directly, without the file indirection, ...		0	none	0
-R-ELECT-19	ELECT	planned	A transition shall do, in this order: persist the epoch (into MASTER), ...		0	none	0
+R-ELECT-19	ELECT	planned	A transition shall do, in this order: add or remove the VIPs, ...		0	none	0
 R-ELECT-20	ELECT	planned	dmzctl ha status shall show the elector: state, epoch, effective priority and ...		0	none	0
 R-ELECT-21	ELECT	planned	Authority is the pair's sync key (ha.sync_key_file, ../contracts/ha-guard.md section 2) and the ...		0	none	0
 R-ELECT-22	ELECT	planned	The elector shall be deterministic under test (built as internal/ha/elector with its ...		0	unit	0

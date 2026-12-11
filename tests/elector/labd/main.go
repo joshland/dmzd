@@ -77,6 +77,37 @@ func writeEpoch(n uint64) {
 	}
 }
 
+// epochWriter writes the epoch file off the loop (Q-HA-52 B): the loop hands over the newest epoch and never waits; a write stuck on a hung
+// disk only delays the hint, and later epochs overwrite the one still waiting.
+func epochWriter() func(uint64) {
+	ch := make(chan uint64, 1)
+	go func() {
+		for n := range ch {
+			writeEpoch(n)
+			logf("epoch-written", "epoch=%d", n)
+		}
+	}()
+	return func(n uint64) {
+		select {
+		case ch <- n:
+		default:
+			select { // replace the waiting one with the newer
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- n:
+			default:
+			}
+		}
+	}
+}
+
+// wallFloor is the wall clock as an epoch: milliseconds since 2026-01-01 UTC (Q-HA-52 B).
+func wallFloor() uint64 {
+	return uint64(time.Since(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).Milliseconds())
+}
+
 func sh(name string, args ...string) error {
 	out, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
@@ -306,7 +337,8 @@ func main() {
 			peerIDs = append(peerIDs, p)
 		}
 	}
-	cfg := elector.Config{ID: *id, Peers: peerIDs, Priority: *prio, Preempt: *preempt, PreemptDelay: *pdelay, AdvertInterval: *advert, StartupGrace: *grace, Epoch: readEpoch()}
+	cfg := elector.Config{ID: *id, Peers: peerIDs, Priority: *prio, Preempt: *preempt, PreemptDelay: *pdelay, AdvertInterval: *advert, StartupGrace: *grace, Epoch: readEpoch(), Floor: wallFloor}
+	persist := epochWriter()
 	m := elector.New(cfg, uint64(time.Now().UnixNano())|1)
 	if *addrMode != "ip" {
 		var err error
@@ -330,7 +362,7 @@ func main() {
 					p.conn.WriteToUDP(fb, p.dst)
 				}
 			case elector.ActPersistEpoch:
-				writeEpoch(a.Epoch)
+				persist(a.Epoch)
 			case elector.ActAddVIPs:
 				lt := max(secs(a.Until, now()), 1)
 				for _, v := range vipList {

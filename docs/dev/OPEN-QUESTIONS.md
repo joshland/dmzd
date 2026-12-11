@@ -13,7 +13,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | [Q-HA-54](../decision/Q-HA-54.md) | open | keepalive-dmzd with a different heartbeat key on each node is a permanent split brain (lab key-mismatch: 26 s of two holders, unresolved). What to do with frames from the pinned peer that fail the MAC? (raised 2026-12-11) | Owner: A, B, C (A+C, B on the HA link recommended) or D |
 | [Q-HA-53](../decision/Q-HA-53.md) | open | A stuck journal (journald on a hung disk) stops keepalived's failover: syslog(3) blocks (bed: 14 s dual hold with -D, no takeover, a clean stop never releases the VIP). Take the failover path off the journal? (raised 2026-12-11) | Owner: option B (recommended; VM evidence: a blocked disk did not stall journald), A, C or D |
-| [Q-HA-52](../decision/Q-HA-52.md) | open | keepalive-dmzd writes its epoch to disk before it takes the VIPs: a hung disk stops every takeover (lab disk-hang). Where does the epoch live? (raised 2026-12-11) | Owner: option A, B (recommended), C or D |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
@@ -37,6 +36,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-11 | [Q-HA-52](../decision/Q-HA-52.md) | keepalive-dmzd's epoch on disk: a hung disk stopped every takeover | Decided (owner): B: the epoch from the peers and a wall-clock floor (ms since 2026); the file is a hint written in the background, only on a transition into MASTER |
 | 2026-12-10 | [Q-HA-50](../decision/Q-HA-50.md) | split-ha with an IPv6 link-local control plane for the IPv4 VIPs | Decided (owner): C: keepalived review, keepalived over IPv6 link-local on the live interfaces as the bridge, then keepalive-dmzd; conntrackd and Kea stay on the WireGuard link |
 | 2026-12-10 | [Q-VPN-5](../decision/Q-VPN-5.md) | Both ends of an IPsec tunnel initiate and keep two IKE SAs | Decided (owner): option C: a per-tunnel `initiate` (default true); the answering end traps (R-IPSEC-26); then a `unique` setting (R-IPSEC-27, default no) |
 | 2026-12-09 | [Q-FED-8](../decision/Q-FED-8.md) | A confined SELinux domain for dmzd | dmzd_t from AVC evidence; packages installed by dmzctl, never the daemon (R-APPLY-64); takeover stays in dmzctl; Fedora first |
