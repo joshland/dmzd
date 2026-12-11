@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-54](../decision/Q-HA-54.md) | open | keepalive-dmzd with a different heartbeat key on each node is a permanent split brain (lab key-mismatch: 26 s of two holders, unresolved). What to do with frames from the pinned peer that fail the MAC? (raised 2026-12-11) | Owner: A, B, C (A+C, B on the HA link recommended) or D |
 | [Q-HA-53](../decision/Q-HA-53.md) | open | A stuck journal (journald on a hung disk) stops keepalived's failover: syslog(3) blocks (bed: 14 s dual hold with -D, no takeover, a clean stop never releases the VIP). Take the failover path off the journal? (raised 2026-12-11) | Owner: option A (recommended), B, C or D |
 | [Q-HA-52](../decision/Q-HA-52.md) | open | keepalive-dmzd writes its epoch to disk before it takes the VIPs: a hung disk stops every takeover (lab disk-hang). Where does the epoch live? (raised 2026-12-11) | Owner: option A, B (recommended), C or D |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
