@@ -103,6 +103,8 @@ class Workflow(unittest.TestCase):
             for node in ("1a", "1b"):
                 needs = self.jobs[f"{step}-{node}"].get("needs", [])
                 want = [f"{order[i - 1]}-{n}" for n in ("1a", "1b")] + (["prep-isp"] if step == "tunnel" else [])   # fed-isp's site is up first
+                if step == "finish":   # report-127: the teardown waits for the client's and the site's probes too
+                    want += ["failover-cli", "failover-isp"]
                 self.assertEqual(sorted(needs), sorted(want), f"{step}-{node}")
 
     def test_finish_always_runs(self):
