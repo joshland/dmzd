@@ -69,10 +69,12 @@ type sharedCache struct {
 	err error
 }
 
-// PeerVersion is what the peer says it is (R-HA-31): its pair protocol version and dmzd build. A node that predates R-HA-31 says neither.
+// PeerVersion is what the peer says it is (R-HA-31): its pair protocol version and dmzd build. A node that predates R-HA-31 says neither. Blocked is
+// the peer's sync.block (R-HA-57).
 type PeerVersion struct {
 	Protocol int
 	Dmzd     string
+	Blocked  []string
 }
 
 // peerSectionDigests is the peer's per-section digests and version, fetched at most once per peerKeyTTL (a failed fetch is cached too).
@@ -90,7 +92,7 @@ func (s *Service) peerSectionDigests() (map[string]string, PeerVersion, error) {
 		err = peer.Do(ctx, "GET", "/v1/sync/shared", nil, &sh)
 		cancel()
 		c.val = SectionDigests(sh.Sections)
-		c.ver = PeerVersion{Protocol: sh.PairProtocol, Dmzd: sh.DmzdVersion}
+		c.ver = PeerVersion{Protocol: sh.PairProtocol, Dmzd: sh.DmzdVersion, Blocked: sh.Blocked}
 	}
 	c.at, c.err = time.Now(), err
 	return c.val, c.ver, c.err
@@ -111,7 +113,8 @@ func (s *Service) syncRule() alerts.Rule {
 				peer, pv, perr := s.peerSectionDigests()
 				// R-HA-31: while the nodes run different builds the drift alarm is held back (the plan hash carries the version), and a pair outside the window is AL-HA-16
 				differ := perr == nil && pairing.VersionsDiffer(s.Version, s.pairProtocol(), pv.Dmzd, pv.Protocol)
-				out = append(out, alerts.HADriftConds(SectionDigests(sh.Sections), peer, perr, off.Off, differ)...)
+				skip := skipped(SharedSections, sh.Blocked, pv.Blocked) // R-HA-57: a blocked section's difference is intended
+				out = append(out, alerts.HADriftConds(withoutBlocked(SectionDigests(sh.Sections), skip), withoutBlocked(peer, skip), perr, off.Off, differ)...)
 				if perr == nil {
 					out = append(out, alerts.PairSkewConds(s.pairProtocol(), pv.Protocol, off.Off)...)
 				}
@@ -128,6 +131,16 @@ func (s *Service) syncRule() alerts.Rule {
 			}
 		}
 		out = append(out, alerts.SyncFailConds(fails, off.Off)...)
+		// R-HA-57: a block, or the switch, that stands longer than SyncBlockLimit is AL-HA-32 (info), so a block made for an upgrade is not forgotten
+		blk := s.localBlock()
+		since := SyncBlockSince(s.Root, blk, time.Now())
+		if off.Off {
+			since[SyncSwitchSubject] = off.Since
+			if blk.Reason == "" || len(blk.Block) == 0 {
+				blk.Reason = off.Reason
+			}
+		}
+		out = append(out, alerts.SyncBlockLongConds(since, blk.Reason, time.Now(), SyncBlockLimit)...)
 		// R-CLI-39: maintenance that stays on is an alert, never reverted by dmzd; the flag file's age is how long it has been on
 		if st, err := os.Stat(paths.RP(s.Root, paths.HAMaintFile)); err == nil {
 			b, _ := os.ReadFile(paths.RP(s.Root, paths.HAMaintFile))

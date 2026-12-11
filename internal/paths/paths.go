@@ -39,15 +39,16 @@ const (
 	ConntrackdRole = "/usr/lib/dmz/ha/conntrackd-role.sh" // conntrackd's start-time role step (R-HA-35): its drop-in and `dmzctl ha resync` run it
 
 	// HA runtime flags (tmpfs)
-	HASyncHold         = "/var/lib/dmz/ha-sync-hold.json" // the operator's "sync off" switch for this node (Q-HA-12)
-	HASyncLast         = "/var/lib/dmz/ha-sync.json"      // the last push, pull and key sync: when, ok or the failure with its cause and fix (Q-HA-12)
-	KeaLeasesCSV       = "/var/lib/kea/kea-leases4.csv"   // Kea's memfile lease database: the names daemon watches it (Q-DNS-6)
-	HAHistoryFile      = "/run/dmz/ha.history"            // one JSON line per VRRP role change, written by notify.sh (R-HA-29)
-	HAStateFile        = "/run/dmz/ha.state"              // MASTER|BACKUP|FAULT, written by the keepalived notify script
-	HALogFile          = "/run/dmz/keepalived.log"        // keepalived's console log and the HA scripts' lines, off the journal (R-HA-56, Q-HA-53)
-	HALogPos           = "/run/dmz/keepalived.log.pos"    // how far dmzd has copied HALogFile into the journal (R-HA-56)
-	HASliceStatePrefix = "/run/dmz/ha.slice."             // split-ha (R-SPLIT-4): plus the slice name, MASTER|BACKUP|FAULT|STOP, written by the notify script
-	ApplyLockFile      = "/run/dmz/apply.lock"            // the apply lock (R-APPLY-54); the HA guard only looks whether it is held (Q-HA-46)
+	HASyncHold         = "/var/lib/dmz/ha-sync-hold.json"  // the operator's "sync off" switch for this node (Q-HA-12)
+	HASyncBlockSeen    = "/var/lib/dmz/ha-sync-block.json" // when each category of sync.block was first seen (R-HA-57, AL-HA-32)
+	HASyncLast         = "/var/lib/dmz/ha-sync.json"       // the last push, pull and key sync: when, ok or the failure with its cause and fix (Q-HA-12)
+	KeaLeasesCSV       = "/var/lib/kea/kea-leases4.csv"    // Kea's memfile lease database: the names daemon watches it (Q-DNS-6)
+	HAHistoryFile      = "/run/dmz/ha.history"             // one JSON line per VRRP role change, written by notify.sh (R-HA-29)
+	HAStateFile        = "/run/dmz/ha.state"               // MASTER|BACKUP|FAULT, written by the keepalived notify script
+	HALogFile          = "/run/dmz/keepalived.log"         // keepalived's console log and the HA scripts' lines, off the journal (R-HA-56, Q-HA-53)
+	HALogPos           = "/run/dmz/keepalived.log.pos"     // how far dmzd has copied HALogFile into the journal (R-HA-56)
+	HASliceStatePrefix = "/run/dmz/ha.slice."              // split-ha (R-SPLIT-4): plus the slice name, MASTER|BACKUP|FAULT|STOP, written by the notify script
+	ApplyLockFile      = "/run/dmz/apply.lock"             // the apply lock (R-APPLY-54); the HA guard only looks whether it is held (Q-HA-46)
 	// R-SEC-48, R-WEB-73 (Q-WEB-11): the provisioning window and the webbs unit's apply token, its own token file, its secret and its listener
 	ProvisionState     = "/var/lib/dmz/provision.json"
 	ProvisionTokens    = "/var/lib/dmz/provision-tokens.json"

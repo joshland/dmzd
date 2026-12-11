@@ -71,6 +71,30 @@ func PairSkewConds(local, peer int, syncOff bool) []Cond {
 	return []Cond{{ID: "AL-HA-16", Subject: "version", Class: Problem, Severity: "warning", Req: "R-HA-31", Reason: err.Error()}}
 }
 
+// SyncBlockLongConds returns AL-HA-32 (info) for each blocked sync category, or the `sync off` switch, that has stood longer than limit (R-HA-57,
+// Q-HA-56): a block made for an upgrade or a migration must not be forgotten. since is when each was first seen; reason is the configured one.
+func SyncBlockLongConds(since map[string]time.Time, reason string, now time.Time, limit time.Duration) []Cond {
+	names := make([]string, 0, len(since))
+	for n := range since {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []Cond
+	for _, n := range names {
+		t := since[n]
+		if t.IsZero() || now.Sub(t) <= limit {
+			continue
+		}
+		why := ""
+		if reason != "" {
+			why = " (" + reason + ")"
+		}
+		out = append(out, Cond{ID: "AL-HA-32", Subject: n, Class: Problem, Severity: "info", Req: "R-HA-57",
+			Reason: fmt.Sprintf("sync of %s to and from the HA peer has been blocked for %d days%s: when the upgrade or migration is done, remove it from sync.block in dmzd.yml (or `dmzctl ha sync on`) and push from the node that is right", n, int(now.Sub(t).Hours()/24), why)})
+	}
+	return out
+}
+
 // MaintenanceLimit is how long `ha maintenance on` may stay on before AL-HA-17 (R-CLI-39). dmzd never switches maintenance off by itself.
 const MaintenanceLimit = 4 * time.Hour
 

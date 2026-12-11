@@ -51,6 +51,21 @@ is a **conflict**: nothing is written, the call answers 409 naming the tunnels, 
 **The sync switch (Q-HA-12).** A node can be switched off (`dmzctl ha sync off [--reason TEXT]`; the file `/var/lib/dmz/ha-sync-hold.json`: `off`, `reason`, `by`, `since`). A node that is off: answers `POST /v1/sync/plan` and `POST /v1/sync/apply` with **409** `{"error": "sync is switched off on this node since ... by ... (reason); ...", "sync_off": true}`;
 refuses its own push and key pull with the same message (not recorded as a failed attempt: the switch is the state); and a push to an off peer fails with the peer's 409. `POST /v1/keys/sync` is also a 409 on an off node. Serving the keys (`GET /v1/keys/tunnels`) is outgoing and stays allowed.
 
+**The sync block (R-HA-57, Q-HA-56).** `sync: {block: [...], reason: TEXT}` in dmzd.yml (schema 2) names categories: a top-level section of
+dmzd.yml, `tokens`, `keys`, `zones`, or `all`. The `sync` section is never part of the shared sections. `GET /v1/sync/shared` carries the node's
+block as `blocked` and `block_reason` (absent from a node that predates it: no block). A block on either node wins:
+- **Push.** `all` on either node stops the push before any plan (an error naming the block; not recorded as a failed attempt). Otherwise a section
+  either node blocks is sent **as the receiver has it** (its text from `GET /v1/sync/shared`; blocked `zones` likewise), and the request lists them
+  in `skip`. Only unblocked sections are compared; if they are equal nothing is planned. `PushResult.skipped` names what was left out.
+- **Receive.** `POST /v1/sync/plan` and `/apply` on a node whose block holds a section (or `zones`) that the request would change answer **409**
+  `{"error": "<cats>: blocked by sync.block on this node (reason); ...", "sync_blocked": [cats]}`. A request that carries the receiver's own text
+  for it passes, so an older sender that sends everything is refused only when it would change a blocked category.
+- **Keys and tokens.** A node that blocks `keys` (or `tokens`) answers `GET /v1/keys/tunnels` (or `/v1/keys/tokens`) with that 409, and does not
+  pull them; the other of the two still follows. A pull refused by the peer's block is not a failed attempt.
+- **Status and alarms.** `GET /v1/sync/status` gives `blocked` and `peer_blocked`, and per section `blocked`: `here`, `peer` or `both`;
+  `in_sync` ignores blocked sections. AL-HA-14 and AL-HA-15 are not raised for a blocked category; AL-HA-32 (info) is raised for a block that has
+  stood more than 7 days (first seen: `/var/lib/dmz/ha-sync-block.json`).
+
 **The sync result.** Every push and key sync stores its last result in `/var/lib/dmz/ha-sync.json`, by kind (`push`, `keys`): `at`, `ok`, and on a failure `cause` (`unreachable`, `pin`, `token`, `off`, `version-skew`, `refused`, `rolled-back`, `unknown`), `error` (the clear message: "This node could not ..., ...; nothing was changed; what to do") and the raw `detail`. `dmzctl ha status` and the doctor show it; AL-HA-16 raises on a failure. `GET /v1/status` (read scope) carries the switch and the last results of an HA node in its `ha` block with the role and the VRRP state (R-API-17), which dmz-mcp's `dmz_sync_status` reads.
 
 ## 5. Failure behaviour

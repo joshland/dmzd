@@ -64,3 +64,17 @@ func TestMaintenanceLongConds_RCLI39(t *testing.T) {
 		}
 	}
 }
+
+// R-HA-57: AL-HA-32 (info) for a block, or the switch, that has stood longer than the limit; none before it, none without a start.
+func TestSyncBlockLongConds_RHA57(t *testing.T) {
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	got := SyncBlockLongConds(map[string]time.Time{
+		"routing":  now.Add(-8 * 24 * time.Hour),
+		"firewall": now.Add(-2 * 24 * time.Hour),
+		"sync off": {},
+	}, "BGP migration", now, 7*24*time.Hour)
+	if len(got) != 1 || got[0].ID != "AL-HA-32" || got[0].Subject != "routing" || got[0].Severity != "info" ||
+		!strings.Contains(got[0].Reason, "8 days (BGP migration)") || !strings.Contains(got[0].Reason, "sync.block") {
+		t.Fatalf("got %+v", got)
+	}
+}

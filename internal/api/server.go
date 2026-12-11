@@ -91,6 +91,7 @@ func build(s *Service) (http.Handler, []string) {
 		var busy *apply.BusyError
 		var blocked *apply.BlockedError
 		var off *SyncOffError
+		var sb *SyncBlockedError
 		var sc *ScopeError
 		var nw *NodeWriteError
 		var skew *pairing.SkewError
@@ -105,6 +106,8 @@ func build(s *Service) (http.Handler, []string) {
 			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
 		case errors.As(err, &off):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "sync_off": true})
+		case errors.As(err, &sb): // R-HA-57
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "sync_blocked": sb.Cats})
 		case errors.As(err, &stale), errors.As(err, &pend), errors.As(err, &busy), errors.As(err, &blocked):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		default:
@@ -352,7 +355,7 @@ func build(s *Service) (http.Handler, []string) {
 		if err != nil {
 			var off *SyncOffError
 			code, msg := http.StatusBadGateway, err.Error()
-			if errors.As(err, &off) {
+			if errors.As(err, &off) || isBlocked(err) { // R-HA-57: a block is the state, not a failure
 				code = http.StatusConflict
 			} else {
 				_, msg = ExplainSync("push", err) // the clear message: what was expected, what happened, what to do
@@ -398,6 +401,9 @@ func build(s *Service) (http.Handler, []string) {
 	// Q-HA-8: the backup pulls the primary's tunnel keys; the primary asks it to pull after a confirmed change.
 	mux.HandleFunc("GET /v1/keys/tunnels", func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.TunnelKeysOut()
+		if blk := s.localBlock(); blk.Blocks("keys") { // R-HA-57: a node that blocks its keys does not serve them
+			err = &SyncBlockedError{Cats: []string{"keys"}, Reason: blk.Reason}
+		}
 		if err != nil {
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
 			return
@@ -407,6 +413,9 @@ func build(s *Service) (http.Handler, []string) {
 	})
 	mux.HandleFunc("GET /v1/keys/tokens", func(w http.ResponseWriter, r *http.Request) { // R-API-23
 		out, err := s.TokensOut()
+		if blk := s.localBlock(); blk.Blocks("tokens") { // R-HA-57
+			err = &SyncBlockedError{Cats: []string{"tokens"}, Reason: blk.Reason}
+		}
 		if err != nil {
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
 			return
@@ -423,7 +432,7 @@ func build(s *Service) (http.Handler, []string) {
 		switch {
 		case err != nil && res == nil:
 			var off *SyncOffError
-			if errors.As(err, &off) {
+			if errors.As(err, &off) || isBlocked(err) {
 				reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "sync_off": true})
 				return
 			}

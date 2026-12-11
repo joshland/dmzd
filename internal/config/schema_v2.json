@@ -713,6 +713,23 @@
       },
       "type": "object"
     },
+    "sync": {
+      "additionalProperties": false,
+      "description": "The HA sync block (R-HA-57, Q-HA-56); schema_version 2 only. `block` names the categories this node neither sends to nor takes from its HA peer: a top-level section of dmzd.yml, `tokens`, `keys`, `zones`, or `all` alone. `reason` is required with a block. The section itself is never copied to the peer; a block on either node wins, and one that stands longer than 7 days raises AL-HA-32 (info).",
+      "properties": {
+        "block": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "sysctl": {
       "additionalProperties": false,
       "description": "Kernel sysctl settings (Q-CFG-4). tuning and interfaces are a vetted allowlist; dangerous accepts any key; schema_version 2 only.",

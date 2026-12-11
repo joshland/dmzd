@@ -5,7 +5,9 @@ package ha
 import (
 	"encoding/json"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -84,9 +86,9 @@ func printPush(c *cli.Ctx, code int, out []byte) int {
 		}
 		switch {
 		case r.Plan == nil:
-			c.Println("nothing to push: the peer already has the same shared sections")
+			c.Printf("nothing to push: the peer already has the same shared sections (%s)\n", strings.Join(sharedNames(r.Skipped), ", "))
 		case !r.Changed:
-			c.Println("nothing to push: the peer planned this node's shared sections and nothing on it would change")
+			c.Printf("nothing to push: the peer planned this node's shared sections (%s) and nothing on it would change\n", strings.Join(sharedNames(r.Skipped), ", "))
 		default:
 			c.Println("pushed: the peer planned this node's shared sections, applied them under its rollback timer, its API answered, and the apply is confirmed")
 			for _, f := range r.Plan.Files {
@@ -97,6 +99,9 @@ func printPush(c *cli.Ctx, code int, out []byte) int {
 			}
 		}
 		printZoneDiff(c, r.ZoneDiff)
+		if len(r.Skipped) > 0 {
+			c.Printf("not pushed, blocked by sync.block on this node or the peer (R-HA-57): %s\n", strings.Join(r.Skipped, ", "))
+		}
 		return 0
 	}
 	var e struct {
@@ -207,6 +212,16 @@ func printSync(c *cli.Ctx) {
 	} else {
 		c.Println("  sync             on")
 	}
+	if b, err := config.ReadFile(c.ConfigPath(nil)); err == nil { // R-HA-57: the configured block
+		if blk := api.SyncBlockOf(b); len(blk.Block) > 0 {
+			since := api.SyncBlockSince(c.Root(), blk, c.Now())
+			var parts []string
+			for _, cat := range blk.Block {
+				parts = append(parts, fmt.Sprintf("%s (%d days)", cat, int(c.Now().Sub(since[cat]).Hours()/24)))
+			}
+			c.Printf("  sync.block       %s: %s\n", strings.Join(parts, ", "), blk.Reason)
+		}
+	}
 	res, err := api.ReadSyncResults(c.Root())
 	if err != nil {
 		c.Printf("  last sync        unknown (%v)\n", err)
@@ -227,4 +242,15 @@ func printSync(c *cli.Ctx) {
 		c.Printf("  last %-12s FAILED %s ago (%s)\n", k, ago, r.Cause)
 		c.Printf("    %s\n", r.Error)
 	}
+}
+
+// sharedNames is the shared sections the push compares, without the blocked ones: what "nothing to push" covers.
+func sharedNames(skipped []string) []string {
+	var out []string
+	for _, n := range api.SharedSections {
+		if !slices.Contains(skipped, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }

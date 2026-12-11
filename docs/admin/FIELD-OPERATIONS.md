@@ -272,6 +272,25 @@ AL-HA-15 fire on the next check. Decide which node is right, make the other one 
 and the alarms clear. A tunnel key that only the primary has is pulled by the secondary at the confirm; a tunnel whose private key differs is a
 conflict: nothing is written and AL-HA-11 names it.
 
+## 11a. Hold part of the sync during an upgrade or migration: `sync.block` (R-HA-57)
+
+`dmzctl ha sync push` copies only the shared sections it names in its output (today `firewall`, `vpn`, `dns`, `monitor`, `performance`):
+"nothing to push" covers those and nothing else. To keep one category different on purpose while you upgrade or migrate, write the block in
+dmzd.yml (schema 2) on the node that must keep its own, with `sudo dmzctl edit`:
+
+```yaml
+sync:
+  block: [routing, tokens]     # sections of dmzd.yml, tokens, keys, zones; or [all]
+  reason: "BGP migration, 2026-12-11"
+```
+
+- A block on **either** node wins: the push leaves the category out and says so ("not pushed, blocked by sync.block"); a push that would change
+  it anyway is refused by the node that blocks it. The `sync:` section itself is never copied.
+- `dmzctl ha sync status` and `dmzctl doctor` show the difference as intended, with the node that blocks it; no drift alarm is raised for it.
+- After 7 days AL-HA-32 (info) reminds you. When the work is done, remove the category (or the whole `sync:` section), apply, and push from the
+  node that is right.
+- `dmzctl ha sync off --reason ...` is still the quick switch for everything at once, without an apply.
+
 ## 11b. Move a pair to the pair CA — V20
 
 A pair has one certificate authority, the **pair CA** (Q-SEC-6, R-API-18 to R-API-22), that issues each node's API certificate for the node's own

@@ -38,6 +38,7 @@ func schemaV2() []byte {
 			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
 				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true), "monitor": WanMonitorSchemaFragment()}},
 			"time": TimeSchemaFragment(),
+			"sync": SyncSchemaFragment(),
 			"lan":  lan,
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
 				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment(), "witness_lease": HAWitnessLeaseSchemaFragment(), "damping": HADampingSchemaFragment(),

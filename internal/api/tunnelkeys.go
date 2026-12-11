@@ -142,7 +142,7 @@ func openKeys(root string, m *model.Model, in *TunnelKeys) ([]TunnelKey, error) 
 func (s *Service) PullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	res, err := s.pullTunnelKeys(ctx)
 	var off *SyncOffError
-	if !errors.As(err, &off) && !(err != nil && strings.Contains(err.Error(), "does not pull")) {
+	if !errors.As(err, &off) && !isBlocked(err) && !(err != nil && strings.Contains(err.Error(), "does not pull")) {
 		RecordSync(s.Root, "keys", err)
 	}
 	return res, err
@@ -151,6 +151,10 @@ func (s *Service) PullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	if err := checkSyncOn(s.Root); err != nil {
 		return nil, err
+	}
+	blk := s.localBlock() // R-HA-57: keys and tokens are blocked one by one; both blocked, there is nothing to pull
+	if blk.Blocks("keys") && blk.Blocks("tokens") {
+		return nil, &SyncBlockedError{Cats: []string{"keys", "tokens"}, Reason: blk.Reason}
 	}
 	m, err := loadModel(s.configPath())
 	if err != nil {
@@ -166,17 +170,30 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	res := &KeySyncResult{}
+	if blk.Blocks("keys") {
+		tr, err := s.pullTokens(ctx, m)
+		res.Tokens = tr
+		return res, err
+	}
 	var in TunnelKeys
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := pc.Do(cctx, "GET", "/v1/keys/tunnels", nil, &in); err != nil {
-		return nil, err
+		if !isBlocked(err) || blk.Blocks("tokens") {
+			return nil, err
+		}
+		tr, terr := s.pullTokens(ctx, m) // the peer blocks its keys (R-HA-57): the tokens still follow
+		res.Tokens = tr
+		if isBlocked(terr) {
+			terr = err
+		}
+		return res, terr
 	}
 	keys, err := openKeys(s.Root, m, &in)
 	if err != nil {
 		return nil, err
 	}
-	res := &KeySyncResult{}
 	reload := map[string]bool{}
 	for _, k := range keys {
 		t := m.Tunnel(k.Name) // the name picks the directory: the peer's own path is never used
@@ -204,8 +221,14 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 			s.Mgr.Run.Run(ctx, apply.Cmd{Argv: []string{"systemctl", "reload-or-restart", "dmz-vpn@" + ns + ".service"}})
 		}
 	}
+	if blk.Blocks("tokens") {
+		return res, nil
+	}
 	tr, err := s.pullTokens(ctx, m) // R-API-23: the tokens of the stack follow the keys, in the same pull
 	res.Tokens = tr
+	if isBlocked(err) { // the peer blocks its tokens: the keys came, the tokens stay as they are (R-HA-57)
+		err = nil
+	}
 	return res, err
 }
 

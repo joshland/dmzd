@@ -654,6 +654,9 @@ func checkPeerZones(env Env) []Finding {
 		return []Finding{{Check: "ha.zones", Level: Warn, Text: "cannot read the local zones: " + err.Error()}}
 	}
 	diffs := api.CompareZoneSets(local, peer)
+	if len(diffs) > 0 && api.SyncBlockOf(b).Blocks("zones") { // R-HA-57: blocked here (the peer's own doctor reports its block)
+		return []Finding{{Check: "ha.zones", Level: OK, Text: "intended: the shared zone keys differ from the peer's; sync.block holds zones on this node"}}
+	}
 	if len(diffs) == 0 {
 		return []Finding{{Check: "ha.zones", Level: OK, Text: "the shared zone keys equal the peer's"}}
 	}
@@ -786,12 +789,17 @@ func checkPeerDrift(env Env) []Finding {
 		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot read the local shared sections: " + serr.Error()})
 	} else {
 		mine, theirs := api.SectionDigests(sec), api.SectionDigests(peer.Sections)
+		here, there := api.SyncBlockOf(b), api.SyncBlock{Block: peer.Blocked, Reason: peer.BlockReason}
 		diff := 0
 		for _, name := range api.SharedSections {
 			if mine[name] == theirs[name] {
 				continue
 			}
 			diff++
+			if w := blockedOn(here, there, name); w != "" { // R-HA-57: a blocked section's difference is intended
+				out = append(out, Finding{Check: "ha.drift " + name, Level: OK, Text: "intended: the shared section " + name + " differs from the peer's; sync.block holds it on " + w})
+				continue
+			}
 			if hold.Off {
 				out = append(out, Finding{Check: "ha.drift " + name, Level: OK, Text: "intended: the shared section " + name + " differs from the peer's while sync is off"})
 				continue
@@ -1033,4 +1041,17 @@ func checkLLDPWan(m *model.Model) []Finding {
 		out = append(out, Finding{Check: "lldp.wan", Level: Warn, Alert: c.ID, Text: c.Reason})
 	}
 	return out
+}
+
+// blockedOn names the node whose sync.block holds the category (R-HA-57): "this node", "the peer", "both nodes", or "".
+func blockedOn(here, peer api.SyncBlock, cat string) string {
+	switch h, p := here.Blocks(cat), peer.Blocks(cat); {
+	case h && p:
+		return "both nodes"
+	case h:
+		return "this node"
+	case p:
+		return "the peer"
+	}
+	return ""
 }

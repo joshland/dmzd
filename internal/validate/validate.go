@@ -16,7 +16,7 @@ import (
 var keySets = map[string][]string{
 	"ipsec": {"tunnels"},
 	// R-CFG-6: the top-level keys
-	"": {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec"},
+	"": {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec", "sync"},
 	// R-CFG-9: wan
 	"wan": {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor"},
 	// R-CFG-13: a LAN entry
@@ -103,7 +103,8 @@ func Validate(doc any) (errs []string) {
 			errs = validateMulti(cfg, l)
 			errs = append(append(append(errs, checkLLDP(cfg)...), checkDoctor(cfg)...), append(checkAPI(cfg), checkDDNS(cfg)...)...)
 			errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), append(checkRemoteNetworks(cfg), checkHAZones(cfg)...)...)
-			return append(append(append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkWanMonitor(cfg)...), checkIPsec(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
+			errs = append(append(append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkWanMonitor(cfg)...), checkIPsec(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
+			return append(errs, checkSyncBlock(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
@@ -111,6 +112,7 @@ func Validate(doc any) (errs []string) {
 	errs = append(append(append(errs, checkLLDP(cfg)...), checkDoctor(cfg)...), append(checkAPI(cfg), checkDDNS(cfg)...)...)
 	errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), append(checkRemoteNetworks(cfg), checkHAZones(cfg)...)...)
 	errs = append(append(append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkWanMonitor(cfg)...), checkIPsec(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
+	errs = append(errs, checkSyncBlock(cfg)...)
 	if len(errs) == 0 {
 		errs = append(errs, r.checkHASchema()...)
 	}

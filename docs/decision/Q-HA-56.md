@@ -1,9 +1,9 @@
 ---
 id: Q-HA-56
 title: "A sync block in dmzd.yml: all or per category, and how it behaves while dmzd.yml itself is replicated"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md, docs/contracts/peer-sync.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-56: A sync block in dmzd.yml: all or per category, and how it behaves while dmzd.yml itself is replicated
 
-Decision: Not decided.
+Decision: B: a per-category sync.block in dmzd.yml; a block on either node wins; AL-HA-32 (info) after 7 days (R-HA-57).
 
 ## Question
 
@@ -60,9 +60,11 @@ B, with the rules common to all options.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-ha-56: option b. the alert is the correct approach, exactly what I thoguht."
+
+Option B with the rules common to every option: `sync: {block, reason}` in dmzd.yml (schema 2), categories per top-level section of dmzd.yml plus `tokens`, `keys` and `zones`, or `all`; the `sync` section is never copied; a block on either node wins; a blocked difference is intended, never alarmed; AL-HA-32 (info) after 7 days; `dmzctl ha sync off` stays. Built as R-HA-57.
 
 ## Actions
 
-- [ ] The owner's choice; then R-HA-18 and the peer-sync contract, the schema, the validator, the push and receive filters, doctor and
-  `ha status`, the alert, a bed scenario (a blocked `routing` stays different on both nodes with no alarm; unblocked, it is pushed).
+- [x] R-HA-57, the peer-sync contract, schema_v2.json, the validator, the push and receive filters, keys and tokens, doctor and `ha sync status`, AL-HA-32, FIELD-OPERATIONS 11a (2.1.75).
+- [ ] A bed scenario on a pair (a blocked `routing` or `firewall` stays different with no alarm; unblocked, it is pushed); rig I4.
