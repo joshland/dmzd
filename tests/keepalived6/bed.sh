@@ -127,6 +127,49 @@ fi
 back
 check "after the restart fa holds the VIP once (no duplicate address left)" bash -c "[ \$(ip -n fa -4 addr show dev lan0 | grep -c 'inet $VIP4/') -eq 1 ]"
 
+# Q-HA-51: VRRPv3 has no authentication. A LAN host that forges each node's peer (its link-local, priority 255) makes both nodes BACKUP: nobody
+# holds the IPv4 VIP while the forged adverts last. Recorded as INFO (the risk the record is about), not as a check of dmzd.
+FORGE="$(dirname "$(readlink -f "$0")")/forge.py"
+MA=$(ip -n fa -br link show lan0 | awk '{print $3}'); MB=$(ip -n fb -br link show lan0 | awk '{print $3}')
+ip netns exec lc python3 -I "$FORGE" br0 fe80::b fe80::a $MA 30 fe80::30:1 8 2>>"$W/forge.err" & f1=$!
+ip netns exec lc python3 -I "$FORGE" br0 fe80::a fe80::b $MB 30 fe80::30:1 8 2>>"$W/forge.err" & f2=$!
+sleep 5
+if ! bash -c "$(declare -f holds); VIP4=$VIP4; holds a || holds b"; then
+  note "forged VRRPv3 adverts from a LAN host (each node's peer address, priority 255): neither node holds $VIP4 while they last (Q-HA-51)"
+else
+  note "forged VRRPv3 adverts from a LAN host: a node still holds $VIP4 (fa $(bash -c "$(declare -f holds); VIP4=$VIP4; holds a" && echo yes || echo no), fb $(bash -c "$(declare -f holds); VIP4=$VIP4; holds b" && echo yes || echo no))"
+fi
+wait $f1 $f2
+[ -s "$W/forge.err" ] && note "forge: $(head -c 300 "$W/forge.err")"
+note "fa's log on the forged adverts: $(grep -i "fe80::b\|priority\|higher\|invalid\|checksum" "$W/a/log" 2>/dev/null | tail -3 | tr '\n' '|' | head -c 400)"
+check "after the forged adverts stop, fa holds the VIP again" waitfor 20 bash -c "$(declare -f holds); VIP4=$VIP4; holds a && ! holds b"
+
+# Q-HA-51 option B: each node accepts VRRP on lan0 only from the peer's MAC (nft, ether saddr). The same forgery then changes nothing.
+if command -v nft >/dev/null; then
+  for x in a b; do
+    [ $x = a ] && pm=$MB || pm=$MA
+    ip netns exec f$x nft -f - <<N
+table inet vrrpguard {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "lan0" meta l4proto 112 ether saddr != $pm counter drop
+    }
+}
+N
+  done
+  ip netns exec lc python3 -I "$FORGE" br0 fe80::b fe80::a $MA 30 fe80::30:1 8 2>>"$W/forge.err" & f1=$!
+  ip netns exec lc python3 -I "$FORGE" br0 fe80::a fe80::b $MB 30 fe80::30:1 8 2>>"$W/forge.err" & f2=$!
+  sleep 5
+  if bash -c "$(declare -f holds); VIP4=$VIP4; holds a && ! holds b"; then
+    note "the peer's MAC pinned in nft (Q-HA-51 B): the same forgery changes nothing, fa keeps $VIP4; dropped: $(ip netns exec fa nft list counters 2>/dev/null | grep -o 'packets [0-9]*' | head -1; ip netns exec fa nft list chain inet vrrpguard input | grep -o 'packets [0-9]*' | head -1)"
+  else
+    note "the peer's MAC pinned in nft (Q-HA-51 B): the forgery still took $VIP4 away"
+  fi
+  wait $f1 $f2
+  check "with the peer's MAC pinned, the pair still elects: fa holds the VIP" waitfor 10 bash -c "$(declare -f holds); VIP4=$VIP4; holds a && ! holds b"
+  for x in a b; do ip netns exec f$x nft delete table inet vrrpguard; done
+fi
+
 note "fa's state changes: $(states a)"
 note "fb's state changes: $(states b)"
 note "gratuitous ARPs for $VIP4 seen by the client: from fa $(garps $MAC_A), from fb $(garps $MAC_B)"

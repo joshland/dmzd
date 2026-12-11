@@ -35,7 +35,11 @@ until keepalive-dmzd (whose frames are HMAC-signed, R-ELECT-21) replaces keepali
   and the source MAC (`ether saddr`): the peer's MAC on each live interface is fixed and known to the pair (each node's node.yml matches its NICs
   by MAC). A host on a switched LAN that forges the peer's MAC as well makes the switch flap the port the MAC is learned on, which breaks the
   peer's own traffic and is visible, but it is not prevented.
-- **The bed** (tests/keepalived6/bed.sh, slices.sh) proved the bridge works; it did not try a forged advert.
+- **The bed tried it** (tests/keepalived6/bed.sh, tests/keepalived6/forge.py, 2026-12-10). A host on the LAN sends raw frames: VRRPv3
+  adverts, priority 255, each node's peer link-local as the source, to each node's MAC. Within 5 s neither node holds the IPv4 VIP ("Master
+  received advert from fe80::b with higher priority 255, ours 150"), and it comes back when the forgery stops. With option B's rule on each
+  node (`iifname lan0 meta l4proto 112 ether saddr != <peer MAC> drop`) the same forgery changes nothing: 26 frames dropped, the VIP stays,
+  and the pair still elects.
 
 ## Options
 
