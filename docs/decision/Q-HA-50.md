@@ -53,5 +53,13 @@ What it means:
 ## Actions
 
 - [x] The owner's choice: C; conntrackd and Kea stay on the WireGuard HA link.
-- [ ] If B or C: the keepalived runtime checks on the KVM bed (gratuitous ARP for excluded IPv4 VIPs, failover time), then R-SPLIT requirements and the renderer.
+- [x] Step 2, first proof (2026-12-10, tests/keepalived6/bed.sh, keepalived 2.4.3 in network namespaces): two nodes whose LAN interface has no IPv4
+  address, only a fixed `fe80::`, run one VRRPv3 instance each on that live interface (`native_ipv6`, link-local unicast peer, a link-local VIP,
+  `10.30.0.1/24` in `virtual_ipaddress_excluded`). The MASTER holds the IPv4 VIP; keepalived sends gratuitous ARP for the excluded IPv4 VIP (five
+  per takeover) and unsolicited NA for the link-local VIP; a LAN client's neighbour entry follows each takeover without asking. Takeover times: a
+  clean stop 0.64 s (priority 0), carrier loss on the live interface 3.62 s (the old MASTER goes FAULT), SIGKILL of both keepalived processes
+  3.46 s (the master-down interval). After a SIGKILL the old node keeps the IPv4 VIP: two nodes hold it until its keepalived starts again (the
+  case R-ELECT-13's address lifetime is for; under the bridge it needs keepalived's restart by systemd).
+- [ ] Step 2, still to prove: the WAN side and a slice per node (several instances, a sync group or not), conntrackd and Kea on the WireGuard
+  link beside it, then the KVM bed (tests/vm) with dmzd's own rendering; then R-SPLIT requirements and the renderer.
 - [ ] If A or C: the keepalived review checklist in docs/spec/ha-elector.md section 2.
