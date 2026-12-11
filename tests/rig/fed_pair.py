@@ -385,6 +385,13 @@ def tunnel_after_takeback(t):
                 "conntrack -L -p icmp 2>/dev/null | head -20; ip netns exec ipsec conntrack -L -p icmp 2>/dev/null | head -20",
                 f"ip route get {SITE_ADDR}; ip route get {CLI_ADDR.split('/')[0]}"):
         F.sh(cmd)
+    journal_since(240)
+
+
+def journal_since(seconds):
+    """report-127: the takeback's timeline on this node (run 1585: fed-1a's tunnel was back 30 to 37 s after it took the VIPs, fed-1b's in 1.4 s)."""
+    F.sh(f"journalctl -o short-precise --no-pager --since '-{seconds}s' -u strongswan -u keepalived -u 'dmz-vpn@*' -t dmz-ha -t charon "
+         f"-t charon-systemd -t Keepalived_vrrp -t dmzd -u dmzd | grep -v -E 'TLS|api: ' | tail -150", timeout=60)
 
 
 def step_failover(a):
@@ -418,6 +425,9 @@ def step_failover(a):
     t.rec("takeover.vips", has_addr(F.WAN, WAN_VIP) and has_addr(F.LAN, LAN_VIP), "fed-1b holds both VIPs")
     st = wait_state("BACKUP", 120)
     t.rec("release", st == "BACKUP", f"fed-1b is the standby again after fed-1a came back: {st}")
+    if "ipsec" in features():
+        time.sleep(5)
+        journal_since(200)
     return t.summary()
 
 
