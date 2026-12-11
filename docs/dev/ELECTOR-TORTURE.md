@@ -77,9 +77,14 @@ Rig stages as in [../ci/RIG-CAMPAIGN-2026-11.md](../ci/RIG-CAMPAIGN-2026-11.md):
   | SIGKILL of keepalived | the peer takes over in 3.5 s | until keepalived restarts | 0 | bed.sh |
   | clean stop / carrier loss | the peer takes over in 0.6 s / 3.6 s | 0 | under 1 s / 3.6 s | bed.sh |
   | forged adverts from a LAN host (Q-HA-51) | the VIP is held by no one | 0 | as long as the forgery | bed.sh |
+  | the journal stuck (journald on a hung disk), the distro's `-D`, 20 s | **the peer takes over beside the master** | **14.4 s** | 0 | journal.sh A |
+  | the BACKUP's journal stuck, the MASTER killed | **no takeover** until the journal reads | 0 | **as long as the stall** | journal.sh B |
+  | the journal stuck, clean stop | **the VIP is never released** | from 3.5 s | 0 | journal.sh C |
+  | the same three with syslog off (`-G -l`) | nothing / takeover 3.6 s / released in 58 ms | 0 | 0 | journal.sh, test_journal |
 
   A frozen or killed MASTER keeps its addresses, so every takeover from a hung node is a dual hold of (freeze - about 3.4 s): the case S3
-  (address lifetime, R-ELECT-13) is for. CPU starvation alone does not move keepalived: it needs a few milliseconds a second. Still to measure:
+  (address lifetime, R-ELECT-13) is for. CPU starvation alone does not move keepalived: it needs a few milliseconds a second. syslog(3) blocks once journald stops reading (Q-HA-53): every log call is on keepalived's failover path, and keepalive-dmzd's host
+  must not log that way. Still to measure:
   a softirq flood (the kernel's own packet work, not a cgroup, starves the node), memory pressure with keepalived not locked (`vrrp_no_swap`
   is not rendered), and the disk: writes blocked (`fsfreeze`) and the disk gone (the KVM bed's QMP: `drive_del`, I/O errors, or an I/O
   throttle of one operation a second for a hang), then on the rigs.
