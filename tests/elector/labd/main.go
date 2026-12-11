@@ -211,7 +211,17 @@ func openPaths() []*path {
 		}
 		p := &path{name: name, conn: conn, dst: grp}
 		if rc, err := conn.SyscallConn(); err == nil {
-			rc.Control(func(fd uintptr) { p.fd = int(fd) })
+			rc.Control(func(fd uintptr) {
+				p.fd = int(fd)
+				// ListenMulticastUDP binds the wildcard [::]:port, and IPv6 delivers a group's frames to every socket on the port
+				// (IPV6_MULTICAST_ALL is on by default): without these, the HA link's socket also queues the LAN's frames, a LAN flood fills it,
+				// and the peer's real adverts on the HA link are dropped (lab flood-hard, 2026-12-11: a takeover and 1 to 3 s of two holders).
+				if err := syscall.SetsockoptString(int(fd), syscall.SOL_SOCKET, syscall.SO_BINDTODEVICE, name); err != nil {
+					logf("fatal", "bind %s to its device: %v", name, err)
+					os.Exit(2)
+				}
+				syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IPV6, ipv6MulticastAll, 0)
+			})
 		}
 		ps = append(ps, p)
 	}
@@ -271,6 +281,8 @@ func drain(p *path, out []event) []event {
 }
 
 const maxDrain = 256
+
+const ipv6MulticastAll = 29 // IPV6_MULTICAST_ALL, linux/in6.h
 
 // secs is a kernel address lifetime for a deadline on the core's clock: whole seconds, rounded down (valid_lft counts in seconds).
 func secs(until, now time.Duration) int {

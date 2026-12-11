@@ -112,4 +112,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-124](report-124.md) | An IPsec tunnel whose peer is away for more than about three minutes stays down (strongSwan gives up after one retransmission sequence) | fixed in 2.1.69 (local bed, rig run 1558) |
 | [report-125](report-125.md) | The first apply with a VPN namespace through the daemon is refused: "Could not find the requested service dmz-vpn@<ns>.service" | fixed in 2.1.70 (run 1564) |
 | [report-126](report-126.md) | On Fedora `dmzctl vpn status` and the IPsec metrics find no charon: its socket is /run/strongswan/charon.vici | fixed in 2.1.71 (run 1579) |
-| [report-127](report-127.md) | After a takeback the IPsec tunnel seemed to stop answering (a harness artefact) | closed: the harness removed the pinged address (run 1588) |
+| [report-127](report-127.md) | After a takeback the IPsec tunnel seemed to stop answering (a harness artefact) | closed: the harness's finish jobs started before the site's probe ended (run 1591) |
+| [report-128](report-128.md) | dmzd-webbs answers a pairing search on an interface it was not started on, naming another link's address | fixed in 2.1.72 |
