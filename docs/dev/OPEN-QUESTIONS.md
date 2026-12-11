@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-55](../decision/Q-HA-55.md) | open | With a cold page cache and a hung disk the VIPs move but notify.sh does not run until the disk returns (tests/vm V27: NAT heal, conntrackd, IPv6, VPN, BIRD gate wait). What keeps the failover's work in memory? (raised 2026-12-11) | Owner: A (pin the files), B (in-process in the guard), C (A now, B with keepalive-dmzd; recommended) or D |
 | [Q-HA-54](../decision/Q-HA-54.md) | open | keepalive-dmzd with a different heartbeat key on each node is a permanent split brain (lab key-mismatch: 26 s of two holders, unresolved). What to do with frames from the pinned peer that fail the MAC? (raised 2026-12-11) | Owner: A, B, C (A+C, B on the HA link recommended) or D |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
