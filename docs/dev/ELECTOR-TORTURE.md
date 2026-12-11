@@ -61,6 +61,24 @@ Rig stages as in [../ci/RIG-CAMPAIGN-2026-11.md](../ci/RIG-CAMPAIGN-2026-11.md):
 ## Layer 4: differential, against keepalived
 
 - **The baseline first.** The layer 2 and 3 faults run against keepalived on the same nodes before keepalive-dmzd is on them: the dual time, the blackout, the takeover latency and the number of flaps it produces are the budget. keepalive-dmzd matches or beats each number or the difference is explained and accepted by the owner.
+- **The keepalived baseline so far** (no root, `tests/keepalived6/`, keepalived 2.4.3, VRRPv3 over IPv6 link-local, advert 1 s, 2026-12-10):
+
+  | Fault on the MASTER | Moves | Dual hold | Gap | Test |
+  |---|---|---|---|---|
+  | keepalived capped at 0.1 % of a CPU for 20 s | nothing | 0 | 0 | starve.sh A |
+  | keepalived at weight 1 against 16 busy loops at weight 10000, 20 s | nothing | 0 | 0 | starve.sh B |
+  | keepalived frozen 2 s (under the master-down interval) | nothing | 0 | 0 | starve.sh C |
+  | frozen 5 s | the peer takes over | 1.4 s | 0 | starve.sh C |
+  | frozen 10 s | the peer takes over | 6.4 s | 0 | starve.sh C |
+  | SIGKILL of keepalived | the peer takes over in 3.5 s | until keepalived restarts | 0 | bed.sh |
+  | clean stop / carrier loss | the peer takes over in 0.6 s / 3.6 s | 0 | under 1 s / 3.6 s | bed.sh |
+  | forged adverts from a LAN host (Q-HA-51) | the VIP is held by no one | 0 | as long as the forgery | bed.sh |
+
+  A frozen or killed MASTER keeps its addresses, so every takeover from a hung node is a dual hold of (freeze - about 3.4 s): the case S3
+  (address lifetime, R-ELECT-13) is for. CPU starvation alone does not move keepalived: it needs a few milliseconds a second. Still to measure:
+  a softirq flood (the kernel's own packet work, not a cgroup, starves the node), memory pressure with keepalived not locked (`vrrp_no_swap`
+  is not rendered), and the disk: writes blocked (`fsfreeze`) and the disk gone (the KVM bed's QMP: `drive_del`, I/O errors, or an I/O
+  throttle of one operation a second for a hang), then on the rigs.
 - **Shadow mode** (R-ELECT phase 0): the elector runs beside keepalived and changes nothing; `dmzctl ha elector compare` prints each disagreement with the time difference. Every disagreement is an edge case: a bug in the elector, or something keepalived knows that we do not.
 
 ## The catalogue of things to try
