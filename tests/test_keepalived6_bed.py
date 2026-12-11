@@ -10,13 +10,20 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
 
 
 class Keepalived6Bed(unittest.TestCase):
-    def test_bed(self):
+    def run_bed(self, script):
         if not shutil.which("unshare"):
             self.skipTest("unshare is not installed")
-        p = subprocess.run(["unshare", "-Urnm", os.path.join(ROOT, "tests", "keepalived6", "bed.sh")], capture_output=True, text=True, timeout=300)
+        p = subprocess.run(["unshare", "-Urnm", os.path.join(ROOT, "tests", "keepalived6", script)], capture_output=True, text=True, timeout=300)
         if p.returncode == 77 or "unshare failed" in p.stderr:
             self.skipTest(p.stdout.strip() or p.stderr.strip())
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_bed(self):
+        self.run_bed("bed.sh")
+
+    def test_slices(self):
+        """split-ha's shape: a slice per node, a LAN and a WAN instance per slice in one sync group, each on its live interface."""
+        self.run_bed("slices.sh")
 
 
 if __name__ == "__main__":

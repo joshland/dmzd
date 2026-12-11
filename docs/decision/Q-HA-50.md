@@ -60,6 +60,10 @@ What it means:
   clean stop 0.64 s (priority 0), carrier loss on the live interface 3.62 s (the old MASTER goes FAULT), SIGKILL of both keepalived processes
   3.46 s (the master-down interval). After a SIGKILL the old node keeps the IPv4 VIP: two nodes hold it until its keepalived starts again (the
   case R-ELECT-13's address lifetime is for; under the bridge it needs keepalived's restart by systemd).
-- [ ] Step 2, still to prove: the WAN side and a slice per node (several instances, a sync group or not), conntrackd and Kea on the WireGuard
-  link beside it, then the KVM bed (tests/vm) with dmzd's own rendering; then R-SPLIT requirements and the renderer.
+- [x] Step 2, split-ha's shape (2026-12-10, tests/keepalived6/slices.sh): a slice per node, each slice a LAN and a WAN VIP; every live interface runs
+  its own IPv6 instance per slice and a slice's two instances are one `vrrp_sync_group`. Each node holds its own slice; a stopped node's slice
+  moves to the other; carrier loss on one node's WAN moves that node's whole slice (its LAN VIP too) and leaves the other slice; the owner takes
+  it back.
+- [ ] Step 2, still to prove: conntrackd and Kea on the WireGuard link beside it, then the KVM bed (tests/vm) with dmzd's own rendering; then
+  R-SPLIT requirements and the renderer.
 - [ ] If A or C: the keepalived review checklist in docs/spec/ha-elector.md section 2.
