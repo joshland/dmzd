@@ -400,7 +400,7 @@ R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter in /var/lib/dm
 R-ELECT-10	ELECT	planned	Fencing with the witness: an optional enhancement. The witness is never required: ...	Q-LEASE-1,Q-LEASE-8	0	none	0
 R-ELECT-11	ELECT	planned	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		0	unit	0
 R-ELECT-12	ELECT	planned	VIPs are added and removed through netlink, in the order R-HA-4 gives ...		0	none	0
-R-ELECT-13	ELECT	planned	Ownership is a kernel lease. The elector adds each VIP with a ...		0	unit	0
+R-ELECT-13	ELECT	planned	Ownership is a kernel lease. The elector adds each VIP with a ...	Q-HA-43	1,TestElect_RELECT13_StarvedMasterLosesItsVIPsBeforeTheTakeover	unit	0
 R-ELECT-14	ELECT	planned	IPv6 VIPs (ha.vip.lan6 and others) use the same mechanism with nodad semantics ...		0	none	0
 R-ELECT-15	ELECT	planned	On a transition to MASTER, after the VIPs are added, the elector ...		0	none	0
 R-ELECT-16	ELECT	planned	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		0	unit	0

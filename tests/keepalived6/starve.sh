@@ -92,8 +92,9 @@ window() { awk -v f=$1 -v t=$2 'NR>1 && $1>=f && $1<=t { d=$1-p; if (pa&&pb) dua
 # what fa's keepalived logged since a mark, without the announcements
 mark() { wc -l < "$W/a/log"; }
 fa_said() { tail -n +$(( $1 + 1 )) "$W/a/log" | grep -v "Sending\|queueing" | sed 's/^.*2026: //' | sort | uniq -c | sort -rn | head -6 | tr -s ' ' | tr '\n' ';'; }
-# nothing moved: no dual hold, fb never held the VIP, and no gap longer than one referee sample (a missed sample is the referee's, not keepalived's)
-calm() { set -- $1; [ "$2" = 0 ] && [ "$4" -le 100 ] && [ "$6" = 0 ]; }
+# nothing moved: no dual hold, fb never held the VIP, and fa's keepalived logged no state change since the mark. A gap alone is not judged:
+# the referee samples with `ip`, which runs late on a loaded machine (117 ms under make check), and fa holding the VIP throughout is in its log.
+calm() { local r=$1 m=$2; set -- $r; [ "$2" = 0 ] && [ "$6" = 0 ] && ! tail -n +$(( m + 1 )) "$W/a/log" | grep -q "Entering"; }
 pids_a() { cat "$W/a/ka.pid" "$W/a/vrrp.pid" 2>/dev/null; }
 
 start a; start b
@@ -103,23 +104,23 @@ settle() { check "$1: afterwards fa alone holds the VIP again" waitfor 25 only_a
 # A. fa's keepalived capped at 0.1 % of one CPU (1 ms in every second) for 20 s.
 m=$(mark); t=$(now); echo "1000 1000000" > "$CG/fa/cpu.max"; sleep 20; echo "max 100000" > "$CG/fa/cpu.max"; sleep 2; r=$(window $t $(now))
 note "A: fa's keepalived capped at 0.1 % of a CPU for 20 s: $r (ms); fa logged: $(fa_said $m)"
-check "A: keepalived needs less than 0.1 % of a CPU: the cap moves nothing" calm "$r"
+check "A: keepalived needs less than 0.1 % of a CPU: the cap moves nothing" calm "$r" $m
 settle A
 
 # B. fa's keepalived outweighed: weight 1 against 10000 for busy loops on every CPU, for 20 s.
 echo 1 > "$CG/fa/cpu.weight"; echo 10000 > "$CG/hog/cpu.weight"
-t=$(now); HOGS=
+m=$(mark); t=$(now); HOGS=
 for i in $(seq $(( $(nproc) * 2 ))); do ( echo $BASHPID > "$CG/hog/cgroup.procs"; exec sh -c 'while :; do :; done' ) & HOGS="$HOGS $!"; done
 sleep 20; kill $HOGS 2>/dev/null; wait $HOGS 2>/dev/null; HOGS=; echo 100 > "$CG/fa/cpu.weight"; sleep 2; r=$(window $t $(now))
 note "B: fa's keepalived at weight 1 against $(( $(nproc) * 2 )) busy loops at weight 10000 for 20 s: $r (ms)"
-check "B: outweighed 10000 to 1 on a full machine, keepalived still advertises in time: nothing moves" calm "$r"
+check "B: outweighed 10000 to 1 on a full machine, keepalived still advertises in time: nothing moves" calm "$r" $m
 settle B
 
 # C. fa's keepalived frozen (SIGSTOP of the parent and the VRRP child): a hung MASTER keeps its addresses, so the peer's takeover is a dual hold.
 for s in 2 5 10; do
-  t=$(now); kill -STOP $(pids_a); sleep $s; kill -CONT $(pids_a); sleep 4; r=$(window $t $(now))
+  m=$(mark); t=$(now); kill -STOP $(pids_a); sleep $s; kill -CONT $(pids_a); sleep 4; r=$(window $t $(now))
   note "C: fa's keepalived frozen ${s} s: $r (ms)"
-  [ $s = 2 ] && check "C: a 2 s freeze, under the master-down interval, moves nothing" calm "$r"
+  [ $s = 2 ] && check "C: a 2 s freeze, under the master-down interval, moves nothing" calm "$r" $m
   [ $s != 2 ] && check "C: a ${s} s freeze: fb takes over (fb held the VIP)" bash -c "[[ '$r' == *'fb 1' ]]"
   settle "C ${s} s"
 done

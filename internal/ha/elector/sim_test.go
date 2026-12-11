@@ -46,6 +46,14 @@ type node struct {
 	rate       float64 // local clock rate
 	boots      uint64
 	held       []pending // delivered when a paused node resumes
+	// starvation (CPU-starved host, lab scenario cpu-cap, 2026-12-10): until starveUntil the node runs only once every starvePeriod; at each run
+	// it takes its datagrams first (the host contract: everything that arrived before a Tick is delivered before it), then ticks, and applies
+	// at most one action: each host action (an exec, a netlink call) costs a whole period, so a refresh can land long after the advert before it.
+	starveUntil  time.Duration
+	starvePeriod time.Duration
+	nextRun      time.Duration
+	backlog      []Action
+	starveBatch  bool // the host makes its calls in-process (netlink, a socket): a whole batch costs one run, not one run per action
 }
 
 type world struct {
@@ -124,6 +132,7 @@ func (w *world) startNode(n *node, startNow bool) {
 	n.m = New(cfg, uint64(w.rng.Int63())|1)
 	n.m.mut = w.mut
 	n.up, n.paused = true, false
+	n.backlog = nil
 	n.vip = false // the host removes stale VIPs when it starts
 	n.nextTick = w.now + time.Duration(w.rng.Intn(100))*time.Millisecond
 	w.apply(n, n.m.Start(w.local(n), n.in))
@@ -131,10 +140,44 @@ func (w *world) startNode(n *node, startNow bool) {
 
 func (w *world) crash(n *node) {
 	n.up = false
+	n.backlog = nil // what the dead process had not yet done dies with it
 	n.restartAt = w.now + 100*time.Millisecond + time.Duration(w.rng.Intn(8000))*time.Millisecond
 }
 
 func (w *world) apply(n *node, acts []Action) {
+	if w.now < n.starveUntil {
+		n.backlog = append(n.backlog, acts...)
+		return
+	}
+	if len(n.backlog) > 0 { // a host runs its actions in order: what a starvation left pending goes first
+		acts = append(n.backlog, acts...)
+		n.backlog = nil
+	}
+	w.applyNow(n, acts)
+}
+
+// starvedRun is one run of a starved node, a host loop that finishes a batch before it steps again: with nothing pending, its held datagrams
+// and a Tick make the next batch; then one action of the batch.
+func (w *world) starvedRun(n *node) {
+	if len(n.backlog) == 0 {
+		for _, p := range n.held {
+			n.backlog = append(n.backlog, n.m.Recv(w.local(n), p.path, p.adv)...)
+		}
+		n.held = nil
+		n.backlog = append(n.backlog, n.m.Tick(w.local(n))...)
+	}
+	if n.starveBatch {
+		b := n.backlog
+		n.backlog = nil
+		w.applyNow(n, b)
+	} else if len(n.backlog) > 0 {
+		a := n.backlog[0]
+		n.backlog = n.backlog[1:]
+		w.applyNow(n, []Action{a})
+	}
+}
+
+func (w *world) applyNow(n *node, acts []Action) {
 	for i, a := range acts {
 		switch a.Kind {
 		case ActSend:
@@ -180,10 +223,12 @@ func (w *world) apply(n *node, acts []Action) {
 			if a.Epoch > n.maxVipEp {
 				n.maxVipEp = a.Epoch
 			}
-			n.vip, n.vipUntil = true, w.now+n.m.VIPLifetime()
+			n.vip, n.vipUntil = true, w.vipDeadline(n, a)
 			w.transits++
 		case ActRefreshVIPs:
-			n.vip, n.vipUntil = true, w.now+n.m.VIPLifetime()
+			if until := w.vipDeadline(n, a); until > w.now {
+				n.vip, n.vipUntil = true, until
+			}
 		case ActRemoveVIPs:
 			n.vip = false
 		}
@@ -194,6 +239,15 @@ func (w *world) apply(n *node, acts []Action) {
 	}
 }
 
+// vipDeadline is when the kernel removes the VIPs after this add or refresh: the action's Until (the node's clock), as the host sets it.
+// Without an Until (the core before 2026-12-10) the host gives a full VIPLifetime from the moment it applies the action.
+func (w *world) vipDeadline(n *node, a Action) time.Duration {
+	if a.Until == 0 {
+		return w.now + n.m.VIPLifetime()
+	}
+	return w.now + time.Duration(float64(a.Until-w.local(n))/n.rate)
+}
+
 func (w *world) deliver() {
 	sort.SliceStable(w.q, func(i, j int) bool { return w.q[i].at < w.q[j].at })
 	k := 0
@@ -202,7 +256,7 @@ func (w *world) deliver() {
 		n := w.byID[p.to]
 		switch {
 		case !n.up:
-		case n.paused:
+		case n.paused || w.now < n.starveUntil:
 			if !w.dropPaused {
 				n.held = append(n.held, p)
 			}
@@ -226,6 +280,18 @@ func (w *world) tick() {
 			}
 			continue
 		}
+		if w.now < n.starveUntil {
+			if w.now >= n.nextRun {
+				n.nextRun = w.now + n.starvePeriod
+				w.starvedRun(n)
+			}
+			continue
+		}
+		if len(n.backlog) > 0 {
+			b := n.backlog
+			n.backlog = nil
+			w.applyNow(n, b)
+		}
 		if n.paused {
 			if w.now < n.pauseUntil {
 				continue
@@ -245,7 +311,7 @@ func (w *world) tick() {
 		if n.vip && w.now > n.vipUntil {
 			n.vip = false // the kernel removes an address whose lifetime ran out
 		}
-		if n.vip && n.up && !n.paused && n.m.State() != Master {
+		if n.vip && n.up && !n.paused && w.now >= n.starveUntil && len(n.backlog) == 0 && n.m.State() != Master {
 			w.violate("%s holds the VIPs in state %s", n.id, n.m.State())
 		}
 	}
@@ -306,6 +372,9 @@ func (w *world) heal() {
 	w.setAll(func(l *link) { *l = link{dmin: time.Millisecond, dmax: 15 * time.Millisecond} })
 	for _, n := range w.nodes {
 		n.in = Inputs{}
+		if n.starveUntil > w.now {
+			n.starveUntil = w.now
+		}
 		if n.up {
 			if n.paused {
 				n.pauseUntil = w.now

@@ -38,6 +38,10 @@ What layer 1 found before any network was involved (each is now a test):
 3. A stale master that heard the new epoch recorded it as its own and then won the tie on priority, taking the VIPs back from the node that had taken over. A MASTER now defends the epoch it became MASTER with, not the highest it has seen.
 4. A replayed copy of a dead master's last advert, taken as "the same advert on another path", kept it alive. A copy counts only if it arrives with the original.
 5. A master frozen longer than the dead interval comes back believing it still is master. It now yields before it acts and listens for a new startup grace.
+6. (2026-12-10, from the lab's `cpu-cap`, then reproduced here with a starvation fault: the node runs once every 0.2 to 4 s, by exec, one action a
+   run, or in-process, a batch a run) A starved master's refresh, applied late, gave the VIPs a full lifetime from that moment, after its last
+   advert: two holders for 5 to 8 s. A refresh now carries a deadline counted from the last advert sent, and a step's advert goes out before
+   its refresh. Starvation is in the random faults, and the old rule is the ninth mutation (`refresh counts from now`).
 
 ## Layer 2: a no-root lab with real packets (to build)
 

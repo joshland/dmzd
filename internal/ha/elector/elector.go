@@ -90,6 +90,9 @@ type Action struct {
 	Epoch  uint64
 	State  State
 	Reason string
+	// Until (ActAddVIPs, ActRefreshVIPs): the time on this machine's clock by which the VIPs must be gone unless refreshed again. The host
+	// sets the kernel lifetime from it at the moment it makes the call (the VIP lease of docs/spec/ha-elector.md), not a fixed lifetime from whenever it gets round to it.
+	Until time.Duration
 }
 
 type peerView struct {
@@ -104,15 +107,16 @@ type peerView struct {
 type mutation int
 
 const (
-	mutNone         mutation = iota
-	mutNoPersist             // the epoch is not persisted before the VIPs
-	mutNeverDead             // a peer is never declared dead
-	mutNoYield               // a MASTER ignores a higher-ranked MASTER
-	mutNoStall               // a resumed, stalled MASTER keeps its VIPs and its belief
-	mutNoGrace               // no startup grace
-	mutIgnoreEpoch           // contention compares priority only
-	mutNoSeq                 // stale and duplicate adverts are processed
-	mutNoStopAdvert          // a clean stop does not tell the peer
+	mutNone           mutation = iota
+	mutNoPersist               // the epoch is not persisted before the VIPs
+	mutNeverDead               // a peer is never declared dead
+	mutNoYield                 // a MASTER ignores a higher-ranked MASTER
+	mutNoStall                 // a resumed, stalled MASTER keeps its VIPs and its belief
+	mutNoGrace                 // no startup grace
+	mutIgnoreEpoch             // contention compares priority only
+	mutNoSeq                   // stale and duplicate adverts are processed
+	mutNoStopAdvert            // a clean stop does not tell the peer
+	mutRefreshFromNow          // a refresh gives the VIPs a full lifetime from now, not from the last advert sent (the core before 2026-12-10)
 )
 
 // Machine is one node's elector. Methods are not safe for concurrent use.
@@ -193,7 +197,7 @@ func (m *Machine) Start(now time.Duration, in Inputs) []Action {
 	var a []Action
 	a = m.evaluate(now, a)
 	a = append(a, m.send(now))
-	return a
+	return m.refreshes(now, a)
 }
 
 // SetInputs applies a change of the tracked conditions.
@@ -206,7 +210,7 @@ func (m *Machine) SetInputs(now time.Duration, in Inputs) []Action {
 		a = append(a, m.send(now))
 	}
 	m.lastStep = now
-	return a
+	return m.refreshes(now, a)
 }
 
 // Shutdown is a clean stop: tell the peers, then give the VIPs up.
@@ -241,7 +245,46 @@ func (m *Machine) Tick(now time.Duration) []Action {
 		m.burst--
 	}
 	m.lastStep = now
-	return a
+	return m.refreshes(now, a)
+}
+
+// refreshes settles the refreshes of one step (the VIP lease of docs/spec/ha-elector.md). When the step also sends an advert, the advert goes first and the refresh after it
+// counts from now: a host that runs its actions in order (a starved one: each a whole CPU period) has sent the advert before it extends the
+// VIPs, so the peers time out after the VIPs are gone. A refresh whose deadline has passed is dropped, and the VIPs run out.
+func (m *Machine) refreshes(now time.Duration, a []Action) []Action {
+	var sends, rest []Action
+	for _, x := range a {
+		switch {
+		case x.Kind == ActSend:
+			sends = append(sends, x)
+		case x.Kind == ActRefreshVIPs:
+			if len(sends) > 0 || containsKind(a, ActSend) || m.mut == mutRefreshFromNow {
+				x.Until = now + m.VIPLifetime()
+			}
+			if x.Until > now {
+				rest = append(rest, x)
+			}
+		default:
+			rest = append(rest, x)
+		}
+	}
+	if len(sends) == 0 {
+		return rest
+	}
+	// the advert first, unless the step adds the VIPs (a transition into MASTER: persist, add, then announce and advertise as before)
+	if containsKind(rest, ActAddVIPs) || containsKind(rest, ActRemoveVIPs) {
+		return append(rest, sends...)
+	}
+	return append(sends, rest...)
+}
+
+func containsKind(a []Action, k Kind) bool {
+	for _, x := range a {
+		if x.Kind == k {
+			return true
+		}
+	}
+	return false
 }
 
 // Recv handles an advert that arrived on a path.
@@ -290,7 +333,7 @@ func (m *Machine) Recv(now time.Duration, path string, adv Advert) []Action {
 		a = append(a, m.send(now))
 	}
 	m.lastStep = now
-	return a
+	return m.refreshes(now, a)
 }
 
 // A node that has just taken MASTER sends takeoverBurstCount more adverts, one tenth of an advert interval apart (R-ELECT-27): the old master may be behind a lossy
@@ -453,7 +496,10 @@ func (m *Machine) evaluate(now time.Duration, a []Action) []Action {
 				}
 			}
 		}
-		a = append(a, Action{Kind: ActRefreshVIPs})
+		// The VIP lease: the lifetime counts from the last advert this machine sent, which is what the peers time out from; counted from now, a
+		// refresh the host applies late (a starved host: each exec a whole CPU period) outlived the takeover by seconds (lab cpu-cap, 2026-12-10).
+		// A deadline already past is no refresh: the VIPs run out.
+		a = append(a, Action{Kind: ActRefreshVIPs, Until: m.lastSend + m.VIPLifetime()})
 	case Backup:
 		var masters, backups []string
 		for _, id := range ids {
@@ -512,7 +558,7 @@ func (m *Machine) become(now time.Duration, a []Action, why string) []Action {
 		m.persist = m.epoch
 	}
 	return append(a,
-		Action{Kind: ActAddVIPs, Epoch: m.epoch, Reason: why},
+		Action{Kind: ActAddVIPs, Epoch: m.epoch, Reason: why, Until: now + m.VIPLifetime()}, // the MASTER advert follows in this step
 		Action{Kind: ActAnnounce},
 		Action{Kind: ActNotify, State: Master, Reason: why})
 }
