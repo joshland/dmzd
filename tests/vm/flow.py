@@ -663,7 +663,7 @@ def v10():
     stop_("v10c", "v10b", "v10a", "v10i")
 
 
-def v26():
+def v26(cold=False):
     """Disk loss on a VIP pair (owner, 2026-12-10: "If we lose disk, can we still successfully failover?"; Q-HA-52, Q-HA-53). A pair as V10,
     keepalived as dmzd renders it. The referee is the ISP: every half second it ARPs the WAN VIP and logs the MACs that answer (two MACs: two
     holders), so a guest whose disk hangs cannot hold up the measurement. A: the master's disk throttled to a hang (1 byte a second, $V26_BPS:
@@ -717,7 +717,11 @@ def v26():
         vm.qmp(name, "block_set_io_throttle", device=d, bps_rd=0, bps_wr=0, iops_rd=0, iops_wr=0, **v)
 
     r0 = window(guest_now() - 5, guest_now())
-    rec("V26.referee", r0[1] == 0 and r0[2] == 0 and "52:54:00:aa:00:01" in r0[0].lower(), "before: " + r0[0])
+    rec(("V27" if cold else "V26") + ".referee", r0[1] == 0 and r0[2] == 0 and "52:54:00:aa:00:01" in r0[0].lower(), "before: " + r0[0])
+    if cold:
+        v27_cold(window, guest_now, throttle)
+        stop_("v26b", "v26a", "v26i")
+        return
     # A
     t = guest_now()
     hang = int(os.environ.get("V26_HANG", "60"))   # 360 crosses journald's SyncIntervalSec (5 min), when it fsyncs
@@ -757,6 +761,56 @@ def v26():
     _, st = sh("v26b", "cat /run/dmz/ha.state; ip -br addr show wan0")
     rec("V26.C-backup-view", True, "fw-b: " + " ".join(st.split()))
     stop_("v26b", "v26a", "v26i")
+
+
+# the programs and libraries a transition runs on the backup (notify.sh and what it calls): evicted from the page cache in V27
+V27_EVICT = ("sync; echo 3 > /proc/sys/vm/drop_caches; "
+             "L=$(for b in dmzctl conntrackd ip awk bash dash systemctl date tail head mv cat mkdir; do x=$(command -v $b) && echo $x && "
+             "ldd $x 2>/dev/null | awk '/=> \\//{print $3} /^\\t\\//{print $1}'; done; ls /usr/lib/dmz/ha/*.sh /bin/sh); "
+             "for f in $L; do f=$(readlink -f $f); [ -f $f ] && dd if=$f iflag=nocache count=0 status=none; done; "
+             "fincore $(for f in $L; do readlink -f $f; done | sort -u) 2>/dev/null | sort -k1 -h | tail -6; grep -E '^Cached' /proc/meminfo")
+
+
+def v27_cold(window, guest_now, throttle):
+    """V27: B of V26 with a cold page cache (owner, 2026-12-11: "I was worried about that"). Every disk test before ran with the failover's
+    programs cached; on a box under memory pressure they can be evicted, and with the disk hung the first exec of an evicted program blocks.
+    The backup's page cache is emptied (drop_caches) and every program and library notify.sh runs is evicted (dd iflag=nocache), then its
+    disk hangs and the master is paused. Measured: does keepalived move the VIPs (the referee), and how far does notify.sh get while the disk
+    hangs (ha.state and the steps line, read through the guest agent: no process started in the guest), and after it comes back."""
+    # the backup must be a real BACKUP first: right after the takeover the guard's startup hold keeps it in FAULT (first run, 2026-12-11)
+    t0, st0 = time.time(), ""
+    while time.time() - t0 < 240:
+        st0 = vm.cat("v26b", "/run/dmz/ha.state").strip()
+        if st0 == "BACKUP":
+            break
+        time.sleep(5)
+    rec("V27.backup-ready", st0 == "BACKUP", f"the backup is {st0!r} after {time.time() - t0:.0f} s")
+    if st0 != "BACKUP":
+        return
+    time.sleep(10)
+    _, ev = sh("v26b", V27_EVICT)
+    rec("V27.evicted", True, "the backup's cache after the eviction (largest residents of the failover's files, then Cached): " + " | ".join(ev.split("\n")[-7:]))
+    throttle("v26b", True)
+    time.sleep(3)
+    t = guest_now()
+    vm.qmp("v26a", "stop")
+    time.sleep(40)
+    rb = window(t, guest_now())
+    took = any("52:54:00:aa:00:02" in " ".join(r).lower() for r in rb[3])
+    st = vm.cat("v26b", "/run/dmz/ha.state").strip()
+    lg = vm.cat("v26b", "/run/dmz/keepalived.log", 4000)
+    steps = [ln for ln in lg.splitlines() if "notify MASTER steps" in ln]
+    rec("V27.cold-takeover", took and rb[1] == 0, f"disk hung, cache cold, master paused 40 s: the backup {'took over' if took else 'did NOT take over'}; "
+        + rb[0] + f"; ha.state={st!r}; notify MASTER finished: {'yes: ' + steps[-1][-200:] if steps else 'no'}")
+    rec("V27.cold-log-tail", True, " / ".join(lg.splitlines()[-8:])[-900:])
+    throttle("v26b", False)
+    time.sleep(20)
+    st2 = vm.cat("v26b", "/run/dmz/ha.state").strip()
+    lg2 = vm.cat("v26b", "/run/dmz/keepalived.log", 4000)
+    steps2 = [ln for ln in lg2.splitlines() if "notify MASTER steps" in ln]
+    rec("V27.after-disk-back", True, f"20 s after the disk came back: ha.state={st2!r}; notify MASTER: {steps2[-1][-260:] if steps2 else 'still not finished'}")
+    vm.qmp("v26a", "cont")
+    time.sleep(20)
 
 
 def v14():
@@ -2203,7 +2257,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "S1": s1}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

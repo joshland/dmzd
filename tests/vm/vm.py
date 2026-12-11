@@ -128,6 +128,26 @@ def run(name, argv, timeout=600):
         time.sleep(1)
 
 
+def cat(name, remote, tail=16384):
+    """A guest file's last `tail` bytes through the guest agent's own file calls: no process is started in the guest, so a file on tmpfs can
+    be read while the guest's disk hangs and its page cache is cold (tests/vm V27)."""
+    g = QGA(name, 20)
+    try:
+        h = g.call("guest-file-open", path=remote, mode="r")
+    except RuntimeError as e:
+        g.close()
+        return f"<{e}>"
+    out = b""
+    while True:
+        r = g.call("guest-file-read", handle=h, count=65536)
+        out += base64.b64decode(r.get("buf-b64", ""))
+        if r.get("eof") or not r.get("count"):
+            break
+    g.call("guest-file-close", handle=h)
+    g.close()
+    return out[-tail:].decode(errors="replace")
+
+
 def put(name, local, remote):
     g = QGA(name, 60)
     h = g.call("guest-file-open", path=remote, mode="wb")
