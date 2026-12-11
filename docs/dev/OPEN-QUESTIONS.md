@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-50](../decision/Q-HA-50.md) | open | split-ha with an IPv6 link-local control plane for the IPv4 VIPs: keepalive-dmzd in-house, keepalived in IPv6 mode as a bridge, or both (raised 2026-12-10) | Owner: option A, B or C (recommended), and whether conntrackd and Kea HA move to IPv6 link-local in the same step |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
 | [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
@@ -34,6 +33,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-10 | [Q-HA-50](../decision/Q-HA-50.md) | split-ha with an IPv6 link-local control plane for the IPv4 VIPs | Decided (owner): C: keepalived review, keepalived over IPv6 link-local on the live interfaces as the bridge, then keepalive-dmzd; conntrackd and Kea stay on the WireGuard link |
 | 2026-12-10 | [Q-VPN-5](../decision/Q-VPN-5.md) | Both ends of an IPsec tunnel initiate and keep two IKE SAs | Decided (owner): option C: a per-tunnel `initiate` (default true); the answering end traps (R-IPSEC-26); then a `unique` setting (R-IPSEC-27, default no) |
 | 2026-12-09 | [Q-FED-8](../decision/Q-FED-8.md) | A confined SELinux domain for dmzd | dmzd_t from AVC evidence; packages installed by dmzctl, never the daemon (R-APPLY-64); takeover stays in dmzctl; Fedora first |
 | 2026-12-09 | [Q-CLI-24](../decision/Q-CLI-24.md) | One layered state model for a node | Decided (owner): option C: the seven defects, the state model and `dmzctl state`, one confirm, holds for the service layers, `bootstrap` end to end |

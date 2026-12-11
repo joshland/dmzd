@@ -1,9 +1,9 @@
 ---
 id: Q-HA-50
 title: "split-ha with an IPv6 link-local control plane for the IPv4 VIPs: keepalive-dmzd built in-house, keepalived in IPv6 mode as a bridge, or both"
-status: open
+status: decided
 raised: 2026-12-10
-decided:
+decided: 2026-12-10
 decider: owner
 blocks: [R-SPLIT-10, R-ELECT-2]
 spec: [docs/spec/split-ha.md, docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-50: split-ha with an IPv6 link-local control plane for the IPv4 VIPs: keepalive-dmzd built in-house, keepalived in IPv6 mode as a bridge, or both
 
-Decision: Not decided.
+Decision: C: review keepalived, bridge split-ha with keepalived over IPv6 link-local on the live interfaces, then keepalive-dmzd; conntrackd and Kea stay on the WireGuard link.
 
 ## Question
 
@@ -42,10 +42,16 @@ C. The review makes the in-house elector's parity claim testable, B gives split-
 
 ## Decision
 
-Not decided.
+The owner, 2026-12-10, verbatim: "ok keep the rigs running, and let's start on the keepalive validation. I think that using ip6 reduces our failover modes and overall complexity. q-ha-50: it sounds like C, both in order is the option.  Ideally, conntrackd and kEa would use Ip6 as well, but since they're using a wg tunnel, it doesn't matter as much.  Keepalived need to operate on the live interfaces."
+
+What it means:
+
+1. **C, in order:** the keepalived review (a parity checklist in docs/spec/ha-elector.md section 2), keepalived in IPv6 mode as split-ha's elector once the KVM bed proves it, then keepalive-dmzd from phase 0, compared against that keepalived.
+2. **On the live interfaces:** the IPv6 VRRP instances run on the interfaces that carry the VIPs (the LAN and WAN devices), not only on the HA link, so a partition of the segment a VIP lives on is seen by the election itself (the R-ELECT-17 property).
+3. **conntrackd and Kea HA keep their current transport,** the WireGuard HA link (wgha0): IPv6 for them is desirable, not required in this step.
 
 ## Actions
 
-- [ ] The owner's choice of A, B or C, and the conntrackd and Kea answer.
+- [x] The owner's choice: C; conntrackd and Kea stay on the WireGuard HA link.
 - [ ] If B or C: the keepalived runtime checks on the KVM bed (gratuitous ARP for excluded IPv4 VIPs, failover time), then R-SPLIT requirements and the renderer.
 - [ ] If A or C: the keepalived review checklist in docs/spec/ha-elector.md section 2.
