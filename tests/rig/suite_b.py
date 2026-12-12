@@ -577,17 +577,18 @@ def c_v6_flow(ctx):
 
 
 def d_v6_sync(ctx):
-    """conntrackd: the standby's external cache holds the master's IPv6 flow (state sync works for IPv6, not just v4)."""
+    """conntrackd: the standby holds the master's IPv6 flow (state sync works for IPv6, not just v4). Since 2.1.43 conntrackd runs without an
+    external cache (Q-HA-47 1B, `DisableExternalCache on`): the synced flow is in the standby's kernel table, not in `conntrackd -e` (run 1637)."""
     if ctx.node != "hostb":
         return
     end, seen, out = time.time() + 30, False, ""
     while time.time() < end and not seen:
-        rc, out = L.sh("conntrackd -C /etc/conntrackd/conntrackd.conf -e 2>&1")
+        rc, out = L.sh("conntrack -L -f ipv6 2>/dev/null; conntrackd -C /etc/conntrackd/conntrackd.conf -e 2>/dev/null")
         seen = bool(re.search(rf"dst={re.escape(T6)}\b.*dport=9005", out))
         if not seen:
             time.sleep(2)
     ctx.t.rec("V6.sync", "PASS" if seen else "FAIL",
-              f"the standby's conntrackd external cache has the IPv6 TCP flow to {T6}:9005" + ("" if seen else f": {out[-300:]!r}"))
+              f"the standby's kernel conntrack table has the master's IPv6 TCP flow to {T6}:9005" + ("" if seen else f": {out[-300:]!r}"))
 
 
 def v6_round_hard(ctx):
