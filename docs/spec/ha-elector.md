@@ -36,7 +36,7 @@ Owner's goals (2026-12-03, verbatim): "replace all of ti's functionality, suppor
 ### 2.1 Against keepalived 2.4.3's source (Q-HA-50)
 
 [../dev/KEEPALIVED-REVIEW.md](../dev/KEEPALIVED-REVIEW.md) reads keepalived 2.4.3's VRRP from its source, with citations, and ends in a parity table;
-tests/keepalived6/ checks the parts split-ha's bridge depends on (bed.sh, slices.sh). Where keepalived does something else than a requirement here,
+tests/keepalived6/ checks keepalived's behaviour on IPv6 link-local (bed.sh, slices.sh), the parity reference; split-ha no longer gets a keepalived bridge, it elects with this elector (Q-HA-51 D, R-SPLIT-11). Where keepalived does something else than a requirement here,
 the requirement stands unless the list says otherwise; each difference is deliberate or is an open point of section 12.
 
 - **Removal order** (R-ELECT-12): keepalived removes the VIPs in config order, not in reverse. Deliberate: reverse order releases the WAN before the
@@ -53,10 +53,10 @@ the requirement stands unless the list says otherwise; each difference is delibe
 - **Not in a requirement yet** (the table's NEW rows, to be placed before phase 1): the advert sent before the VIPs are added on takeover (so the
   old MASTER drops them first); the burst of announcements a MASTER sends when it hears a lower MASTER; the skew formula `(256 - priority) x
   interval / 256`; an advert interval taken from the MASTER; FAULT while the advert source address is missing; every VIP device tracked (one
-  device's carrier takes the whole instance to FAULT); notify scripts not awaited; sync groups (split-ha's bridge uses one per slice,
+  device's carrier takes the whole instance to FAULT); notify scripts not awaited; sync groups (one per slice in
   tests/keepalived6/slices.sh).
-- **On an IPv6 instance an IPv4 VIP is announced by gratuitous ARP** (keepalived chooses by the address's family, not the instance's), which is what
-  lets split-ha's bridge (Q-HA-50) elect over link-local and move IPv4 VIPs: bed.sh counts the ARPs at the client.
+- **On an IPv6 instance an IPv4 VIP is announced by gratuitous ARP** (keepalived chooses by the address's family, not the instance's), so an election over
+  link-local can move IPv4 VIPs: bed.sh counts the ARPs at the client (R-ELECT-15 does the same).
 
 ## 3. Election
 

@@ -50,6 +50,14 @@ What it means:
 2. **On the live interfaces:** the IPv6 VRRP instances run on the interfaces that carry the VIPs (the LAN and WAN devices), not only on the HA link, so a partition of the segment a VIP lives on is seen by the election itself (the R-ELECT-17 property).
 3. **conntrackd and Kea HA keep their current transport,** the WireGuard HA link (wgha0): IPv6 for them is desirable, not required in this step.
 
+## Amended (2026-12-11)
+
+Owner, verbatim: "I think that all split-ha depends upon keepalive-dmzd.  I think that we fully build split-ha around that.  Does this change the 3 open questions?" Then: "yes, q-ha-51 is decided as D.  Split-ha requires keepalive-dmzd"
+
+For split-ha, step 2 (keepalived in IPv6 mode on the live interfaces) is **not built**: split-ha elects with keepalive-dmzd (step 3), and
+[Q-HA-51](Q-HA-51.md) is decided D. The keepalived review and tests/keepalived6/ stay as the parity reference keepalive-dmzd is compared
+against; IPv6 link-local on the live interfaces and the R-ELECT-17 segment property are kept, now as keepalive-dmzd's.
+
 ## Actions
 
 - [x] The owner's choice: C; conntrackd and Kea stay on the WireGuard HA link.

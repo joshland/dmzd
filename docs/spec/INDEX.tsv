@@ -725,6 +725,7 @@ R-SPLIT-7	SPLIT	built, gap	Connection tracking both ways. conntrackd keeps the F
 R-SPLIT-8	SPLIT	built, gap	dmzctl ha status prints a slices block: per slice its name, owner, ...		1,TestStatus_RSPLIT8_ShowsTheSliceOwners	bed+unit	2,internal/ctl/ha/ha.go,internal/ctl/ha/split.go
 R-SPLIT-9	SPLIT	planned	dmzctl ha failback [<slice>]: give a slice back to its owner on ...	Q-HA-48	0	none	0
 R-SPLIT-10	SPLIT	planned	What this step leaves to the next: the two-owner guard as elector ...	Q-HA-39,Q-HA-48	0	none	0
+R-SPLIT-11	SPLIT	planned	Split-ha elects with keepalive-dmzd (ha-elector.md, R-ELECT): signed frames (R-ELECT-21) on the HA ...	Q-HA-49,Q-HA-50,Q-HA-51	0	none	0
 R-SW-1	SW	built	Validation shall be as in the table below. Errors are strings <path>: ...		2,TestGoldenErrors,TestPeerLanV1StillNeedsShared	golden+unit	3,internal/ctl/ha/convert.go,internal/ctl/setup/setup.go,internal/ha/doc.go
 R-SW-2	SW	built	No VRRP, multicast or other HA signalling shall ever be sent on ...		1,TestStatusSharedNoGuardAndCounters_RCLI26	golden+unit	3,internal/alerts/rules.go,internal/ctl/ha/ha.go,internal/render/firewall.go
 R-SW-3	SW	built	The standby shall send nothing on the WAN (no address, no IPv6, ...		0	rig	2,internal/render/network.go,internal/render/sysctl.go

@@ -1,9 +1,9 @@
 ---
 id: Q-HA-51
 title: "split-ha's keepalived bridge elects on the live interfaces with VRRPv3, which has no authentication: what keeps a LAN host from forging adverts?"
-status: open
+status: decided
 raised: 2026-12-10
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-SPLIT-10]
 spec: [docs/spec/split-ha.md, docs/spec/ha-elector.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-51: split-ha's keepalived bridge elects on the live interfaces with VRRPv3, which has no authentication: what keeps a LAN host from forging adverts?
 
-Decision: Not decided.
+Decision: D: split-ha elects with keepalive-dmzd (signed frames, R-ELECT-21) and never runs keepalived on the live interfaces.
 
 ## Question
 
@@ -75,9 +75,13 @@ the cost of the owner's "Keepalived need to operate on the live interfaces" (Q-H
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "I think that all split-ha depends upon keepalive-dmzd.  I think that we fully build split-ha around that.  Does this change the 3 open questions?" Then, verbatim: "yes, q-ha-51 is decided as D.  Split-ha requires keepalive-dmzd"
+
+D. Split-ha requires keepalive-dmzd: its election frames are HMAC-signed with the pair's sync key and replay-protected (R-ELECT-21), so a LAN
+host cannot forge an advert; the keepalived bridge on the live interfaces (Q-HA-50 step 2) is not built for split-ha, so options A to C fall
+away. The peer-MAC pin and its alert of Q-HA-54 still apply to the heartbeat as a second layer.
 
 ## Actions
 
-- [ ] The owner's choice; then the split-ha keepalived rendering of Q-HA-50 step 2 (instances per live interface, sync groups, fixed link-local
-  addresses, the nft rules) is built on it.
+- [x] The owner's choice: D.
+- [x] split-ha.md R-SPLIT-11 (planned): split-ha elects with keepalive-dmzd; R-SPLIT-4's keepalived over the HA link is the stopgap until then.

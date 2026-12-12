@@ -75,7 +75,7 @@ What it means:
    differs) with every slice's pool and its VIP as router, DNS and NTP server, so whichever Kea answers gives a client its slice's information.
 8. **The proof:** the KVM bed first (S1), then rig-1 with a second client (the owner adds the node).
 
-4 is [Q-HA-49](Q-HA-49.md)'s; 7 is [Q-HA-50](Q-HA-50.md)'s.
+4 is [Q-HA-49](Q-HA-49.md)'s. 7, the elector: keepalive-dmzd (owner, 2026-12-11: "Split-ha requires keepalive-dmzd"; [Q-HA-51](Q-HA-51.md) D, [Q-HA-50](Q-HA-50.md) amended).
 
 Then, verbatim, on answer 6: "We must be abel to make reservations within each slice as well.  This is key for steering systems that are
 dedicated.  This is poor-mans active/active for specific circumstances." That is built: a slice's `reservations` names reserved clients (any
