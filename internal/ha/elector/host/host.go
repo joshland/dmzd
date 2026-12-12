@@ -110,6 +110,7 @@ type election struct {
 	held        bool
 	lastRefresh time.Time
 	persist     func(uint64)
+	closeEpoch  func() // stops the epoch writer after its last write (bounded): Run returns with no write pending
 	notify      chan notice
 	replay      map[string]*seen // per path
 }
@@ -156,8 +157,8 @@ func New(cfg Config, k Kernel, tr Transport) *Host {
 	for i, e := range cfg.Elections {
 		ecfg := elector.Config{ID: cfg.Node, Peers: []string{cfg.Peer}, Priority: e.Priority, Preempt: cfg.Preempt, PreemptDelay: cfg.PreemptDelay,
 			AdvertInterval: cfg.AdvertInterval, Epoch: readEpoch(cfg.StateDir, e.Name), Floor: wallFloor}
-		el := &election{spec: e, m: elector.New(ecfg, boot+uint64(2*i)), persist: epochWriter(cfg.StateDir, e.Name, cfg.Log),
-			notify: make(chan notice, 64), replay: map[string]*seen{}}
+		el := &election{spec: e, m: elector.New(ecfg, boot+uint64(2*i)), notify: make(chan notice, 64), replay: map[string]*seen{}}
+		el.persist, el.closeEpoch = epochWriter(cfg.StateDir, e.Name, cfg.Log)
 		h.els = append(h.els, el)
 		h.byNm[e.Name] = el
 	}
@@ -192,6 +193,9 @@ func (h *Host) Run(ctx context.Context) {
 		case <-ctx.Done():
 			for _, el := range h.els {
 				h.exec(el, el.m.Shutdown(h.now()))
+			}
+			for _, el := range h.els {
+				el.closeEpoch()
 			}
 			return
 		case <-h.tr.Wake():
@@ -457,13 +461,23 @@ func readEpoch(dir, name string) uint64 {
 }
 
 // epochWriter writes the epoch file off the loop (Q-HA-52 B, R-ELECT-9): the loop hands over the newest epoch and never waits; a write stuck on a
-// hung disk only delays the hint, and a newer epoch replaces the one still waiting.
-func epochWriter(dir, name string, logf func(string, ...any)) func(uint64) {
+// hung disk only delays the hint, and a newer epoch replaces the one still waiting. The close function ends the writer once the waiting epoch is written,
+// waiting at most epochCloseWait (a hung disk must not hold up the stop).
+func epochWriter(dir, name string, logf func(string, ...any)) (func(uint64), func()) {
 	if dir == "" {
-		return func(uint64) {}
+		return func(uint64) {}, func() {}
 	}
-	ch := make(chan uint64, 1)
+	ch, done := make(chan uint64, 1), make(chan struct{})
+	var once sync.Once
+	closer := func() {
+		once.Do(func() { close(ch) })
+		select {
+		case <-done:
+		case <-time.After(epochCloseWait):
+		}
+	}
 	go func() {
+		defer close(done)
 		for n := range ch {
 			tmp := epochFile(dir, name) + ".tmp"
 			err := os.WriteFile(tmp, []byte(strconv.FormatUint(n, 10)+"\n"), 0o600)
@@ -487,8 +501,11 @@ func epochWriter(dir, name string, logf func(string, ...any)) func(uint64) {
 			default:
 			}
 		}
-	}
+	}, closer
 }
+
+// epochCloseWait bounds the wait for the last epoch write at the stop.
+const epochCloseWait = 2 * time.Second
 
 // wallFloor is the wall clock as an epoch: milliseconds since 2026-01-01 UTC (Q-HA-52 B).
 func wallFloor() uint64 {
