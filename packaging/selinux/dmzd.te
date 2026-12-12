@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.5.2)
+policy_module(dmzd, 1.5.3)
 
 ########################################
 # Declarations
@@ -105,6 +105,11 @@ allow dmzd_t cgroup_t:file { getattr open read };
 allow dmzd_t etc_t:dir { add_name create remove_name write };
 allow dmzd_t etc_t:file { create rename setattr unlink write };
 allow dmzd_t etc_t:lnk_file { create unlink };
+# R-TIME-17 (module 1.5.3): /etc/profile.d/10-tz.sh. Fedora labels /etc/profile.d bin_t (rig-fed run 1629: "dmzd_t -> bin_t dir { write }
+# name=profile.d"); the temporary file dmzd creates there is labelled etc_t, as the files it writes elsewhere under /etc, so it gets no right on a
+# bin_t file. The directory rights are on every bin_t directory (a type rule cannot name the path).
+allow dmzd_t bin_t:dir { add_name remove_name write };
+filetrans_pattern(dmzd_t, bin_t, etc_t, file)
 allow dmzd_t net_conf_t:file { getattr open read };
 allow dmzd_t net_conf_t:lnk_file { getattr read unlink };
 allow dmzd_t systemd_unit_file_t:dir { add_name create open read remove_name search write };

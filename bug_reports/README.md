@@ -117,3 +117,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-129](report-129.md) | The takeover's NAT heal, WAN shaping's role step and the shared WAN's dhcpcd hook log through logger, which blocks on a stuck journal | fixed in 2.1.76 |
 | [report-130](report-130.md) | time.tz accepts an unknown zone name or a broken POSIX rule | fixed in 2.1.80 |
 | [report-131](report-131.md) | dmzctl ha sync push does not carry the time section | fixed in 2.1.80 |
+| [report-132](report-132.md) | On Fedora (SELinux enforcing) every apply fails at /etc/profile.d/10-tz.sh | fixed in 2.1.84 (rig-fed proof pending) |
