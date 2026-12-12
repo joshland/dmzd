@@ -344,7 +344,8 @@ func TestUpdate_RHE6_Report61_Good127IsAFailure(t *testing.T) {
 	}
 	e.run.On(`^ping -6`, apply.Result{Stdout: "2 packets transmitted, 0 received"})
 	e.ctl("status")
-	if !strings.Contains(e.out.String(), "  update   last 0s ago: nochg 127.0.0.1 (198.51.100.7), NOT ACCEPTED;") {
+	// the seconds since the update depend on the machine's speed (CI 1630 saw 1s): any number of seconds
+	if !regexp.MustCompile(`  update   last \d+s ago: nochg 127\.0\.0\.1 \(198\.51\.100\.7\), NOT ACCEPTED;`).MatchString(e.out.String()) {
 		t.Errorf("status %q", e.out)
 	}
 }
