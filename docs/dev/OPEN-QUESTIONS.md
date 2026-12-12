@@ -13,7 +13,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
-| [Q-HA-49](../decision/Q-HA-49.md) | open | split-ha node addresses: a non-routed address per node and every routed address a VIP (the idea files), and what DHCP needs (raised 2026-12-08) | Owner: option A, B (recommended; the working assumption: real addresses for DHCP) or C of the record; the slips in node-a-idea.yml and node-b-idea.yml are listed there |
 
 ## Work lists that are not decisions
 
@@ -29,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-11 | [Q-HA-49](../decision/Q-HA-49.md) | split-ha node addresses | Decided (owner): no node IPv4 on a live interface, every IPv4 there a VIP on the physical NIC with its own MAC; the node's own traffic IPv6 link-local; the HA link stays |
 | 2026-12-11 | [Q-HA-48](../decision/Q-HA-48.md) | split-ha, the initial LAN-side mode | Decided (owner): as built, preemption on by default after a 300 s hold-down that never delays a failover; VIP on the physical NIC; `ha.mode: split`; the rig-1 proof with a second client |
 | 2026-12-11 | [Q-CLI-26](../decision/Q-CLI-26.md) | Is `dmzctl bootstrap` a failed concept? | Decided (owner): bootstrap for a single box; a new box for a pair is prepared by `bootstrap --for-pair` for `ha add` (R-CLI-115) |
 | 2026-12-11 | [Q-CLI-25](../decision/Q-CLI-25.md) | Join a secondary without carrying the pairing token | Decided (owner): pair with `dmzctl ha add` on the primary; `bootstrap --join` not extended; bootstrap's future is Q-CLI-26 |

@@ -1,9 +1,9 @@
 ---
 id: Q-HA-49
 title: "split-ha node addresses: a non-routed address per node, every routed address a VIP"
-status: open
+status: decided
 raised: 2026-12-08
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-SPLIT-1, R-SPLIT-3]
 spec: [spec/split-ha.md, dev/SPLIT-HA.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-49: split-ha node addresses: a non-routed address per node, every routed address a VIP
 
-Decision: Not decided. Working assumption (owner, 2026-12-08): DHCP needs real addresses in the zone; an admin may also run their own DHCP.
+Decision: no node IPv4 address on a live interface: every IPv4 address there is a VIP on the physical NIC with its own MAC; the node's own traffic on a live segment is IPv6 link-local; the HA link stays.
 
 ## Question
 
@@ -66,11 +66,28 @@ What is asked now: B as before, and whether "the node's own address" may be link
 
 ## Decision
 
-Not decided. Owner's working assumption (2026-12-08): real addresses are needed to handle DHCP, and an admin may run their own DHCP instead.
+Owner (2026-12-11), verbatim: "i think that q-ha-49 is addressed by using a real interface for the addresses on the physical nic, and no MAC
+fuckery.  The nodes still have the ha link, since our solution cannot really operate without it. We're abandoning the local ipv4, and depending
+upon ipv6ll for other itinerent traffic."
+
+What it means:
+
+1. **No node IPv4 address on a live interface** (LAN or WAN): neither a zone address nor the /30 of the idea files. Every IPv4 address on a live
+   interface is a slice's VIP, added to the physical NIC with the NIC's own MAC (Q-HA-48 answer 3; no macvlan, no virtual MAC).
+2. **The node's own address on a live interface is IPv6 link-local** (a fixed `fe80::`, as keepalived6's bed ran it, Q-HA-50); the node's other
+   traffic on that segment uses it.
+3. **The HA link stays**, with its own addresses: the pair's sync, conntrackd, Kea HA and the guard keep it (Q-HA-48 answer 4 is settled here).
+4. **DHCP:** Kea answers on the physical NIC, which carries the VIPs of the slices the node holds. It is closest to option C, without the
+   external DHCP server.
 
 ## Actions
 
-- [ ] Owner: confirm the option, and which address each node keeps in a zone.
-- [ ] Correct examples/split-ha/node-a-idea.yml and node-b-idea.yml (the slips above) or replace them with the chosen model's examples.
-- [ ] Spec: the node address, the VIP-only routing, the gateway route that follows the VIP, and the source of node-originated traffic in docs/spec/split-ha.md.
-- [ ] Bed: check Kea's per-subnet `interface` selection for a client whose interface address is outside the subnet.
+- [x] The owner's choice.
+- [ ] Spec (split-ha.md): the node address rule above; refuse a node IPv4 address on a live interface in split mode; the fixed link-local
+  address per node and interface.
+- [ ] Bed: Kea in a zone where this node holds no slice (no IPv4 on the NIC): does it still answer (per-subnet `interface` selection), or does
+  the peer answer for that zone? With hot-standby the configured primary answers, so it must be able to.
+- [ ] Spec: what a node holding no WAN VIP uses for its own IPv4 traffic (DNS, NTP, package updates): a route through the peer over the HA
+  link, or none until it holds a slice; the default route that follows the WAN VIP (item 2) and the source of node-originated traffic (item 3).
+- [ ] Router id, neighbour sources and SNAT sources become VIPs (item 5).
+- [ ] Replace examples/split-ha/node-a-idea.yml and node-b-idea.yml with this model's examples (item 1's slips go with them).
