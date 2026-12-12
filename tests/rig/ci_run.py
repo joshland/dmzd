@@ -34,7 +34,7 @@ GATED = {"rig-stage1.yml", "rig-reboot.yml", "rig-provision.yml", "rig-network.y
 WORKFLOW_RE = re.compile(r"^[A-Za-z0-9._-]+\.ya?ml$")
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 SUITE_RE = re.compile(r"^[A-Za-z0-9 :;,._=-]*$")
-INPUT_RE = re.compile(r"^[A-Za-z0-9._/-]*$")          # other dispatch inputs (impl, dmzd_ref): no space, no ; : =
+INPUT_RE = re.compile(r"^[A-Za-z0-9._/,-]*$")         # other dispatch inputs (impl, dmzd_ref, features: a comma list): no space, no ; : =
 
 
 class Refused(Exception):

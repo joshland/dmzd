@@ -1,6 +1,6 @@
 # report-132: on Fedora (SELinux enforcing) every apply fails at /etc/profile.d/10-tz.sh
 
-**Status:** fixed in 2.1.84 (policy module 1.5.3); the rig-fed pair run on 2.1.84 is the proof
+**Status:** fixed in 2.1.84 (policy module 1.5.3); proved by rig-fed pair run 1632 (19 of 19, enforcing, 0 denials of dmzd)
 **Found:** 2026-12-12, rig-fed pair run 1629 (2.1.83), phase FP.PREP
 **Area:** packaging/selinux
 **Requirements:** R-TIME-17
@@ -20,10 +20,10 @@ Module 1.5.3: dmzd_t may add and remove names in a `bin_t` directory, and a file
 (`filetrans_pattern(dmzd_t, bin_t, etc_t, file)`), so it gets no right on any `bin_t` file. A type rule cannot name the path, so the directory
 rights hold on every `bin_t` directory.
 
-## Open
+## The other two files
 
-The apply stopped at the first denial, so the other two R-TIME-17 files (`/etc/environment`, `/etc/systemd/system.conf.d/10-tz.conf`) were not
-reached on Fedora; the 2.1.84 rig-fed run shows whether they need a rule.
+The apply had stopped at the first denial, so `/etc/environment` and `/etc/systemd/system.conf.d/10-tz.conf` were not reached in run 1629; run
+1632 wrote all three with no denial, so they need no rule.
 
 ## Why it was missed
 
