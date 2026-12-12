@@ -1,6 +1,6 @@
 # report-135: an apply that starts to use a spare NIC keeps it unmanaged through the networkd reload; a VLAN put on it never comes up
 
-**Status:** fixed in 2.1.88 (TestUnusedNICs_RNET13_ANICNamedNowLosesItsFileBeforeTheReload); rig proof pending (phase S `applies`)
+**Status:** fixed in 2.1.88 (TestUnusedNICs_RNET13_ANICNamedNowLosesItsFileBeforeTheReload); proved on rig-1 run 1666 (all ten applies rc=0 on both nodes, vlan-add in 5 to 6 s)
 **Found:** 2026-12-12, rig-1 runs 1655 (2.1.87, torture) and 1663 (2.1.87, applies without the torture), the `vlan-add` apply on hosta and hostb
 **Area:** internal/apply (the step order of stale files)
 **Requirements:** R-NET-13, R-APPLY-18, R-APPLY-42
