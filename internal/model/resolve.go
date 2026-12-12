@@ -344,7 +344,16 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 		lan.ToLocal = strList(get(l, "to_local"))
 	}
 	lan.NtpOff = !truthy(getd(sub(l, "ntp"), "enabled", true))
-	for _, rv := range items(l, "remote_networks") { // R-NAT-7: validated, canonical IPv4 networks
+	if rd, ok := get(l, "remote_networks").(dict); ok { // R-RTG-15: {allow, deny, learn}
+		for _, rv := range items(rd, "allow") {
+			lan.Remote = append(lan.Remote, must(netip.ParsePrefix(str(rv))).Masked())
+		}
+		for _, rv := range items(rd, "deny") {
+			lan.RemoteDeny = append(lan.RemoteDeny, must(netip.ParsePrefix(str(rv))).Masked())
+		}
+		lan.RemoteLearn = str(getd(rd, "learn", ""))
+	}
+	for _, rv := range items(l, "remote_networks") { // R-NAT-7: validated, canonical IPv4 networks (the list form)
 		lan.Remote = append(lan.Remote, must(netip.ParsePrefix(str(rv))).Masked())
 	}
 	return lan

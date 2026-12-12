@@ -10,11 +10,18 @@ import (
 // Routing is the internal routing section (schema v2; docs/dev/design/routing-nat-v2.md S3, Q-FEAT-5): OSPF on the LAN zones, the
 // static protocol for the S1 routes, and named import and export filters. It is separate from Bird, the WAN and BGP section.
 type Routing struct {
-	RouterID     netip.Addr `json:"router_id"`
-	ExportRoutes bool       `json:"export_routes"`  // R-RTG-2: the S1 routes go to BIRD's static protocol
-	OSPF         *OSPF      `json:"ospf,omitempty"` // nil unless routing.ospf.enabled
-	BGP          *BGP       `json:"bgp,omitempty"`  // nil unless routing.bgp.enabled (R-RTG-5)
-	Filters      []Filter   `json:"filters"`        // in file order
+	RouterID     netip.Addr  `json:"router_id"`
+	ExportRoutes bool        `json:"export_routes"`         // R-RTG-2: the S1 routes go to BIRD's static protocol
+	OSPF         *OSPF       `json:"ospf,omitempty"`        // nil unless routing.ospf.enabled
+	BGP          *BGP        `json:"bgp,omitempty"`         // nil unless routing.bgp.enabled (R-RTG-5)
+	Filters      []Filter    `json:"filters"`               // in file order
+	PrefixSets   []PrefixSet `json:"prefix_sets,omitempty"` // R-RTG-16: named prefix lists, in file order
+}
+
+// PrefixSet is one entry of routing.prefix_sets (R-RTG-16): a name for a list of IPv4 networks.
+type PrefixSet struct {
+	Name string         `json:"name"`
+	Nets []netip.Prefix `json:"nets"`
 }
 
 // OSPF is the enabled OSPF protocol (R-RTG-2). Import and Export name a filter; "" accepts everything.
@@ -49,6 +56,9 @@ type BGPNeighbor struct {
 	Redistribute  []string   `json:"redistribute,omitempty"`
 	MaxPrefixes   int64      `json:"max_prefixes,omitempty"`  // R-RTG-13: accepted prefixes before the session restarts; 0 is the default (1000)
 	AllowDefault  bool       `json:"allow_default,omitempty"` // R-RTG-12: the neighbor may announce 0.0.0.0/0 (declared)
+	// Accept and Announce are `accept:` and `announce:` as written (R-RTG-16): prefixes, prefix_sets names or keywords (a scalar is a list of one).
+	Accept   []string `json:"accept,omitempty"`
+	Announce []string `json:"announce,omitempty"`
 }
 
 // OSPFArea is one area; ID is the id as written: "0" or a dotted id.
@@ -125,7 +135,7 @@ func resolveRouting(cfg dict, lans []*Lan) *Routing {
 			n := BGPNeighbor{Name: str(get(nd, "name")), Address: ip4(get(nd, "address")), ASN: i64(get(nd, "asn")), Source: str(getd(nd, "source", "")),
 				NextHopSelf: truthy(getd(nd, "next_hop_self", false)), DefaultOrigin: truthy(getd(nd, "default_originate", false)),
 				Import: str(getd(nd, "import", "")), Export: str(getd(nd, "export", "")), Via: str(getd(nd, "via", "")), ConnectOnly: truthy(getd(nd, "connect_only", false)),
-				AllowDefault: truthy(getd(nd, "allow_default", false))}
+				AllowDefault: truthy(getd(nd, "allow_default", false)), Accept: strOrList(get(nd, "accept")), Announce: strOrList(get(nd, "announce"))}
 			if v := optI64(get(nd, "multihop")); v != nil {
 				n.Multihop = *v
 			}
@@ -138,6 +148,16 @@ func resolveRouting(cfg dict, lans []*Lan) *Routing {
 			bgp.Neighbors = append(bgp.Neighbors, n)
 		}
 		rt.BGP = bgp
+	}
+	if ps, ok := get(r, "prefix_sets").(dict); ok { // R-RTG-16
+		for _, kk := range ps.Keys() {
+			k := str(kk)
+			set := PrefixSet{Name: k}
+			for _, x := range items(ps, k) {
+				set.Nets = append(set.Nets, must(netip.ParsePrefix(str(x))).Masked())
+			}
+			rt.PrefixSets = append(rt.PrefixSets, set)
+		}
 	}
 	for _, f := range items(r, "filters") {
 		rt.Filters = append(rt.Filters, resolveFilter(f.(dict)))
@@ -213,4 +233,12 @@ func (m *Model) NeighborDev(n BGPNeighbor) string {
 		return m.Wan.Name
 	}
 	return ""
+}
+
+// strOrList reads a list of strings or a single string (accept: any).
+func strOrList(v any) []string {
+	if s, ok := v.(string); ok {
+		return []string{s}
+	}
+	return strList(v)
 }

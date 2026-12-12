@@ -44,6 +44,37 @@ func birdRedistFilter(sources []string) []string {
 	return []string{"    if source ~ [ " + strings.Join(conds, ", ") + " ] then accept;", "    reject;"}
 }
 
+// birdAnnounceFilter is the export of a neighbor with `announce:` (R-RTG-16): the named sources, then the named networks, and nothing else. A network is announced from any
+// source but BGP unless `learned` is declared: a route learned from a neighbor is passed on only by that declaration (R-RTG-14).
+func birdAnnounceFilter(a model.BGPAnnounce) []string {
+	var src []string
+	if a.Connected {
+		src = append(src, "RTS_DEVICE")
+	}
+	if a.Static {
+		src = append(src, "RTS_STATIC")
+	}
+	if a.Learned {
+		src = append(src, "RTS_BGP")
+	}
+	var out []string
+	if len(src) > 0 {
+		out = append(out, "    if source ~ [ "+strings.Join(src, ", ")+" ] then accept;")
+	}
+	if len(a.Nets) > 0 {
+		var nets []string
+		for _, p := range a.Nets {
+			nets = append(nets, p.String())
+		}
+		cond := "net ~ [ " + birdPrefixSet(nets, true) + " ]"
+		if !a.Learned {
+			cond = "source != RTS_BGP && " + cond
+		}
+		out = append(out, "    if "+cond+" then accept;")
+	}
+	return append(out, "    reject;")
+}
+
 // birdRole is the file that holds the node's role for BIRD (R-RTG-8): `define DMZ_STANDBY = true|false;`. dmzd seeds the configured role when the file is missing (create-only, Q-RTG-5); the HA gate
 // script rewrites it on every VRRP state change and runs `birdc configure` (a reload, never a session restart).
 const birdRole = "/etc/bird/dmz-role.conf"
@@ -88,6 +119,8 @@ func birdBGPExport(m *model.Model, n model.BGPNeighbor) []string {
 				return append(out, "    "+v+";")
 			}
 		}
+	case len(n.Announce) > 0: // R-RTG-16: announce is the declared form of redistribute
+		return birdAnnounceFilter(m.BGPPolicyOf(n).Announce)
 	case len(n.Redistribute) > 0:
 		return birdRedistFilter(n.Redistribute)
 	}
@@ -99,6 +132,31 @@ func birdBGPExport(m *model.Model, n model.BGPNeighbor) []string {
 func birdBGPImport(m *model.Model, n model.BGPNeighbor) []string {
 	allowDefault := n.AllowDefault || birdImportDeclaresDefault(m, n.Import) // a rule of the named filter that accepts 0.0.0.0/0 is a declaration too
 	body := birdImportGuards(m, "RTG", allowDefault)
+	pol := m.BGPPolicyOf(n)
+	if len(pol.Deny) > 0 { // R-RTG-15: deny beats allow; the other zones' remote networks are denied too
+		var nets []string
+		for _, d := range pol.Deny {
+			nets = append(nets, d.Net.String())
+		}
+		body = append(body, "    if net ~ [ "+birdPrefixSet(nets, true)+" ] then reject;")
+	}
+	if pol.Restricted { // R-RTG-16: only what accept: (or the zone's bound) names is believed
+		if len(pol.Accept) == 0 {
+			body = append(body, "    reject;")
+			out := []string{"        import filter {"}
+			out = append(out, indentLines(body, "        ")...)
+			return append(out, "        };", "        "+birdImportLimit(n.MaxPrefixes))
+		}
+		var nets []string
+		for _, a := range pol.Accept {
+			nets = append(nets, a.String())
+		}
+		cond := "! (net ~ [ " + birdPrefixSet(nets, true) + " ])"
+		if allowDefault { // allow_default is its own declaration: the default route is not held to the set
+			cond += " && net != 0.0.0.0/0"
+		}
+		body = append(body, "    if "+cond+" then reject;")
+	}
 	verdict := "accept"
 	for _, f := range m.Routing.Filters {
 		if f.Name != n.Import {

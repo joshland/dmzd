@@ -14,7 +14,7 @@ import (
 
 // birdMartians are the prefixes no peer may announce (and every longer prefix inside them): this network, loopback, link-local, the IETF protocol block, the
 // documentation blocks, the benchmark block, multicast and the reserved class E. RFC 1918 and 100.64.0.0/10 are NOT here: private site networks are the normal case.
-var birdMartians = []string{"0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3"}
+var birdMartians = model.BGPMartians
 
 // defaultMaxPrefixes is the limit of accepted prefixes per neighbor when none is configured (R-BGP-13, R-RTG-13).
 const defaultMaxPrefixes = 1000

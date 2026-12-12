@@ -282,7 +282,12 @@ type Lan struct {
 	// NtpOff is lan.ntp.enabled: false (schema v2, R-TIME-5): chrony does not serve this zone's clients. The default is serving.
 	NtpOff bool `json:"ntp_off,omitempty"`
 	// Remote is lan.remote_networks (schema v2, R-NAT-7, Q-FW-13): networks behind a router on this zone. Declared, never learned.
+	// For the list form this is the whole value; for the mapping form (R-RTG-15) it is `allow`.
 	Remote []netip.Prefix `json:"remote_networks,omitempty"`
+	// RemoteDeny is remote_networks.deny (R-RTG-15): never believed from BGP; deny beats allow at any prefix length.
+	RemoteDeny []netip.Prefix `json:"remote_deny,omitempty"`
+	// RemoteLearn is remote_networks.learn: "bgp" or "" (the list form never learns).
+	RemoteLearn string `json:"remote_learn,omitempty"`
 }
 
 // ClientNets are the networks whose clients this zone serves (R-NAT-7, R-DHCP-12): its own, the static routes and relay subnets of the zone (m.Routes holds both) and its remote networks.

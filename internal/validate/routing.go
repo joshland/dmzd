@@ -36,7 +36,7 @@ import (
 //	        - {source: ospf, action: accept}
 //	        - {set: {preference: 150, ospf_metric: 20}, action: accept}
 var (
-	routingKeys       = []string{"router_id", "static", "ospf", "bgp", "filters"}
+	routingKeys       = []string{"router_id", "static", "ospf", "bgp", "filters", "prefix_sets"}
 	routingStaticKeys = []string{"export_routes"}
 	ospfKeys          = []string{"enabled", "version", "areas", "import", "export"}
 	ospfAreaKeys      = []string{"id", "interfaces"}
@@ -167,6 +167,7 @@ func checkRouting(cfg dict) []string {
 
 	filters := checkRoutingFilters(d, err)
 	checkOSPF(cfg, d, err, filters)
+	checkPrefixSets(d, err)
 	checkBGP(cfg, d, err, filters)
 	return errs
 }

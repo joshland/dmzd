@@ -360,3 +360,39 @@ func TestBGPGuard_RRTG13_LimitRestartsTheSession(t *testing.T) {
 		t.Errorf("a limit of 50 against 9 prefixes must leave the session up\n%s", meshDump(under))
 	}
 }
+
+// R-RTG-16: a neighbor with `accept: [10.20.0.0/16]` imports a route inside it and refuses one outside it, even though no guard would refuse either; and a neighbor with no
+// accept (Q-RTG-7: permissive) imports both. Real BIRD, two namespaces, the filter the renderer wrote.
+func TestBGPPolicy_RRTG16_AcceptInNetns(t *testing.T) {
+	skipUnlessNetns(t)
+	extra := "route 10.20.5.0/24 blackhole; route 10.30.5.0/24 blackhole;"
+	nodes := []meshNode{meshA, {name: "b", asn: 65002, prefix: "10.102.0.0/24", extra: extra}}
+	links := []meshLink{{"a", "b"}}
+	for _, tc := range []struct {
+		name     string
+		neighbor []string
+		imported []string
+		refused  []string
+	}{
+		{"accept narrows", []string{"redistribute: [static]", "accept: [10.20.0.0/16]"}, []string{"10.20.5.0/24"}, []string{"10.30.5.0/24", "10.102.0.0/24"}},
+		{"no accept is permissive", []string{"redistribute: [static]"}, []string{"10.20.5.0/24", "10.30.5.0/24", "10.102.0.0/24"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := runMesh(t, nodes, links, map[string][]string{"a>b": tc.neighbor}, nil)
+			if !established(files, "a", "b") {
+				t.Fatalf("the session is not Established\n%s", meshDump(files))
+			}
+			r := files["a.routes2"]
+			for _, p := range tc.imported {
+				if !strings.Contains(r, p+" ") {
+					t.Errorf("a did not import %s\n%s", p, meshDump(files))
+				}
+			}
+			for _, p := range tc.refused {
+				if strings.Contains(r, "\n"+p+" ") || strings.HasPrefix(r, p+" ") {
+					t.Errorf("a imported %s although accept does not name it\n%s", p, meshDump(files))
+				}
+			}
+		})
+	}
+}

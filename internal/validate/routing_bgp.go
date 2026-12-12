@@ -28,13 +28,15 @@ import (
 //	        max_prefixes: 1000        # accepted prefixes before the session restarts (R-RTG-13); default 1000
 //	        allow_default: true       # the neighbor may announce 0.0.0.0/0 (R-RTG-12); default: refused
 //	        export: bgp-out           # a filter name, or:
-//	        redistribute: [connected] # connected and static; not together with export
+//	        redistribute: [connected] # connected and static; not together with export; the alias of announce
+//	        accept: [10.20.0.0/16, branch-lans]   # R-RTG-16: prefixes, routing.prefix_sets names, any or none; inside the zone's remote_networks
+//	        announce: [connected, 10.30.0.0/16]   # prefixes, prefix_sets names, any, none, connected, static, learned (the declared re-export)
 //
 // A neighbor with neither export nor redistribute exports nothing (design B11, default deny). No key carries a secret; neighbor
 // authentication is not built.
 var (
 	bgpKeys         = []string{"enabled", "asn", "standby_prepend", "neighbors"}
-	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "via", "connect_only", "next_hop_self", "default_originate", "import", "export", "redistribute", "max_prefixes", "allow_default"}
+	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "via", "connect_only", "next_hop_self", "default_originate", "import", "export", "redistribute", "max_prefixes", "allow_default", "accept", "announce"}
 	bgpRedistribute = []string{"connected", "static"}
 )
 
@@ -130,6 +132,7 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 		zones[zoneOfDict(l).name] = true
 	}
 	attached := bgpAttached(cfg)
+	sets := prefixSetsOf(d)
 	names, idents, addrs := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, e := range list {
 		p := fmt.Sprintf("routing.bgp.neighbors[%d]", i)
@@ -189,6 +192,7 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 			}
 			checkBGPFilter(err, p+"."+k, fd, ha)
 		}
+		checkBGPAcceptAnnounce(cfg, err, p, nd, sets, attached)
 		if rv, ok := nd.Get("redistribute"); ok {
 			rl, isL := rv.([]any)
 			if !isL {

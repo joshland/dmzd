@@ -1,0 +1,21 @@
+# dmzd.yml part: a BGP neighbor that may only announce two branch networks and is told only the connected networks (R-RTG-16, Q-RTG-7). dmzd writes the BIRD filters.
+# The zone's bound goes in node.yml beside the zone's address (R-RTG-15); the neighbor can only narrow it, and an accept: entry outside allow or inside deny is a validation error:
+#   lan:
+#     remote_networks:
+#       allow: [10.20.0.0/14]     # who may be believed on this zone (the list form means allow, no learning)
+#       deny:  [10.23.0.0/16]     # beats allow at any prefix length
+#       learn: bgp
+routing:
+  router_id: 10.10.0.1
+  prefix_sets:
+    branch-lans: [10.20.0.0/16, 10.21.0.0/16]
+  bgp:
+    enabled: true
+    asn: 64512
+    neighbors:
+      - name: core0
+        address: 10.10.0.2
+        asn: 64513
+        accept: [branch-lans]              # prefixes, prefix_sets names, any or none (each with every longer prefix); without it the zone's bound is the default
+        announce: [connected]              # prefixes, prefix_sets names, any, none, connected, static, learned (the declared re-export); redistribute is the older name
+        max_prefixes: 200                  # the session restarts past this (default 1000)

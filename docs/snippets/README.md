@@ -32,6 +32,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [routes.yml](routes.yml) | dmzd.yml part | Static routes `routes:` through a router on a LAN zone (R-RT-1) |
 | [ipsec-tunnel.yml](ipsec-tunnel.yml) | dmzd.yml part | One site-to-site IPsec tunnel with a pre-shared key and an outbound policy (R-IPSEC-3, Q-VPN-3) |
 | [logging-ship.yml](logging-ship.yml) | dmzd.yml part | Ship the journal to Loki with Vector (R-LOG-15) |
+| [bgp-neighbor-accept.yml](bgp-neighbor-accept.yml) | dmzd.yml part | A BGP neighbor with `accept:` and `announce:`, a `prefix_sets` entry and the zone's `remote_networks: {allow, deny, learn}` bound it narrows (R-RTG-15, R-RTG-16, Q-RTG-7) |
 
 Next: WireGuard remote access and site-to-site tunnels (`vpn:`), BGP/OSPF routing, a port entry on the firewall's own address (`firewall.ports`, Q-FW-17, not built), the IPv6 zone keys. Every snippet is tested by `TestSnippets_RCFG63_AllValidate` in `internal/validate/snippets_test.go` (ha-timing.yml by its own test).
 

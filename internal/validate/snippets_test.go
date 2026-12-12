@@ -161,3 +161,38 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 		})
 	}
 }
+
+// TestSnippets_RRTG16_BGPNeighborAcceptValidates is the snippet rule for bgp-neighbor-accept.yml (a dmzd.yml part): appended to the standalone example (whose zone is
+// 10.10.0.0/24) it validates; with the zone bound its header describes added to lan0 it still validates, and a bound that does not hold the snippet's accept: is refused
+// naming both (R-RTG-15, R-RTG-16).
+func TestSnippets_RRTG16_BGPNeighborAcceptValidates(t *testing.T) {
+	ex, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", "gateway-standalone.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snip, err := os.ReadFile(filepath.Join("..", "..", "docs", "snippets", "bgp-neighbor-accept.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := func(allow string) string {
+		return strings.Replace(string(ex), "  address: 10.10.0.1/24\n", "  address: 10.10.0.1/24\n  remote_networks:\n    allow: ["+allow+"]\n    deny: [10.23.0.0/16]\n    learn: bgp\n", 1)
+	}
+	for _, tc := range []struct {
+		name, base, want string
+	}{
+		{"without a zone bound", string(ex), ""},
+		{"with the bound of the snippet's header", bound("10.20.0.0/14"), ""},
+		{"a bound that does not hold the accept set", bound("10.40.0.0/16"), "is outside the remote_networks allow set of zone lan0 (10.40.0.0/16)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.base + "\nschema_version: 2\n" + string(snip)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate(doc), "; ")
+			if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

@@ -39,9 +39,8 @@ func checkRemoteNetworks(cfg dict) []string {
 	zones := relayZones(cfg)
 	total := 0
 	for _, z := range zones {
-		if l, ok := get(z.d, "remote_networks").([]any); ok {
-			total += len(l)
-		}
+		allow, _ := remoteAllow(z.d)
+		total += len(allow)
 	}
 	if total > MaxRemoteNetworks {
 		err("lan.remote_networks", fmt.Sprintf("%d remote networks in all, at most %d (R-VAL-443)", total, MaxRemoteNetworks))
@@ -84,9 +83,16 @@ func checkRemoteNetworks(cfg dict) []string {
 			err(base, "needs schema_version: 2 (R-NAT-7)")
 			continue
 		}
-		list, ok := get(z.d, "remote_networks").([]any)
-		if !ok || len(list) == 0 {
-			err(base, "must be a non-empty list of IPv4 networks")
+		list, ok := remoteAllow(z.d)
+		if rd, isMap := get(z.d, "remote_networks").(dict); isMap { // R-RTG-15: {allow, deny, learn}
+			errs = append(errs, checkRemoteMap(cfg, base, rd)...)
+			base += ".allow"
+			if !ok || len(list) == 0 {
+				err(base, "required: a non-empty list of IPv4 networks")
+				continue
+			}
+		} else if !ok || len(list) == 0 {
+			err(base, "must be a non-empty list of IPv4 networks, or a mapping with allow, deny and learn (R-RTG-15)")
 			continue
 		}
 		for i, e := range list {
@@ -129,7 +135,8 @@ func behindNets(cfg dict) []netip.Prefix {
 		}
 	}
 	for _, z := range relayZones(cfg) {
-		for _, e := range listOf(get(z.d, "remote_networks")) {
+		allow, _ := remoteAllow(z.d)
+		for _, e := range allow {
 			if s, ok := e.(string); ok {
 				if res := parseNet4(s); res.err == "" && remoteNetOK(res.v) == "" {
 					out = append(out, res.v)
@@ -147,4 +154,58 @@ func behindNets(cfg dict) []netip.Prefix {
 		}
 	}
 	return out
+}
+
+// remoteAllow is the list of a zone's remote networks: the list form itself, or `allow` of the mapping form (R-RTG-15). ok is false when the key is neither.
+func remoteAllow(z dict) (list []any, ok bool) {
+	switch v := get(z, "remote_networks").(type) {
+	case []any:
+		return v, true
+	case dict:
+		l, isL := get(v, "allow").([]any)
+		return l, isL
+	}
+	return nil, false
+}
+
+// checkRemoteMap validates the `deny` and `learn` keys of the mapping form (R-RTG-15); `allow` is checked as the list form is.
+func checkRemoteMap(cfg dict, base string, rd dict) []string {
+	var errs []string
+	err := func(path, text string) { errs = append(errs, path+": "+text) }
+	for _, k := range rd.Keys() {
+		if ks, _ := k.(string); ks != "allow" && ks != "deny" && ks != "learn" {
+			err(base+"."+pystr(k), "unknown key: allow, deny and learn are the keys of remote_networks")
+		}
+	}
+	if has(rd, "deny") {
+		dl, isL := get(rd, "deny").([]any)
+		if !isL || len(dl) == 0 {
+			err(base+".deny", "must be a non-empty list of IPv4 networks")
+		}
+		for i, e := range dl {
+			p := fmt.Sprintf("%s.deny[%d]", base, i)
+			res := parseNet4(e)
+			switch {
+			case res.err != "":
+				err(p, res.err)
+			default:
+				if msg := remoteNetOK(res.v); msg != "" {
+					err(p, fmt.Sprintf("%s: %s", res.v, msg))
+				}
+			}
+		}
+	}
+	if has(rd, "learn") {
+		if get(rd, "learn") != "bgp" {
+			err(base+".learn", "must be bgp (the only protocol a zone learns remote networks from)")
+		} else if rt, _ := get(cfg, "routing").(dict); rt == nil || !bgpEnabled(rt) {
+			err(base+".learn", "bgp needs routing.bgp.enabled: there is no BGP to learn from")
+		}
+	}
+	return errs
+}
+
+func bgpEnabled(rt dict) bool {
+	b, ok := get(rt, "bgp").(dict)
+	return ok && truthy(get(b, "enabled"))
 }

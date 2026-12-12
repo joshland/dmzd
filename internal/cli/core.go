@@ -355,6 +355,9 @@ func validateFile(c *Ctx, path, peer string) int {
 	for _, l := range ZoneMatrix(m) {
 		c.Println(l)
 	}
+	for _, l := range m.BGPReport() { // R-RTG-16, R-BGP-15: the effective sets, so nobody has to read BIRD
+		c.Println(l)
+	}
 	for _, w := range Warnings(m) {
 		c.Printf("warning: %s\n", w)
 	}
@@ -466,6 +469,13 @@ func Warnings(m *model.Model) []string {
 		}
 		if !s.PeerAddr.IsValid() {
 			out = append(out, fmt.Sprintf("ipsec tunnel '%s': the peer is a name, so IKE and ESP are accepted on the WAN from any source (strongSwan resolves it, the firewall cannot); an address pins them to the peer (R-IPSEC-10)", t.Name))
+		}
+	}
+	if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-16, Q-RTG-7: nothing narrows the guards
+		for _, n := range m.Routing.BGP.Neighbors {
+			if m.BGPPolicyOf(n).WarnsAcceptsAny() {
+				out = append(out, fmt.Sprintf("neighbor %s accepts any prefix the guards allow: give it accept: [...] or a remote_networks bound on its zone to say who may be believed", n.Name))
+			}
 		}
 	}
 	if w := privateTunnelWarning(m); w != "" { // R-V6-14
