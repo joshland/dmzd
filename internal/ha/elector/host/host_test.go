@@ -165,6 +165,11 @@ func (n *node) noted() []string {
 // split builds one node of a split pair: slice a owned by primary, slice b by secondary (R-SPLIT-4's priorities), paths ha0 and lan0.
 func split(t *testing.T, net *memNet, role string, preempt bool) *node {
 	t.Helper()
+	return splitWith(t, net, role, preempt, nil)
+}
+
+func splitWith(t *testing.T, net *memNet, role string, preempt bool, edit func(*Config)) *node {
+	t.Helper()
 	me, peer, mine, theirs := llA, llB, 150, 100
 	pr := "secondary"
 	if role == "secondary" {
@@ -174,7 +179,7 @@ func split(t *testing.T, net *memNet, role string, preempt bool) *node {
 	end := net.attach(role, devs, []netip.Addr{me["ha0"], me["lan0"]})
 	n := &node{k: newFakeKernel(), done: make(chan struct{})}
 	cfg := Config{Node: role, Peer: pr, Pair: "20", Key: testKey,
-		Paths:     []Path{{"ha0", peer["ha0"]}, {"lan0", peer["lan0"]}},
+		Paths:     []Path{{Dev: "ha0", Peer: peer["ha0"], HALink: true}, {Dev: "lan0", Peer: peer["lan0"]}},
 		Elections: []Election{{Name: "a", Priority: mine, VIPs: []VIP{vipA, vipAw}}, {Name: "b", Priority: theirs, VIPs: []VIP{vipB, vipBw}}},
 		Preempt:   preempt, AdvertInterval: 100 * time.Millisecond, StateDir: t.TempDir(), Granularity: 10 * time.Millisecond,
 		Log: func(f string, a ...any) {
@@ -189,6 +194,9 @@ func split(t *testing.T, net *memNet, role string, preempt bool) *node {
 			n.notes = append(n.notes, el+" "+st.String())
 			n.mu.Unlock()
 		}}
+	if edit != nil {
+		edit(&cfg)
+	}
 	n.h = New(cfg, n.k, end)
 	ctx, cancel := context.WithCancel(context.Background())
 	n.cancel = cancel
@@ -354,4 +362,67 @@ func TestHost_RELECT19_BackupAtStartAndStopBeforeReturn(t *testing.T) {
 			t.Errorf("slice %s: first %q, last %q, want BACKUP then STOP: %v", el, first[el], last[el], notes)
 		}
 	}
+}
+
+// Q-HA-54 (R-ELECT-21). TestHost_RELECT21_AnotherKeyIsReportedAndIsNoSplitBrain: the secondary restarts with another key (the lab's
+// key-mismatch). Both nodes report the mismatch on every path; started together each node takes its own slice and no VIP is ever on both;
+// restarted while the primary carries both, the secondary hears the primary MASTER on the HA link with a bad MAC and takes nothing back.
+// With the old key as the previous key (a rotation done one node at a time) nothing is reported and each node keeps its own slice.
+func TestHost_RELECT21_AnotherKeyIsReportedAndIsNoSplitBrain(t *testing.T) {
+	other := []byte("the rotated key, thirty-two bytes")
+	type seen struct {
+		mu   sync.Mutex
+		devs map[string]int
+	}
+	rec := func(s *seen) func(*Config) {
+		return func(c *Config) {
+			c.Mismatch = func(dev string) { s.mu.Lock(); s.devs[dev]++; s.mu.Unlock() }
+		}
+	}
+	t.Run("mismatch", func(t *testing.T) {
+		net := newMemNet()
+		sa, sb := &seen{devs: map[string]int{}}, &seen{devs: map[string]int{}}
+		a := splitWith(t, net, "primary", false, rec(sa))
+		b := splitWith(t, net, "secondary", false, func(c *Config) { rec(sb)(c); c.Key = other })
+		// started together, each election places its slice by the priorities it reads from the HA link: each node its own slice
+		eventually(t, 3*time.Second, "every slice held", func() bool { return (a.k.has(vipA) || b.k.has(vipA)) && (a.k.has(vipB) || b.k.has(vipB)) })
+		for i := 0; i < 40; i++ {
+			for _, v := range []VIP{vipA, vipAw, vipB, vipBw} {
+				if a.k.has(v) && b.k.has(v) {
+					t.Fatalf("%v on both nodes: a split brain", v)
+				}
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		// the lab's case: the node with another key restarts while the peer holds both slices; it takes nothing back
+		b.cancel()
+		<-b.done
+		eventually(t, 3*time.Second, "a carries both slices", func() bool { return a.k.has(vipA) && a.k.has(vipB) })
+		b2 := splitWith(t, net, "secondary", false, func(c *Config) { rec(sb)(c); c.Key = other })
+		time.Sleep(2 * time.Second) // more than the startup grace and a dead interval
+		if b2.k.has(vipA) || b2.k.has(vipB) || b2.k.has(vipBw) || !a.k.has(vipB) {
+			t.Errorf("after the restart with another key: b holds %v %v, a holds b's VIP %v", b2.k.has(vipA), b2.k.has(vipB), a.k.has(vipB))
+		}
+		for name, s := range map[string]*seen{"primary": sa, "secondary": sb} {
+			s.mu.Lock()
+			if s.devs["ha0"] == 0 || s.devs["lan0"] == 0 {
+				t.Errorf("%s: mismatch not reported on every path: %v", name, s.devs)
+			}
+			s.mu.Unlock()
+		}
+	})
+	t.Run("rotation", func(t *testing.T) {
+		net := newMemNet()
+		sa, sb := &seen{devs: map[string]int{}}, &seen{devs: map[string]int{}}
+		a := splitWith(t, net, "primary", false, func(c *Config) { rec(sa)(c); c.PrevKey = other })
+		b := splitWith(t, net, "secondary", false, func(c *Config) { rec(sb)(c); c.Key, c.PrevKey = other, testKey })
+		eventually(t, 3*time.Second, "each node carries its own slice", func() bool { return a.k.has(vipA) && b.k.has(vipB) && !a.k.has(vipB) && !b.k.has(vipA) })
+		for name, s := range map[string]*seen{"primary": sa, "secondary": sb} {
+			s.mu.Lock()
+			if len(s.devs) != 0 {
+				t.Errorf("%s: a mismatch reported during a rotation: %v", name, s.devs)
+			}
+			s.mu.Unlock()
+		}
+	})
 }

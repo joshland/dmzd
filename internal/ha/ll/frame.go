@@ -94,6 +94,15 @@ func Encode(key []byte, f Frame) []byte {
 	return b
 }
 
+// Peek parses a datagram without verifying its MAC: only to classify a frame that failed Decode (Q-HA-54), never to act on its content.
+func Peek(b []byte) (Frame, error) {
+	var f Frame
+	if err := json.Unmarshal(b, &f); err != nil {
+		return Frame{}, errors.New("malformed frame")
+	}
+	return f, nil
+}
+
 // Decode parses and verifies a datagram. It returns an error for malformed, wrong-version or badly signed frames.
 func Decode(key, b []byte) (Frame, error) {
 	var f Frame

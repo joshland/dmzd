@@ -41,8 +41,8 @@ dmzctl apply --check                # no keepalived.conf, keepalived disabled an
 ## 4. Bring the pair up
 
 Take over both nodes as for any pair ([../install/HA-CONVERT.md](../install/HA-CONVERT.md)). Then start both guards **together**, so each
-node wins its own slice by priority (one node that comes up alone carries every slice, and the peer coming up later does not take its own
-back: failback is manual):
+node wins its own slice by priority at once (one node that comes up alone carries every slice, and the peer coming up later takes its own
+back only after the 300 s hold-down, R-SPLIT-5):
 
 ```
 systemctl restart dmz-ha-guard      # on both nodes, at the same time
@@ -66,15 +66,22 @@ On clients: a lease from its slice's range with its slice's LAN VIP as router; t
 ## 6. The failover tests, in this order
 
 1. **Clean stop**: `systemctl stop dmz-ha-guard` on one node. Its slice moves to the peer at once (a STOP frame); a TCP connection of one of its
-   clients keeps running; `dmzctl ha status` on the peer says the peer's slice is carried here (failback is manual).
-2. **Return**: `systemctl start dmz-ha-guard`. Nothing moves back.
-3. **Give a slice back**: `dmzctl ha maintenance on` on the node holding both, wait until the other holds both, `dmzctl ha maintenance off`;
-   then restart both guards together (section 4) to place each slice with its owner. (`dmzctl ha failback <slice>` is not built.)
+   clients keeps running; `dmzctl ha status` on the peer says the peer's slice is carried here (the owner takes it back 300 s after it is
+   ready).
+2. **Return and hold-down**: `systemctl start dmz-ha-guard`. Nothing moves for 300 s; then the node takes its own slice back, and only its
+   own. Check that a client of that slice keeps its TCP connection (the bed checks it on failover only). With `ha.preempt: false` nothing moves back; to give a slice
+   back then, `dmzctl ha maintenance on` on the node holding both, wait until the other holds both, `dmzctl ha maintenance off`, and restart both
+   guards together (section 4). (`dmzctl ha failback <slice>` is not built.)
+3. **Update sequence**: reboot one node; when it is back and `dmzctl ha status` shows its peer heard, reboot the other inside the 300 s. No slice
+   is left unheld at any moment (watch `ip -br addr` on both, or a client's ping to its gateway).
 4. **Crash**: `systemctl kill -s KILL dmz-ha-guard` on one node. Its VIPs disappear within about 2 s by themselves (the address lifetime);
    systemd restarts the guard; within 30 s every VIP is on exactly one node.
-5. **Cable**: pull a node's LAN cable. That node yields every slice (carrier); put it back and nothing moves back.
+5. **Cable**: pull a node's LAN cable. That node yields every slice (carrier); put it back and the slice returns after the hold-down.
 6. **WAN**: pull a node's WAN cable. After three failed gateway checks (about 6 s) it yields every slice.
 7. **HA link**: pull the HA cable alone. **Nothing moves** (the LAN path still carries the elector); conntrackd's sync stops until it is back.
+8. **Wrong key**: on the secondary only, copy `ha.sync_key_file` aside, write another key into it and `systemctl restart dmz-ha-guard`. Within a
+   second `dmzctl ha status` on both nodes says `KEY MISMATCH` and `dmzctl doctor` raises AL-HA-34; the secondary takes **no** slice while the
+   primary carries them (Q-HA-54). Put the right key back and restart the guard; the slice returns after the hold-down.
 
 ## 7. What to save when something is wrong
 

@@ -95,12 +95,14 @@ vip-ha covers most other circumstances where we have node-local dedicated addres
 ## Actions
 
 - [x] The owner's choice.
-- [ ] Spec (split-ha.md): the node address rule above; refuse a node IPv4 address on a live interface in split mode; the fixed link-local
-  address per node and interface.
-- [ ] Validation: with DHCP on in a zone, both nodes own a slice there (5); every slice has a WAN VIP (6).
+- [x] Spec (split-ha.md): the node address rule above; refuse a node IPv4 address on a live interface in split mode; the fixed link-local
+  address per node and interface. (R-SPLIT-12, a3f3b61f, 2.1.83)
+- [x] Validation: with DHCP on in a zone, both nodes own a slice there (5); every slice has a WAN VIP (6). (R-SPLIT-2: every slice has a VIP in
+  every zone and both owners appear; R-SPLIT-13)
 - [ ] Bed: a returning node in its hold-down holds no slice; with Kea hot-standby, check which Kea answers in that window (the peer holds
   every VIP then).
-- [ ] Spec: the default route follows the node's WAN VIP (item 2); node-originated IPv4 traffic leaves from a held VIP (item 3); no route
-  through the peer (6).
-- [ ] Router id, neighbour sources and SNAT sources become VIPs (item 5).
-- [ ] Replace examples/split-ha/node-a-idea.yml and node-b-idea.yml with this model's examples (item 1's slips go with them).
+- [x] Spec: the default route follows the node's WAN VIP (item 2); node-originated IPv4 traffic leaves from a held VIP (item 3); no route
+  through the peer (6). (R-SPLIT-12: an on-link default route on a WAN with no node address, so egress is sourced from the held WAN VIP)
+- [x] Router id, neighbour sources and SNAT sources become VIPs (item 5). (SNAT per slice to its WAN VIP, R-SPLIT-6; `routing.bgp` is refused
+  in split mode for round 1, R-SPLIT-12)
+- [x] Replace examples/split-ha/node-a-idea.yml and node-b-idea.yml with this model's examples (item 1's slips go with them). (node-a.yml and node-b.yml are this model; the idea files removed 2026-12-12)

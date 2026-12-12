@@ -3,8 +3,11 @@
 package ha
 
 import (
+	"os"
 	"strings"
+	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -52,18 +55,28 @@ func SliceRows(c *cli.Ctx, m *model.Model, addrs map[string]string) []SliceRow {
 
 // splitStatus prints the slices of a split-ha pair (R-SPLIT-8): per slice its owner, whether this node carries it, and where that differs from the owner.
 func splitStatus(c *cli.Ctx, m *model.Model, addrs map[string]string) {
+	if b, err := os.ReadFile(c.RP(paths.HAKeyMismatch)); err == nil { // Q-HA-54 A: AL-HA-34
+		for _, k := range alerts.KeyMismatchConds(b, time.Now()) {
+			c.Printf("KEY MISMATCH  %s (%s)\n", k.Reason, k.ID)
+		}
+	}
 	c.Println("slices")
 	for _, r := range SliceRows(c, m, addrs) {
 		where := "carried by the peer"
 		if r.Carried {
 			where = "carried here"
 		}
+		// R-SPLIT-5 (Q-HA-48): with ha.preempt (the default) the owner takes its slice back after the hold-down; without it failback is manual
+		back := "failback is manual"
+		if m.Ha.Preempt {
+			back = "the owner takes it back 300 s after it is ready"
+		}
 		note := ""
 		switch {
 		case r.Carried && r.Owner != m.Ha.Role:
-			note = "  (the peer's slice, carried here: failback is manual, R-SPLIT-5)"
+			note = "  (the peer's slice, carried here: " + back + ", R-SPLIT-5)"
 		case !r.Carried && r.Owner == m.Ha.Role:
-			note = "  (this node's own slice, carried by the peer: failback is manual, R-SPLIT-5)"
+			note = "  (this node's own slice, carried by the peer: " + back + ", R-SPLIT-5)"
 		}
 		state := r.State
 		if state == "" {

@@ -80,7 +80,7 @@ S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw
    by fw-a, b by fw-b), and two LAN clients with DHCP reservations, one per slice. Each node holds only its own slice's VIPs; each client gets its slice's VIP as
    gateway and reaches the ISP from its slice's WAN VIP; one client keeps a TCP connection open to the ISP. keepalived is stopped on fw-a: its slice moves to fw-b,
    the client keeps its gateway address, its connection (conntrackd's two-way sync, R-SPLIT-7) and its source address at the ISP (per-slice SNAT, R-SPLIT-6); fw-a
-   comes back and does not take the slice back (no preemption, R-SPLIT-5). Placement of the slices at start is an election of both nodes together (both guards, the elector of R-SPLIT-11, restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
+   comes back and takes its slice back only after the 300 s hold-down (preemption by default, R-SPLIT-5, Q-HA-48). Placement of the slices at start is an election of both nodes together (both guards, the elector of R-SPLIT-11, restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import traceback
@@ -1895,7 +1895,7 @@ def s1():
         if not rec(f"S1.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:])):
             stop_("s1b", "s1a", "s1i")
             return
-    # fw-a was alone when it came up and took both slices; fw-b's return does not take its own back (no preemption, R-SPLIT-5). Placing the slices is an
+    # fw-a was alone when it came up and took both slices; fw-b would take its own back only after the 300 s hold-down (R-SPLIT-5). Placing the slices is an
     # election of both nodes at once: both guards (the elector, R-SPLIT-11) restart together and each wins its own slice by priority after the
     # startup grace (three dead intervals, R-ELECT-5).
     import threading
@@ -1956,7 +1956,7 @@ def s1():
     rec("S1.slice-moved", "10.20.0.11/24" in moved and "203.0.113.3/29" in moved and "10.20.0.12/24" in moved and "203.0.113.5/29" in moved,
         "fw-b carries both slices: " + moved)
     _, sb = sh("s1b", "dmzctl ha status 2>&1")
-    rec("S1.status-after", "a        owner primary   carried here" in sb and "the peer's slice, carried here: failback is manual" in sb, " ".join(sb.split())[-300:])
+    rec("S1.status-after", "a        owner primary   carried here" in sb and "the peer's slice, carried here: the owner takes it back" in sb, " ".join(sb.split())[-300:])
     time.sleep(10)
     _, r = sh("s1ca", "ip route show default")
     rec("S1.client-gateway-kept", "via 10.20.0.11" in r, "ca keeps the gateway address of its slice: " + r.strip())
@@ -1972,13 +1972,30 @@ def s1():
     _, fm = sh("s1i", "awk '{print $1}' /root/tcp-flow.log | sort -u")
     rec("S1.one-source-port", len(fm.split()) == 1 and fm.split()[0].startswith("203.0.113.3:"), "the ISP saw one source, the slice's WAN VIP and one port: " + " ".join(fm.split()))
 
-    # fw-a comes back: no preemption
+    # fw-a comes back: preemption is the default (Q-HA-48), but only after the 300 s hold-down (R-SPLIT-5)
     sh("s1a", "systemctl start dmz-ha-guard")
+    back_at = time.time()
     time.sleep(25)
     a, b = addrs("s1a"), addrs("s1b")
-    rec("S1.no-preempt", "10.20.0.11/24" in b and "10.20.0.11/24" not in a and "10.20.0.12/24" not in a, f"fw-a back, fw-b keeps both slices; a: {a} b: {b}")
+    rec("S1.hold-down", "10.20.0.11/24" in b and "10.20.0.11/24" not in a and "10.20.0.12/24" not in a, f"fw-a back, fw-b keeps both slices during the hold-down; a: {a} b: {b}")
     _, sa = sh("s1a", "dmzctl ha status 2>&1")
-    rec("S1.status-owner-away", "this node's own slice, carried by the peer: failback is manual" in sa, " ".join(sa.split())[-300:])
+    rec("S1.status-owner-away", "this node's own slice, carried by the peer: the owner takes it back" in sa, " ".join(sa.split())[-300:])
+    early = ""
+    while time.time() - back_at < 280:
+        a = addrs("s1a")
+        if "10.20.0.11/24" in a and not early:
+            early = f"at {time.time() - back_at:.0f} s: {a}"
+        time.sleep(10)
+    got = ""
+    while time.time() - back_at < 360 and not got:
+        a, b = addrs("s1a"), addrs("s1b")
+        if "10.20.0.11/24" in a and "203.0.113.3/29" in a and "10.20.0.11/24" not in b:
+            got = f"{time.time() - back_at:.0f} s"
+        else:
+            time.sleep(5)
+    rec("S1.failback-after-hold-down", got != "" and not early, f"fw-a took slice a back after {got or 'never (360 s)'}" + (f"; too early, {early}" if early else "") + f"; a: {a} b: {b}")
+    rc, _ = sh("s1ca", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
+    rec("S1.failback-client-internet", rc == 0, "ca reaches the ISP after its slice went back to fw-a")
     # forged frames (R-ELECT-21): a LAN client sends unsigned and garbage UDP to both nodes' elector port; nothing moves
     before = (addrs("s1a"), addrs("s1b"))
     sh("s1ca", "python3 - <<'X'\nimport os, socket\ns = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)\n"

@@ -497,6 +497,12 @@ func checkGuard(root string) []Finding {
 		}
 		alarms = append(alarms, Finding{Check: check, Level: lvl, Alert: k.ID, Text: k.Reason})
 	}
+	// Q-HA-54 A: the peer heard with another heartbeat key (split guard), with the alert engine's own condition
+	if kb, err := os.ReadFile(paths.RP(root, paths.HAKeyMismatch)); err == nil {
+		for _, k := range alerts.KeyMismatchConds(kb, time.Now()) {
+			alarms = append(alarms, Finding{Check: "ha.key", Level: Defect, Alert: k.ID, Text: k.Reason})
+		}
+	}
 	// R-HA-58: the failover's files the guard holds in memory, with the alert engine's own condition (alerts.PinConds)
 	if pb, err := os.ReadFile(paths.RP(root, paths.HAPinFile)); err == nil {
 		pin := Finding{Check: "ha.pin", Level: OK, Text: "every file a failover runs is held in memory (" + paths.HAPinFile + ")"}

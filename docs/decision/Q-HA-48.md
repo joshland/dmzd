@@ -89,7 +89,9 @@ The initial split-ha mode is built (spec/split-ha.md, R-SPLIT-n). The eight reco
 
 - [x] spec/split-ha.md, SPLIT-HA.md updated, contract ha-state amended (slice state files).
 - [x] The owner confirms or changes the recommended answers.
-- [ ] R-SPLIT: `ha.preempt` defaults to true in split mode, `preempt_delay` 300 s; spec, renderer, goldens; "provisional" removed.
+- [x] R-SPLIT: `ha.preempt` defaults to true in split mode, `preempt_delay` 300 s; spec, renderer, goldens; "provisional" removed. (R-SPLIT-5,
+  2026-12-12: the default in the model, the guard's 300 s hold-down, 4 guard goldens, bed S1 `failback-after-hold-down`; the split spec stays
+  marked provisional for its round-1 limits, IPv4 only and no `dmzctl ha failback`)
 - [ ] Bed S1: the admin's update sequence (reboot A, A back, reboot B inside the hold-down): no slice is left unheld.
 - [ ] Rig-1's second client (the owner adds the node; management address suggested 10.77.5.171).
 - [ ] A rig proof (rig-1 with a second client).

@@ -687,3 +687,60 @@ func TestElect_RELECT13_StarvedMasterLosesItsVIPsBeforeTheTakeover(t *testing.T)
 		}
 	}
 }
+
+// R-ELECT-21, Q-HA-54 B. TestElect_RELECT21_AnotherKeyOnTheHALinkHoldsBackTheTakeover: adverts of the pinned peer that fail their MAC on the HA link
+// (the nodes hold different keys) keep a BACKUP from taking over while the peer says MASTER, or BACKUP and outranks it; they never depose a
+// MASTER, and when they stop the BACKUP takes over as for a dead peer.
+func TestElect_RELECT21_AnotherKeyOnTheHALinkHoldsBackTheTakeover(t *testing.T) {
+	run := func(prio int, peer Advert, from, until time.Duration, startMaster bool) *Machine {
+		m := New(Config{ID: "b", Peers: []string{"a"}, Priority: prio}, 1)
+		m.Start(0, Inputs{})
+		now := time.Duration(0)
+		if startMaster {
+			for ; m.State() != Master && now < 30*time.Second; now += 100 * time.Millisecond {
+				m.Tick(now)
+			}
+		}
+		for ; now < until; now += 100 * time.Millisecond {
+			if now >= from && now%time.Second == 0 {
+				m.HeardUnverified(now, peer)
+			}
+			m.Tick(now)
+		}
+		return m
+	}
+	for _, c := range []struct {
+		name        string
+		prio        int
+		peer        Advert
+		startMaster bool
+		want        State
+	}{
+		{"the peer says MASTER: the backup stays", 100, Advert{From: "a", State: Master, Priority: 150}, false, Backup},
+		{"the peer is a higher BACKUP: this one waits", 100, Advert{From: "a", State: Backup, Priority: 150}, false, Backup},
+		{"the peer is a lower BACKUP: this one takes over", 150, Advert{From: "a", State: Backup, Priority: 100}, false, Master},
+		{"a MASTER is never deposed", 100, Advert{From: "a", State: Master, Priority: 200}, true, Master},
+		{"not the peer: ignored", 100, Advert{From: "x", State: Master, Priority: 150}, false, Master},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if m := run(c.prio, c.peer, 0, 30*time.Second, c.startMaster); m.State() != c.want {
+				t.Errorf("state %v, want %v", m.State(), c.want)
+			}
+		})
+	}
+	// the mismatched peer goes silent: the backup takes over within a dead interval and the startup grace
+	m := New(Config{ID: "b", Peers: []string{"a"}, Priority: 100}, 1)
+	m.Start(0, Inputs{})
+	for now := time.Duration(0); now < 40*time.Second; now += 100 * time.Millisecond {
+		if now < 20*time.Second && now%time.Second == 0 {
+			m.HeardUnverified(now, Advert{From: "a", State: Master, Priority: 150})
+		}
+		m.Tick(now)
+		if now < 20*time.Second && m.State() == Master {
+			t.Fatalf("took over at %v while the peer was heard", now)
+		}
+	}
+	if m.State() != Master {
+		t.Errorf("state %v after the mismatched peer went silent, want MASTER", m.State())
+	}
+}

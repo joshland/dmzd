@@ -200,8 +200,8 @@ func resolve(cfg dict) *Model {
 	var ha *Ha
 	if h, ok := get(cfg, "ha").(dict); ok && truthy(get(h, "enabled")) {
 		ha = resolveHA(h, wan, lan)
-		if ha.Split = resolveSplit(h, lans); ha.Split != nil { // R-SPLIT-1, R-SPLIT-5: no preemption unless asked for (failback is manual)
-			ha.Preempt = truthy(getd(h, "preempt", false))
+		if ha.Split = resolveSplit(h, lans); ha.Split != nil { // R-SPLIT-1, R-SPLIT-5 (Q-HA-48): preemption by default, after the guard's hold-down
+			ha.Preempt = truthy(getd(h, "preempt", true))
 		}
 		for _, z := range lans[1:] { // R-HA-19: the clients of a zone after the first use its first VIP as router and DNS server
 			if v := ha.VipZones[z.Name]; len(v) > 0 {

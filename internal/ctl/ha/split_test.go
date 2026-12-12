@@ -3,8 +3,10 @@
 package ha
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const splitExample = "../../internal/render/testdata/split-ha-primary/gateway.yml" // newEnv joins it under reference/examples
@@ -33,11 +35,16 @@ func TestStatus_RSPLIT8_ShowsTheSliceOwners(t *testing.T) {
 	}{
 		{"each node carries its own slice", ipJSplitOwn, map[string]string{"run/dmz/ha.slice.a": "MASTER\n", "run/dmz/ha.slice.b": "BACKUP\n", "run/dmz/ha.state": "MASTER\n"},
 			[]string{"slices\n", "  a        owner primary   carried here (MASTER)\n", "  b        owner secondary carried by the peer (BACKUP)\n", "10.30.0.3/24 lan0, 203.0.113.4/29 wan"},
-			[]string{"failback is manual"}},
+			[]string{"failback is manual", "takes it back"}},
 		{"the peer's slice carried here", ipJSplitBoth, map[string]string{"run/dmz/ha.slice.a": "MASTER\n", "run/dmz/ha.slice.b": "MASTER\n", "run/dmz/ha.state": "MASTER\n"},
-			[]string{"  b        owner secondary carried here (MASTER)  (the peer's slice, carried here: failback is manual, R-SPLIT-5)\n"}, nil},
+			[]string{"  b        owner secondary carried here (MASTER)  (the peer's slice, carried here: the owner takes it back 300 s after it is ready, R-SPLIT-5)\n"}, nil},
 		{"this node's own slice carried by the peer", ipJSplitOwn, map[string]string{"run/dmz/ha.slice.a": "BACKUP\n", "run/dmz/ha.slice.b": "BACKUP\n", "run/dmz/ha.state": "BACKUP\n"},
-			[]string{"  a        owner primary   carried by the peer (BACKUP)  (this node's own slice, carried by the peer: failback is manual, R-SPLIT-5)\n"}, nil},
+			[]string{"  a        owner primary   carried by the peer (BACKUP)  (this node's own slice, carried by the peer: the owner takes it back 300 s after it is ready, R-SPLIT-5)\n"}, nil},
+		{"the peer heard with another key (Q-HA-54 A)", ipJSplitOwn, map[string]string{"run/dmz/ha.slice.a": "MASTER\n", "run/dmz/ha.slice.b": "BACKUP\n",
+			"run/dmz/ha.keymismatch": fmt.Sprintf(`{"at": %d, "paths": ["ha0", "lan0"]}`, time.Now().Unix())},
+			[]string{"KEY MISMATCH  the peer is heard on ha0, lan0 but its heartbeat key differs", "(AL-HA-34)\n"}, nil},
+		{"an old key mismatch record says nothing", ipJSplitOwn, map[string]string{"run/dmz/ha.keymismatch": `{"at": 1, "paths": ["ha0"]}`},
+			nil, []string{"KEY MISMATCH"}},
 		{"no state files: inferred from the addresses", ipJSplitOwn, nil,
 			[]string{"  a        owner primary   carried here (no state yet)\n", "  b        owner secondary carried by the peer (no state yet)\n"}, nil},
 	} {

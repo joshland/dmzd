@@ -158,11 +158,15 @@ func (s *Service) syncRule() alerts.Rule {
 // guardRule feeds the engine from the HA guard's status file: the lease witness (AL-WIT-1, 2, 5, R-SW-29) and the links (AL-HA-19, 24, R-HA-41). A node without the file has none.
 func (s *Service) guardRule() alerts.Rule {
 	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		var out []alerts.Cond
+		if kb, err := os.ReadFile(paths.RP(s.Root, paths.HAKeyMismatch)); err == nil { // Q-HA-54 A: AL-HA-34 (the split guard writes it)
+			out = alerts.KeyMismatchConds(kb, time.Now())
+		}
 		b, err := os.ReadFile(paths.RP(s.Root, paths.HAGuardFile))
 		if err != nil {
-			return nil
+			return out
 		}
-		out := alerts.GuardConds(b)
+		out = append(out, alerts.GuardConds(b)...)
 		if pb, err := os.ReadFile(paths.RP(s.Root, paths.HAPinFile)); err == nil { // R-HA-58: AL-HA-33
 			out = append(out, alerts.PinConds(pb)...)
 		}

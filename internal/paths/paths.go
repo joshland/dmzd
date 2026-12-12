@@ -63,6 +63,7 @@ const (
 	JournalSpool  = "/run/dmz/journal-spool.jsonl" // the failover's journal lines, moved to the disk journal later (R-LOG-12, Q-HA-57)
 	HAPinList     = "/etc/dmz/ha-pin.list"         // every file a VRRP transition runs, rendered; the guard keeps them in memory (R-HA-58)
 	HAPinFile     = "/run/dmz/ha.pin"              // what the guard holds in memory and what it could not (R-HA-58, AL-HA-33), JSON
+	HAKeyMismatch = "/run/dmz/ha.keymismatch"      // the peer is heard with another heartbeat key: when and on which paths (Q-HA-54, AL-HA-34), JSON
 	// HAScriptPATH is the PATH keepalived and the scripts it runs have (R-HA-7's drop-in): the guard looks the scripts' programs up in it as the
 	// shell does, and keeps every miss before the hit cached (R-HA-58)
 	HAScriptPATH   = "/usr/sbin:/usr/bin:/sbin:/bin"

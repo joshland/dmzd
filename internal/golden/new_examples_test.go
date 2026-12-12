@@ -47,11 +47,11 @@ func TestGolden_NewExamples_ShowTheirProperty(t *testing.T) {
 		// one and the identity is given instead.
 		{"RIPSEC14_SharedWanLocal", "gateway-ipsec-shared-wan", "/etc/swanctl/swanctl.conf",
 			[]string{"# local: wan;", "id = fw.example.net"}, []string{"local_addrs"}},
-		// R-SPLIT-2 (via R-SPLIT-3), R-SPLIT-11: the guard elects both slices, no preemption, and keepalived is not rendered.
+		// R-SPLIT-2 (via R-SPLIT-3), R-SPLIT-11: the guard elects both slices, preempting by default after the hold-down (R-SPLIT-5, Q-HA-48), and keepalived is not rendered.
 		{"RSPLIT3_PrimaryOwnsA", "gateway-split-ha", "/etc/dmz/ha-guard.json",
-			[]string{`"mode": "split"`, `"name": "a"`, `"name": "b"`, `"preempt": false`}, nil},
+			[]string{`"mode": "split"`, `"name": "a"`, `"name": "b"`, `"preempt": true`}, nil},
 		{"RSPLIT3_SecondaryOwnsB", "gateway-split-ha-secondary", "/etc/dmz/ha-guard.json",
-			[]string{`"mode": "split"`, `"name": "a"`, `"name": "b"`, `"preempt": false`}, nil},
+			[]string{`"mode": "split"`, `"name": "a"`, `"name": "b"`, `"preempt": true`}, nil},
 		// Kea: each slice's range gets its slice's LAN VIP as router.
 		{"RSPLIT_KeaRouterPerSlice", "gateway-split-ha", "/etc/kea/kea-dhcp4.conf",
 			[]string{`"data": "10.30.0.2"`, `"data": "10.30.0.3"`}, nil},

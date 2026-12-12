@@ -94,7 +94,7 @@ In the other pair modes one node waits while the other works. In split-HA both c
 address, plus its share of the DHCP range. Kea hands each client the gateway of its slice, so half your clients go out through one box and half through the other.
 When a node fails, the survivor takes over its slice, and the connection table is replicated both ways so established connections keep running.
 
-Failback is manual by default: a node that returns does not snatch its slice back in the middle of someone's download. Set `ha.preempt` if you would rather it did.
+A node that returns takes its slice back after a five-minute hold-down, so a reboot for an update does not bounce clients twice. Set `ha.preempt: false` to give slices back only by hand.
 
 This mode is provisional. It is IPv4 only and the WAN side is gratuitous ARP only. The election is dmzd's own elector (keepalive-dmzd, in `dmz-ha-guard`), not keepalived. Expect it to change.
 

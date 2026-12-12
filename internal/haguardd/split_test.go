@@ -4,6 +4,8 @@ package haguardd
 
 import (
 	"net/netip"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +36,7 @@ func TestSplitConfig_RSPLIT11_OneElectionPerSliceOverTheLinkLocalPaths(t *testin
 				t.Errorf("node %q peer %q pair %q", cfg.Node, cfg.Peer, cfg.Pair)
 			}
 			ll := netip.MustParseAddr(c.peerLL)
-			want := []electorhost.Path{{Dev: "ha0", Peer: ll}, {Dev: "lan0", Peer: ll}}
+			want := []electorhost.Path{{Dev: "ha0", Peer: ll, HALink: true}, {Dev: "lan0", Peer: ll}} // Q-HA-54 B: the HA link is the direct cable
 			if len(cfg.Paths) != len(want) {
 				t.Fatalf("paths %v, want %v", cfg.Paths, want)
 			}
@@ -105,6 +107,33 @@ func TestWanCheck_RELECT18_FallAndRise(t *testing.T) {
 	}
 }
 
+// R-SPLIT-5 (Q-HA-48 answer 2): split-ha preempts by default, after the 300 s hold-down; `ha.preempt: false` makes failback manual.
+func TestSplit_RSPLIT5_PreemptIsTheDefaultAfterTheHoldDown(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		sub     func(string) string
+		preempt bool
+		delay   time.Duration
+	}{
+		{"default", nil, true, 300 * time.Second},
+		{"preempt false", func(s string) string { return strings.Replace(s, "\n  vrid: 20", "\n  vrid: 20\n  preempt: false", 1) }, false, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, err := LoadConfig(root(t, "gateway-split-ha.yml", c.sub), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := SplitConfig(m, []byte("k"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Ha.Preempt != c.preempt || cfg.Preempt != c.preempt || cfg.PreemptDelay != c.delay {
+				t.Errorf("model preempt %v, elector preempt %v delay %v; want %v, %v", m.Ha.Preempt, cfg.Preempt, cfg.PreemptDelay, c.preempt, c.delay)
+			}
+		})
+	}
+}
+
 // R-SPLIT-5: with ha.preempt true a returning owner takes its slice back only after the 300 s hold-down; without it there is no preemption.
 func TestSplitConfig_RSPLIT5_PreemptIsAutomaticFailbackAfterAHoldDown(t *testing.T) {
 	for _, c := range []struct {
@@ -123,5 +152,35 @@ func TestSplitConfig_RSPLIT5_PreemptIsAutomaticFailbackAfterAHoldDown(t *testing
 		if cfg.Preempt != c.preempt || cfg.PreemptDelay != c.delay {
 			t.Errorf("preempt %v: got preempt %v delay %v, want delay %v", c.preempt, cfg.Preempt, cfg.PreemptDelay, c.delay)
 		}
+	}
+}
+
+// Q-HA-54 A. TestKeyMismatch_RELECT21_RecordedOnceASecondWithItsPaths: the guard records a peer heard with another key in the run file with
+// the paths heard in the last 10 s, rewrites it at most once a second and logs once a minute.
+func TestKeyMismatch_RELECT21_RecordedOnceASecondWithItsPaths(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var logs []string
+	k := &keyMismatch{file: t.TempDir() + "/ha.keymismatch", now: func() time.Time { return now }, log: func(f string, a ...any) { logs = append(logs, f) }}
+	k.seen("ha0")
+	now = now.Add(500 * time.Millisecond)
+	k.seen("lan0") // inside the second: not written yet
+	b, err := os.ReadFile(k.file)
+	if err != nil || !strings.Contains(string(b), `"paths":["ha0"]`) {
+		t.Fatalf("first record %q %v", b, err)
+	}
+	now = now.Add(time.Second)
+	k.seen("lan0")
+	b, _ = os.ReadFile(k.file)
+	if !strings.Contains(string(b), `"paths":["ha0","lan0"]`) || !strings.Contains(string(b), `"at":1800000001`) {
+		t.Errorf("second record %q", b)
+	}
+	now = now.Add(20 * time.Second)
+	k.seen("lan0")
+	b, _ = os.ReadFile(k.file)
+	if !strings.Contains(string(b), `"paths":["lan0"]`) {
+		t.Errorf("a path not heard for 10 s is still listed: %q", b)
+	}
+	if len(logs) != 1 {
+		t.Errorf("%d log lines in 22 s, want 1", len(logs))
 	}
 }

@@ -59,5 +59,6 @@ The recommendation: A (frames from the pinned peer that fail the MAC raise an al
 
 ## Actions
 
-- [ ] R-ELECT-21 rewritten for A, B (HA link only) and C; an alert in docs/admin/ALERT-CATALOGUE.md.
+- [x] R-ELECT-21 rewritten for A, B (HA link only) and C; an alert in docs/admin/ALERT-CATALOGUE.md. (2026-12-12, 2.1.86: AL-HA-34,
+  `/run/dmz/ha.keymismatch`, `elector.HeardUnverified`, `<sync_key_file>.prev`; host and core tests)
 - [ ] A simulator fault (a peer with another key), and the lab's `key-mismatch` becomes a check: an alert within a second, no dual hold on the HA link, a two-step rotation with no mismatch.

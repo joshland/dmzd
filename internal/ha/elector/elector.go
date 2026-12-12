@@ -107,6 +107,10 @@ type peerView struct {
 	seq     uint64
 	seqAt   time.Duration // when this Seq was first received
 	stopped bool
+	// Q-HA-54 B: the last advert of this peer that failed its MAC on a path where its source cannot be forged (the HA link), and when
+	unverified    Advert
+	unverifiedAt  time.Duration
+	hasUnverified bool
 }
 
 type mutation int
@@ -349,6 +353,41 @@ func (m *Machine) Recv(now time.Duration, path string, adv Advert) []Action {
 	return m.refreshes(now, a)
 }
 
+// HeardUnverified records an advert of the pinned peer that failed its MAC on the HA link (Q-HA-54 B, R-ELECT-21): the nodes hold different
+// keys. It never changes the election by itself and is not liveness for a MASTER; it only holds back a BACKUP's takeover while it lasts (one
+// dead interval) when the advert says MASTER, or BACKUP and outranks this node, so a key mismatch is not a split brain. The host calls it only
+// for frames from the peer's pinned address on the HA link, where no third party can send.
+func (m *Machine) HeardUnverified(now time.Duration, adv Advert) []Action {
+	if m.state == Stop || adv.From == m.cfg.ID || !m.isPeer(adv.From) {
+		return nil
+	}
+	v := m.peers[adv.From]
+	if v == nil {
+		v = &peerView{heard: map[string]time.Duration{}}
+		m.peers[adv.From] = v
+	}
+	v.unverified, v.unverifiedAt, v.hasUnverified = adv, now, true
+	return nil
+}
+
+// heldBackUnverified: a peer heard only with a failed MAC on the HA link within one dead interval is MASTER, or a BACKUP that outranks this node.
+func (m *Machine) heldBackUnverified(now time.Duration) bool {
+	for id, v := range m.peers {
+		if !v.hasUnverified || now-v.unverifiedAt >= m.dead {
+			continue
+		}
+		switch u := v.unverified; u.State {
+		case Master:
+			return true
+		case Backup:
+			if outranks(u.Priority, id, m.Priority(), m.cfg.ID) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // A node that has just taken MASTER sends takeoverBurstCount more adverts, one tenth of an advert interval apart (R-ELECT-27): the old master may be behind a lossy
 // path (half the adverts lost, the lab's loss50) and yields only when it hears the new epoch; one advert a second makes that a coin toss per second.
 const (
@@ -575,6 +614,9 @@ func (m *Machine) evaluate(now time.Duration, a []Action) []Action {
 			if !outranks(m.Priority(), m.cfg.ID, m.peers[id].last.Priority, id) {
 				return a
 			}
+		}
+		if m.heldBackUnverified(now) { // Q-HA-54 B: the peer is there, with another key: no second MASTER
+			return a
 		}
 		return m.become(now, a, "no live master")
 	}

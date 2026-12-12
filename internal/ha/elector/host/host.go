@@ -42,14 +42,23 @@ type Election struct {
 type Path struct {
 	Dev  string
 	Peer netip.Addr
+	// HALink marks the direct HA cable, where no third party can send from the peer's address (Q-HA-54 B): there an advert of the pinned peer
+	// that fails its MAC holds back a takeover; on a LAN it only raises the mismatch.
+	HALink bool
 }
 
 // Config is the host's static part.
 type Config struct {
-	Node           string // this node's id (its role name)
-	Peer           string // the peer's id
-	Pair           string // the pair's id in every frame (the first VRID, decimal)
-	Key            []byte // the pair's sync key (R-ELECT-21)
+	Node string // this node's id (its role name)
+	Peer string // the peer's id
+	Pair string // the pair's id in every frame (the first VRID, decimal)
+	Key  []byte // the pair's sync key (R-ELECT-21)
+	// PrevKey is the key before a rotation, accepted on receive besides Key (Q-HA-54 C), so a rotation done one node at a time never
+	// mismatches. Frames are always signed with Key. Nil: none.
+	PrevKey []byte
+	// Mismatch is called on the loop for each advert of the pinned peer, from its pinned address, that fails its MAC with every key: the nodes
+	// hold different keys (Q-HA-54 A). Nil: none.
+	Mismatch       func(dev string)
 	Paths          []Path
 	Elections      []Election
 	Preempt        bool
@@ -300,8 +309,14 @@ func (h *Host) Drops() map[string]int {
 // receive checks one frame (R-ELECT-21) and hands its advert to its election.
 func (h *Host) receive(p Path, d Datagram) {
 	f, err := ll.Decode(h.cfg.Key, d.B)
+	if err != nil && h.cfg.PrevKey != nil {
+		if g, perr := ll.Decode(h.cfg.PrevKey, d.B); perr == nil { // Q-HA-54 C: the key before a rotation
+			f, err = g, nil
+		}
+	}
 	if err != nil {
 		h.drop(err.Error())
+		h.mismatch(p, d, err)
 		return
 	}
 	if f.Kind != ll.KindElect {
@@ -342,6 +357,29 @@ func (h *Host) receive(p Path, d Datagram) {
 	el.replay[p.Dev] = &seen{f.Boot, f.Seq, f.TS}
 	adv := elector.Advert{From: f.Node, State: elector.State(f.St), Priority: f.Pri, Epoch: f.EEp, Preempt: f.Pre, Boot: f.Boot, Seq: f.Seq, Hears: f.Hears}
 	h.exec(el, el.m.Recv(h.now(), p.Dev, adv))
+}
+
+// mismatch handles a frame that failed its MAC (Q-HA-54): from the pinned peer's address, an election advert of the peer's id for this pair and
+// path means the nodes hold different keys. It is reported (A); on the HA link only, its advert holds back a takeover (B, elector.HeardUnverified).
+// The content of such a frame is never trusted for anything else.
+func (h *Host) mismatch(p Path, d Datagram, err error) {
+	if err.Error() != "bad signature" || !p.Peer.IsValid() || d.From.WithZone("") != p.Peer.WithZone("") {
+		return
+	}
+	f, perr := ll.Peek(d.B)
+	if perr != nil || f.Kind != ll.KindElect || f.Node != h.cfg.Peer || f.Pair != h.cfg.Pair || f.Iface != p.Dev {
+		return
+	}
+	if h.cfg.Mismatch != nil {
+		h.cfg.Mismatch(p.Dev)
+	}
+	if !p.HALink || math.Abs(float64(h.cfg.Now().Unix()-f.TS)) > ha.ReplayWindow {
+		return
+	}
+	if el := h.byNm[f.El]; el != nil {
+		adv := elector.Advert{From: f.Node, State: elector.State(f.St), Priority: f.Pri, Epoch: f.EEp, Preempt: f.Pre, Boot: f.Boot, Seq: f.Seq, Hears: f.Hears}
+		h.exec(el, el.m.HeardUnverified(h.now(), adv))
+	}
 }
 
 // lifetime is a kernel address lifetime for a deadline on the core's clock, computed at the moment of the call (R-ELECT-13), rounded down to the

@@ -4,10 +4,12 @@ package haguardd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,7 +57,7 @@ func SplitConfig(m *model.Model, key []byte) (electorhost.Config, error) {
 		}
 	}
 	for _, d := range devs {
-		cfg.Paths = append(cfg.Paths, electorhost.Path{Dev: d, Peer: peerLL})
+		cfg.Paths = append(cfg.Paths, electorhost.Path{Dev: d, Peer: peerLL, HALink: d == m.Ha.Link.Name}) // Q-HA-54 B: the direct cable
 	}
 	for _, s := range m.Ha.Split.Slices {
 		e := electorhost.Election{Name: s.Name, Priority: 100}
@@ -151,6 +153,14 @@ func runSplit(o Options, m *model.Model, key []byte) int {
 		return err == nil
 	}}
 	cfg.Inputs = func() elector.Inputs { return elector.Inputs{Maintenance: maintOn(o.Root), WANDown: wc.isDown()} }
+	// Q-HA-54 C: the key before a rotation, if the admin kept it beside the key (<sync_key_file>.prev); A: a peer heard with another key
+	if prev, err := LoadKey(o.Root, m.Ha.SyncKeyFile+".prev"); err == nil {
+		cfg.PrevKey = prev
+		logf("split-ha: frames signed with the previous key (%s.prev) are accepted too (Q-HA-54)", m.Ha.SyncKeyFile)
+	}
+	km := &keyMismatch{file: o.Root + paths.HAKeyMismatch, log: logf}
+	os.Remove(km.file)
+	cfg.Mismatch = km.seen
 	cfg.Notify = func(slice string, st elector.State, why string) {
 		cmd := exec.Command(o.Root+SplitNotify, slice, st.String())
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -212,4 +222,44 @@ func runSplit(o Options, m *model.Model, key []byte) int {
 // sameElections reports whether two configurations elect the same way.
 func sameElections(a, b electorhost.Config) bool {
 	return fmt.Sprint(a.Paths, a.Elections, a.Preempt, a.Node, a.Pair) == fmt.Sprint(b.Paths, b.Elections, b.Preempt, b.Node, b.Pair)
+}
+
+// keyMismatch records the peer heard with another heartbeat key (Q-HA-54 A) in paths.HAKeyMismatch, at most once a second, for the alert engine
+// (AL-HA-34), `dmzctl doctor` and `dmzctl ha status`, and says so in the journal once a minute.
+type keyMismatch struct {
+	file          string
+	log           func(string, ...any)
+	devs          map[string]time.Time
+	wrote, logged time.Time
+	now           func() time.Time
+}
+
+func (k *keyMismatch) seen(dev string) {
+	now := time.Now()
+	if k.now != nil {
+		now = k.now()
+	}
+	if k.devs == nil {
+		k.devs = map[string]time.Time{}
+	}
+	k.devs[dev] = now
+	if now.Sub(k.wrote) < time.Second {
+		return
+	}
+	k.wrote = now
+	var devs []string
+	for d, t := range k.devs {
+		if now.Sub(t) < 10*time.Second {
+			devs = append(devs, d)
+		}
+	}
+	sort.Strings(devs)
+	b, _ := json.Marshal(map[string]any{"at": now.Unix(), "paths": devs})
+	if err := os.WriteFile(k.file+".tmp", append(b, '\n'), 0o644); err == nil {
+		os.Rename(k.file+".tmp", k.file)
+	}
+	if now.Sub(k.logged) >= time.Minute {
+		k.logged = now
+		k.log("split-ha: the peer is heard on %s but its heartbeat key differs (ha.sync_key_file); no takeover on the HA link while it lasts (Q-HA-54, AL-HA-34)", strings.Join(devs, ", "))
+	}
 }
