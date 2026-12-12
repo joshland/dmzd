@@ -257,6 +257,19 @@ class Sampling(unittest.TestCase):
         j = self._csv_kresd([17188 + i * 317 for i in range(10)], [9000 + i * 400 for i in range(10)])
         self.assertTrue(any("kresd private memory (anon+shmem) grew" in x for x in j["problems"]), j)
 
+    def test_a_level_seen_before_is_not_growth_run_1638(self):
+        # run 1638 hostb (shared torture): dmz-ha-guard's private memory steps between 10.3 and 12.4 MB under load, back down twice, is 0
+        # while the guard restarts and returns to 12.3 MB at once; the last sample was on a high step: not a leak
+        priv = [10352, 9900, 12400, 12200, 12400, 10300, 9700, 11600, 12400, 9700, 10300, 9800, 12400, 12400, 12400, 12400, 11900, 0, 11300,
+                12300, 12300, 12408]
+        j = self._csv_kresd([20000] * 3 + [20000] * len(priv), [10300] * 3 + priv)
+        self.assertEqual(j["problems"], [], j)
+
+    def test_a_floor_above_everything_before_is_growth(self):
+        priv = [10300, 12400, 10300, 12400, 10300, 12400, 13000, 13100, 13200, 13300]
+        j = self._csv_kresd([20000] * 13, [10300] * 3 + priv)
+        self.assertTrue(any("kresd private memory (anon+shmem) grew" in x for x in j["problems"]), j)
+
     def test_private_memory_is_sampled(self):
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "7"))

@@ -517,6 +517,14 @@ def sample(out, seconds, every=30, ha_state=None, nft_size=None, stop=None):
     return n
 
 
+def floor_rises(vals):
+    """A leak raises the low point: the smallest sample of the last third is above every earlier one. A Go daemon steps between heap levels under
+    load and comes back down, and a restart (samples 0 while it is down) starts again: neither is growth (run 1638, dmz-ha-guard)."""
+    v = [x for x in vals if x > 0]
+    k = max(1, len(v) // 3)
+    return len(v) > k and min(v[-k:]) > max(v[:-k])
+
+
 def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
     """Soak verdicts from a sample CSV (docs/ci/TESTING.md): RSS growth of every watched daemon after the first `first_min` minutes (over `rss_growth_pct` and over `rss_growth_abs_kb`), fd growth, memory low
     point, conntrack peak, HA state changes. -> {"rows", "minutes", "rss": {name: {"first","last","growth_pct"}}, ..., "problems": [..]}"""
@@ -545,7 +553,8 @@ def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
         if name in RSS_CEILING_KB:
             if max(a) > RSS_CEILING_KB[name]:
                 res["problems"].append(f"{name} RSS reached {max(a)} kB, over its bound {RSS_CEILING_KB[name]} kB (a cache capped by HashLimit)")
-        elif gg > rss_growth_pct and gl - gf > rss_growth_abs_kb:          # a small process (conntrackd's cache) may grow a little without leaking
+        elif gg > rss_growth_pct and gl - gf > rss_growth_abs_kb and floor_rises(pv if what.startswith("private") else a):
+            # a small process (conntrackd's cache) may grow a little without leaking (the absolute allowance)
             res["problems"].append(f"{name} {what} grew {gg}% after the first {first_min} min ({gf} to {gl} kB)")
         f = [int(r[f"fd_{name}"] or 0) for r in steady]
         res["fd"][name] = {"first": f[0], "last": f[-1], "max": max(f)}
