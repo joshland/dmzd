@@ -80,11 +80,38 @@ def pivot_info(lines):
     return out
 
 
-def window_for(now, lead=360, length=1800):
-    """(start epoch, 'HH:MM-HH:MM' in local time): the window opens at a whole minute at least `lead` seconds ahead."""
+def node_tz():
+    """The TZ dmzd gives the node's services (R-TIME-17: time.tz, default UTC0), from the rendered systemd drop-in; None: the file is not there
+    (a build before 2.1.79), and the runner's local time is the guard's too."""
+    try:
+        for ln in open("/etc/systemd/system.conf.d/10-tz.conf"):
+            m = re.match(r"\s*DefaultEnvironment=TZ=(\S+)", ln)
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
+def window_for(now, lead=360, length=1800, tz=None):
+    """(start epoch, 'HH:MM-HH:MM' in the guard's time zone): the window opens at a whole minute at least `lead` seconds ahead. The guard reads the
+    window in the TZ dmzd gives it (R-TIME-17, UTC0 unless time.tz says otherwise), not in the runner's /etc/localtime (run 1628: SW10 wrote the
+    window in Pacific time and the guard, on UTC0, never opened it)."""
     start = int((now + lead) // 60 + 1) * 60
-    f = lambda e: time.strftime("%H:%M", time.localtime(e))        # noqa: E731
-    return start, f"{f(start)}-{f(start + length)}"
+    old = os.environ.get("TZ")
+    if tz:
+        os.environ["TZ"] = tz
+        time.tzset()
+    try:
+        f = lambda e: time.strftime("%H:%M", time.localtime(e))        # noqa: E731
+        return start, f"{f(start)}-{f(start + length)}"
+    finally:
+        if tz:
+            if old is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
 
 
 def garp_of(st, mac=SHARED):
@@ -191,7 +218,8 @@ def isp_verdict(st, shared, node_macs):
             if mac in node_macs + [shared.lower()]:
                 sig += n
     servers = sum(n for m, n in (nft.get("dhcpsrv") or {}).items())
-    return {"others": others, "drops": sum((nft.get("drop") or {}).values()), "node_nics": nic, "signalling": sig, "servers": servers}
+    return {"others": others, "drops": sum((nft.get("drop") or {}).values()), "drop_by_mac": dict(nft.get("drop") or {}), "node_nics": nic,
+            "signalling": sig, "servers": servers}
 
 
 def cap_frames(text, before=None):
@@ -810,7 +838,7 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
               f"DHCP during the pivot: {n} ACKed exchange(s), {nak} NAK(s): {[(e['msg'], e.get('variant'), e['reply']) for e in new_d][:6]}")
         v0, v1 = isp_verdict(st0, SHARED, []), isp_verdict(st1, SHARED, [])
         t.rec(f"{label}.one-mac", "PASS" if v1["others"] == v0["others"] and v1["drops"] == v0["drops"] else "FAIL",
-              f"other MACs seen: {v1['others'] or 0}, frames dropped {v1['drops']} (was {v0['drops']})")
+              f"other MACs seen: {v1['others'] or 0}, frames dropped {v1['drops']} (was {v0['drops']}), dropped by MAC now {v1['drop_by_mac']}, before {v0['drop_by_mac']}")
         nm = node_macs(ctx)
         pa = phys_arp(st1, nm) - phys_arp(st0, nm)
         t.rec(f"{label}.physical-arp", "PASS" if pa == 0 and all(nm) else "FAIL", f"ARP frames from the nodes' physical MACs during the pivot: {pa} (want 0)")
@@ -1304,7 +1332,7 @@ def sw10_window_hosta(ctx):
     revive()
     ok, secs = wait_for(lambda: ha_facts(d)["ready"], 150, 3)
     t.rec("SW10.window-ready", "PASS" if ok else "FAIL", f"hosta is a ready standby after {secs:.0f}s (hostb holds the WAN)")
-    start, win = window_for(time.time())
+    start, win = window_for(time.time(), tz=node_tz())
     kv_put(ctx, "w.sw10.window", {"start": start, "win": win})
     ok = apply_tb(ctx, "SW10.window.apply", {"mode": "window", "window": win})
     moved = wan_exists()
@@ -1409,7 +1437,7 @@ def w_sw12_check(ctx):
     st = fx_status()
     v = isp_verdict(st, SHARED, [kv_get(ctx, f"w.mac.{n}", 10) for n in ("hosta", "hostb")])
     ctx.t.rec("SW12.one-mac", "PASS" if st.get("locked") == SHARED and not v["others"] and v["drops"] == 0 and not v["node_nics"] else "FAIL",
-              f"first-MAC lock {st.get('locked')}: other MACs {v['others'] or 0}, frames dropped {v['drops']}, the nodes' physical NICs {v['node_nics'] or 0}")
+              f"first-MAC lock {st.get('locked')}: other MACs {v['others'] or 0}, frames dropped {v['drops']} {v['drop_by_mac']}, the nodes' physical NICs {v['node_nics'] or 0}")
 
 
 # ------------------------------------------------------------------ the end
