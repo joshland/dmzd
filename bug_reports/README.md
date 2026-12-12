@@ -107,7 +107,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-119](report-119.md) | The 6in4 broker update job fails at every boot while its password is left for later (critical AL-BOOT-4) | fixed in 2.1.68 (rig run 1513) |
 | [report-120](report-120.md) | dmzctl vpn status and the IPsec metrics never read charon: vici packet types off by one | fixed in 2.1.68 (rig run 1513) |
 | [report-121](report-121.md) | An IPsec site-to-site tunnel with both SAs up carries no traffic between the LANs (the R-NAT-8 guard dropped the plaintext) | fixed in 2.1.68 (rig run 1513) |
-| [report-122](report-122.md) | rig-sa irtt probes to the fake ISP get no handshake reply (harness) | open |
+| [report-122](report-122.md) | rig-sa irtt probes to the fake ISP get no handshake reply (harness) | open, fix made 2026-12-12 (irtt --set-src-ip), awaiting a rig-sa run |
 | [report-123](report-123.md) | a rollback restarts a service that was stopped before the apply | fixed |
 | [report-124](report-124.md) | An IPsec tunnel whose peer is away for more than about three minutes stays down (strongSwan gives up after one retransmission sequence) | fixed in 2.1.69 (local bed, rig run 1558) |
 | [report-125](report-125.md) | The first apply with a VPN namespace through the daemon is refused: "Could not find the requested service dmz-vpn@<ns>.service" | fixed in 2.1.70 (run 1564) |

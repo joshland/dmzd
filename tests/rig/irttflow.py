@@ -46,7 +46,10 @@ def interval_ms(profile):
 
 def server_cmd(bind=f":{PORT}", hmac=None):
     """irtt server on every address (-b :PORT) in the foreground; one server serves every client, one test per client address and port."""
-    cmd = [binary() or "irtt", "server", "-b", bind]
+    # --set-src-ip: a reply leaves from the address the request came to. Bound to every address, irtt otherwise lets the kernel pick the source
+    # by the route back: in the fake ISP's namespace that is its link address, not the test service's 203.0.113.10, and the pair's NAT drops
+    # the reply (report-122, every rig-sa probe "[OpenTimeout] no reply from server").
+    cmd = [binary() or "irtt", "server", "-b", bind, "--set-src-ip"]
     if hmac:
         cmd += [f"--hmac={hmac}"]            # irtt's flag parser wants --name=value for long options
     return cmd
