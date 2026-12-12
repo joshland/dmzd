@@ -1979,6 +1979,27 @@ def s1():
     rec("S1.no-preempt", "10.20.0.11/24" in b and "10.20.0.11/24" not in a and "10.20.0.12/24" not in a, f"fw-a back, fw-b keeps both slices; a: {a} b: {b}")
     _, sa = sh("s1a", "dmzctl ha status 2>&1")
     rec("S1.status-owner-away", "this node's own slice, carried by the peer: failback is manual" in sa, " ".join(sa.split())[-300:])
+    # forged frames (R-ELECT-21): a LAN client sends unsigned and garbage UDP to both nodes' elector port; nothing moves
+    before = (addrs("s1a"), addrs("s1b"))
+    sh("s1ca", "python3 - <<'X'\nimport os, socket\ns = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)\n"
+               "for i in range(300):\n    for a in ('fe80::1', 'fe80::2'):\n        try:\n            s.sendto(os.urandom(64 + i % 400), (a + '%eth0', 7946))\n"
+               "        except OSError:\n            pass\nX")
+    time.sleep(10)
+    after = (addrs("s1a"), addrs("s1b"))
+    rec("S1.forged-frames", after == before, f"300 forged frames to each node's elector port moved nothing; before {before} after {after}")
+    # kill -9 of the holder's guard (R-ELECT-13): its VIPs expire by themselves (the address lifetime is not refreshed), systemd restarts the guard,
+    # and after the restart every slice has exactly one holder
+    vips = ("10.20.0.11/24", "10.20.0.12/24", "203.0.113.3/29", "203.0.113.5/29")
+    sh("s1b", "systemctl kill -s KILL dmz-ha-guard")
+    time.sleep(4)
+    b = addrs("s1b")
+    rec("S1.kill9-vips-expire", not any(v in b for v in vips), f"4 s after kill -9 fw-b holds no VIP: {b}")
+    time.sleep(26)
+    a, b = addrs("s1a"), addrs("s1b")
+    one = all((v in a) != (v in b) for v in vips)
+    rec("S1.kill9-one-holder", one, f"30 s after kill -9 every VIP is on exactly one node; a: {a} b: {b}")
+    rc, _ = sh("s1ca", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
+    rec("S1.kill9-client-internet", rc == 0, "ca reaches the ISP after the kill -9")
     sh("s1ca", "pkill -f '[t]cp-flow.py'")
     stop_("s1cb", "s1ca", "s1b", "s1a", "s1i")
 
