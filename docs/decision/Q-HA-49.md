@@ -80,14 +80,27 @@ What it means:
 4. **DHCP:** Kea answers on the physical NIC, which carries the VIPs of the slices the node holds. It is closest to option C, without the
    external DHCP server.
 
+Then, verbatim, on the two follow-ups (DHCP in a zone where a node holds no slice; a node's own IPv4 traffic without a WAN VIP): "1. We can have
+DHCP on or Off, but if it's on, both need to have a slice.  2. There is no condition where a running node needs to route via it's neighbor. In
+split-ha the nodes must both have equal ability to route and operate.  I have made no real provision for a sustained outage where we route via
+the other node. I can see how this could be advantegous for operations.  However, this is one of the deficiencies of this platform design.
+vip-ha covers most other circumstances where we have node-local dedicated addresses which are not participating in HA operations."
+
+5. **DHCP is optional per zone; with it on, both nodes hold a slice** in that zone, so each node's Kea has a VIP of the zone on its NIC.
+   Validation refuses DHCP on in a zone where a node owns no slice.
+6. **No route through the peer.** A running node routes and operates on its own slice: every slice carries a WAN VIP, so each node has its own
+   IPv4 egress. A node that holds no slice (down, or back and waiting out the preemption hold-down) has no IPv4 traffic of its own; that is an
+   accepted limit of split-ha, and vip-ha is the mode for node-local addresses outside the HA operation.
+
 ## Actions
 
 - [x] The owner's choice.
 - [ ] Spec (split-ha.md): the node address rule above; refuse a node IPv4 address on a live interface in split mode; the fixed link-local
   address per node and interface.
-- [ ] Bed: Kea in a zone where this node holds no slice (no IPv4 on the NIC): does it still answer (per-subnet `interface` selection), or does
-  the peer answer for that zone? With hot-standby the configured primary answers, so it must be able to.
-- [ ] Spec: what a node holding no WAN VIP uses for its own IPv4 traffic (DNS, NTP, package updates): a route through the peer over the HA
-  link, or none until it holds a slice; the default route that follows the WAN VIP (item 2) and the source of node-originated traffic (item 3).
+- [ ] Validation: with DHCP on in a zone, both nodes own a slice there (5); every slice has a WAN VIP (6).
+- [ ] Bed: a returning node in its hold-down holds no slice; with Kea hot-standby, check which Kea answers in that window (the peer holds
+  every VIP then).
+- [ ] Spec: the default route follows the node's WAN VIP (item 2); node-originated IPv4 traffic leaves from a held VIP (item 3); no route
+  through the peer (6).
 - [ ] Router id, neighbour sources and SNAT sources become VIPs (item 5).
 - [ ] Replace examples/split-ha/node-a-idea.yml and node-b-idea.yml with this model's examples (item 1's slips go with them).
