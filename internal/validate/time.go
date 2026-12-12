@@ -46,6 +46,8 @@ func checkTime(cfg dict) []string {
 		case "tz": // R-HA-58
 			if v, ok := get(d, "tz").(string); !ok || !failoverTZ.MatchString(v) || strings.Contains(v, "..") {
 				r.err("time.tz", "must be a TZ value: a POSIX rule (UTC0, CET-1CEST,M3.5.0,M10.5.0/3), a zone name (Europe/Berlin) or :/path/to/zonefile")
+			} else if e := tzError(v); e != "" { // report-130: the form alone let an unknown zone or a broken rule through to every unit's TZ
+				r.err("time.tz", e)
 			}
 		case "enabled":
 			r.err("time.enabled", "the time service cannot be disabled (Q-TIME-1); override the upstream list with time.servers")

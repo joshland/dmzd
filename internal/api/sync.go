@@ -35,8 +35,39 @@ import (
 // below are the ones that must be equal on both. One node pushes them to the other over the admin overlay: plan on the peer, apply there under the rollback
 // timer, check that the peer's API still answers, confirm.
 
-// SharedSections are the top-level sections that are the same on both nodes.
-var SharedSections = []string{"firewall", "vpn", "dns", "monitor", "performance"}
+// SharedSections are the top-level sections that are the same on both nodes (R-HA-18). `time` joined in 2.1.80 (report-131).
+var SharedSections = []string{"firewall", "vpn", "dns", "monitor", "performance", "time"}
+
+// LegacySharedSections are the shared sections of a node that does not say which it knows (before 2.1.80: no `known` field).
+var LegacySharedSections = []string{"firewall", "vpn", "dns", "monitor", "performance"}
+
+// CommonSections are the shared sections both nodes know, given the other node's `known` list (absent: the legacy list), in SharedSections' order.
+// Only these are pushed, replaced, compared and alarmed on, so a node of either version never sends a section the other refuses, and never
+// removes one the sender does not know (report-131).
+func CommonSections(theirs []string) []string {
+	if len(theirs) == 0 {
+		theirs = LegacySharedSections
+	}
+	var out []string
+	for _, n := range SharedSections {
+		if slices.Contains(theirs, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// unknownTo is the shared sections this node has that the other node does not know.
+func unknownTo(theirs []string) []string {
+	var out []string
+	common := CommonSections(theirs)
+	for _, n := range SharedSections {
+		if !slices.Contains(common, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 
 // PeerClient talks to the peer's API. The peer's certificate is accepted when it chains to the pair CA (CA) and names the address dialled, else when
 // its leaf is the pinned one (R-API-21, the peer-sync contract section 2).
@@ -144,6 +175,8 @@ type Shared struct {
 	// R-HA-57: this node's sync.block, so the sender leaves out what the receiver blocks (absent from a node that predates it: no block).
 	Blocked     []string `json:"blocked,omitempty"`
 	BlockReason string   `json:"block_reason,omitempty"`
+	// Known is the shared sections this node knows (report-131); absent from a node before 2.1.80, which knows LegacySharedSections.
+	Known []string `json:"known,omitempty"`
 }
 
 // SectionDigests is the SHA-256 (hex) of each shared section's text, by section name: what the drift alarm and the doctor compare (Q-HA-12).
@@ -211,7 +244,8 @@ func (s *Service) SharedNow() (*Shared, error) {
 	}
 	d, err := sharedDigest(sec, zs)
 	blk := SyncBlockOf(b)
-	return &Shared{Sections: sec, Zones: zs, Digest: d, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version, Blocked: blk.Block, BlockReason: blk.Reason}, err
+	return &Shared{Sections: sec, Zones: zs, Digest: d, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version, Blocked: blk.Block, BlockReason: blk.Reason,
+		Known: SharedSections}, err
 }
 
 // pairProtocol is this node's pair protocol version (R-HA-31); the field lets a test play another version.
@@ -236,14 +270,18 @@ type SyncRequest struct {
 	// R-HA-57: the categories the sender left out because either node blocks them. For each of them the request carries the receiver's own text (an
 	// older receiver that does not read this field then keeps what it has).
 	Skip []string `json:"skip,omitempty"`
+	// Known is the shared sections the sender knows (report-131): the receiver replaces only those, so a section the sender does not know is
+	// kept, not removed. Absent from a sender before 2.1.80: the legacy list.
+	Known []string `json:"known,omitempty"`
 }
 
 // merged is the local document with the given shared sections. A category this node blocks (R-HA-57) must arrive as it is here: a request that
 // would change it is refused.
-func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
+func (s *Service) merged(sec map[string]string, zones ZoneSet, senderKnows []string) ([]byte, error) {
+	names := CommonSections(senderKnows) // report-131: a section the sender does not know stays as it is here
 	for n := range sec {
 		ok := false
-		for _, a := range SharedSections {
+		for _, a := range names {
 			ok = ok || a == n
 		}
 		if !ok {
@@ -255,12 +293,12 @@ func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
 		return nil, err
 	}
 	if blk := SyncBlockOf(b); len(blk.Block) > 0 {
-		own, err := config.Sections(b, SharedSections)
+		own, err := config.Sections(b, names)
 		if err != nil {
 			return nil, err
 		}
 		var changed []string
-		for _, n := range SharedSections {
+		for _, n := range names {
 			if blk.Blocks(n) && !sameSection(own[n], sec[n]) {
 				changed = append(changed, n)
 			}
@@ -279,7 +317,7 @@ func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
 			return nil, &SyncBlockedError{Cats: changed, Reason: blk.Reason}
 		}
 	}
-	out, err := config.ReplaceSections(b, SharedSections, sec)
+	out, err := config.ReplaceSections(b, names, sec)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +342,7 @@ func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePla
 	if err := checkSyncOn(s.Root); err != nil { // Q-HA-12: a node with sync off takes nothing from its peer
 		return nil, err
 	}
-	doc, err := s.merged(r.Sections, r.Zones)
+	doc, err := s.merged(r.Sections, r.Zones, r.Known)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +354,7 @@ func (s *Service) SyncApply(ctx context.Context, r SyncRequest) (*apply.Pending,
 	if err := checkSyncOn(s.Root); err != nil {
 		return nil, nil, err
 	}
-	doc, err := s.merged(r.Sections, r.Zones)
+	doc, err := s.merged(r.Sections, r.Zones, r.Known)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -341,6 +379,8 @@ type SyncStatus struct {
 	// R-HA-57: each node's sync.block; a blocked category's difference is intended and does not count against InSync.
 	Blocked     SyncBlock `json:"blocked"`
 	PeerBlocked SyncBlock `json:"peer_blocked"`
+	// PeerUnknown is the shared sections this node has that the peer's build does not know (report-131): not compared, not pushed.
+	PeerUnknown []string `json:"peer_unknown,omitempty"`
 }
 
 // SectionDigest is one shared section's digest on this node and on the peer ("" where the section is absent).
@@ -393,7 +433,8 @@ func (s *Service) SyncStatus(ctx context.Context) (*SyncStatus, error) {
 	ld, pd := SectionDigests(loc.Sections), SectionDigests(theirs.Sections)
 	st.Blocked, st.PeerBlocked = SyncBlock{Block: loc.Blocked, Reason: loc.BlockReason}, SyncBlock{Block: theirs.Blocked, Reason: theirs.BlockReason}
 	st.InSync = true
-	for _, n := range SharedSections {
+	st.PeerUnknown = unknownTo(theirs.Known)
+	for _, n := range CommonSections(theirs.Known) { // report-131: a section the peer does not know is not a difference
 		if ld[n] == "" && pd[n] == "" {
 			continue
 		}
@@ -418,6 +459,8 @@ type PushResult struct {
 	ZoneDiff []ZoneDiff `json:"zone_diff,omitempty"`
 	// Skipped is the categories left out because either node blocks them (R-HA-57).
 	Skipped []string `json:"skipped,omitempty"`
+	// PeerUnknown is the shared sections not sent because the peer's build does not know them (report-131): upgrade the peer.
+	PeerUnknown []string `json:"peer_unknown,omitempty"`
 }
 
 // Push sends this node's shared sections to the peer: plan there (a plan with an error stops the push), apply under the rollback timer, check that the peer's
@@ -458,10 +501,11 @@ func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, err
 	if pb := (SyncBlock{Block: theirs.Blocked}); pb.All() {
 		return nil, &SyncBlockedError{Peer: true, Cats: []string{"all"}, Reason: theirs.BlockReason}
 	}
-	skip := skipped(append(append([]string{}, SharedSections...), "zones"), s.localBlock().Block, theirs.Blocked)
+	names := CommonSections(theirs.Known) // report-131: only what the peer knows is sent and compared
+	skip := skipped(append(append([]string{}, names...), "zones"), s.localBlock().Block, theirs.Blocked)
 	send := map[string]string{}
 	differ := false
-	for _, n := range SharedSections {
+	for _, n := range names {
 		mine, ok := loc.Sections[n]
 		if slices.Contains(skip, n) {
 			mine, ok = theirs.Sections[n]
@@ -478,10 +522,11 @@ func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, err
 	} else if len(CompareZoneSets(loc.Zones, theirs.Zones)) > 0 {
 		differ = true
 	}
+	unknown := unknownTo(theirs.Known)
 	if !differ {
-		return &PushResult{Skipped: skip}, nil // already the same (or only blocked categories differ): nothing to plan or apply
+		return &PushResult{Skipped: skip, PeerUnknown: unknown}, nil // already the same (or only blocked categories differ): nothing to plan or apply
 	}
-	req := SyncRequest{Sections: send, Zones: zones, WindowMinutes: windowMinutes, Skip: skip}
+	req := SyncRequest{Sections: send, Zones: zones, WindowMinutes: windowMinutes, Skip: skip, Known: SharedSections}
 	var cp apply.ChangePlan
 	if err := pc.Do(ctx, "POST", "/v1/sync/plan", req, &cp); err != nil {
 		return nil, fmt.Errorf("the peer cannot take these sections: %w", err)
@@ -489,7 +534,7 @@ func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, err
 	if cp.Error != "" {
 		return nil, fmt.Errorf("the peer's plan fails: %s", cp.Error)
 	}
-	res := &PushResult{Plan: &cp, ZoneDiff: CompareZoneSets(zones, theirs.Zones), Skipped: skip}
+	res := &PushResult{Plan: &cp, ZoneDiff: CompareZoneSets(zones, theirs.Zones), Skipped: skip, PeerUnknown: unknown}
 	if cp.Empty() {
 		return res, nil
 	}

@@ -86,9 +86,9 @@ func printPush(c *cli.Ctx, code int, out []byte) int {
 		}
 		switch {
 		case r.Plan == nil:
-			c.Printf("nothing to push: the peer already has the same shared sections (%s)\n", strings.Join(sharedNames(r.Skipped), ", "))
+			c.Printf("nothing to push: the peer already has the same shared sections (%s)\n", strings.Join(sharedNames(append(r.Skipped, r.PeerUnknown...)), ", "))
 		case !r.Changed:
-			c.Printf("nothing to push: the peer planned this node's shared sections (%s) and nothing on it would change\n", strings.Join(sharedNames(r.Skipped), ", "))
+			c.Printf("nothing to push: the peer planned this node's shared sections (%s) and nothing on it would change\n", strings.Join(sharedNames(append(r.Skipped, r.PeerUnknown...)), ", "))
 		default:
 			c.Println("pushed: the peer planned this node's shared sections, applied them under its rollback timer, its API answered, and the apply is confirmed")
 			for _, f := range r.Plan.Files {
@@ -101,6 +101,9 @@ func printPush(c *cli.Ctx, code int, out []byte) int {
 		printZoneDiff(c, r.ZoneDiff)
 		if len(r.Skipped) > 0 {
 			c.Printf("not pushed, blocked by sync.block on this node or the peer (R-HA-57): %s\n", strings.Join(r.Skipped, ", "))
+		}
+		if len(r.PeerUnknown) > 0 { // report-131
+			c.Printf("not pushed, the peer's dmzd is older and does not know: %s (upgrade the peer, then push again)\n", strings.Join(r.PeerUnknown, ", "))
 		}
 		return 0
 	}

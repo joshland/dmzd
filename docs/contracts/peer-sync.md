@@ -26,7 +26,7 @@ token (the file `admin.peer.api_token_file`) of scope `peer` (R-SEC-40), made on
 
 ## 3. Messages
 
-The **shared sections** are `firewall`, `vpn`, `dns`, `monitor`, `performance`; no other top-level section is synced, so every node-own key (`hostname`, addresses, `ha.role`, `vrid`, the secret, `preempt`, the VIPs) stays as it is. A sync request names the sections to take over
+The **shared sections** are `firewall`, `vpn`, `dns`, `monitor`, `performance` and `time` (`time` from 2.1.80, report-131); no other top-level section is synced. **Versions (report-131):** `GET /v1/sync/shared` and every sync request carry `known`, the sender's list of shared sections; a node without it (before 2.1.80) knows the first five. Only the sections both nodes know are sent, replaced (a section the sender does not know is kept, never removed) and compared; the push result and the status name the others as `peer_unknown`. No other top-level section is synced, so every node-own key (`hostname`, addresses, `ha.role`, `vrid`, the secret, `preempt`, the VIPs) stays as it is. A sync request names the sections to take over
 and the call refuses a section that is not shared. `POST /v1/sync/push` takes `{"window_minutes": N}`. The status answer carries `zone_diff`: the zone keys that differ (`dhcp`, `domain`, `dns`, `to_local`, `to_wan`, `ipv6.ra`), each with the zone and the key.
 
 ## 4. Semantics

@@ -799,7 +799,7 @@ func checkPeerDrift(env Env) []Finding {
 		mine, theirs := api.SectionDigests(sec), api.SectionDigests(peer.Sections)
 		here, there := api.SyncBlockOf(b), api.SyncBlock{Block: peer.Blocked, Reason: peer.BlockReason}
 		diff := 0
-		for _, name := range api.SharedSections {
+		for _, name := range api.CommonSections(peer.Known) { // report-131: a section the peer's build does not know is not compared
 			if mine[name] == theirs[name] {
 				continue
 			}

@@ -115,3 +115,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-127](report-127.md) | After a takeback the IPsec tunnel seemed to stop answering (a harness artefact) | closed: the harness's finish jobs started before the site's probe ended (run 1591) |
 | [report-128](report-128.md) | dmzd-webbs answers a pairing search on an interface it was not started on, naming another link's address | fixed in 2.1.72 |
 | [report-129](report-129.md) | The takeover's NAT heal, WAN shaping's role step and the shared WAN's dhcpcd hook log through logger, which blocks on a stuck journal | fixed in 2.1.76 |
+| [report-130](report-130.md) | time.tz accepts an unknown zone name or a broken POSIX rule | fixed in 2.1.80 |
+| [report-131](report-131.md) | dmzctl ha sync push does not carry the time section | fixed in 2.1.80 |
