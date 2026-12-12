@@ -52,6 +52,13 @@ GOT=$(gpg --show-keys --with-colons "$TMP" 2>/dev/null | awk -F: '$1 == "fpr" { 
 [ "$GOT" = "$FPR" ] || die "the registry key has fingerprint '$GOT', expected $FPR: not importing it (--fingerprint overrides, after you checked it)"
 run rpm --import "$TMP"
 
+# 2a. the channel must exist: nothing is published to the release channel `dmzd` until the first release is tagged, and pacman/dnf would
+# then fail on a section this script wrote (field, 2026-12-11). Checked before the configuration is touched.
+if [ "$DRY" != 1 ] && ! curl -fsI -o /dev/null "$BASE/$REPO/repodata/repomd.xml"; then
+	echo "error: the channel [$REPO] has nothing published at $BASE/$REPO (no release yet?)." >&2
+	[ "$REPO" = dmzd ] && echo "       Use the testing channel: $0 --testing" >&2
+	die "the repository configuration was not changed"
+fi
 # 2. the repository (one file per channel; the other channel's file is left alone but disabled would hide the same package names, so say so)
 F="$DIR/$REPO.repo"
 BODY=$(printf '[%s]\nname=%s\nbaseurl=%s/%s\nenabled=1\ngpgcheck=%s\nrepo_gpgcheck=1\ngpgkey=%s/repository.key\n' "$REPO" "$REPO" "$BASE" "$REPO" "$GPGCHECK" "$BASE")

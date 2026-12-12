@@ -3,7 +3,7 @@
 # Set up the dmzd package repository on a fresh Arch install: trust the registry key, add the repository to /etc/pacman.conf, refresh, and install.
 # Run it ON the box as root (docs/install/INSTALL-ARCH.md is the same procedure by hand). Safe to run again.
 #
-#   sudo tools/dmzd-setup-arch.sh                    the release channel (group `dmzd`), installs dmzd-all
+#   sudo tools/dmzd-setup-arch.sh                    the release channel (group `dmzd`; empty until the first release: it says so), installs dmzd-all
 #   sudo tools/dmzd-setup-arch.sh --testing          the testing channel (group `dmzd-testing`, every push to master)
 #   options: --no-install (repository and key only)   --package NAME (default dmzd-all)   --dry-run (print, change nothing)
 #            --server URL (a mirror of the registry; default https://git.ashbyte.com/api/packages/Firewallers/arch)
@@ -50,6 +50,16 @@ else
 	run pacman-key --lsign-key "$FPR"
 fi
 
+# 2a. the channel must exist: nothing is published to the release channel `dmzd` until the first release is tagged, and pacman/dnf would
+# then fail on a section this script wrote (field, 2026-12-11). Checked before the configuration is touched.
+if [ "$DRY" != 1 ] && ! curl -fsI -o /dev/null "$BASE/$REPO/x86_64/$REPO.db"; then
+	echo "error: the channel [$REPO] has nothing published at $BASE/$REPO (no release yet?)." >&2
+	[ "$REPO" = dmzd ] && echo "       Use the testing channel: $0 --testing" >&2
+	if grep -q "^\[$REPO\]" "$CONF"; then
+		echo "       $CONF has [$REPO] from an earlier run and pacman -Sy fails on it; remove it: sed -i '/^\[$REPO\]\$/,/^Server = /d' $CONF" >&2
+	fi
+	die "the repository configuration was not changed"
+fi
 # 2. the repository
 if grep -q "^\[$REPO\]" "$CONF"; then
 	echo "$CONF already has [$REPO]"
