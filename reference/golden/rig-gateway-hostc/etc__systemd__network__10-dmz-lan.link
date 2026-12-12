@@ -1,6 +1,7 @@
 # dmzd (lan).
 [Match]
 MACAddress=02:00:00:cc:00:19
+Type=!vlan bridge bond
 
 [Link]
 Name=lan0

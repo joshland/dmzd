@@ -26,7 +26,8 @@ MACs are normalised to lower-case colon form before rendering.
 ## 2. Link matching and naming (R-LINK)
 
 **R-LINK-1** (built; goldens gateway-standalone, gateway-vlan; rig D1) A matched entry and a declared `ethernet` link shall be renamed by a
-systemd `.link` file: `[Match]` with `MACAddress=<mac>` when `match.mac` is given, else `OriginalName=<match.name>`; `[Link]` with `Name=<interface name>`.
+systemd `.link` file: `[Match]` with `MACAddress=<mac>` and `Type=!vlan bridge bond` when `match.mac` is given (a VLAN, bridge or bond carries the
+NIC's MAC and must not be matched, renamed and left unconfigured: report-134, TestLink_RLINK1_MacMatchExcludesVirtualChildren), else `OriginalName=<match.name>`; `[Link]` with `Name=<interface name>`.
 Exact layout: golden `etc__systemd__network__10-dmz-wan.link`. The first line is `# dmzd (<label>).` (labels in 4.1).
 `OriginalName=` (match by name): no golden.
 

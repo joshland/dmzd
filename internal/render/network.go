@@ -34,13 +34,14 @@ func networkYes(b bool) string {
 
 func networkMatch(mac string, name *string) string {
 	if mac != "" {
-		return "MACAddress=" + mac
+		// report-134: a VLAN, bridge or bond carries this MAC too; matched, udev renames it to the NIC's name, fails and drops its event
+		return "MACAddress=" + mac + "\nType=!vlan bridge bond"
 	}
 	return "OriginalName=" + networkPy(name)
 }
 
 // networkLinkFile is the .link file that gives a NIC its stable name (R-NET link naming).
-// R-LINK-1: MACAddress= or OriginalName=, then Name=
+// R-LINK-1: MACAddress= (with Type=!vlan bridge bond, report-134) or OriginalName=, then Name=
 func networkLinkFile(l model.Link, label string) string {
 	return fmt.Sprintf("# dmzd (%s).\n[Match]\n%s\n\n[Link]\nName=%s\n", label, networkMatch(l.Mac, l.MatchName), l.Name)
 }

@@ -88,10 +88,10 @@ func TestLink_RLINK1_RenameFiles(t *testing.T) {
 	tests := []struct {
 		example, file, want string
 	}{
-		{"gateway-standalone", "10-dmz-wan.link", "# dmzd (wan).\n[Match]\nMACAddress=aa:bb:cc:dd:ee:01\n\n[Link]\nName=wan0\n"},
-		{"gateway-standalone", "10-dmz-lan.link", "# dmzd (lan).\n[Match]\nMACAddress=aa:bb:cc:dd:ee:02\n\n[Link]\nName=lan0\n"},
-		{"gateway-ha-vpn", "10-dmz-ha.link", "[Match]\nMACAddress=aa:bb:cc:dd:ee:03\n\n[Link]\nName=ha0\n"},
-		{"gateway-vlan", "10-dmz-link-trunk0.link", "[Match]\nMACAddress=aa:bb:cc:dd:ee:02\n\n[Link]\nName=trunk0\n"}, // a declared ethernet link
+		{"gateway-standalone", "10-dmz-wan.link", "# dmzd (wan).\n[Match]\nMACAddress=aa:bb:cc:dd:ee:01\nType=!vlan bridge bond\n\n[Link]\nName=wan0\n"},
+		{"gateway-standalone", "10-dmz-lan.link", "# dmzd (lan).\n[Match]\nMACAddress=aa:bb:cc:dd:ee:02\nType=!vlan bridge bond\n\n[Link]\nName=lan0\n"},
+		{"gateway-ha-vpn", "10-dmz-ha.link", "[Match]\nMACAddress=aa:bb:cc:dd:ee:03\nType=!vlan bridge bond\n\n[Link]\nName=ha0\n"},
+		{"gateway-vlan", "10-dmz-link-trunk0.link", "[Match]\nMACAddress=aa:bb:cc:dd:ee:02\nType=!vlan bridge bond\n\n[Link]\nName=trunk0\n"}, // a declared ethernet link
 	}
 	for _, tc := range tests {
 		t.Run(tc.example+"/"+tc.file, func(t *testing.T) {
@@ -107,6 +107,23 @@ func TestLink_RLINK1_RenameFiles(t *testing.T) {
 	// a LAN that rides a declared link has no .link of its own
 	if _, ok := fileText(renderExample(t, "gateway-vlan"), netd+"10-dmz-lan.link"); ok {
 		t.Error("gateway-vlan renders 10-dmz-lan.link although the NIC is named by its own link file")
+	}
+}
+
+// R-LINK-1, report-134. TestLink_RLINK1_MacMatchExcludesVirtualChildren: a VLAN, a bridge or a bond carries its parent's (or first member's) MAC,
+// so a .link that matches by MAC alone matched it too and udev tried to rename it to the NIC's name, failed ("File exists"), dropped the
+// device's event and networkd left the VLAN unconfigured (rig run 1652, v10 on ens21). Every MAC match excludes those types.
+func TestLink_RLINK1_MacMatchExcludesVirtualChildren(t *testing.T) {
+	for _, tc := range []struct{ example, file string }{
+		{"gateway-standalone", "10-dmz-wan.link"}, {"gateway-standalone", "10-dmz-lan.link"}, {"gateway-ha-vpn", "10-dmz-ha.link"},
+		{"gateway-vlan", "10-dmz-link-trunk0.link"},
+	} {
+		t.Run(tc.example+"/"+tc.file, func(t *testing.T) {
+			got := mustFile(t, renderExample(t, tc.example), netd+tc.file)
+			if !strings.Contains(got, "\nMACAddress=") || !strings.Contains(got, "\nType=!vlan bridge bond\n") {
+				t.Errorf("a MAC match without the virtual types excluded:\n%s", got)
+			}
+		})
 	}
 }
 

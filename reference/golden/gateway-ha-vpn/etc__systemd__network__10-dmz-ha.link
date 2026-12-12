@@ -1,6 +1,7 @@
 # dmzd (ha).
 [Match]
 MACAddress=aa:bb:cc:dd:ee:03
+Type=!vlan bridge bond
 
 [Link]
 Name=ha0

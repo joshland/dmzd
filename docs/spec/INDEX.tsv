@@ -557,7 +557,7 @@ R-IPSEC-25	IPSEC	built	A packet an IPsec tunnel encrypts keeps its source addres
 R-IPSEC-26	IPSEC	built	A tunnel takes initiate (boolean, default true). An initiating end starts the ...	Q-VPN-5	2,TestIPsec_RIPSEC26_OneEndInitiates,TestIPsec_RIPSEC4_Section	rig+unit	4,internal/model/ipsec.go,internal/render/ipsec.go,internal/sysctl/schema_ipsec.go,internal/validate/ipsec.go
 R-IPSEC-27	IPSEC	built	A tunnel takes unique: no (the default, strongSwan's own: a new IKE ...	Q-VPN-5	2,TestIPsec_RIPSEC27_Unique,TestIPsec_RIPSEC4_Section	rig+unit	4,internal/model/ipsec.go,internal/render/ipsec.go,internal/sysctl/schema_ipsec.go,internal/validate/ipsec.go
 R-IPSEC-28	IPSEC	built	An initiating end never gives up: it retries until the tunnel is ...		1,TestIPsec_RIPSEC28_InitiatorNeverGivesUp	golden+unit	1,internal/render/ipsec.go
-R-LINK-1	LINK	built	A matched entry and a declared ethernet link shall be renamed by ...		0	unit	1,internal/render/network.go
+R-LINK-1	LINK	built	A matched entry and a declared ethernet link shall be renamed by ...		1,TestLink_RLINK1_MacMatchExcludesVirtualChildren	unit	1,internal/render/network.go
 R-LINK-2	LINK	built	A member NIC matched in place shall be matched in its member ...		0	none	1,internal/render/network.go
 R-LINK-3	LINK	built	A declared ethernet link with mtu shall carry MTUBytes=<mtu> as the last ...		0	none	1,internal/render/network.go
 R-LINK-4	LINK	built	The expected-NIC list (plan key links, used by the rename step and ...		2,TestLink_RLINK4_ExpectedNICList,TestLink_RLINK4_AllMatchedLanZones	unit	2,internal/apply/options.go,internal/ctl/backup/backup.go

@@ -1,6 +1,7 @@
 # dmzd (link eth-a).
 [Match]
 MACAddress=aa:bb:cc:dd:ee:10
+Type=!vlan bridge bond
 
 [Link]
 Name=eth-a

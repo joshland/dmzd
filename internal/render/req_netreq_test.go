@@ -11,7 +11,7 @@ import (
 func TestSharedWan_RNET4_Files(t *testing.T) {
 	const net = "/etc/systemd/network/"
 	p := rqPlan(t, "gateway-ha-shared-wan-lab", "")
-	if got := rqFile(t, p, net+"10-dmz-wan.link"); !strings.Contains(got, "[Match]\nMACAddress=aa:bb:cc:dd:ee:01\n\n[Link]\nName=uplink0\n") {
+	if got := rqFile(t, p, net+"10-dmz-wan.link"); !strings.Contains(got, "[Match]\nMACAddress=aa:bb:cc:dd:ee:01\nType=!vlan bridge bond\n\n[Link]\nName=uplink0\n") {
 		t.Errorf("underlay link: %s", got)
 	}
 	want := "[Match]\nName=uplink0\n\n[Network]\nAddress=10.77.5.160/24\nLinkLocalAddressing=no\nIPv6AcceptRA=no\nLLDP=no\nEmitLLDP=no\nConfigureWithoutCarrier=yes\n\n" +

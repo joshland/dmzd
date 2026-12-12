@@ -1,6 +1,7 @@
 # dmzd (link trunk0).
 [Match]
 MACAddress=aa:bb:cc:dd:ee:02
+Type=!vlan bridge bond
 
 [Link]
 Name=trunk0
