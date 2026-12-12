@@ -504,7 +504,6 @@ func PinExtra(root, config string) []string {
 	return out
 }
 
-
 // Loop pins at once, then looks up the uncached names every PinWarmEvery and resolves the list again every PinRescanEvery and at each receive
 // on again (a reload). When stop closes everything is let go.
 func (p *Pinner) Loop(stop <-chan struct{}, again <-chan struct{}) {

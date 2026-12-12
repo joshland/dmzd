@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CLI-26](../decision/Q-CLI-26.md) | open | Is `dmzctl bootstrap` a failed concept: keep it for one box, retire it, or leave it? (raised 2026-12-11) | Owner: A (recommended: one box only, drop `--join`, then B), B or C |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-HA-49](../decision/Q-HA-49.md) | open | split-ha node addresses: a non-routed address per node and every routed address a VIP (the idea files), and what DHCP needs (raised 2026-12-08) | Owner: option A, B (recommended; the working assumption: real addresses for DHCP) or C of the record; the slips in node-a-idea.yml and node-b-idea.yml are listed there |
@@ -31,6 +30,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-11 | [Q-CLI-26](../decision/Q-CLI-26.md) | Is `dmzctl bootstrap` a failed concept? | Decided (owner): bootstrap for a single box; a new box for a pair is prepared by `bootstrap --for-pair` for `ha add` (R-CLI-115) |
 | 2026-12-11 | [Q-CLI-25](../decision/Q-CLI-25.md) | Join a secondary without carrying the pairing token | Decided (owner): pair with `dmzctl ha add` on the primary; `bootstrap --join` not extended; bootstrap's future is Q-CLI-26 |
 | 2026-12-11 | [Q-VPN-4](../decision/Q-VPN-4.md) | IPsec stage 1: the unspecified choices | Decided (owner): a1, b1, c1, d, e1, f1, g1 as built, until field testing disagrees |
 | 2026-12-11 | [Q-LINK-3](../decision/Q-LINK-3.md) | LLDP on link files, the neighbour metric and alerts, comparing a pair's cabling | Decided (owner): L1, M1, A1, A2, C1, P1 as built |

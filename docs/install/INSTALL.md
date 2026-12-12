@@ -60,7 +60,7 @@ that has not been taken over: the apply refuses, or renders for NIC names the bo
 |---|---|---|
 | one firewall (no pair) | `sudo dmzctl takeover`, then configure in the browser | [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md) section 3 |
 | one firewall, with your own configuration (`node.yml` and `dmzd.yml`) | `sudo dmzctl bootstrap` | below |
-| an HA pair | set the primary up as one firewall (above), then on the primary `sudo dmzctl ha add admin@<second box>`: it reaches the second box over ssh, checks it with you, and carries the configuration and the secrets (no token to copy) | [HA-ADD.md](HA-ADD.md) |
+| an HA pair | set the primary up as one firewall (above); on the new box `sudo dmzctl bootstrap --for-pair` (checks and prepares it, prints the next line); then on the primary `sudo dmzctl ha add admin@<second box>`: it reaches the second box over ssh, checks it with you, and carries the configuration and the secrets (no token to copy) | [HA-ADD.md](HA-ADD.md) |
 | (older) an HA pair with `bootstrap` | `sudo dmzctl bootstrap` on the primary, then `sudo dmzctl bootstrap --join TOKEN` on the secondary; still works, `ha add` is the way (Q-CLI-25) | [BOOTSTRAP.md](BOOTSTRAP.md) |
 
 **Run it at the console** (physical, or the VM console), not only over ssh. The takeover renames the NICs (`ens18` becomes `wan0`, `lan0`, `ha0`) and changes

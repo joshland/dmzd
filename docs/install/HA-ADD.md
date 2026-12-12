@@ -26,6 +26,10 @@ the NIC renames, the configuration diff, what to change on your relays and route
 4. **This box's console or a tmux session** for the run: the LAN address moves for a few seconds. If your ssh session drops anyway, both boxes undo
    the change by themselves.
 
+**With dmzd already installed on the second box**, `sudo dmzctl bootstrap --for-pair` there checks and prepares all of item 2 (sshd, NTP, the
+sudo login, three NICs, free space, no dmzd configuration; `--force` moves an old configuration to `/var/lib/dmz/backup`) and prints the exact
+`dmzctl ha add` line to run on this box, with the second box's ssh host-key fingerprint to compare (R-CLI-115). It configures nothing of dmzd.
+
 ## The command
 
     sudo dmzctl ha add admin@192.0.2.50

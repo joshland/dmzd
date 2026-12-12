@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-26
 title: "Is `dmzctl bootstrap` a failed concept: keep it for one box, retire it, or leave it?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: []
 spec: [cli.md R-CLI-103, install/INSTALL.md, install/BOOTSTRAP.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CLI-26: Is `dmzctl bootstrap` a failed concept: keep it for one box, retire it, or leave it?
 
-Decision: Not decided.
+Decision: bootstrap stays for a single box; a new box for a pair is prepared by `bootstrap --for-pair` for `ha add` (R-CLI-115); --join is not extended.
 
 ## Question
 
@@ -51,9 +51,18 @@ admin UX bar asks for.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-cli-26: bootstraping for single node setup is correct.  for new hosts that will be added to an Ha pair, le't sbe
+sure that bootstrapping will provide an ideal configuration for cluster creation."
+
+Bootstrap stays as the single-box setup. For a new box that `ha add` will make the second node, `dmzctl bootstrap --for-pair` (R-CLI-115) checks
+and prepares exactly what ha add wants (its own limits, sshd, NTP, the admin's sudo login, no configuration and no pair state) and prints the
+`ha add` line for the primary; it configures nothing of dmzd. A single-box bootstrap's draft points at `--for-pair --force` for such a box.
+`--join` keeps working as it is (Q-CLI-25); whether it is removed later is not part of this answer.
 
 ## Actions
 
-- [ ] The owner's choice.
-- [ ] For B: list what bootstrap does that takeover and apply do not.
+- [x] The owner's choice.
+- [x] `bootstrap --for-pair` (R-CLI-115, 2.1.78), its tests, HA-ADD.md and INSTALL.md.
+- [x] Bed V28 (2026-12-11): --for-pair --force on a spoiled second box (sshd and NTP off, a draft left) put each right and printed the ha add
+  line; that line made the pair (one active, the secondary confirmed). The LAN client checks failed already before the pair (client-before,
+  on the standalone box): a bed problem, not this change, followed up separately.

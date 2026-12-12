@@ -1292,6 +1292,46 @@ def v15():
     stop_(cl, b, a, i)
 
 
+def v28():
+    """R-CLI-115 (Q-CLI-26): `dmzctl bootstrap --for-pair` makes a new box what `dmzctl ha add` wants as its second node. The second box of V15's bed
+    is spoiled first (sshd off, NTP off, a single-box bootstrap's draft left in /etc/dmz); --for-pair --force must put each right, leave no
+    configuration, and print the ha add line with the box's address; then that line, run on the primary, makes the pair as in V15."""
+    bed = ha_add_bed("v28")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    sh(b, "systemctl disable --now sshd >/dev/null 2>&1; timedatectl set-ntp false; install -d /etc/dmz; "
+          "printf 'hostname: draft\\n' > /etc/dmz/node.yml; printf 'schema_version: 2\\n' > /etc/dmz/dmzd.yml")
+    rc, out = sh(b, "sudo -u admin sudo -n dmzctl bootstrap --for-pair --force --yes 2>&1; echo rc=$?", 300)
+    line = next((l.strip() for l in out.splitlines() if l.strip().startswith("sudo dmzctl ha add admin@")), "")
+    rec("V28.for-pair", "rc=0" in out and line == f"sudo dmzctl ha add admin@{baddr.strip()}", " ".join(out.split())[-700:])
+    _, st = sh(b, "systemctl is-active sshd; timedatectl show -p NTP --value; ls /etc/dmz/node.yml /etc/dmz/dmzd.yml 2>&1 | grep -c 'No such'; "
+                  "ls /var/lib/dmz/backup 2>/dev/null | grep -c '^dmz-'")
+    rec("V28.box-ready", st.split() == ["active", "yes", "2", "2"], "sshd, NTP, no configuration left, two backups: " + " ".join(st.split()))
+    _, again = sh(b, "sudo -u admin sudo -n dmzctl bootstrap --for-pair --yes 2>&1 | grep -c 'nothing to do'")
+    rec("V28.second-run", again.strip() == "1", "a second run changes nothing")
+    if not line:
+        stop_(cl, b, a, i)
+        return
+    rc, out = sh(a, line.replace("sudo dmzctl ha add", "dmzctl ha add --yes") + " > /root/ha-add.log 2>&1; echo rc=$?; tail -25 /root/ha-add.log", 2400)
+    if not rec("V28.ha-add", "rc=0" in out, " ".join(out.split())[-900:]):
+        stop_(cl, b, a, i)
+        return
+    st = {}
+    for _ in range(40):
+        for n in (a, b):
+            _, st[n] = sh(n, "ip -4 -br addr show wan0 2>/dev/null")
+        if sum("198.51.100." in v for v in st.values()) == 1:
+            break
+        time.sleep(3)
+    active = [n for n in st if "198.51.100." in st[n]]
+    rec("V28.one-active", len(active) == 1 and active[0] == a, " | ".join(f"{n}: {' '.join(st[n].split())}" for n in st))
+    _, hs = sh(b, "dmzctl host status | sed -n 's/^state *//p'")
+    rec("V28.secondary-confirmed", hs.startswith("confirmed"), " ".join(hs.split())[:200])
+    rec("V28.client-pair", client_ok(cl), "the LAN client works through the pair")
+    stop_(cl, b, a, i)
+
+
 def v25():
     """report-115, R-APPLY-10: a second node without its HA secrets and with its HA NIC's networkd file gone (the state a failed join leaves) is taken
     forward by a plain apply: HA held, the rest applied (ha0 gets its file and address back), keepalived not started, the primary keeps the role and the
@@ -2363,7 +2403,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "S1": s1}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

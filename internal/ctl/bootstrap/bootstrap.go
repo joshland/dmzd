@@ -44,8 +44,9 @@ func Spec() *cli.Spec {
 		Name: "bootstrap", Root: cli.RootYes, Help: "prepare this node, or both nodes of an HA pair, for the first apply (idempotent, backed up)",
 		Desc: "dmzctl bootstrap: from a base-installed Arch box to a node dmzd can apply, step by step.\n\n" +
 			"  preflight  config  validate  secrets  takeover  pairing\n\n" +
-			"Every step says ok (already done), changed, would change (--dry-run) or refused. A second run changes nothing. An HA primary prints a pairing token;\n" +
-			"on the secondary: dmzctl bootstrap --join TOKEN. See docs/install/BOOTSTRAP.md.\n",
+			"Every step says ok (already done), changed, would change (--dry-run) or refused. A second run changes nothing.\n\n" +
+			"A new box that will be the second node of a pair: dmzctl bootstrap --for-pair, then on the primary dmzctl ha add (docs/install/HA-ADD.md).\n" +
+			"(Older: an HA primary prints a pairing token; on the secondary: dmzctl bootstrap --join TOKEN. See docs/install/BOOTSTRAP.md.)\n",
 		Flags: []*cli.Flag{
 			{Names: []string{"--status"}, Dest: "status", Kind: cli.Bool, Help: "print the status of the last takeover (R-CLI-54) and stop"},
 			{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Metavar: "ROLE", Help: "standalone, primary or secondary: checked against the configuration, default what it says"},
@@ -55,7 +56,9 @@ func Spec() *cli.Spec {
 			{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes the takeover waits for `dmzctl host confirm` (1 to 60)"},
 			{Names: []string{"--rename-links"}, Dest: "rename-links", Kind: cli.Bool, Help: "the takeover renames the NICs to the config's names now (R-CLI-52 F7; each link drops briefly: use the console)"},
 			{Names: []string{"--keep"}, Dest: "keep", Kind: cli.Append, Metavar: "UNIT", Help: "the takeover does not stop this unit (repeatable); if it holds a port dmzd needs, the takeover refuses (R-CLI-68)"},
-			{Names: []string{"--join"}, Dest: "join", Kind: cli.String, Metavar: "TOKEN", Help: "secondary: the pairing token the primary printed"},
+			{Names: []string{"--for-pair"}, Dest: "for-pair", Kind: cli.Bool, Help: "a new box that `dmzctl ha add` on the primary will make the second node: check and prepare it, configure nothing (R-CLI-115)"},
+			{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --for-pair: move a dmzd configuration left on this box to /var/lib/dmz/backup"},
+			{Names: []string{"--join"}, Dest: "join", Kind: cli.String, Metavar: "TOKEN", Help: "secondary: the pairing token the primary printed (older; pair with `dmzctl ha add` on the primary, Q-CLI-25)"},
 			{Names: []string{"--rotate-ha-secret"}, Dest: "rotate", Kind: cli.Bool, Help: "replace the HA secret (and, on a secondary with --join, the one it has); the old file is backed up"},
 			{Names: []string{"--replace-keys"}, Dest: "replace-keys", Kind: cli.Bool, Help: "with --join: replace tunnel keys that differ from the primary's; the old files are backed up"},
 			{Names: []string{"--new-token"}, Dest: "new-token", Kind: cli.Bool, Help: "primary: issue a new pairing token even when one is valid or used"},
@@ -97,6 +100,8 @@ type boot struct {
 	path string
 	m    *model.Model
 	role string // standalone, primary or secondary: what this run is for
+	// forPair: --for-pair, a box that ha add will make the second node (R-CLI-115): its own steps and summary
+	forPair bool
 }
 
 func run(c *cli.Ctx, a *cli.Args) int {
@@ -126,7 +131,13 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		}
 		defer release()
 	}
-	b := &boot{c: c, a: a, path: c.ConfigPath(a)}
+	if a.Bool("for-pair") && (a.Str("join") != "" || a.Str("role") != "" || a.Bool("new-token")) {
+		return c.Failf("--for-pair prepares a box for `dmzctl ha add`: it takes no --join, --role or --new-token")
+	}
+	if a.Bool("force") && !a.Bool("for-pair") {
+		return c.Failf("--force goes with --for-pair")
+	}
+	b := &boot{c: c, a: a, path: c.ConfigPath(a), forPair: a.Bool("for-pair")}
 	if a.Bool("dry-run") {
 		return b.main()
 	}
@@ -148,6 +159,9 @@ func atoi(s string) int {
 }
 
 func (b *boot) steps() []step {
+	if b.forPair {
+		return b.forPairSteps()
+	}
 	return []step{
 		{"preflight", b.preflight}, {"config", b.config}, {"validate", b.validate},
 		{"secrets", b.secrets}, {"takeover", b.takeover}, {"pairing", b.pairing}, {"linkpair", b.linkpair},
@@ -279,7 +293,7 @@ func (b *boot) config(do bool) result {
 			fmt.Fprintf(b.c.Stderr, "note: %s\n", n)
 		}
 		return result{state: stChanged, detail: "wrote the draft " + np + " and " + mp, stop: true,
-			stopMsg: "Review " + np + " and " + mp + " (the WAN, the LAN, and for an HA pair the ha: block), then run `dmzctl bootstrap` again."}
+			stopMsg: "Review " + np + " and " + mp + " (the WAN and the LAN), then run `dmzctl bootstrap` again. A pair is made later from this box with `dmzctl ha add`; a box that will be the second node of a pair needs no draft: `sudo dmzctl bootstrap --for-pair --force` moves it aside (R-CLI-115)."}
 	}
 	if err := atomicWrite(b.path, []byte(yml), 0o640); err != nil {
 		return result{state: stRefused, detail: err.Error()}
@@ -288,7 +302,7 @@ func (b *boot) config(do bool) result {
 		fmt.Fprintf(b.c.Stderr, "note: %s\n", n)
 	}
 	return result{state: stChanged, detail: "wrote the draft " + b.path, stop: true,
-		stopMsg: "Review " + b.path + " (the WAN, the LAN, and for an HA pair the ha: block), then run `dmzctl bootstrap` again."}
+		stopMsg: "Review " + b.path + " (the WAN and the LAN), then run `dmzctl bootstrap` again. A pair is made later from this box with `dmzctl ha add`; a box that will be the second node of a pair needs no draft: `sudo dmzctl bootstrap --for-pair --force` moves it aside (R-CLI-115)."}
 }
 
 func (b *boot) validate(do bool) result {
@@ -632,6 +646,10 @@ func (b *boot) linkpair(do bool) result {
 
 func (b *boot) summary() {
 	c := b.c
+	if b.forPair {
+		b.forPairSummary()
+		return
+	}
 	if b.m == nil {
 		return
 	}
