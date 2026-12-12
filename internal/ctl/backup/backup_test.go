@@ -13,8 +13,10 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/remotecmd"
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 )
@@ -263,5 +265,38 @@ func TestRestore_RCLI56_RefusesWhileTheApplyLockIsHeld(t *testing.T) {
 	}
 	if ps, _ := restorepoint.List(root); len(ps) != 1 {
 		t.Errorf("no pre-restore point under a held lock: %d", len(ps))
+	}
+}
+
+// report-66 (R-CLI-55, R-LINK-5): a restore point that names the NICs differently from the live document (the standalone document after a shared-WAN pair
+// conversion: no wan0p underlay, no ha0) is applied with the links renamed back; the same NICs need no rename.
+func TestRestore_RCLI55_Report66_RenamesLinksBackWhenThePointNamesThemDifferently(t *testing.T) {
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	resolve := func(b []byte) *model.Model {
+		d, err := config.Parse(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := model.Resolve(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	standalone, pair := read("gateway-standalone.yml"), read("gateway-ha-shared-wan.yml")
+	if !linksDiffer(pair, resolve(standalone)) {
+		t.Error("back from a shared-WAN pair to the standalone document the links must be renamed")
+	}
+	if linksDiffer(standalone, resolve(standalone)) {
+		t.Error("the same document needs no rename")
+	}
+	if linksDiffer([]byte("not: [yaml"), resolve(standalone)) {
+		t.Error("an unreadable live document leaves the decision to the apply's own name check")
 	}
 }

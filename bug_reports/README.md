@@ -18,7 +18,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-04](report-04.md) | The peer's lease env is sourced as root shell on the active node | fixed (rig proof: run 197) |
 | [report-05](report-05.md) | The guard sync MAC can be reflected | fixed (rig proof: run 197) |
 | [report-06](report-06.md) | The apply is not serialised and its state is not durable | fixed in steps; the socket path waits for Q-APPLY-10 (rig proof: run 194 for the timer; the daemon-path block is still to write) |
-| [report-07](report-07.md) | Matched LAN zones 2..n are not in the expected-NIC list, so they are neither renamed nor name-checked | open |
+| [report-07](report-07.md) | Matched LAN zones 2..n are not in the expected-NIC list, so they are neither renamed nor name-checked | fixed (TestLink_RLINK4_AllMatchedLanZones) |
 | [report-08](report-08.md) | `dmzctl confirm` is shadowed by a stub that sends a local user to `--host` | fixed in 1.34.1 (rig proof: run 222) |
 | [report-09](report-09.md) | An apply that creates the dnsdist console key fails on `reload dnsdist` when dnsdist is already running | fixed in 1.34.2 (rig proof: run 222) |
 | [report-10](report-10.md) | The main ruleset does not accept the API's tcp port on the admin overlay interface | fixed in 1.34.13 (rig proof pending) |
@@ -30,7 +30,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-15](report-15.md) | Kea refuses to load the lease hook from /usr/lib/dmz (run_script only allows /usr/share/kea/scripts) | fixed in 1.37.2 (rig proof pending) |
 | [report-16](report-16.md) | Lease names stay in the table minutes after their lease expired (the first ~230 names of a storm) | fixed in 1.37.7 (rig proof: K8 passes, runs 432 and 434) |
 | [report-17](report-17.md) | Kea hands one address to two clients in a busy storm (multi-threaded allocation on one node) | open |
-| [report-18](report-18.md) | The second apply recreates the HE tunnel on a shared-WAN node that holds the lease | open |
+| [report-18](report-18.md) | The second apply recreates the HE tunnel on a shared-WAN node that holds the lease | fixed (planDrops); rig proof pending (phase P) |
 | [report-19](report-19.md) | The import page shows only a count of static routes, and the interface selection is not applied until "Convert again" | fixed in 1.40.39 (rig proof n/a) |
 | [report-20](report-20.md) | The HE tunnel is mapped with placeholders; the tunnel id and login are not read from the export, and the page cannot take the password | partly fixed in 1.40.39 (rig proof n/a); password entry and `routed:` open |
 | [report-21](report-21.md) | dmzd-webbs freezes at the takeover plan prompt (the console keeps reading stdin while `sudo dmzctl bootstrap` runs) | fixed in 1.40.40 (field proof pending) |
@@ -63,7 +63,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-58](report-58.md) | `dmzctl doctor` reports a 6in4 MTU defect from replies lost on a loaded path | fixed in 1.40.97 (rig proof pending) |
 | [report-59](report-59.md) | An apply that turns IPv6 off strips the HA overlay's inner address, and Kea's restart fails | fixed in 1.40.99 (rig proof pending) |
 | [report-60](report-60.md) | A migrated BGP node stops announcing the default route the *Sense box announced through kernel redistribution | fixed in 1.40.99 |
-| [report-66](report-66.md) | `dmzctl restore --last-good` cannot undo a pair conversion (the NICs are not renamed back) | open (`ha add --revert` is the tested way back) |
+| [report-66](report-66.md) | `dmzctl restore --last-good` cannot undo a pair conversion (the NICs are not renamed back) | fixed in 2.1.82 |
 | [report-67](report-67.md) | `ddns` refuses wildcard names, and a script stopped halfway cannot be run again | fixed in 2.0.14 |
 | [report-68](report-68.md) | `ha plan` / `ha add` / `ha convert` leave `api.listen` on the address that becomes the shared VIP | fixed in 2.0.16 |
 | [report-69](report-69.md) | `dmzctl takeover` marks a running takeover failed after one odd `systemctl is-active` answer | fixed in 2.0.17 |
@@ -83,7 +83,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-83](report-83.md) | On a shared-WAN standby `dmzctl apply --check` always reports a change the apply never makes | fixed on branch (R-APPLY-62) |
 | [report-84](report-84.md) | On a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good | fixed on branch (R-NAT-8 to R-NAT-10, AL-NAT-1; rig proof pending) |
 | [report-85](report-85.md) | `dmz_ha_path_damped` is 1 when the path is up, the opposite of its description | fixed on branch (R-HA-25: the metric is `raw && !damped`) |
-| [report-86](report-86.md) | A failed takeover's rollback "verifies" a box whose DHCP WAN under networkd is gone | open |
+| [report-86](report-86.md) | A failed takeover's rollback "verifies" a box whose DHCP WAN under networkd is gone | fixed in 2.1.82 |
 | [report-87](report-87.md) | A rolled-back first apply leaves the new ruleset (`table inet dmz`) loaded while its files are gone | fixed in 2.0.51 (rig proof pending) |
 | [report-88](report-88.md) | `dmzd serve` exits 1 at start when boot recovery cannot reload a handler for a file the rollback already removed | fixed in 2.0.52, 2.0.55 (rig proof pending) |
 | [report-89](report-89.md) | A feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit) | fixed in 2.0.53 (rig proof pending) |

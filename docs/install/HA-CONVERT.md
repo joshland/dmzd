@@ -6,8 +6,7 @@
 wire, secrets and pairing done for you, both boxes undo it by themselves if it fails). This page stays the manual path, and the only one for the VIP
 shape and an HA VLAN.
 
-**The undo of step 8 below is wrong today** (report-66): `dmzctl restore --last-good` does not rename the NICs back. From the console, put your copy
-back and apply with the rename instead: `cp /etc/dmz/gateway.yml.standalone /etc/dmz/gateway.yml && dmzctl apply -e dmz_rename_links=true`.
+**The undo of step 8 renames the NICs back** (report-66, fixed in 2.1.82): when the restore point names the NICs differently from the live configuration, `dmzctl restore` says so and applies with `dmz_rename_links`, in-process and without the daemon's rollback window, as `-e` always does; run it from the console, each link drops briefly.
 
 Requirement: R-CLI-66 ([cli](../spec/cli.md)). The command is `dmzctl ha convert`. It writes **two new files** and never touches the live `gateway.yml`; everything else is
 the procedure below, which you run by hand. Background: [HA-SETUP.md](HA-SETUP.md) (what a pair is), [BOOTSTRAP.md](BOOTSTRAP.md) (`bootstrap`, `--join`, pairing),
@@ -142,7 +141,7 @@ Every pair is link-local (R-SW-44): both nodes pin each other's key and the over
 |---|---|
 | 1 to 4 | nothing changed on any box; delete the generated files |
 | 7 (secrets made) | the files stay and are harmless; `/etc/dmz/gateway.yml.standalone` is your own copy, `cp` it back |
-| 8 | `dmzctl restore --last-good` (the state before, taken by step 6 and at every confirm), under its own rollback window; then `dmzctl confirm`. A restore is refused on a Terraform-managed box |
+| 8 | `dmzctl restore --last-good` (the state before, taken by step 6 and at every confirm), from the console: the NICs are renamed back, without a rollback window (report-66); then check the box. A restore is refused on a Terraform-managed box |
 | 9, 10 | on the backup: put its own file back and `dmzctl restore --last-good`; `dmzctl ha pair` again re-pairs (the change is logged in `/var/lib/dmz/ha/pair.log`) |
 
 ## If the secondary is not available

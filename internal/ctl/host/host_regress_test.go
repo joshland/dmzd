@@ -242,3 +242,34 @@ func TestTakeover_RCLI52_RenameLinksHint(t *testing.T) {
 		t.Error("no rename by default: a link drops")
 	}
 }
+
+// report-86: `host check` warns about a hand-written networkd file named like dmzd's (*-dmz-*), which a rolled-back takeover deletes; dmzd's own files (first
+// line the banner) and other names are not named.
+func TestCheck_RCLI52_Report86_WarnsAboutAForeignDmzFile(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.root, "etc/systemd/network")
+	_ = os.MkdirAll(dir, 0o755)
+	for name, text := range map[string]string{
+		"10-dmz-wan.network":       "[Match]\nName=enp1s0\n\n[Network]\nDHCP=ipv4\n", // the Fedora rehearsal's file
+		"10-dmz-lan.network":       "# dmzd (lan).\n[Match]\nName=lan0\n",
+		"10-fedora-wan.network":    "[Match]\nName=enp2s0\n",
+		"05-dmz-link-bond0.netdev": "# dmzd (link bond0).\n[NetDev]\n",
+	} {
+		_ = os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+	}
+	var row *Row
+	for _, r := range Rows(newCtx(e), filepath.Join(e.root, "etc/dmz/gateway.yml")) {
+		if r.What == "networkd files" {
+			r := r
+			row = &r
+		}
+	}
+	if row == nil || row.Level != "warn" || !strings.Contains(row.Detail, "10-dmz-wan.network") {
+		t.Fatalf("want a warning naming 10-dmz-wan.network, got %+v", row)
+	}
+	for _, own := range []string{"10-dmz-lan.network", "10-fedora-wan.network", "bond0"} {
+		if strings.Contains(row.Detail, own) {
+			t.Errorf("names %s, which is dmzd's own or not *-dmz-*: %s", own, row.Detail)
+		}
+	}
+}

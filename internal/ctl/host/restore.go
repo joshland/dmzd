@@ -43,7 +43,13 @@ type SnapRoute struct {
 type Snapshot struct {
 	Default *SnapRoute `json:"default,omitempty"`
 	Addrs   []SnapAddr `json:"addrs"`
+	// Dynamic is the physical NICs that had a DHCP (dynamic) IPv4 address before the takeover (report-86): the way back is complete only when each has an
+	// IPv4 address again, which its DHCP client may take some seconds to get.
+	Dynamic []string `json:"dynamic,omitempty"`
 }
+
+// dhcpWait bounds the wait for a DHCP link's address after the rollback (report-86): dhcpPolls checks, dhcpPoll apart. Tests set dhcpPoll to 0.
+var dhcpPolls, dhcpPoll = 15, 2 * time.Second
 
 // takeSnapshot reads the box's physical NICs (the filter of liveRestore: ethernet, not virtual, no dynamic address, global scope) and its default route.
 func takeSnapshot(addrJSON, routes4 string) *Snapshot {
@@ -58,6 +64,9 @@ func takeSnapshot(addrJSON, routes4 string) *Snapshot {
 			continue
 		}
 		v4, v6, dyn4, dyn6 := familyAddrs(n) // report-44: each family on its own
+		if dyn4 {
+			s.Dynamic = append(s.Dynamic, n.Ifname) // report-86: its address comes back from its DHCP client, and the verification waits for it
+		}
 		if !dyn4 {
 			phys[n.Ifname] = true // its IPv4 default route is checked
 			for _, a := range v4 {
@@ -129,6 +138,23 @@ func missingNow(c *cli.Ctx, s *Snapshot) []string {
 			miss = append(miss, "address "+a.Prefix+" on "+a.Dev)
 		}
 	}
+	for _, d := range s.Dynamic { // report-86: a DHCP link had an IPv4 address before; it must have one again
+		if _, ok := have[d]; !ok {
+			continue // renamed or gone, as the script skips it
+		}
+		v4 := false
+		for _, n := range nics {
+			if n.Ifname != d {
+				continue
+			}
+			for _, ai := range n.AddrInfo {
+				v4 = v4 || (ai.Family == "inet" && ai.Scope == "global")
+			}
+		}
+		if !v4 {
+			miss = append(miss, "an IPv4 address on "+d+" (it had one from DHCP before the takeover)")
+		}
+	}
 	if d := s.Default; d != nil {
 		if _, ok := have[d.Dev]; ok {
 			rr := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show", "default"))
@@ -169,6 +195,12 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 		s = &Snapshot{}
 	}
 	miss := missingNow(c, s)
+	for i := 0; i < dhcpPolls && len(s.Dynamic) > 0 && len(miss) > 0 && onlyDynamic(miss); i++ { // report-86: give the DHCP clients their time
+		if dhcpPoll > 0 {
+			time.Sleep(dhcpPoll)
+		}
+		miss = missingNow(c, s)
+	}
 	sm, repair := sshMissing(c) // the owner's rule: ssh is as it was after a failed or rolled-back takeover
 	miss = append(miss, sm...)
 	if rb.Err != nil {
@@ -200,7 +232,21 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 	if s.Default == nil {
 		what = "no static default route was recorded before the takeover; " // report-106: never claim a route that was not checked
 	}
-	fmt.Fprintf(c.Stderr, "verified: %s%d static address(es) of the previous network are in place, and ssh is as it was (sshd active, port 22 listening, no new drop-policy table)\n", what, len(s.Addrs))
+	dyn := ""
+	if len(s.Dynamic) > 0 {
+		dyn = fmt.Sprintf(" and %d DHCP link(s) (%s) have an IPv4 address again", len(s.Dynamic), strings.Join(s.Dynamic, ", "))
+	}
+	fmt.Fprintf(c.Stderr, "verified: %s%d static address(es)%s of the previous network are in place, and ssh is as it was (sshd active, port 22 listening, no new drop-policy table)\n", what, len(s.Addrs), dyn)
+	return true
+}
+
+// onlyDynamic reports whether every missing item is a DHCP link's address (report-86), the only kind worth waiting for.
+func onlyDynamic(miss []string) bool {
+	for _, m := range miss {
+		if !strings.Contains(m, "from DHCP before the takeover") {
+			return false
+		}
+	}
 	return true
 }
 

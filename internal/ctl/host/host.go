@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -113,7 +114,10 @@ func Rows(c *cli.Ctx, path string) []Row {
 	default:
 		add("info", "systemd-networkd", "not active: the takeover starts it")
 	}
-	rows = append(rows, port53Row(c, path)) // R-CLI-67
+	rows = append(rows, port53Row(c, path))  // R-CLI-67
+	if f := foreignDmzFiles(c); len(f) > 0 { // report-86: the takeover's rollback deletes every *-dmz-* networkd file
+		add("warn", "networkd files", "not written by dmzd but named *-dmz-*, so a rolled-back takeover deletes them: "+strings.Join(f, ", ")+". Rename them (e.g. 10-local-wan.network)")
+	}
 	if unit(c, "is-active", "docker.service") == "active" {
 		add("warn", "docker", "active: it installs firewall rules of its own. On a firewall: systemctl mask --now docker.service docker.socket")
 	}
@@ -674,4 +678,24 @@ func SysctlRows(m *model.Model) []Row {
 		rows = append(rows, Row{"warn", "sysctl", "dangerous override in effect: " + strings.Join(warn, ", ")})
 	}
 	return rows
+}
+
+// foreignDmzFiles is the networkd files named like dmzd's (*-dmz-*.network, .netdev, .link) whose first line is not dmzd's banner: hand-written files the
+// rollback script's glob would delete (report-86).
+func foreignDmzFiles(c *cli.Ctx) []string {
+	var out []string
+	for _, ext := range []string{"network", "netdev", "link"} {
+		m, _ := filepath.Glob(c.RP("/etc/systemd/network/*-dmz-*." + ext))
+		for _, p := range m {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			if first, _, _ := strings.Cut(string(b), "\n"); !strings.HasPrefix(first, "# dmzd") {
+				out = append(out, filepath.Base(p))
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }

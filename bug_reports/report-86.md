@@ -1,6 +1,6 @@
 # report-86: a failed takeover's rollback "verifies" a box whose DHCP WAN under networkd is gone
 
-- **Status:** open
+- **Status:** fixed in 2.1.82 (TestRollbackNow_RCLI52_Report86_DHCPLinkMustComeBack, TestCheck_RCLI52_Report86_WarnsAboutAForeignDmzFile)
 - **Found:** 2026-12-01, the Fedora 45 rehearsal on the local bed (docs/dev/FEDORA-PLAN.md section 9.2)
 - **Area:** host takeover rollback (internal/ctl/host)
 - **Requirements:** R-CLI-52 (F2, the verified rollback)
@@ -27,7 +27,9 @@ On a networkd box with a DHCP WAN file named `10-dmz-wan.network`, run `dmzctl h
 
 ## Fix and test
 
-Open. Two parts: the snapshot should record the DHCP-managed state of the management link (networkctl `configured`/`routable`) and the verification should require it again; and
+Done (2.1.82). The snapshot records every physical NIC that had a dynamic IPv4 address (`dynamic`), the verification requires an IPv4 address on each again,
+waiting up to 30 s (15 checks, 2 s apart) for its DHCP client, and the "verified" line names the DHCP links; a NIC still without one is the loud block and a failed
+rollback. `host check` warns about every `*-dmz-*` `.network`, `.netdev` or `.link` file whose first line is not dmzd's banner. Was: Two parts: the snapshot should record the DHCP-managed state of the management link (networkctl `configured`/`routable`) and the verification should require it again; and
 `host check` should warn about a user file matching `*-dmz-*` that dmzd did not write. A test per part (TestTakeover_RCLI52_...).
 
 ## Related decisions

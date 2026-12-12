@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 )
@@ -215,5 +216,47 @@ func TestRollback_RCLI52_VerifiedClaimsNoRouteItDidNotCheck(t *testing.T) {
 	}
 	if strings.Contains(e.err.String(), "verified: the default route") || !strings.Contains(e.err.String(), "no static default route was recorded") {
 		t.Errorf("says what it checked:\n%s", e.err)
+	}
+}
+
+// report-86, R-CLI-52 F2: a NIC whose IPv4 address came from DHCP before the takeover is in the snapshot, and the verified rollback requires it to have an IPv4
+// address again: it waits for the DHCP client (a later check that finds the lease passes), and a NIC still without one is the loud block and a failure, never
+// "verified" (the Fedora rehearsal: a DHCP WAN file named 10-dmz-wan.network was deleted by the rollback and the box was "verified" with no address).
+func TestRollbackNow_RCLI52_Report86_DHCPLinkMustComeBack(t *testing.T) {
+	if s := takeSnapshot(liveAddrs, liveRoutes4); len(s.Dynamic) != 1 || s.Dynamic[0] != "enp3s0" {
+		t.Fatalf("the DHCP NIC is recorded: %+v", s.Dynamic)
+	}
+	noLease := strings.Replace(liveAddrs, `{"family":"inet","local":"10.0.0.5","prefixlen":24,"scope":"global","dynamic":true}`, "", 1)
+	if noLease == liveAddrs {
+		t.Fatal("the fixture changed: no DHCP address to remove")
+	}
+	defer func(p time.Duration) { dhcpPoll = p }(dhcpPoll)
+	dhcpPoll = 0
+	for _, tc := range []struct {
+		name   string
+		after  []apply.Result
+		ok     bool
+		errHas string
+	}{
+		{"the lease comes back while it waits", []apply.Result{{Stdout: noLease}, {Stdout: noLease}, {Stdout: liveAddrs}}, true, "1 DHCP link(s) (enp3s0) have an IPv4 address again"},
+		{"the lease never comes back", []apply.Result{{Stdout: noLease}}, false, "an IPv4 address on enp3s0 (it had one from DHCP before the takeover)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			timerActive(e)
+			snapshotFile(t, e)
+			e.run.On(`^ip -j addr show`, tc.after...)
+			e.run.On(`^ip -j route show default`, apply.Result{Stdout: routeStatic})
+			rc := e.ctl("rollback")
+			if (rc == 0) != tc.ok {
+				t.Fatalf("rc %d, want ok=%v\n%s", rc, tc.ok, e.err)
+			}
+			if !strings.Contains(e.err.String(), tc.errHas) {
+				t.Errorf("stderr lacks %q:\n%s", tc.errHas, e.err)
+			}
+			if !tc.ok && strings.Contains(e.err.String(), "verified:") {
+				t.Errorf("a box without its DHCP address is never verified:\n%s", e.err)
+			}
+		})
 	}
 }

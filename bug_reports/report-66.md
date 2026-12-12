@@ -1,6 +1,6 @@
 # report-66: `dmzctl restore --last-good` cannot undo a pair conversion (the NICs are not renamed back)
 
-- **Status:** open (`dmzctl ha add` has its own revert, R-CLI-80; the manual path of HA-CONVERT.md still names `restore --last-good`)
+- **Status:** fixed in 2.1.82 (TestRestore_RCLI55_Report66_RenamesLinksBackWhenThePointNamesThemDifferently; the bed block after V13.primary-apply is still to run)
 - **Found:** 2026-11-26, while planning `dmzctl ha add` (Q-HA-32), by reading the code; not reproduced on a box yet
 - **Area:** restore points, link renaming
 - **Requirements:** R-CLI-55, R-CLI-56, R-LINK-5, R-CLI-66
@@ -29,7 +29,7 @@ internal/ctl/backup/backup.go, `runRestore`; internal/apply/links.go (the rename
 
 ## Fix and test
 
-Open. Candidate: `restore` passes `dmz_rename_links=true` when the point's document names different links than the live one, and says so in its
+Done (2.1.82): `restore` compares the apply's link list (name, MAC, kernel-name match) of the live document and the point's; when they differ it says so before asking and applies with `dmz_rename_links=true` (in-process, as `ha add` does). HA-CONVERT.md updated. Was the candidate: `restore` passes `dmz_rename_links=true` when the point's document names different links than the live one, and says so in its
 diff; a local bed block for the restore after V13.primary-apply. Until then `ha add --revert` (R-CLI-80) is the tested way back, and HA-CONVERT.md
 says to run `cp <standalone copy> /etc/dmz/gateway.yml && dmzctl apply -e dmz_rename_links=true` from the console.
 

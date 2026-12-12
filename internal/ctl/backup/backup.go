@@ -154,8 +154,9 @@ func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep b
 		return c.Fail(err)
 	}
 	parsed, err := config.Parse(doc)
+	var pm *model.Model
 	if err == nil {
-		_, err = model.Resolve(parsed)
+		pm, err = model.Resolve(parsed)
 	}
 	if err != nil {
 		return c.Failf("restore point %s holds a gateway.yml that is not valid, nothing was changed: %v", p.Name, err)
@@ -166,6 +167,11 @@ func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep b
 		c.Printf("gateway.yml changes:\n%s", d)
 	} else {
 		c.Println("gateway.yml is the same as the current one")
+	}
+	// report-66: a point whose document names its NICs differently from the live one (before a pair conversion: no wan0p, no ha0) needs them renamed back
+	rename := linksDiffer(cur, pm)
+	if rename {
+		c.Printf("the restore point names the NICs differently from the live configuration: the restore renames them (dmz_rename_links), and each link drops briefly; run it from the console\n")
 	}
 	missing := missingSecrets(c, p)
 	if len(missing) > 0 {
@@ -188,7 +194,11 @@ func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep b
 	restorepoint.Safe(c.Root(), "pre-restore", c.Now(), c.Stderr, restorepoint.Options{})
 	release()
 	// R-CFG-60: a restore puts back the node part too (ApplyOpts.NodeWritable), once the pre-restore point holds the state before.
-	if rc := cli.ApplyDocument(c, doc, cli.ApplyOpts{Daemon: true, NoPoint: true, Keep: keep, NodeWritable: true}); rc != 0 {
+	opts := cli.ApplyOpts{Daemon: true, NoPoint: true, Keep: keep, NodeWritable: true}
+	if rename {
+		opts.Vars = []string{"dmz_rename_links=true"} // in-process, as `ha add` applies a rename
+	}
+	if rc := cli.ApplyDocument(c, doc, opts); rc != 0 {
 		fmt.Fprintf(c.Stderr, "%s: the restore did not apply; the state before it is the point named pre-restore (dmzctl backup list)\n", c.Prog)
 		return rc
 	}
@@ -198,4 +208,25 @@ func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep b
 		c.Println("no secret is missing; dmzctl secret check lists their state")
 	}
 	return 0
+}
+
+// linksDiffer reports whether the NICs the live document names (name, MAC, kernel-name match: the apply's link list, R-LINK-4) differ from the point's
+// (report-66). A live document that cannot be read counts as no difference: the apply's own name check then speaks.
+func linksDiffer(cur []byte, point *model.Model) bool {
+	parsed, err := config.Parse(cur)
+	if err != nil || point == nil {
+		return false
+	}
+	live, err := model.Resolve(parsed)
+	if err != nil {
+		return false
+	}
+	key := func(m *model.Model) string {
+		var b strings.Builder
+		for _, l := range apply.ExtrasFromModel(m).Links {
+			fmt.Fprintf(&b, "%s|%s|%s\n", l.Name, strings.ToLower(l.Mac), l.MatchName)
+		}
+		return b.String()
+	}
+	return key(live) != key(point)
 }
