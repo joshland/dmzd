@@ -241,6 +241,7 @@ func LanTimeSchemaFragment() map[string]any {
 				"description": "Whether the host serves NTP to this zone's clients (default true). Off: no UDP 123 rule and no generated DHCP option 42 for the zone.",
 				"properties":  map[string]any{"enabled": map[string]any{"type": "boolean", "default": true}}},
 			"remote_networks": RemoteNetworksSchemaFragment(),
+			"network":         SplitNetworkSchemaFragment(),
 			"dhcp": map[string]any{"type": "object", "description": "Keys added to the v1 lan.dhcp.",
 				"properties": map[string]any{"ntp_servers": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string", "format": "ipv4"},
 					"description": "DHCP option 42 written by hand for the zone: always handed out as given, whether or not the host serves NTP there."},

@@ -1818,7 +1818,7 @@ while True:
 
 
 def split_cfg(node):
-    """S1: the split-ha document of one node: nodes 10.20.0.2 / .3, slices a (VIPs 10.20.0.11, WAN .3, owner fw-a) and b (10.20.0.12, WAN .5, owner fw-b)."""
+    """S1: the split-ha document of one node: no node IPv4 on the WAN or the LAN (R-SPLIT-12, networks 203.0.113.0/29 and 10.20.0.0/24), slices a (VIPs 10.20.0.11, WAN .3, owner fw-a) and b (10.20.0.12, WAN .5, owner fw-b)."""
     me, peer = (1, 2) if node == "a" else (2, 1)
     return f"""schema_version: 2
 hostname: fw-{node}
@@ -1826,13 +1826,13 @@ wan:
   match: {{mac: "52:54:00:aa:00:0{me}"}}
   name: wan0
   mode: gateway
-  address: 203.0.113.{2 if me == 1 else 4}/29
+  network: 203.0.113.0/29
   gateway: 203.0.113.1
   dns: [10.0.2.3]
 lan:
   match: {{mac: "52:54:00:bb:00:0{me}"}}
   name: lan0
-  address: 10.20.0.{me + 1}/24
+  network: 10.20.0.0/24
   dhcp:
     enabled: true
     range: 10.20.0.100 - 10.20.0.149

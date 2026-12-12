@@ -18,9 +18,9 @@ var keySets = map[string][]string{
 	// R-CFG-6: the top-level keys
 	"": {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec", "sync"},
 	// R-CFG-9: wan
-	"wan": {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor"},
+	"wan": {"match", "link", "name", "mode", "address", "network", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor"},
 	// R-CFG-13: a LAN entry
-	"lan": {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks", "lldp"},
+	"lan": {"match", "link", "name", "mode", "address", "network", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks", "lldp"},
 	// R-CFG-10: wan.ipv6
 	"wan.ipv6": {"mode", "address", "gateway", "tunnel"},
 	// R-CFG-11: wan.ipv6.tunnel
@@ -374,7 +374,7 @@ func (r *run) checkWAN() {
 				if r.wanAddr.net.Bits() > 30 {
 					r.err("wan.address", "prefix must be /30 or larger")
 				}
-				if r.wanAddr.isNetOrBroadcast() {
+				if r.wanAddr.isNetOrBroadcast() && !splitZoneDict(wan) { // R-SPLIT-12: a split WAN has a network, no node address
 					r.err("wan.address", "is the network/broadcast address")
 				}
 			}
@@ -586,7 +586,7 @@ func (r *run) checkLAN() {
 		if r.lanAddr.net.Bits() > 29 {
 			r.err("lan.address", "prefix must be /29 or larger")
 		}
-		if r.lanAddr.isNetOrBroadcast() {
+		if r.lanAddr.isNetOrBroadcast() && !splitZoneDict(lan) { // R-SPLIT-12: a split zone has a network, no node address
 			r.err("lan.address", "is the network/broadcast address")
 		}
 	}

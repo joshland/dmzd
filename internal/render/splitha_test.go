@@ -215,9 +215,15 @@ func TestSplit_RSPLIT6_SnatPerSliceBeforeTheGenericRule(t *testing.T) {
 func TestSplit_RSPLIT7_ConntrackdIgnoresEverySlicesVIPs(t *testing.T) {
 	_, p := renderSplit(t, "primary")
 	ct := splitFile(t, p, ctConf)
-	for _, a := range []string{"10.30.0.2", "10.30.0.3", "203.0.113.3", "203.0.113.4", "10.30.0.1"} {
+	for _, a := range []string{"10.30.0.2", "10.30.0.3", "203.0.113.3", "203.0.113.4"} {
 		if !strings.Contains(ct, "IPv4_address "+a+"\n") {
 			t.Errorf("conntrackd.conf does not ignore %s", a)
+		}
+	}
+	// R-SPLIT-12: there is no node address on a live interface, so the network the document names is not ignored as if it were one
+	for _, a := range []string{"10.30.0.0", "203.0.113.0"} {
+		if strings.Contains(ct, "IPv4_address "+a+"\n") {
+			t.Errorf("conntrackd.conf ignores the network address %s as a node address", a)
 		}
 	}
 	if !strings.Contains(ct, "DisableExternalCache on") {
@@ -265,4 +271,93 @@ func between(s, from, to string) string {
 		return s[:j]
 	}
 	return s
+}
+
+// R-SPLIT-12 (Q-HA-49, Q-HA-58). TestNetwork_RSPLIT12_NoNodeIPv4OnLiveInterfaces: on a split-ha node networkd puts no IPv4 address on the LAN or the WAN (every IPv4
+// address there is a slice VIP, which the elector adds); the LAN and the HA link carry the node's fixed link-local (fe80::1 primary, fe80::2 secondary) and no
+// generated one; the WAN's default route is on-link through the gateway, so the kernel takes the held WAN VIP as its source, and the WAN counts as online with carrier.
+func TestNetwork_RSPLIT12_NoNodeIPv4OnLiveInterfaces(t *testing.T) {
+	for _, tc := range []struct{ node, ll string }{{"primary", "fe80::1/64"}, {"secondary", "fe80::2/64"}} {
+		t.Run(tc.node, func(t *testing.T) {
+			_, p := renderSplit(t, tc.node)
+			lan := splitFile(t, p, "/etc/systemd/network/10-dmz-lan.network")
+			wan := splitFile(t, p, "/etc/systemd/network/10-dmz-wan.network")
+			ha := splitFile(t, p, "/etc/systemd/network/10-dmz-ha.network")
+			for name, text := range map[string]string{"lan": lan, "wan": wan} {
+				for _, l := range strings.Split(text, "\n") {
+					if strings.HasPrefix(l, "Address=") && !strings.HasPrefix(l, "Address=fe80:") {
+						t.Errorf("%s: %q: a live interface has no node IPv4 address", name, l)
+					}
+				}
+			}
+			for name, text := range map[string]string{"lan": lan, "ha": ha} {
+				if !strings.Contains(text, "Address="+tc.ll+"\n") || !strings.Contains(text, "IPv6LinkLocalAddressGenerationMode=none\n") {
+					t.Errorf("%s: want the fixed link-local %s and no generated one:\n%s", name, tc.ll, text)
+				}
+			}
+			if !strings.Contains(lan, "LinkLocalAddressing=ipv6\n") {
+				t.Errorf("lan: IPv6 link-local must be on:\n%s", lan)
+			}
+			if !strings.Contains(wan, "[Route]\nGateway=203.0.113.1\nGatewayOnLink=yes\n") || strings.Contains(wan, "RequiredForOnline=routable") {
+				t.Errorf("wan: want an on-link default route and carrier as online:\n%s", wan)
+			}
+		})
+	}
+}
+
+// R-SPLIT-12. TestKea_RSPLIT12_ServerIDPerSliceAndRetriesWithoutEnd: with no node address on the LAN, each slice's pool and reservations name the slice's VIP as
+// server identifier (option 54), so a client's renewal goes to the node that carries its slice; and Kea retries opening its socket without end, so a node that starts
+// holding no VIP serves once it takes a slice. A pair without a mode keeps 20 retries and no option 54.
+func TestKea_RSPLIT12_ServerIDPerSliceAndRetriesWithoutEnd(t *testing.T) {
+	_, p := renderSplit(t, "primary")
+	var conf struct {
+		Dhcp4 struct {
+			Interfaces struct {
+				Retries int64 `json:"service-sockets-max-retries"`
+			} `json:"interfaces-config"`
+			Subnet4 []struct {
+				Pools []struct {
+					Pool string                        `json:"pool"`
+					Opts []struct{ Name, Data string } `json:"option-data"`
+				} `json:"pools"`
+				Opts         []struct{ Name, Data string } `json:"option-data"`
+				Reservations []struct {
+					IP   string                        `json:"ip-address"`
+					Opts []struct{ Name, Data string } `json:"option-data"`
+				} `json:"reservations"`
+			} `json:"subnet4"`
+		}
+	}
+	if err := json.Unmarshal([]byte(splitFile(t, p, keaConf)), &conf); err != nil {
+		t.Fatal(err)
+	}
+	if conf.Dhcp4.Interfaces.Retries != 4294967295 {
+		t.Errorf("service-sockets-max-retries = %d, want 4294967295", conf.Dhcp4.Interfaces.Retries)
+	}
+	id := func(opts []struct{ Name, Data string }) string {
+		for _, o := range opts {
+			if o.Name == "dhcp-server-identifier" {
+				return o.Data
+			}
+		}
+		return ""
+	}
+	sub := conf.Dhcp4.Subnet4[0]
+	want := map[string]string{"10.30.0.100 - 10.30.0.149": "10.30.0.2", "10.30.0.150 - 10.30.0.199": "10.30.0.3"}
+	for _, pl := range sub.Pools {
+		if got := id(pl.Opts); got != want[pl.Pool] {
+			t.Errorf("pool %s: server identifier %q, want %q", pl.Pool, got, want[pl.Pool])
+		}
+	}
+	if got := id(sub.Opts); got != "10.30.0.2" {
+		t.Errorf("subnet: server identifier %q, want the first slice's VIP", got)
+	}
+	for _, r := range sub.Reservations {
+		if len(r.Opts) > 0 && id(r.Opts) != "10.30.0.3" {
+			t.Errorf("reservation %s of slice b: server identifier %q, want 10.30.0.3", r.IP, id(r.Opts))
+		}
+	}
+	if keaSocketRetries(&model.Model{}) != 20 {
+		t.Error("a node without split-ha keeps 20 retries")
+	}
 }

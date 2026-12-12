@@ -8,14 +8,14 @@ wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}
   name: wan0
   mode: gateway
-  address: 203.0.113.2/29
+  network: 203.0.113.0/29        # no node IPv4 on a live interface: every address here is a slice VIP (R-SPLIT-12, Q-HA-49, Q-HA-58)
   gateway: 203.0.113.1
   dns: [9.9.9.9]
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
   mode: flat
-  address: 10.30.0.1/24
+  network: 10.30.0.0/24
   dhcp:
     enabled: true
     range: 10.30.0.100 - 10.30.0.199

@@ -9,20 +9,21 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
-// splitDoc is a split-ha document (one zone, lan0 10.30.0.0/24 with a DHCP range and two reservations, two slices); each case replaces one text in it.
+// splitDoc is a split-ha document (one zone, lan0 10.30.0.0/24 with a DHCP range and two reservations, two slices; the zone and the WAN name their network,
+// no node address, R-SPLIT-12); each case replaces one text in it.
 const splitDoc = `schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}
   name: wan0
   mode: gateway
-  address: 203.0.113.2/29
+  network: 203.0.113.0/29
   gateway: 203.0.113.1
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
   mode: flat
-  address: 10.30.0.1/24
+  network: 10.30.0.0/24
   dhcp:
     enabled: true
     range: 10.30.0.100 - 10.30.0.199
@@ -62,8 +63,8 @@ func TestSplit_RSPLIT2_Validation(t *testing.T) {
 		name, old, new, want string // want "" = no error
 	}{
 		{"valid", "", "", ""},
-		{"valid without WAN VIPs", "", "", ""},
-		{"a WAN VIP on one slice only", "      wan: 203.0.113.3/29\n", "", "a WAN VIP (wan) is on every slice or on none"},
+		{"no WAN VIPs", "", "", "slice a has no WAN VIP (wan): every slice needs one"},
+		{"a WAN VIP on one slice only", "      wan: 203.0.113.3/29\n", "", "slice a has no WAN VIP (wan): every slice needs one"},
 		{"mode unknown", "mode: split", "mode: both", "ha.mode: must be 'active-standby' or 'split'"},
 		{"slices without the mode", "  mode: split\n", "", "ha.slices: only with ha.mode: split"},
 		{"ha.vip beside the slices", "  slices:\n", "  vip: {lan: 10.30.0.9/24}\n  slices:\n", "ha.vip: not used with ha.mode: split"},
@@ -74,7 +75,17 @@ func TestSplit_RSPLIT2_Validation(t *testing.T) {
 		{"slice name bad", "name: b", "name: B_2", "ha.slices[1].name"},
 		{"slice key unknown", "owner: secondary", "owner: secondary\n      colour: blue", "ha.slices[1].colour: unknown key"},
 		{"VIP outside the zone", "lan: {lan0: 10.30.0.3/24}", "lan: {lan0: 10.31.0.3/24}", "must be in 10.30.0.0/24"},
-		{"VIP is the node's address", "lan: {lan0: 10.30.0.3/24}", "lan: {lan0: 10.30.0.1/24}", "is the node's own address in the zone"},
+		{"VIP is the network address", "lan: {lan0: 10.30.0.3/24}", "lan: {lan0: 10.30.0.0/24}", "ha.slices[1].lan.lan0"},
+		{"WAN VIP is the network address", "wan: 203.0.113.4/29", "wan: 203.0.113.0/29", "is the network/broadcast address"},
+		{"R-SPLIT-12 node address on the LAN", "  network: 10.30.0.0/24\n", "  network: 10.30.0.0/24\n  address: 10.30.0.1/24\n", "lan.address: not used with ha.mode: split"},
+		{"R-SPLIT-12 node address on the WAN", "  network: 203.0.113.0/29\n", "  address: 203.0.113.2/29\n", "wan.address: not used with ha.mode: split"},
+		{"R-SPLIT-12 secondary on the WAN", "  network: 203.0.113.0/29\n", "  network: 203.0.113.0/29\n  secondary: [203.0.113.5/29]\n", "wan.secondary: not used with ha.mode: split"},
+		{"R-SPLIT-12 WAN by DHCP", "  network: 203.0.113.0/29\n", "  address: dhcp\n", "'dhcp' is not available with ha.mode: split"},
+		{"R-SPLIT-12 network missing", "  network: 10.30.0.0/24\n", "", "lan.network: required with ha.mode: split"},
+		{"R-SPLIT-12 host bits", "network: 10.30.0.0/24", "network: 10.30.0.1/24", "has host bits set: the network is 10.30.0.0/24"},
+		{"R-SPLIT-12 too small", "network: 203.0.113.0/29", "network: 203.0.113.0/30", "prefix must be /29 or larger"},
+		{"R-SPLIT-12 gateway outside", "gateway: 203.0.113.1", "gateway: 198.51.100.1", "the gateway must be on the WAN network"},
+		{"R-SPLIT-10 BGP refused", "firewall:\n", "routing:\n  router_id: 10.30.0.2\n  bgp: {enabled: true, asn: 64512, neighbors: [{name: c, address: 10.30.0.9, asn: 64513}]}\nfirewall:\n", "routing.bgp: not supported with ha.mode: split yet"},
 		{"VIP in two slices", "lan: {lan0: 10.30.0.3/24}", "lan: {lan0: 10.30.0.2/24}", "is a VIP of two slices"},
 		{"zone without a VIP", "lan: {lan0: 10.30.0.3/24}", "lan: {lan9: 10.30.0.3/24}", "ha.slices[1].lan.lan9: no such zone"},
 		{"WAN VIP is the gateway", "wan: 203.0.113.4/29", "wan: 203.0.113.1/29", "same as wan.gateway"},
@@ -96,7 +107,7 @@ func TestSplit_RSPLIT2_Validation(t *testing.T) {
 			text := splitDoc
 			switch tc.name {
 			case "valid":
-			case "valid without WAN VIPs":
+			case "no WAN VIPs":
 				text = strings.ReplaceAll(text, "      wan: 203.0.113.3/29\n", "")
 				text = strings.ReplaceAll(text, "      wan: 203.0.113.4/29\n", "")
 			default:

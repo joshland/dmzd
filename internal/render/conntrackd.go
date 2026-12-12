@@ -78,7 +78,9 @@ func ctConfText(m *model.Model) string {
 	set := map[string]bool{"127.0.0.1": true}
 	set[ha.Link.Addr.Addr.String()] = true
 	set[ha.Peer.String()] = true
-	set[m.Lan0().Addr.Addr.String()] = true
+	if !m.SplitLive() { // R-SPLIT-12: a split zone's Addr is its network, no node address
+		set[m.Lan0().Addr.Addr.String()] = true
+	}
 	set[ha.VipLan.Addr.String()] = true
 	// The peer's own LAN address too (R-HA-12, report-111): its traffic through this node (R-SW-35) is an entry the peer's kernel must never hold, because with no
 	// external cache (Q-HA-47 1B) it is written into the table at once and rewrites the peer's own next packet to the shared WAN address.
@@ -87,7 +89,7 @@ func ctConfText(m *model.Model) string {
 	} else if ha.Shared != nil && ha.Shared.PeerLan.IsValid() {
 		set[ha.Shared.PeerLan.String()] = true
 	}
-	if m.Wan.Addr != nil {
+	if m.Wan.Addr != nil && !m.SplitLive() {
 		set[m.Wan.Addr.Addr.String()] = true
 	}
 	if ha.VipWan != nil {
@@ -97,7 +99,9 @@ func ctConfText(m *model.Model) string {
 		set[s.Addr.String()] = true
 	}
 	for _, z := range m.Lans[1:] { // R-HA-19: the node's own and the shared addresses of every zone after the first
-		set[z.Addr.Addr.String()] = true
+		if !m.SplitLive() {
+			set[z.Addr.Addr.String()] = true
+		}
 		for _, s := range z.Secondary {
 			set[s.Addr.String()] = true
 		}

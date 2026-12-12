@@ -20,6 +20,8 @@ proves.
 
 Each step ends with `make check`, its proof, and a commit. Takeover and HA bring-up changes run on the local KVM bed before a rig or the field.
 
+**Progress (2026-12-12).** Step 2 is done (c994b861, 2.1.80). Step 1 and the address part of step 5 are done in 2.1.83: R-SPLIT-12 (the `network` key of Q-HA-58 B, networkd with the fixed link-local and an on-link WAN default route, conntrackd, Kea retrying without end with option 54 per slice; Kea needs no re-detect signal, tried in a namespace) and R-SPLIT-13; BGP is refused in split. The source address needs no host action either: the on-link default route lets the kernel pick the held WAN VIP. Open: step 3, step 4, the nft part of step 5 (UDP 7946 from fe80::/10), step 6 (the bed already runs S1 with keepalived on the new address model), step 7.
+
 | # | Step | Requirements | Proof |
 |---|---|---|---|
 | 1 | **Spec and validation for Q-HA-49.** No node IPv4 address on a live interface in split mode (refused); a fixed link-local address per node and live interface (rendered); DHCP on in a zone means each node owns a slice with a VIP there; every slice has a WAN VIP; BIRD, VPN site peers and IPv6 VIPs refused in split for this round (R-SPLIT-10). | R-SPLIT-1, R-SPLIT-2, new R-SPLIT-12 to 14 | table tests naming the ids; the two split testdata documents rewritten to the model |

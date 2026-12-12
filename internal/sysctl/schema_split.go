@@ -29,3 +29,10 @@ func HASplitSchemaFragment() map[string]any {
 		},
 	}
 }
+
+// SplitNetworkSchemaFragment is `network` of the WAN and of a LAN zone (R-SPLIT-12, Q-HA-58): in ha.mode split the interface's IPv4 network in place of the node's
+// own `address` (host bits zero, /29 or larger). The validator refuses it outside split mode and refuses `address` inside it.
+func SplitNetworkSchemaFragment() map[string]any {
+	return map[string]any{"type": "string", "pattern": `^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$`,
+		"description": "ha.mode split only: the interface's IPv4 network (e.g. 10.30.0.0/24), in place of `address`; every IPv4 address on the interface is a slice's VIP (R-SPLIT-12)."}
+}

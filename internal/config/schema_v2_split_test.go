@@ -29,6 +29,8 @@ func TestSchemaV2_RSPLIT1_Slices(t *testing.T) {
 		{"owner a third node", "ha: {mode: split, slices: [{name: a, owner: tertiary, lan: {lan0: 10.0.0.2/24}}, {name: b, owner: secondary, lan: {lan0: 10.0.0.3/24}}]}\n", false},
 		{"no lan", "ha: {mode: split, slices: [{name: a, owner: primary}, {name: b, owner: secondary, lan: {lan0: 10.0.0.3/24}}]}\n", false},
 		{"unknown slice key", "ha: {mode: split, slices: [{name: a, owner: primary, lan: {lan0: 10.0.0.2/24}, colour: red}, {name: b, owner: secondary, lan: {lan0: 10.0.0.3/24}}]}\n", false},
+		{"R-SPLIT-12 network on the WAN and a zone", "wan: {network: 203.0.113.0/29}\nlan: {network: 10.0.0.0/24}\n", true},
+		{"R-SPLIT-12 network not a prefix", "lan: {network: lan-a}\n", false},
 		{"bad name", "ha: {mode: split, slices: [{name: A_1, owner: primary, lan: {lan0: 10.0.0.2/24}}, {name: b, owner: secondary, lan: {lan0: 10.0.0.3/24}}]}\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

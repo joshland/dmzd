@@ -3,9 +3,11 @@
 package host
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync"
 	"syscall"
 	"time"
@@ -280,4 +282,60 @@ func SendGARP(v VIP) error {
 		}
 	}
 	return nil
+}
+
+// ARPProbeFrame is an ARP probe (RFC 5227) for target from mac: a broadcast request whose sender protocol address is 0.0.0.0, so a node with no IPv4
+// address on the device can ask who holds target.
+func ARPProbeFrame(mac net.HardwareAddr, target [4]byte) []byte {
+	b := ARPFrames(mac, target)[0]
+	copy(b[28:32], []byte{0, 0, 0, 0})
+	return b
+}
+
+// ARPProbe asks on dev who holds target and returns the MAC of the first reply, sending the probe once a second until timeout. It needs no IPv4
+// address on dev: a split-ha node (R-SPLIT-12) checks its WAN gateway with it before it holds a slice's VIP.
+func ARPProbe(dev string, target netip.Addr, timeout time.Duration) (net.HardwareAddr, error) {
+	ifc, err := net.InterfaceByName(dev)
+	if err != nil {
+		return nil, err
+	}
+	if len(ifc.HardwareAddr) != 6 {
+		return nil, fmt.Errorf("%s has no Ethernet address", dev)
+	}
+	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, int(htons(0x0806)))
+	if err != nil {
+		return nil, err
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrLinklayer{Protocol: htons(0x0806), Ifindex: ifc.Index}); err != nil {
+		return nil, err
+	}
+	tv := syscall.NsecToTimeval((200 * time.Millisecond).Nanoseconds())
+	if err := syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv); err != nil {
+		return nil, err
+	}
+	to := &syscall.SockaddrLinklayer{Protocol: htons(0x0806), Ifindex: ifc.Index, Halen: 6}
+	copy(to.Addr[:], []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
+	t4 := target.As4()
+	frame := ARPProbeFrame(ifc.HardwareAddr, t4)
+	buf := make([]byte, 1500)
+	end := time.Now().Add(timeout)
+	var sent time.Time
+	for time.Now().Before(end) {
+		if time.Since(sent) >= time.Second {
+			if err := syscall.Sendto(fd, frame, 0, to); err != nil {
+				return nil, err
+			}
+			sent = time.Now()
+		}
+		n, _, err := syscall.Recvfrom(fd, buf, 0)
+		if err != nil {
+			continue // the receive timeout: send again when a second is up
+		}
+		b := buf[:n]
+		if n >= 42 && binary.BigEndian.Uint16(b[12:]) == 0x0806 && binary.BigEndian.Uint16(b[20:]) == 2 && bytes.Equal(b[28:32], t4[:]) {
+			return net.HardwareAddr(append([]byte(nil), b[22:28]...)), nil
+		}
+	}
+	return nil, fmt.Errorf("no ARP reply from %s on %s within %s", target, dev, timeout)
 }

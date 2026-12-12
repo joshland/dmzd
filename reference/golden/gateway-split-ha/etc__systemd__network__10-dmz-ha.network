@@ -4,8 +4,10 @@ Name=ha0
 
 [Network]
 Address=192.168.255.1/30
+Address=fe80::1/64
 ConfigureWithoutCarrier=yes
 LinkLocalAddressing=ipv6
+IPv6LinkLocalAddressGenerationMode=none
 IPv6AcceptRA=no
 
 [Link]

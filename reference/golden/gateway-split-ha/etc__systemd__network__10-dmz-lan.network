@@ -3,9 +3,10 @@
 Name=lan0
 
 [Network]
-Address=10.30.0.1/24
+Address=fe80::1/64
 ConfigureWithoutCarrier=yes
-LinkLocalAddressing=no
+LinkLocalAddressing=ipv6
+IPv6LinkLocalAddressGenerationMode=none
 IPv6AcceptRA=no
 
 [Link]

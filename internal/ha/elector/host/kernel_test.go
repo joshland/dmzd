@@ -131,3 +131,40 @@ func netnsBody(t *testing.T) {
 		t.Errorf("DelAddr: %v, still present %v", err, has())
 	}
 }
+
+// TestARPProbe_RSPLIT12_GatewayAnswersANodeWithoutIPv4 runs itself in a new user and network namespace: across a veth pair, a device with no IPv4 address
+// asks for the gateway's address with an ARP probe and gets the gateway's MAC; an address nobody holds gets no answer. This is the gateway check of a split-ha node
+// before it holds a slice's VIP (R-SPLIT-12).
+func TestARPProbe_RSPLIT12_GatewayAnswersANodeWithoutIPv4(t *testing.T) {
+	if os.Getenv("DMZD_ELECTOR_NETNS") == "probe" {
+		for _, c := range [][]string{
+			{"link", "add", "wan0", "type", "veth", "peer", "name", "isp0", "address", "02:00:00:00:00:01"},
+			{"link", "set", "wan0", "up"}, {"link", "set", "isp0", "up"},
+			{"addr", "add", "203.0.113.1/29", "dev", "isp0"},
+		} {
+			if out, err := exec.Command("ip", c...).CombinedOutput(); err != nil {
+				t.Fatalf("ip %v: %v %s", c, err, out)
+			}
+		}
+		mac, err := ARPProbe("wan0", netip.MustParseAddr("203.0.113.1"), 5*time.Second)
+		if err != nil || mac.String() != "02:00:00:00:00:01" {
+			t.Fatalf("probe of the gateway: %v %v", mac, err)
+		}
+		if mac, err := ARPProbe("wan0", netip.MustParseAddr("203.0.113.6"), 1500*time.Millisecond); err == nil {
+			t.Errorf("an address nobody holds answered: %v", mac)
+		}
+		return
+	}
+	if _, err := exec.LookPath("unshare"); err != nil {
+		t.Skip("unshare is not installed")
+	}
+	cmd := exec.Command("unshare", "-Urn", os.Args[0], "-test.run=^TestARPProbe_RSPLIT12_GatewayAnswersANodeWithoutIPv4$", "-test.v")
+	cmd.Env = append(os.Environ(), "DMZD_ELECTOR_NETNS=probe")
+	out, err := cmd.CombinedOutput()
+	if err != nil && (strings.Contains(string(out), "unshare failed") || strings.Contains(string(out), "Operation not permitted")) {
+		t.Skipf("no user namespaces here: %s", strings.TrimSpace(string(out)))
+	}
+	if err != nil || !strings.Contains(string(out), "--- PASS") {
+		t.Fatalf("in the namespace: %v\n%s", err, out)
+	}
+}

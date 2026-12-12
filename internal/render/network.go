@@ -283,6 +283,9 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	net := []string{"[Network]"}
 	if w.DHCP {
 		net = append(net, "DHCP=ipv4")
+	} else if m.SplitLive() {
+		// R-SPLIT-12: no node IPv4 on the WAN; the default route is on-link, and the kernel takes its source from the WAN VIP the node holds (a
+		// node that holds no slice has no IPv4 way out, Q-HA-49 6)
 	} else {
 		net = append(net, "Address="+networkIface(w.Addr))
 		for _, s := range w.Secondary {
@@ -331,7 +334,12 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	if m.PD != nil {
 		text += "\n[IPv6AcceptRA]\nUseDNS=no\nDHCPv6Client=always\n\n[DHCPv6]\nUseDNS=no\nUseNTP=no\nPrefixDelegationHint=::/" + strconv.FormatInt(m.PD.Hint, 10) + "\n"
 	}
-	text += "\n[Link]\nRequiredForOnline=routable\n"
+	online := "routable"
+	if m.SplitLive() && w.Gateway != nil {
+		text += "\n[Route]\nGateway=" + w.Gateway.String() + "\nGatewayOnLink=yes\n"
+		online = "carrier" // routable only while the node holds a WAN VIP: a boot must not wait for it
+	}
+	text += "\n[Link]\nRequiredForOnline=" + online + "\n"
 	add("10-dmz-wan.network", text, "")
 }
 
@@ -394,6 +402,11 @@ func networkLans(m *model.Model, add func(string, string, string), carried func(
 			add("10-dmz-lan"+suffix+".link", networkLinkFile(l.Link, "lan"+suffix), "")
 		}
 		net := []string{"[Network]", "Address=" + networkIface(l.Addr)}
+		if self, _, ok := m.SplitLL(); ok {
+			// R-SPLIT-12: no node IPv4 on a live interface (its slices' VIPs come and go with the elector); the node's own address is the fixed
+			// link-local the peer pins
+			net = []string{"[Network]", "Address=" + self.String() + "/64"}
+		}
 		for _, x := range l.Secondary {
 			net = append(net, "Address="+x.String())
 		}
@@ -406,7 +419,12 @@ func networkLans(m *model.Model, add func(string, string, string), carried func(
 		if v6 != nil || pd != nil || m.HeartbeatLL(l.Name) {
 			ll = "LinkLocalAddressing=ipv6"
 		}
-		net = append(append(net, "ConfigureWithoutCarrier=yes", ll, "IPv6AcceptRA=no"), networkLLDP(m, l.Link, false)...)
+		net = append(net, "ConfigureWithoutCarrier=yes", ll)
+		if m.SplitLive() { // only the fixed address: a generated fe80:: beside it would be the source the peer does not pin
+			net[len(net)-1] = "LinkLocalAddressing=ipv6"
+			net = append(net, "IPv6LinkLocalAddressGenerationMode=none")
+		}
+		net = append(append(net, "IPv6AcceptRA=no"), networkLLDP(m, l.Link, false)...)
 		// R-V6-5, R-V6-6: the zone's v6 address, and RA by networkd without HA
 		sendRA := v6 != nil && v6.Ra && m.Ha == nil // with HA, radvd runs on the master only
 		if sendRA {
@@ -466,9 +484,17 @@ func networkHaLink(m *model.Model, add func(string, string, string), carried fun
 	for _, x := range networkLLDP(m, h, false) {
 		lldp += x + "\n"
 	}
+	fixed := ""
+	if self, _, ok := m.SplitLL(); ok { // R-SPLIT-12: the elector's path on the HA link pins the peer's fixed link-local too
+		haLL, fixed = "ipv6", "Address="+self.String()+"/64\n"
+	}
+	gen := ""
+	if fixed != "" {
+		gen = "IPv6LinkLocalAddressGenerationMode=none\n"
+	}
 	add("10-dmz-ha.network",
-		fmt.Sprintf("# dmzd (ha).\n[Match]\nName=%s\n\n[Network]\nAddress=%s\n", h.Name, networkIface(h.Addr))+
-			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\nIPv6AcceptRA=no\n"+lldp+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n", "")
+		fmt.Sprintf("# dmzd (ha).\n[Match]\nName=%s\n\n[Network]\nAddress=%s\n", h.Name, networkIface(h.Addr))+fixed+
+			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\n"+gen+"IPv6AcceptRA=no\n"+lldp+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n", "")
 }
 
 // waitOnlineDropin caps systemd-networkd-wait-online for a shared-WAN pair (R-SW-45, Q-NET-6 option D): a dead HA link at boot must not hold Kea,

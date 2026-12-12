@@ -136,3 +136,20 @@ func (s *Slice) ClientNets() []string {
 	}
 	return out
 }
+
+// SplitLive reports whether the node is in split mode, where a live interface (every LAN zone and the WAN) carries no node IPv4 address: its
+// zone's Addr is the network, every IPv4 address on it is a slice's VIP (R-SPLIT-12, Q-HA-49, Q-HA-58).
+func (m *Model) SplitLive() bool { return m.Ha != nil && m.Ha.Split != nil }
+
+// SplitLL is the fixed IPv6 link-local address of a split node on each LAN zone and the HA link, and its peer's (R-SPLIT-12): fe80::1 on the
+// primary, fe80::2 on the secondary, so the elector pins its peer from the role alone (R-ELECT-21). ok is false outside split mode.
+func (m *Model) SplitLL() (self, peer netip.Addr, ok bool) {
+	if !m.SplitLive() {
+		return netip.Addr{}, netip.Addr{}, false
+	}
+	a, b := netip.MustParseAddr("fe80::1"), netip.MustParseAddr("fe80::2")
+	if m.Ha.Role == "secondary" {
+		return b, a, true
+	}
+	return a, b, true
+}

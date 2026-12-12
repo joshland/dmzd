@@ -674,6 +674,11 @@
           },
           "type": "object"
         },
+        "network": {
+          "description": "ha.mode split only: the interface's IPv4 network (e.g. 10.30.0.0/24), in place of `address`; every IPv4 address on the interface is a slice's VIP (R-SPLIT-12).",
+          "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$",
+          "type": "string"
+        },
         "ntp": {
           "additionalProperties": false,
           "description": "Whether the host serves NTP to this zone's clients (default true). Off: no UDP 123 rule and no generated DHCP option 42 for the zone.",
@@ -1087,6 +1092,11 @@
             }
           },
           "type": "object"
+        },
+        "network": {
+          "description": "ha.mode split only: the interface's IPv4 network (e.g. 10.30.0.0/24), in place of `address`; every IPv4 address on the interface is a slice's VIP (R-SPLIT-12).",
+          "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$",
+          "type": "string"
         },
         "shaping": {
           "additionalProperties": false,

@@ -164,6 +164,7 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 	var sliceOpts func(netip.Addr) []any
 	if m.Ha.IsSplit() {
 		pools, sliceOpts = keaSplitPools(m, l, pools)
+		options = withServerID(options, l.ServiceIP())
 	}
 	reservations := keaReservations(d.Reservations, l.Addr.Net, sliceOpts)
 	return jobj{
@@ -215,7 +216,7 @@ func keaBuild(m *model.Model) jobj {
 		{"interfaces-config", jobj{
 			{"interfaces", ifaces},
 			{"dhcp-socket-type", "raw"},
-			{"service-sockets-max-retries", 20},
+			{"service-sockets-max-retries", keaSocketRetries(m)},
 			{"service-sockets-retry-wait-time", 5000},
 		}},
 		{"control-sockets", []any{jobj{{"socket-type", "unix"}, {"socket-name", distro.Of(m.Distro).KeaSocket()}}}},
@@ -276,7 +277,7 @@ func keaSplitPools(m *model.Model, l *model.Lan, whole []any) ([]any, func(netip
 				continue
 			}
 			v, _ := s.VipIn(l.Name)
-			pools = append(pools, jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}, {"option-data", keaOptionDataAt(m, l, v.Addr, v.Addr, nil)}})
+			pools = append(pools, jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}, {"option-data", withServerID(keaOptionDataAt(m, l, v.Addr, v.Addr, nil), v.Addr)}})
 		}
 	}
 	if len(pools) == 0 {
@@ -288,6 +289,22 @@ func keaSplitPools(m *model.Model, l *model.Lan, whole []any) ([]any, func(netip
 			return nil
 		}
 		v, _ := s.VipIn(l.Name)
-		return keaOptionDataAt(m, l, v.Addr, v.Addr, nil)
+		return withServerID(keaOptionDataAt(m, l, v.Addr, v.Addr, nil), v.Addr)
 	}
+}
+
+// withServerID adds option 54, the server identifier, to a split-ha slice's option-data (R-SPLIT-12): with no node address on the LAN Kea would name whichever VIP
+// it found first, and a client renews by unicast to that address; naming the slice's own VIP sends every renewal to the node that carries the slice.
+func withServerID(opts []any, vip netip.Addr) []any {
+	return append(opts, jobj{{"name", "dhcp-server-identifier"}, {"data", vip.String()}})
+}
+
+// keaSocketRetries is how often Kea retries opening its sockets, 5 s apart: 20 on every node, and without end in split-ha (R-SPLIT-12), where a LAN has an IPv4
+// address only while the node holds a slice's VIP: a node that starts while its peer carries every slice opens its socket when it takes the first one, however late.
+// Retrying stops once the socket is open; the socket is bound to the interface, so it stays usable as VIPs come and go.
+func keaSocketRetries(m *model.Model) int64 {
+	if m.Ha.IsSplit() {
+		return 4294967295
+	}
+	return 20
 }

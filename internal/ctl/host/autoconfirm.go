@@ -5,6 +5,7 @@ package host
 import (
 	"encoding/json"
 	"fmt"
+	electorhost "git.ashbyte.com/Firewallers/dmzd/internal/ha/elector/host"
 	"net/netip"
 	"strings"
 	"time"
@@ -34,6 +35,9 @@ var VerifyWait = struct {
 	Sleep    func(time.Duration)
 }{30, 3 * time.Second, time.Sleep}
 
+// arpProbe is the split-ha gateway check (R-SPLIT-12); tests replace it.
+var arpProbe = electorhost.ARPProbe
+
 // check is one verification of R-CLI-71; Err is "" when it passed.
 type check struct{ Name, Err string }
 
@@ -53,6 +57,7 @@ func VerifyBox(c *cli.Ctx, m *model.Model) *check {
 	if r.Err != nil || json.Unmarshal([]byte(r.Stdout), &addrs) != nil {
 		return &check{"addresses", "cannot read `ip -j addr show`"}
 	}
+	split := m.SplitLive()
 	has := func(ifname string, want model.Iface) bool {
 		for _, a := range addrs {
 			if a.Ifname != ifname {
@@ -79,9 +84,19 @@ func VerifyBox(c *cli.Ctx, m *model.Model) *check {
 			wants = append(wants, want{l.Name, s})
 		}
 	}
-	add(m.Wan.Link)
-	for _, l := range m.Lans {
-		add(l.Link)
+	if split {
+		// R-SPLIT-12: no node IPv4 address on a live interface (the document's `address` is the network); the node's own address on each zone is its fixed
+		// IPv6 link-local, and the WAN carries only slice VIPs, which the node may not hold yet
+		if self, _, ok := m.SplitLL(); ok {
+			for _, l := range m.Lans {
+				wants = append(wants, want{l.Name, model.Iface{Addr: self, Net: netip.PrefixFrom(self, 64).Masked()}})
+			}
+		}
+	} else {
+		add(m.Wan.Link)
+		for _, l := range m.Lans {
+			add(l.Link)
+		}
 	}
 	for _, w := range wants {
 		if !has(w.ifname, w.a) {
@@ -98,7 +113,12 @@ func VerifyBox(c *cli.Ctx, m *model.Model) *check {
 		return &check{"default route", "there is no default route"}
 	}
 	step("default route", routes[0].Dev)
-	if m.Wan.DHCP || m.Wan.Gateway == nil {
+	if split && m.Wan.Gateway != nil {
+		// R-SPLIT-12: a node that holds no slice has no IPv4 source for a ping; an ARP probe (sender 0.0.0.0) shows the gateway is there all the same
+		if _, err := arpProbe(m.Wan.Name, *m.Wan.Gateway, 5*time.Second); err != nil {
+			return &check{"gateway", m.Wan.Gateway.String() + " does not answer an ARP probe on " + m.Wan.Name + ": " + err.Error()}
+		}
+	} else if m.Wan.DHCP || m.Wan.Gateway == nil {
 		if _, err := netip.ParseAddr(routes[0].Gateway); err != nil {
 			return &check{"gateway", "the DHCP lease gave no gateway"}
 		}

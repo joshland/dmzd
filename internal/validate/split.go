@@ -86,7 +86,7 @@ func ExpandSplit(doc any) (any, []string) {
 	}
 	ha, _ := get(cfg, "ha").(dict)
 	if ha == nil || !truthy(get(ha, "enabled")) {
-		return doc, nil
+		return doc, networkOutsideSplit(cfg)
 	}
 	if has(ha, "mode") && !isStr(get(ha, "mode"), "active-standby", SplitMode) {
 		return doc, []string{"ha.mode: must be 'active-standby' or 'split' (Q-HA-48)"}
@@ -95,10 +95,23 @@ func ExpandSplit(doc any) (any, []string) {
 		if has(ha, "slices") {
 			return doc, []string{"ha.slices: only with ha.mode: split (Q-HA-48)"}
 		}
-		return doc, nil
+		return doc, networkOutsideSplit(cfg)
 	}
 	var errs []string
 	bad := func(path, text string) { errs = append(errs, path+": "+text) }
+	// R-SPLIT-12 (Q-HA-49, Q-HA-58): no node IPv4 address on a live interface. Each live zone and the WAN name their network; from here on the
+	// document carries it as `address` too (the subnet every check and the model derive from it), and the zone that holds both keys is a
+	// split zone with no node address (validate.go skips the node-address checks for it).
+	cfg, netErrs := splitNetworks(cfg)
+	errs = append(errs, netErrs...)
+	if len(errs) > 0 {
+		return doc, errs
+	}
+	if rt, ok := get(cfg, "routing").(dict); ok {
+		if bg, ok := get(rt, "bgp").(dict); ok && truthy(getd(bg, "enabled", true)) {
+			bad("routing.bgp", "not supported with ha.mode: split yet: the router id and the neighbour sources would be VIPs (R-SPLIT-12)")
+		}
+	}
 	if !isV2(cfg) {
 		bad("ha.mode", "split needs schema_version: 2 (Q-HA-48)")
 	}
@@ -227,6 +240,8 @@ func ExpandSplit(doc any) (any, []string) {
 						switch {
 						case v.net != wres.v.net:
 							bad(p+".wan", fmt.Sprintf("%s must be in %s with the same prefix", v, wres.v.net))
+						case v.isNetOrBroadcast():
+							bad(p+".wan", "is the network/broadcast address")
 						case v.ip == wres.v.ip:
 							bad(p+".wan", "must differ from wan.address")
 						case truthy(get(wa, "gateway")) && v.ip.String() == pystr(get(wa, "gateway")):
@@ -296,8 +311,14 @@ func ExpandSplit(doc any) (any, []string) {
 			nWan++
 		}
 	}
-	if nWan != 0 && nWan != len(slices) {
-		bad("ha.slices", "a WAN VIP (wan) is on every slice or on none (R-SPLIT-6)")
+	if nWan != len(slices) {
+		// R-SPLIT-13 (Q-HA-49, 6): a node routes on its own slice and never through its peer, so every slice has its own WAN VIP: with no node
+		// address on the WAN it is the node's only IPv4 egress
+		for _, s := range slices {
+			if s.wan == nil {
+				bad("ha.slices", "slice "+s.name+" has no WAN VIP (wan): every slice needs one, it is its node's only way out (R-SPLIT-13)")
+			}
+		}
 	}
 	// client assignment (R-SPLIT-3): the ranges of two slices do not overlap, hold no VIP and no node address; a reservation is named by one slice,
 	// and not by one other than the owner of the range it lies in
@@ -394,3 +415,99 @@ func ExpandSplit(doc any) (any, []string) {
 	ncfg.Set("ha", nha)
 	return ncfg, nil
 }
+
+// networkOutsideSplit refuses `network` on a zone or the WAN outside split mode (Q-HA-58: a node address is `address` there).
+func networkOutsideSplit(cfg dict) []string {
+	var errs []string
+	if w, ok := get(cfg, "wan").(dict); ok && has(w, "network") {
+		errs = append(errs, "wan.network: only with ha.mode: split; this node's own address is wan.address (Q-HA-58)")
+	}
+	for _, z := range relayZones(cfg) {
+		if has(z.d, "network") {
+			errs = append(errs, z.path+".network: only with ha.mode: split; this node's own address is "+z.path+".address (Q-HA-58)")
+		}
+	}
+	return errs
+}
+
+// splitNetworks checks R-SPLIT-12 on every live zone and the WAN and returns the document with each network also as `address` (a copy; doc
+// is never changed). A live interface has no node IPv4 address: `network` (host bits zero) is required, `address` and `secondary` are
+// refused, and the WAN names its gateway inside its network.
+func splitNetworks(cfg dict) (dict, []string) {
+	var errs []string
+	bad := func(path, text string) { errs = append(errs, path+": "+text) }
+	conv := func(path string, d dict, wan bool) dict {
+		if has(d, "address") {
+			bad(path+".address", "not used with ha.mode: split: a live interface has no node IPv4 address; name the network with "+path+".network (R-SPLIT-12, Q-HA-58)")
+		}
+		if has(d, "secondary") {
+			bad(path+".secondary", "not used with ha.mode: split: every IPv4 address on a live interface is a slice's VIP (R-SPLIT-12)")
+		}
+		raw := get(d, "network")
+		if raw == nil {
+			bad(path+".network", "required with ha.mode: split: the IPv4 network of the interface, e.g. 10.30.0.0/24 (R-SPLIT-12)")
+			return d
+		}
+		res := parseIface4(raw)
+		if res.err != "" {
+			bad(path+".network", res.err)
+			return d
+		}
+		if res.v.ip != res.v.net.Addr() {
+			bad(path+".network", fmt.Sprintf("%s has host bits set: the network is %s (R-SPLIT-12)", res.v, res.v.net))
+			return d
+		}
+		if bits := res.v.net.Bits(); bits > 29 {
+			bad(path+".network", fmt.Sprintf("prefix must be /29 or larger: the network holds a VIP per slice%s (R-SPLIT-12)", map[bool]string{true: " and the gateway", false: ""}[wan]))
+		}
+		if wan {
+			gw := parseIP4(get(d, "gateway"))
+			switch {
+			case get(d, "gateway") == nil:
+				bad(path+".gateway", "required with ha.mode: split (R-SPLIT-12)")
+			case gw.err != "":
+				bad(path+".gateway", gw.err)
+			case !res.v.net.Contains(gw.v):
+				bad(path+".gateway", fmt.Sprintf("%s is not in %s: the gateway must be on the WAN network the slices' VIPs are in (R-SPLIT-12)", gw.v, res.v.net))
+			}
+		}
+		n := config.NewMap()
+		for _, k := range d.Keys() {
+			v, _ := d.Get(k)
+			n.Set(k, v)
+		}
+		n.Set("address", res.v.net.String())
+		return n
+	}
+	out := config.NewMap()
+	for _, k := range cfg.Keys() {
+		v, _ := cfg.Get(k)
+		out.Set(k, v)
+	}
+	if w, ok := get(cfg, "wan").(dict); ok {
+		if isStr(get(w, "address"), "dhcp") {
+			bad("wan.address", "'dhcp' is not available with ha.mode: split: the slices' WAN VIPs are static (R-SPLIT-12)")
+		} else {
+			out.Set("wan", conv("wan", w, true))
+		}
+	}
+	switch l := get(cfg, "lan").(type) {
+	case dict:
+		out.Set("lan", conv("lan", l, false))
+	case []any:
+		nl := make([]any, len(l))
+		for i, e := range l {
+			if d, ok := e.(dict); ok {
+				nl[i] = conv(fmt.Sprintf("lan[%d]", i), d, false)
+			} else {
+				nl[i] = e
+			}
+		}
+		out.Set("lan", nl)
+	}
+	return out, errs
+}
+
+// splitZoneDict reports whether a zone (or the WAN) was written in split mode: after ExpandSplit it carries both `network` and the network as
+// `address`, and it has no node address (R-SPLIT-12). Outside split mode `network` is refused before validation, so both keys mean split.
+func splitZoneDict(d dict) bool { return has(d, "network") && has(d, "address") }

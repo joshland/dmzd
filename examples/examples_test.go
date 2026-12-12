@@ -98,7 +98,11 @@ func TestPairsAgree(t *testing.T) {
 		if a.Ha.Peer != b.Ha.Link.Addr.Addr || b.Ha.Peer != a.Ha.Link.Addr.Addr {
 			t.Errorf("%v: each node's ha.peer is the other's ha address", dir)
 		}
-		if a.Lan0().Addr.Addr == b.Lan0().Addr.Addr || a.Hostname == b.Hostname || a.Wan.Mac == b.Wan.Mac {
+		if a.SplitLive() { // R-SPLIT-12: no node address on the LAN; both nodes name the same network
+			if a.Lan0().Addr.Net != b.Lan0().Addr.Net || a.Hostname == b.Hostname || a.Wan.Mac == b.Wan.Mac {
+				t.Errorf("%v: the LAN network must be the same, hostname and NIC MACs must differ between the nodes", dir)
+			}
+		} else if a.Lan0().Addr.Addr == b.Lan0().Addr.Addr || a.Hostname == b.Hostname || a.Wan.Mac == b.Wan.Mac {
 			t.Errorf("%v: own LAN address, hostname and NIC MACs must differ between the nodes", dir)
 		}
 		if a.Ha.Shared != nil {

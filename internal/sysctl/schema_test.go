@@ -36,7 +36,7 @@ func schemaV2() []byte {
 			"ipsec":    IPsecSchemaFragment(),
 			"firewall": FirewallSchemaFragment(),
 			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
-				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true), "monitor": WanMonitorSchemaFragment()}},
+				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true), "monitor": WanMonitorSchemaFragment(), "network": SplitNetworkSchemaFragment()}},
 			"time": TimeSchemaFragment(),
 			"sync": SyncSchemaFragment(),
 			"lan":  lan,
