@@ -92,3 +92,30 @@ func TestValidateCommand_RBGP15_PrintsSitePeers(t *testing.T) {
 		}
 	}
 }
+
+// Q-RTG-8 (field unit, 2.1.87): three neighbors that accept "private space" on a zone bound to two /24s validate; each prints the narrowed set and one note saying what each
+// wider entry came to, so the admin sees what is believed without keeping two lists in step.
+func TestValidateCommand_QRTG8_WideAcceptIsNarrowedWithANote(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "gw.yml")
+	nb := ""
+	for i, n := range []string{"r1", "r2", "r3"} {
+		nb += "      - {name: " + n + ", address: 10.10.0." + string(rune('2'+i)) + ", asn: 6451" + string(rune('3'+i)) + ", accept: [192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12]}\n"
+	}
+	if err := os.WriteFile(p, []byte(bgpPolicyDoc(t, "[10.12.1.0/24, 10.50.1.0/24]", nb)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, out, errb, _ := testCtx()
+	if code := Execute(c, Root("dmzctl"), []string{"validate", p}); code != 0 {
+		t.Fatalf("code %d (the wide accept must validate)\n%s%s", code, out, errb)
+	}
+	got := out.String() + errb.String()
+	for _, want := range []string{
+		"  accepts   10.12.1.0/24, 10.50.1.0/24 or longer   (accept: 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12)",
+		"neighbor r1: accept narrowed to the remote_networks allow set of zone lan0: 192.168.0.0/16 -> nothing on this zone; 10.0.0.0/8 -> 10.12.1.0/24, 10.50.1.0/24; 172.16.0.0/12 -> nothing on this zone",
+		"neighbor r3: accept narrowed",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("validate does not print %q:\n%s", want, got)
+		}
+	}
+}

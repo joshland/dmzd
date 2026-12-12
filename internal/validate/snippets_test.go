@@ -199,7 +199,7 @@ func TestSnippets_RRTG16_BGPNeighborAcceptValidates(t *testing.T) {
 	}{
 		{"without a zone bound", string(ex), ""},
 		{"with the bound of the snippet's header", bound("10.20.0.0/14"), ""},
-		{"a bound that does not hold the accept set", bound("10.40.0.0/16"), "is outside the remote_networks allow set of zone lan0 (10.40.0.0/16)"},
+		{"a bound that does not hold the accept set", bound("10.40.0.0/16"), "no entry overlaps the remote_networks allow set of zone lan0 (10.40.0.0/16)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc, err := config.Parse([]byte(tc.base + "\nschema_version: 2\n" + string(snip)))

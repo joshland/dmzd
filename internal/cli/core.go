@@ -473,6 +473,9 @@ func Warnings(m *model.Model) []string {
 	}
 	if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-16, Q-RTG-7: nothing narrows the guards
 		for _, n := range m.Routing.BGP.Neighbors {
+			if p := m.BGPPolicyOf(n); len(p.Narrowed) > 0 { // Q-RTG-8: a note, never an error
+				out = append(out, fmt.Sprintf("neighbor %s: accept narrowed to the remote_networks allow set of zone %s: %s", n.Name, p.Zone, strings.Join(p.Narrowed, "; ")))
+			}
 			if m.BGPPolicyOf(n).WarnsAcceptsAny() {
 				out = append(out, fmt.Sprintf("neighbor %s accepts any prefix the guards allow: give it accept: [...] or a remote_networks bound on its zone to say who may be believed", n.Name))
 			}

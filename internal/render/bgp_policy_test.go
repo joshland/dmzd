@@ -89,6 +89,8 @@ func TestBGPPolicy_RRTG15_ZoneBoundDenyAndOtherZones(t *testing.T) {
 			[]string{"if net ~ [ 10.23.0.0/16+ ] then reject;", "if ! (net ~ [ 10.20.0.0/14+ ]) then reject;"}, ""},
 		{"accept narrows the bound", "{allow: [10.20.0.0/14], deny: [10.23.0.0/16]}", ", accept: [10.21.0.0/16]",
 			[]string{"if net ~ [ 10.23.0.0/16+ ] then reject;", "if ! (net ~ [ 10.21.0.0/16+ ]) then reject;"}, "10.20.0.0/14+"},
+		{"Q-RTG-8 private space is narrowed to the zone (field unit, 2.1.87)", "[10.12.1.0/24, 10.50.1.0/24]", ", accept: [192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12]",
+			[]string{"if ! (net ~ [ 10.12.1.0/24+, 10.50.1.0/24+ ]) then reject;"}, "10.0.0.0/8"},
 		{"list form is a bound with no deny", "[10.40.0.0/16, 10.50.1.0/24]", "",
 			[]string{"if ! (net ~ [ 10.40.0.0/16+, 10.50.1.0/24+ ]) then reject;"}, "then reject;\n    if net ~ [ 10.4"},
 	} {

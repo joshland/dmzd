@@ -1,5 +1,6 @@
 # dmzd.yml part: a BGP neighbor that may only announce two branch networks and is told only the connected networks (R-RTG-16, Q-RTG-7). dmzd writes the BIRD filters.
-# The zone's bound goes in node.yml beside the zone's address (R-RTG-15); the neighbor can only narrow it, and an accept: entry outside allow or inside deny is a validation error:
+# The zone's bound goes in node.yml beside the zone's address (R-RTG-15). It is the ceiling: an accept: entry wider than allow is narrowed to it, with a note in
+# `dmzctl validate` (Q-RTG-8), so a general list such as [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16] can be reused; an entry inside deny is a validation error:
 #   lan:
 #     remote_networks:
 #       allow: [10.20.0.0/14]     # who may be believed on this zone (the list form means allow, no learning)

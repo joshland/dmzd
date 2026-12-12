@@ -1,9 +1,9 @@
 ---
 id: Q-RTG-8
 title: "A neighbor's accept: wider than its zone's remote_networks allow: an error, or narrowed to the zone with a note?"
-status: open
+status: decided
 raised: 2026-12-12
-decided:
+decided: 2026-12-12
 decider: owner
 blocks: [R-RTG-16]
 spec: [docs/spec/routing.md R-RTG-15 R-RTG-16]
@@ -14,7 +14,7 @@ kind:
 
 # Q-RTG-8: A neighbor's accept: wider than its zone's remote_networks allow: an error, or narrowed to the zone with a note?
 
-Decision: Not decided.
+Decision: Option A: an accept entry wider than the zone's allow is narrowed to it with a note; no overlap, or inside deny, stays an error.
 
 ## Question
 
@@ -50,10 +50,20 @@ BIRD already does. Breadth becomes a note; only a list that can never match anyt
 
 ## Decision
 
-Not decided.
+Owner (2026-12-12), verbatim: "q-rtg-8: I think option a is correct.  We're working at the edge, not the core. An administrator may have a reason to accept a route that isn't permitted through the firewall?  I was thinking of the accept as a "loss limiter" an overarching rule set that established conditions.  The real magic is all in the routing."
+
+The zone's `remote_networks.allow` is the ceiling, the neighbor's `accept:` the loss limiter under it. An accept entry wider than the allow set
+is valid and narrowed to it; validate and the plan print the effective set and a note.
+
+Built as (2.1.89), one refinement of option A as written, because option A as written still refused the field configuration that raised the
+question (192.168.0.0/16 and 172.16.0.0/12 overlap neither of the zone's /24s): an entry that overlaps no allow network is a note too
+("-> nothing on this zone"), so a general list such as private space can be reused. Errors stay for an entry inside the zone's `deny` and for an
+`accept:` list in which no entry overlaps the allow set (the neighbor would be believed for nothing; `accept: none` says that). The rendered
+accept set is the narrowed one: with `accept:` the renderer writes the accept set alone, so a wide entry unnarrowed would have widened the
+import past the zone (`10.0.0.0/8+`).
 
 ## Actions
 
-- [ ] R-RTG-16: an accept entry wider than the zone allow is narrowed with a note; an entry with no overlap, or inside deny, stays an error.
-- [ ] Validator, `dmzctl validate` effective-set print, TestRouting_RRTG15_RRTG16_AcceptValidation rows, bgp-neighbor-accept.yml snippet.
-- [ ] Release-1.40 is not affected (no `accept:` there).
+- [x] R-RTG-15, R-RTG-16: the zone is the ceiling, accept the loss limiter; wider or non-overlapping entries are narrowed with a note (2.1.89).
+- [x] model.NarrowToBound, validator, `dmzctl validate` note, tests (TestNarrowToBound_QRTG8_TheZoneIsTheCeiling, TestValidateCommand_QRTG8_WideAcceptIsNarrowedWithANote, render and validator rows), bgp-neighbor-accept.yml (2.1.89).
+- [x] Release-1.40 is not affected (no `accept:` there).

@@ -162,6 +162,7 @@ func checkBGPAcceptAnnounce(cfg dict, err rtgErr, p string, nd dict, sets map[st
 		zone = attached(a.v)
 	}
 	allow, deny := zoneBound(cfg, zone)
+	overlap, nNets := false, 0
 	for i, e := range entries {
 		ep := fmt.Sprintf("%s.accept[%d]", p, i)
 		var nets []netip.Prefix
@@ -185,17 +186,35 @@ func checkBGPAcceptAnnounce(cfg dict, err rtgErr, p string, nd dict, sets map[st
 			nets = []netip.Prefix{res.v}
 		}
 		for _, n := range nets {
-			if len(allow) > 0 && !insideAny(allow, n) {
-				err(ep, fmt.Sprintf("%s is outside the remote_networks allow set of zone %s (%s): a neighbor can only narrow what its zone allows", n, zone, joinNets(allow)))
+			// Q-RTG-8: accept is a loss limiter under the zone's allow set: an entry wider than it is narrowed to it and one that overlaps none of it
+			// matches nothing on this zone (both a note, model.NarrowToBound); only a list in which nothing overlaps is refused, below
+			if len(allow) > 0 && (insideAny(allow, n) || holdsAny(n, allow)) {
+				overlap = true
+			}
+			if len(allow) > 0 {
+				nNets++
 			}
 			if d, in := containingAny(deny, n); in {
 				err(ep, fmt.Sprintf("%s is inside %s, which zone %s denies in remote_networks: deny beats allow", n, d, zone))
 			}
 		}
 	}
+	if nNets > 0 && !overlap {
+		err(p+".accept", fmt.Sprintf("no entry overlaps the remote_networks allow set of zone %s (%s): the neighbor would be believed for nothing; use accept: none to say so", zone, joinNets(allow)))
+	}
 }
 
 func insideAny(set []netip.Prefix, n netip.Prefix) bool { _, ok := containingAny(set, n); return ok }
+
+// holdsAny says whether n holds a prefix of set (the same network or a longer one inside it): Q-RTG-8, an accept entry wider than the zone's bound.
+func holdsAny(n netip.Prefix, set []netip.Prefix) bool {
+	for _, s := range set {
+		if n.Bits() <= s.Bits() && n.Contains(s.Addr()) {
+			return true
+		}
+	}
+	return false
+}
 
 // containingAny finds a prefix of set that holds n (n is the same network or inside it).
 func containingAny(set []netip.Prefix, n netip.Prefix) (netip.Prefix, bool) {

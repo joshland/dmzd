@@ -21,7 +21,8 @@ func policyDoc(t *testing.T, bound, neighbor, sets string) string {
 
 const policyBound = "\n    allow: [10.20.0.0/14]\n    deny: [10.23.0.0/16]\n    learn: bgp"
 
-// R-RTG-15, R-RTG-16: remote_networks takes {allow, deny, learn}, the list form stays, and a neighbor's accept: must stay inside allow and outside deny; errors name both.
+// R-RTG-15, R-RTG-16: remote_networks takes {allow, deny, learn}, the list form stays, and a neighbor's accept: stays outside deny; an entry wider than allow is narrowed
+// to it (Q-RTG-8), and only one that overlaps no allow network is refused; errors name both.
 func TestRouting_RRTG15_RRTG16_AcceptValidation(t *testing.T) {
 	sets := "  prefix_sets:\n    branch-lans: [10.20.0.0/16, 10.21.0.0/16]\n    wide: [10.20.0.0/16, 10.99.0.0/16]\n"
 	for _, tc := range []struct {
@@ -34,9 +35,11 @@ func TestRouting_RRTG15_RRTG16_AcceptValidation(t *testing.T) {
 		{"accept any alone", policyDoc(t, policyBound, ", accept: any", ""), ""},
 		{"accept none alone", policyDoc(t, policyBound, ", accept: none", ""), ""},
 		{"accept without a bound is not checked", policyDoc(t, "", ", accept: [172.16.0.0/12]", ""), ""},
-		{"accept outside allow names both", policyDoc(t, policyBound, ", accept: [10.30.0.0/16]", ""), "routing.bgp.neighbors[0].accept[0]: 10.30.0.0/16 is outside the remote_networks allow set of zone lan0 (10.20.0.0/14)"},
+		{"accept with no overlap at all names both", policyDoc(t, policyBound, ", accept: [10.30.0.0/16]", ""), "routing.bgp.neighbors[0].accept: no entry overlaps the remote_networks allow set of zone lan0 (10.20.0.0/14)"},
+		{"Q-RTG-8 private space over a narrower zone is valid (field unit, 2.1.87)", policyDoc(t, policyBound, ", accept: [192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12]", ""), ""},
+		{"Q-RTG-8 an entry inside allow beside wider ones", policyDoc(t, policyBound, ", accept: [10.20.0.0/16, 192.168.0.0/16]", ""), ""},
 		{"accept inside deny names both", policyDoc(t, policyBound, ", accept: [10.23.4.0/24]", ""), "accept[0]: 10.23.4.0/24 is inside 10.23.0.0/16, which zone lan0 denies"},
-		{"a set entry outside allow", policyDoc(t, policyBound, ", accept: [wide]", sets), "accept[0]: 10.99.0.0/16 is outside the remote_networks allow set of zone lan0"},
+		{"Q-RTG-8 a set with one entry outside allow", policyDoc(t, policyBound, ", accept: [wide]", sets), ""},
 		{"accept names an unknown word", policyDoc(t, policyBound, ", accept: [nowhere]", ""), `accept[0]: "nowhere" is neither a prefix`},
 		{"accept connected is for announce", policyDoc(t, "", ", accept: [connected]", ""), "connected is for announce"},
 		{"any is alone", policyDoc(t, "", ", accept: [any, 10.20.0.0/16]", ""), "any is given alone"},

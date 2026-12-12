@@ -37,6 +37,7 @@ type BGPPolicy struct {
 	Restricted bool           // false: nothing narrows the guards (a neighbor with no accept and no bound)
 	Accept     []netip.Prefix // what is believed, each with every longer prefix; with Restricted and empty: nothing
 	AcceptWhy  string
+	Narrowed   []string  // Q-RTG-8: accept entries not inside the zone's bound, each with what it came to ("10.0.0.0/8 -> 10.12.1.0/24, 10.50.1.0/24", "172.16.0.0/12 -> nothing on this zone")
 	Deny       []BGPDeny // refused before Accept is looked at: the zone's deny set and every other zone's remote networks
 	Announce   BGPAnnounce
 }
@@ -103,6 +104,9 @@ func (m *Model) BGPPolicyOf(n BGPNeighbor) BGPPolicy {
 	case len(nets) > 0:
 		p.Restricted, p.Accept = true, nets
 		p.AcceptWhy = "accept: " + strings.Join(n.Accept, ", ")
+		if len(p.Bound) > 0 { // Q-RTG-8: the zone is the ceiling, accept the loss limiter under it; a wider entry is narrowed to the zone, not refused
+			p.Accept, p.Narrowed = NarrowToBound(nets, p.Bound)
+		}
 	case len(kw) == 1 && kw[0] == "none":
 		p.Restricted, p.AcceptWhy = true, "accept: none"
 	case len(p.Bound) > 0: // the neighbor's default is the zone's bound (Q-RTG-7)
@@ -298,4 +302,42 @@ func (m *Model) vpnPeerReport(t *Tunnel, p *Peer) []string {
 		"  announces " + prefixList(m.LanNetworks()) + "   (the LAN networks)",
 		"  re-export none",
 	}
+}
+
+// NarrowToBound is Q-RTG-8: each accept network inside a bound network stays; a wider one becomes the bound networks inside it (and is listed in narrowed with
+// what it came to); one that overlaps no bound network comes to nothing and is listed too (the validator refuses only a list in which every entry does). The result keeps the order and has no duplicates.
+func NarrowToBound(accept, bound []netip.Prefix) (out []netip.Prefix, narrowed []string) {
+	seen := map[netip.Prefix]bool{}
+	add := func(p netip.Prefix) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, a := range accept {
+		inside := false
+		for _, b := range bound {
+			if b.Bits() <= a.Bits() && b.Contains(a.Addr()) {
+				inside = true
+				break
+			}
+		}
+		if inside {
+			add(a)
+			continue
+		}
+		var got []netip.Prefix
+		for _, b := range bound {
+			if a.Bits() <= b.Bits() && a.Contains(b.Addr()) {
+				got = append(got, b)
+				add(b)
+			}
+		}
+		if len(got) > 0 {
+			narrowed = append(narrowed, a.String()+" -> "+prefixList(got))
+		} else {
+			narrowed = append(narrowed, a.String()+" -> nothing on this zone")
+		}
+	}
+	return out, narrowed
 }
