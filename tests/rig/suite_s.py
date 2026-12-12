@@ -505,14 +505,18 @@ def log_invalid_sample(ctx, after):
     """INV-8 (run 1669: conntrack invalid rose by 25562 on the master, HTTP lost 0.7 %): the kernel logs every packet conntrack calls invalid for 60 s
     (nf_conntrack_log_invalid, TCP), then the setting goes back; a sample of the lines goes to Loki, never the public job log."""
     time.sleep(after)
+    # run 1672 logged nothing with 6 (TCP only) and no logger bound: every protocol (255), and nf_log_syslog bound to IPv4 for the window
     rc, old = L.sh("sysctl -n net.netfilter.nf_conntrack_log_invalid", timeout=10)
     old = old.strip() if rc == 0 and old.strip() else "0"
-    L.sh("sysctl -qw net.netfilter.nf_conntrack_log_invalid=6", timeout=10)
+    rc, oldlog = L.sh("cat /proc/sys/net/netfilter/nf_log/2", timeout=10)
+    oldlog = oldlog.strip() if rc == 0 and oldlog.strip() else "NONE"
+    L.sh("modprobe nf_log_syslog 2>/dev/null; echo nf_log_syslog > /proc/sys/net/netfilter/nf_log/2; sysctl -qw net.netfilter.nf_conntrack_log_invalid=255", timeout=10)
     time.sleep(60)
-    L.sh(f"sysctl -qw net.netfilter.nf_conntrack_log_invalid={old}", timeout=10)
-    L.diag_private(ctx.t, f"S.invalid.{ctx.node}", ["journalctl -k --since -70s --no-pager | grep -c nf_ct_proto_6",
-                                                     "journalctl -k --since -70s --no-pager | grep nf_ct_proto_6 | sed -E 's/.*nf_ct_proto_6: //; s/ (SRC|DST)=[^ ]+//g; s/ (SPT|DPT|ID|SEQ|ACK|LEN|WINDOW)=[0-9]+//g' | sort | uniq -c | sort -rn | head -n 20",
-                                                     "journalctl -k --since -70s --no-pager | grep nf_ct_proto_6 | tail -n 15"])
+    L.sh(f"sysctl -qw net.netfilter.nf_conntrack_log_invalid={old}; echo {oldlog} > /proc/sys/net/netfilter/nf_log/2", timeout=10)
+    pick = "journalctl -k --since -70s --no-pager | grep -E 'nf_ct_[a-z0-9]+:'"
+    L.diag_private(ctx.t, f"S.invalid.{ctx.node}", [f"{pick} | wc -l", f"cat /proc/sys/net/netfilter/nf_log/2  # was {oldlog}",
+                                                     f"{pick} | sed -E 's/.*(nf_ct_[a-z0-9]+: )/\\1/; s/ (SRC|DST)=[^ ]+//g; s/ (SPT|DPT|ID|SEQ|ACK|LEN|WINDOW|TTL|TOS|PREC|URGP|MARK)=[0-9a-fx]+//g' | sort | uniq -c | sort -rn | head -n 25",
+                                                     f"{pick} | tail -n 15"])
 
 
 def kernel_counters():
