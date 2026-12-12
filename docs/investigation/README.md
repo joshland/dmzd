@@ -24,3 +24,4 @@ One file per symptom, `INV-<n>-<short-name>.md`, numbered in the order seen. Eac
 | [INV-4](INV-4-failover-loses-oldest-sessions.md) | A controlled failover drops the oldest long-lived sessions | promoted to report-81 |
 | [INV-5](INV-5-rig1-hostb-hang-and-missing-hold.md) | rig1-hostb lost systemd during the perf phase and came back with no /etc/dmz | open |
 | [INV-6](INV-6-field-wan-outages-2026-12-02.md) | two 5-minute WAN outages overnight on the field pair; wan check failed, no alert fired | open |
+| [INV-7](INV-7-rig-sa-first-pivot-foreign-frames.md) | frames from two other MACs reach the fake ISP at the first shared-WAN pivot of a rig SA run | open |
