@@ -332,3 +332,21 @@ class KernelCounters(unittest.TestCase):
     def test_delta_keeps_only_what_rose_and_survives_a_reset(self):
         self.assertEqual(stress.counter_delta({"invalid": 10, "drop": 4, "x": 7}, {"invalid": 25, "drop": 4, "x": 2, "new": 1}),
                          {"invalid": 15, "new": 1, "x": 2})
+
+
+class FailKinds(unittest.TestCase):
+    """INV-8: an HTTP failure is named by its kind and whole seconds."""
+
+    def test_kinds(self):
+        import socket as so
+        import urllib.error
+        import http.client
+        self.assertEqual(stress.fail_kind(urllib.error.URLError(so.timeout("timed out")), 4.0), "timeout@4s")
+        self.assertEqual(stress.fail_kind(urllib.error.URLError(ConnectionRefusedError()), 0.01), "refused@0s")
+        self.assertEqual(stress.fail_kind(ConnectionResetError(), 1.2), "reset@1s")
+        self.assertEqual(stress.fail_kind(http.client.RemoteDisconnected("x"), 0.3), "closed@0s")
+        c = stress.Counter()
+        c.add(False, kind="timeout@4s")
+        c.add(False, kind="timeout@4s")
+        c.add(True, 0.001)
+        self.assertEqual(c.summary()["fail_kinds"], {"timeout@4s": 2})

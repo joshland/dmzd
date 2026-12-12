@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 
 SINK_PORT = 9100
@@ -120,8 +121,9 @@ class Counter:
         self.lock = threading.Lock()
         self.ok = self.fail = 0
         self.lat = []
+        self.kinds = {}
 
-    def add(self, ok, dt=None):
+    def add(self, ok, dt=None, kind=None):
         with self.lock:
             if ok:
                 self.ok += 1
@@ -129,14 +131,19 @@ class Counter:
                     self.lat.append(dt)
             else:
                 self.fail += 1
+                if kind:
+                    self.kinds[kind] = self.kinds.get(kind, 0) + 1
 
     def summary(self):
         with self.lock:
             lat = sorted(self.lat)
             p = lambda q: round(lat[min(len(lat) - 1, int(len(lat) * q))] * 1000, 1) if lat else None  # noqa: E731
             tot = self.ok + self.fail
-            return {"ok": self.ok, "fail": self.fail, "loss_pct": round(100.0 * self.fail / tot, 3) if tot else None,
+            out = {"ok": self.ok, "fail": self.fail, "loss_pct": round(100.0 * self.fail / tot, 3) if tot else None,
                     "p50_ms": p(0.5), "p99_ms": p(0.99)}
+            if self.kinds:
+                out["fail_kinds"] = dict(sorted(self.kinds.items(), key=lambda kv: -kv[1]))
+            return out
 
 
 def _paced(stop, rate, fn, workers):
@@ -168,10 +175,29 @@ def http_load(host, stop, rate=200, workers=8, port=HTTP_PORT, timeout=4):
             with urllib.request.urlopen(f"http://{host}:{port}/", timeout=timeout) as r:
                 r.read(512)
             c.add(True, time.monotonic() - t0)
-        except OSError:
-            c.add(False)
+        except OSError as ex:
+            c.add(False, kind=fail_kind(ex, time.monotonic() - t0))
     _paced(stop, rate, one, workers)
     return c
+
+
+def fail_kind(ex, dt):
+    """INV-8: what an HTTP request's failure was: a timeout (the handshake or the reply lost), a reset, a refusal or the server closing early, with how long
+    it took in whole seconds (a connect that needed SYN retransmits shows as 1 s, 3 s, ...)."""
+    e = ex
+    if isinstance(ex, urllib.error.URLError) and isinstance(getattr(ex, "reason", None), BaseException):
+        e = ex.reason
+    if type(e).__name__ in ("RemoteDisconnected", "BadStatusLine", "IncompleteRead"):   # RemoteDisconnected is a ConnectionResetError
+        k = "closed"
+    elif isinstance(e, (socket.timeout, TimeoutError)):
+        k = "timeout"
+    elif isinstance(e, ConnectionResetError):
+        k = "reset"
+    elif isinstance(e, ConnectionRefusedError):
+        k = "refused"
+    else:
+        k = type(e).__name__
+    return f"{k}@{int(dt)}s"
 
 
 def udp_load(host, stop, rate=100, workers=2, port=UDP_PORT, timeout=2):

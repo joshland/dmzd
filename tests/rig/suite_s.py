@@ -505,12 +505,13 @@ def log_invalid_sample(ctx, after):
     """INV-8 (run 1669: conntrack invalid rose by 25562 on the master, HTTP lost 0.7 %): the kernel logs every packet conntrack calls invalid for 60 s
     (nf_conntrack_log_invalid, TCP), then the setting goes back; a sample of the lines goes to Loki, never the public job log."""
     time.sleep(after)
-    # run 1672 logged nothing with 6 (TCP only) and no logger bound: every protocol (255), and nf_log_syslog bound to IPv4 for the window
+    # run 1672 logged nothing with 6 (TCP only) and no logger bound; run 1677 had nfnetlink_log bound (dmzd's monitor) and the name written was the module's:
+    # every protocol (255), and nf_log_ipv4 (registered by nf_log_syslog) bound for the window, the old binding put back after
     rc, old = L.sh("sysctl -n net.netfilter.nf_conntrack_log_invalid", timeout=10)
     old = old.strip() if rc == 0 and old.strip() else "0"
     rc, oldlog = L.sh("cat /proc/sys/net/netfilter/nf_log/2", timeout=10)
     oldlog = oldlog.strip() if rc == 0 and oldlog.strip() else "NONE"
-    L.sh("modprobe nf_log_syslog 2>/dev/null; echo nf_log_syslog > /proc/sys/net/netfilter/nf_log/2; sysctl -qw net.netfilter.nf_conntrack_log_invalid=255", timeout=10)
+    L.sh("modprobe nf_log_syslog 2>/dev/null; echo nf_log_ipv4 > /proc/sys/net/netfilter/nf_log/2; sysctl -qw net.netfilter.nf_conntrack_log_invalid=255", timeout=10)
     time.sleep(60)
     L.sh(f"sysctl -qw net.netfilter.nf_conntrack_log_invalid={old}; echo {oldlog} > /proc/sys/net/netfilter/nf_log/2", timeout=10)
     pick = "journalctl -k --since -70s --no-pager | grep -E 'nf_ct_[a-z0-9]+:'"
@@ -622,7 +623,8 @@ def s_cli(ctx):
     worst = max((g[1] for g in gaps), default=0.0)
     limit = HARD_LIMIT if o["failovers"] else 5.0
     t.rec("S.http", "PASS" if (o["failovers"] or (http["loss_pct"] or 0) < 0.1) else "FAIL",
-          f"{http['ok']} requests, {http['fail']} failed ({http['loss_pct']} %), p50 {http['p50_ms']} ms p99 {http['p99_ms']} ms" + ("" if not o["failovers"] else " (failovers on: loss is the outages)"))
+          f"{http['ok']} requests, {http['fail']} failed ({http['loss_pct']} %), p50 {http['p50_ms']} ms p99 {http['p99_ms']} ms" + ("" if not o["failovers"] else " (failovers on: loss is the outages)")
+          + (f"; failures by kind {http['fail_kinds']}" if http.get("fail_kinds") else ""))
     t.rec("S.udp", "PASS" if (o["failovers"] or (udp["loss_pct"] or 0) < 0.1) else "FAIL", f"udp echo {udp['ok']} ok, {udp['fail']} lost ({udp['loss_pct']} %)")
     t.rec("S.outage", "PASS" if worst < limit else "FAIL", f"probe: {pr['n']} requests, longest outage {worst:.1f} s (want < {limit:.0f} s), gaps {[(round(a), round(b, 1)) for a, b in gaps]}")
     if irtt:
