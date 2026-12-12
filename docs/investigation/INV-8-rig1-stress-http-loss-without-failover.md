@@ -20,6 +20,16 @@ HTTP lost 0.73 % (1248 of 169882) again. The node counters (`S.kernel-drops`): o
 (`ens21`, the VLAN test NIC, 44 on both). So the master's conntrack marks packets invalid and the forward chain drops them silently: the loss is
 in the pair, not the rig network.
 
+## Run 1680 (2.1.90)
+
+Every HTTP failure is the same kind: `timeout@4s` (1024 of 1024; no reset, refusal or early close). The client sent its SYN at 0, 1 and 3 s
+and had no usable answer by its 4 s timeout: the handshake is what is lost. `invalid` on the master +20774 (about 20 per failed connection).
+`nf_conntrack_log_invalid` logged nothing in runs 1672, 1677 and 1680: dmzd's `nfnetlink_log` holds the IPv4 logger, and replacing it through
+`/proc/sys/net/netfilter/nf_log/2` did not take. The next run logs the invalid packets with a temporary `log` rule at the top of the forward chain.
+
+Working hypothesis (not shown): a server socket in TIME_WAIT answers a new SYN on the same NATed tuple with a bare ACK; conntrack, in
+SYN_SENT, calls that ACK invalid and the forward chain drops it, so the client retries into the same answer until it gives up.
+
 ## Next
 
 - Phase S now records the kernel counters that rose on each node during the run (`S.kernel-drops`, information only: `conntrack -S`, softnet
