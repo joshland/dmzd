@@ -221,6 +221,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	}
 	// 10, 11 system and network
 	if e.selected("network") {
+		e.removeStaleUnusedNICFiles() // report-135: before the reload that makes the new links
 		e.sysctlPrepare(ctx)
 		for _, c := range []string{"system", "network"} {
 			if err := e.converge(ctx, c); err != nil {
@@ -480,6 +481,33 @@ func (e *Engine) removeStaleKeaOverlayDropin(ctx context.Context) {
 	if e.live() {
 		e.run(ctx, "systemctl", "daemon-reload")
 	}
+}
+
+// removeStaleUnusedNICFiles removes the unused-NIC file of a NIC the configuration names now (or that is gone) at the network step, not with the other
+// stale files at step 24 (R-NET-13, report-135). The file sorts first and says Unmanaged=yes: left until step 24, it is still there at the reload of steps
+// 12 to 14, so networkd keeps the NIC unmanaged, never makes a VLAN the configuration now puts on it, and the link wait fails the apply (rig-1 runs 1655,
+// 1663: "the virtual link v10 did not come up"). The removal queues the networkd reload, which the handler flush of the same step runs.
+func (e *Engine) removeStaleUnusedNICFiles() {
+	var rest []string
+	for _, p := range e.stale {
+		if !strings.HasPrefix(p, UnusedNICPrefix) {
+			rest = append(rest, p)
+			continue
+		}
+		e.report.Removed = append(e.report.Removed, p)
+		if e.Opt.Check {
+			e.report.change("would remove %s", p)
+			continue
+		}
+		if err := e.FS.Remove(p); err != nil && !notExist(err) {
+			e.report.change("cannot remove %s: %v", p, err)
+			rest = append(rest, p) // step 24 tries again
+			continue
+		}
+		e.report.change("removed %s", p)
+		e.notify("reload networkd")
+	}
+	e.stale = rest
 }
 
 // removeStale is R-APPLY-42, with the fixes of Q-APPLY-8 (2): a removed network, sysctl or unit file is acted on, not only daemon-reload.

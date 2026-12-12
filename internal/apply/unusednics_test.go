@@ -247,3 +247,31 @@ func TestNetworkdView_RNET13_SaysWhatTheVerdictRead(t *testing.T) {
 		}
 	}
 }
+
+// R-NET-13, report-135 (rig-1 runs 1655 and 1663): a NIC the configuration starts to name loses its unused-NIC file before networkd reloads, not with the other
+// stale files at the end. That file sorts first and says Unmanaged=yes: still there at the reload, it keeps the NIC unmanaged, networkd never makes the VLAN the
+// new configuration puts on it, and the link wait fails the apply ("the virtual link v10 did not come up").
+func TestUnusedNICs_RNET13_ANICNamedNowLosesItsFileBeforeTheReload(t *testing.T) {
+	e, fsys, run := newEnv(t, stub(), unusedExtras, nil)
+	fsys.Put(UnusedNICPrefix+"lan0.network", UnusedNICFile("lan0"), 0o644)
+	run.On(`^ip -j -d addr show$`, Result{Stdout: unusedIPAddr})
+	run.On(`^ip -j link show$`, Result{Stdout: unusedIPLink})
+	reloads, stillThere := 0, 0
+	run.OnFunc(`^networkctl reload$`, func() Result {
+		reloads++
+		if _, err := fsys.ReadFile(UnusedNICPrefix + "lan0.network"); err == nil {
+			stillThere++
+		}
+		return Result{}
+	})
+	apply(t, e)
+	if reloads == 0 {
+		t.Fatal("networkd was not reloaded")
+	}
+	if stillThere > 0 {
+		t.Errorf("lan0's Unmanaged=yes file was still there at %d of %d networkd reloads", stillThere, reloads)
+	}
+	if _, err := fsys.ReadFile(UnusedNICPrefix + "lan0.network"); err == nil {
+		t.Error("lan0 keeps its unused-NIC file")
+	}
+}

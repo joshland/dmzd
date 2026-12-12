@@ -329,7 +329,7 @@ Why a script and a unit and not systemd-networkd: networkd's `[CAKE]`/`[QDisc]` 
 
 ### NICs the configuration does not name (Q-NET-7)
 
-**R-NET-13** (built; TestUnusedNICs_RNET13_OnlyIdleUnnamedNICsGetTheFile, TestUnusedNICs_RNET13_FilesFollowTheConfiguration, TestUnusedNICs_RNET13_PlanLeavesTheInputAlone, TestUnusedNICs_RNET13_ANICDmzdUsedBeforeIsReleasedInOneApply, TestNetworkdReleases_RNET13_OnlyLeftoversOnManagedLinks, TestNetworkdView_RNET13_SaysWhatTheVerdictRead,
+**R-NET-13** (built; TestUnusedNICs_RNET13_ANICNamedNowLosesItsFileBeforeTheReload, TestUnusedNICs_RNET13_OnlyIdleUnnamedNICsGetTheFile, TestUnusedNICs_RNET13_FilesFollowTheConfiguration, TestUnusedNICs_RNET13_PlanLeavesTheInputAlone, TestUnusedNICs_RNET13_ANICDmzdUsedBeforeIsReleasedInOneApply, TestNetworkdReleases_RNET13_OnlyLeftoversOnManagedLinks, TestNetworkdView_RNET13_SaysWhatTheVerdictRead,
 TestUnusedNICs_RNET13_AForeignLeftoverIsReleasedInOneApply,
 TestNICOutside_RNET13_OneAlertPerNIC, TestNICRule_RNET13_LiveLinksRaiseAndClear;
 Q-NET-7, rig runs 921 and 912; rig: E and Z boot scans, `online` within 15 s on every topology, open) **The boot never waits for a NIC dmzd does not use.** The owner: "We want
@@ -348,7 +348,7 @@ rule of R-CLI-52). An address that one of dmzd's own `.network` files gave the N
 (AL-NET-8)` (the report's `non_fatal` list, printed by `dmzctl apply` on stderr; fact `nic-outside:<nic>`; never a change and never a failure), and the daemon raises
 AL-NET-8 (problem, warning, 60 s hold, subject the NIC) from the live links on every alert collection, so the alert holds for as long as the NIC stays outside and clears when
 it is named or loses its addresses. The engine owns the files
-(`05-dmz-unused-*.network`): a NIC the configuration starts to name, or that is gone, loses its file at the next such apply, and a run that did not look keeps them. The plan
+(`05-dmz-unused-*.network`): a NIC the configuration starts to name, or that is gone, loses its file at the next such apply, removed at the network step before networkd reloads (an `Unmanaged=yes` file still there at the reload keeps the NIC unmanaged and a VLAN put on it is never made, report-135), and a run that did not look keeps them. The plan
 shows the files (R-APPLY-50) without changing the caller's input.
 
 **R-NET-14** (planned; [Q-NET-9](../decision/Q-NET-9.md)) **Endpoints: named per-node addresses for management and services, never forwarded.** `endpoint` is a list in `node.yml` (the address is the node's own; R-CFG-58), each entry `{name, interface, address, gateway?}`: `name` is a lowercase label like a zone name, unique on the node; `interface` any interface the node has (a NIC, a VLAN, the WAN); `address` a list of one IPv4 and, by default, one IPv6 interface address (dual stack is the default); `gateway` the endpoint's own default route, optional. dmzd renders each as a macvlan on its interface with the addresses and a source policy route (`ip rule from <address>` to a table of its own with its gateway), so the node's main table never points at it (mechanism A; a namespace, mechanism B, when an endpoint needs it, with the same configuration). No packet is ever forwarded to or from an endpoint, and there is no key to allow it. An endpoint offers nothing but ping until a `firewall.ports` entry names it (R-FW-46). Its networks count as configured ranges for the hold (R-FW-42), so ssh from them works before the first apply and in strict mode. The metrics listener may bind an endpoint when one exists.
