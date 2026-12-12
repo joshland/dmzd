@@ -4,7 +4,7 @@
 
 <h1 align="center">dmzd</h1>
 <p align="center"><b>Armor for the edge of your network.</b><br>
-One daemon. One file. One firewall, or two that take turns.</p>
+One daemon. Two small files. One firewall, or two that work together.</p>
 
 <p align="center">
   <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/install/QUICKSTART.md">Quickstart</a> ·
@@ -40,9 +40,9 @@ One daemon (`dmzd`), one CLI (`dmzctl`), a VPN client helper (`dmz-client`), and
 
 I do not claim it is finished. A firewall is never finished; it is only maintained honestly. But it is a good armor, and it is getting better on purpose.
 
-## Three ways to run it
+## Four ways to run it
 
-The same file format, the same commands, the same tests. You pick how many boxes stand between your network and the world.
+The same file format, the same commands, the same tests. You pick how many boxes stand between your network and the world, and whether the second one waits or works.
 
 ### Single: one firewall, fifteen minutes
 
@@ -83,6 +83,22 @@ Pairing is the part I enjoy most. Over IPv6 link-local, the two nodes find each 
 builds a WireGuard overlay between the pair for its own traffic. No keys pasted into chat. No shared secret sent in the clear on a cable you hoped nobody would touch.
 
 Start: [examples/vip-ha/](examples/vip-ha/) · [Quickstart, part 3](docs/install/QUICKSTART.md#3-an-ha-pair-over-ipv6-link-local) · [Key rotation](docs/admin/KEY-ROTATION.md)
+
+<br clear="right">
+
+### Split-HA: two firewalls, both working
+
+<img src="assets/dmzd-split-ha.jpeg" alt="Two armored penguins side by side, each holding its own shield" width="200" align="right">
+
+In the other pair modes one node waits while the other works. In split-HA both carry traffic. Each node owns a slice: its own virtual gateway address on every LAN (and, if you
+want, its own WAN address) plus its share of the DHCP range. Kea hands each client the gateway of its slice, so half your clients go out through one box and half through the other.
+When a node fails, the survivor takes over its slice, and the connection table is replicated both ways so established connections keep running.
+
+Failback is manual by default: a node that returns does not snatch its slice back in the middle of someone's download. Set `ha.preempt` if you would rather it did.
+
+This mode is provisional. It is IPv4 only, the WAN side is gratuitous ARP only, and the election will move to dmzd's own elector (keepalive-dmzd). Expect it to change.
+
+Start: [examples/split-ha/](examples/split-ha/) · [The requirements](docs/spec/split-ha.md)
 
 <br clear="right">
 
