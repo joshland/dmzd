@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/garp"
 )
 
 // The real Kernel: the VIPs over rtnetlink in-process (Q-HA-43: no started tool on the critical path; a host that execs `ip` per action lost
@@ -236,53 +238,11 @@ func (a *announcer) start(v VIP) {
 
 func htons(v uint16) uint16 { return v<<8 | v>>8 }
 
-// ARPFrames builds the two gratuitous ARP frames for an IPv4 address from a MAC: the request form (target hardware address zero) and the reply
-// form (target hardware address the sender's), both broadcast, sender and target protocol address the VIP.
-func ARPFrames(mac net.HardwareAddr, ip [4]byte) [2][]byte {
-	var out [2][]byte
-	for i, op := range []uint16{1, 2} {
-		b := make([]byte, 42)
-		copy(b[0:6], []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
-		copy(b[6:12], mac)
-		binary.BigEndian.PutUint16(b[12:], 0x0806)
-		binary.BigEndian.PutUint16(b[14:], 1)      // Ethernet
-		binary.BigEndian.PutUint16(b[16:], 0x0800) // IPv4
-		b[18], b[19] = 6, 4
-		binary.BigEndian.PutUint16(b[20:], op)
-		copy(b[22:28], mac)
-		copy(b[28:32], ip[:])
-		if op == 2 {
-			copy(b[32:38], mac)
-		}
-		copy(b[38:42], ip[:])
-		out[i] = b
-	}
-	return out
-}
+// ARPFrames are the two gratuitous ARP frames (internal/garp, shared with the static WAN addresses of R-NET-15).
+func ARPFrames(mac net.HardwareAddr, ip [4]byte) [2][]byte { return garp.Frames(mac, ip) }
 
 // SendGARP sends both gratuitous ARP frames for the VIP from its device.
-func SendGARP(v VIP) error {
-	ifc, err := net.InterfaceByName(v.Dev)
-	if err != nil {
-		return err
-	}
-	if len(ifc.HardwareAddr) != 6 {
-		return fmt.Errorf("%s has no Ethernet address", v.Dev)
-	}
-	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, int(htons(0x0806)))
-	if err != nil {
-		return err
-	}
-	defer syscall.Close(fd)
-	to := &syscall.SockaddrLinklayer{Protocol: htons(0x0806), Ifindex: ifc.Index, Halen: 6}
-	copy(to.Addr[:], []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
-	for _, fr := range ARPFrames(ifc.HardwareAddr, v.Prefix.Addr().As4()) {
-		if err := syscall.Sendto(fd, fr, 0, to); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+func SendGARP(v VIP) error { return garp.Send(v.Dev, v.Prefix.Addr()) }
 
 // ARPProbeFrame is an ARP probe (RFC 5227) for target from mac: a broadcast request whose sender protocol address is 0.0.0.0, so a node with no IPv4
 // address on the device can ask who holds target.

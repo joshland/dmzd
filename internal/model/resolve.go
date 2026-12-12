@@ -261,6 +261,9 @@ func resolve(cfg dict) *Model {
 	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
 	m.Wan.Shaping, _ = validate.Shaping(cfg)
 	m.Wan.Monitor, _ = validate.WanMonitor(cfg)
+	if w, _ := get(cfg, "wan").(dict); w != nil {
+		m.Wan.SuppressGarp = truthy(get(w, "suppress_garp")) // R-NET-15
+	}
 	if m.V2 {
 		m.Time = resolveTime(cfg)
 	}

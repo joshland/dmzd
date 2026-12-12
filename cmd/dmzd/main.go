@@ -16,6 +16,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
+	"git.ashbyte.com/Firewallers/dmzd/internal/garp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/halog"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net"
@@ -214,6 +215,14 @@ func cmdServe(args []string, stderr *os.File) int {
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
+	// R-NET-15 (Q-NET-10): the static WAN addresses are announced with gratuitous ARP when the WAN's carrier comes up (a cutover moves the cable) and at the start
+	go garp.Watch(ctx, svc.WanAnnounceTarget, func(dev string) bool { return garp.Carrier(os.Getenv("DMZ_ROOT"), dev) },
+		func(ctx context.Context, t garp.Target) {
+			for _, err := range garp.Announce(ctx, t.Dev, t.Addrs, garp.Send, garp.Sleep) {
+				fmt.Fprintf(stderr, "dmzd: %v\n", err)
+			}
+			fmt.Fprintf(stderr, "dmzd: announced %v on %s with gratuitous ARP (carrier up, R-NET-15)\n", t.Addrs, t.Dev)
+		}, time.Second, 30*time.Second)
 	go svc.CheckBoot(ctx, apply.OSRunner{}, api.BootTime()) // R-ALERT-9: once per boot, after it has finished
 	// R-CLI-38: runtime switches with --for are reverted by `dmzctl expire run`, which this loop starts when a deadline has passed (also the first thing after a restart)
 	go expiry.Loop(ctx, &expiry.Store{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ExpiryFile)}, dmzctlPath(), 30*time.Second, time.Now, nil,

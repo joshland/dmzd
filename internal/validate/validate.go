@@ -18,7 +18,7 @@ var keySets = map[string][]string{
 	// R-CFG-6: the top-level keys
 	"": {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec", "sync"},
 	// R-CFG-9: wan
-	"wan": {"match", "link", "name", "mode", "address", "network", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor"},
+	"wan": {"match", "link", "name", "mode", "address", "network", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor", "suppress_garp"},
 	// R-CFG-13: a LAN entry
 	"lan": {"match", "link", "name", "mode", "address", "network", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks", "lldp"},
 	// R-CFG-10: wan.ipv6

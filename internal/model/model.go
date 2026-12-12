@@ -263,6 +263,24 @@ type Wan struct {
 	Monitor *wanmon.Config `json:"monitor,omitempty"`
 	// TunnelOff is a 6in4 tunnel switched off (`wan.ipv6.tunnel.enabled: false`, R-HE-7): IPv6 is then nil, its settings stay in the file.
 	TunnelOff bool `json:"tunnel_off,omitempty"`
+	// SuppressGarp is `wan.suppress_garp` (R-NET-15, Q-NET-10): dmzd does not announce the static WAN addresses.
+	SuppressGarp bool `json:"suppress_garp,omitempty"`
+}
+
+// AnnounceAddrs are the WAN addresses dmzd announces with gratuitous ARP (R-NET-15, Q-NET-10): the static IPv4 address and every secondary. None for a DHCP WAN
+// (dhcpcd announces its lease), a shared WAN (the pivot announces, R-SW-11), a split pair (the slices' VIPs are the elector's) or `suppress_garp`.
+func (m *Model) AnnounceAddrs() []netip.Addr {
+	w := m.Wan
+	if w == nil || w.SuppressGarp || w.DHCP || w.Addr == nil || (m.Ha != nil && (m.Ha.Shared != nil || m.Ha.IsSplit())) {
+		return nil
+	}
+	out := []netip.Addr{}
+	for _, i := range append([]Iface{*w.Addr}, w.Secondary...) {
+		if i.Addr.Is4() {
+			out = append(out, i.Addr)
+		}
+	}
+	return out
 }
 
 // TunnelName is the 6in4 device of a WAN: he-<wan> (R-CFG-29).

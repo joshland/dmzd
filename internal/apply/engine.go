@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/netip"
 	"path"
 	"regexp"
 	"sort"
@@ -38,8 +39,12 @@ type Engine struct {
 	droppedNames   []string
 	overlayDropped bool // report-13: the link-local overlay device was deleted (networkd recreates it)
 
-	sysctlRestore, sysctlLater []string // Q-CFG-4 step 6
-	unusedRan                  bool     // R-NET-13 looked at the NICs this run
+	sysctlRestore, sysctlLater []string            // Q-CFG-4 step 6
+	unusedRan                  bool                // R-NET-13 looked at the NICs this run
+	wanBefore                  map[netip.Addr]bool // R-NET-15: the WAN's addresses before the network step; nil when nothing is announced
+
+	// Announce sends the gratuitous ARP of R-NET-15; nil is garp.Announce over garp.Send (tests replace it).
+	Announce func(ctx context.Context, dev string, addrs []netip.Addr) []error
 }
 
 // Report says what the apply changed (or, in check mode, would change).
@@ -222,6 +227,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	// 10, 11 system and network
 	if e.selected("network") {
 		e.removeStaleUnusedNICFiles() // report-135: before the reload that makes the new links
+		e.wanBeforeStep(ctx)          // R-NET-15: which WAN addresses are new
 		e.sysctlPrepare(ctx)
 		for _, c := range []string{"system", "network"} {
 			if err := e.converge(ctx, c); err != nil {
@@ -271,6 +277,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	if e.selected("network") {
 		e.sysctlLaterStep(ctx) // Q-CFG-4: per-interface keys of links that appeared after the first sysctl --system
 		e.overlayEndpointStep(ctx)
+		e.wanAnnounceStep(ctx) // R-NET-15: after networkd has added them
 	}
 	// 15 link-name preflight
 	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "time", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {

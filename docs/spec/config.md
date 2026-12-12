@@ -160,6 +160,7 @@ kernel name). Used by `wan`, `lan`, `ha.interface`, ethernet links and members. 
 | `gateway` | string | IP4 in the address's network; required for mode `gateway` with a static address; not with `dhcp` or `bird` | 03 | |
 | `dns` | list of IP4 | default `[]` | 05 | handed to DHCP clients of a LAN zone whose DNS is off (Kea `domain-name-servers`) |
 | `secondary` | list of CIDR4 | prefix /30 or larger; default `[]` | 03, 04 | extra WAN addresses; refused with `ha.wan.shared` |
+| `suppress_garp` | bool | schema 2; default false | | true: dmzd does not announce the static WAN addresses with gratuitous ARP (R-NET-15) |
 | `ipv6` | mapping (R-CFG-10) | default: no IPv6 on the WAN | 07 | refused with `ha.wan.shared` |
 | `dhcp_servers` | non-empty list of IP4 | only with `address: dhcp`; default `[]` (any server) | 04, 11 | pins the DHCP servers accepted |
 

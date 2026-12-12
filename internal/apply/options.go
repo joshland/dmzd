@@ -4,6 +4,7 @@ package apply
 
 import (
 	"io"
+	"net/netip"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
@@ -74,6 +75,9 @@ type Extras struct {
 	HAInterfaces []string
 	// SharedWan is the shared WAN device of a shared-WAN pair (wan.name), "" otherwise: the dhcpcd-wan handler acts only where it exists (R-SW-46).
 	SharedWan string
+	// Wan is the WAN device and WanAnnounce the static addresses dmzd announces on it with gratuitous ARP (R-NET-15, model.AnnounceAddrs); empty when none.
+	Wan         string
+	WanAnnounce []netip.Addr
 	// NatHeal is what the ruleset load hands to the self-heal (R-NAT-9): the WAN and the networks the lan -> wan NAT rule translates; zero without one.
 	NatHeal natleak.Scope
 }
@@ -180,6 +184,9 @@ func ExtrasFromModel(m *model.Model) Extras {
 		x.BirdConfigFile = "/etc/bird/dmz-bird.conf" // R-RTG-11: dmzd owns BIRD's main configuration while routing: is used without a bird: block
 	}
 	x.NatHeal, _ = natleak.ScopeOf(m)
+	if a := m.AnnounceAddrs(); len(a) > 0 { // R-NET-15
+		x.Wan, x.WanAnnounce = m.Wan.Name, a
+	}
 	return x
 }
 

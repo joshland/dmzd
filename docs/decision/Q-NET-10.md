@@ -1,9 +1,9 @@
 ---
 id: Q-NET-10
 title: "Should dmzd announce its static WAN addresses with gratuitous ARP when it adds them?"
-status: open
+status: decided
 raised: 2026-12-12
-decided:
+decided: 2026-12-12
 decider: owner
 blocks: []
 spec: [config.md wan.secondary, wan.address]
@@ -14,7 +14,7 @@ kind:
 
 # Q-NET-10: Should dmzd announce its static WAN addresses with gratuitous ARP when it adds them?
 
-Decision: Not decided.
+Decision: A, with `wan.suppress_garp: true` to switch it off: announce each static WAN address an apply adds, and all at carrier up.
 
 ## Question
 
@@ -47,8 +47,12 @@ A. The cutover is the field plan's next step, and the failure (minutes of a dead
 
 ## Decision
 
-Not decided.
+Owner (2026-12-12), verbatim: "q-net-10: yes. definitely. We can add an interface flag to suppres_garp that will block this behavior.  I can't imagine why anyone would do that, but still, admins in control."
+
+Option A, with a switch: R-NET-15. The static WAN address and its secondaries are announced (three gratuitous ARP rounds a second apart) when an apply
+adds them and when the WAN's carrier comes up; `wan.suppress_garp: true` (schema 2) stops both. The flag is on the WAN, the only interface dmzd
+announces static addresses on.
 
 ## Actions
 
-- [ ] A requirement in the spec, a test, and the change in the apply.
+- [x] R-NET-15, the apply step, the daemon's carrier watch, `wan.suppress_garp`, tests (2.1.90).

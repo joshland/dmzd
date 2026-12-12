@@ -18,5 +18,20 @@ func WanMonitor(cfg dict) (*wanmon.Config, []string) {
 
 func checkWanMonitor(cfg dict) []string {
 	_, errs := WanMonitor(cfg)
-	return errs
+	return append(errs, checkWanGarp(cfg)...)
+}
+
+// checkWanGarp is `wan.suppress_garp` (schema 2; R-NET-15, Q-NET-10): a boolean that stops dmzd announcing the static WAN addresses.
+func checkWanGarp(cfg dict) []string {
+	w, _ := get(cfg, "wan").(dict)
+	if w == nil || !has(w, "suppress_garp") {
+		return nil
+	}
+	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+		return []string{"wan.suppress_garp: needs schema_version: 2 (Q-NET-10)"}
+	}
+	if !isBool(get(w, "suppress_garp")) {
+		return []string{"wan.suppress_garp: must be true or false"}
+	}
+	return nil
 }

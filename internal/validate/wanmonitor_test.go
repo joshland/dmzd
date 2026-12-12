@@ -33,3 +33,25 @@ func TestWanMonitor_RALERT14_Section(t *testing.T) {
 		})
 	}
 }
+
+// R-NET-15, Q-NET-10: wan.suppress_garp is a boolean of schema 2; the full validator knows the key.
+func TestWanGarp_RNET15_SuppressGarpIsABooleanOfSchema2(t *testing.T) {
+	v2 := "schema_version: 2\nlan: {name: lan0}\nwan: {name: wan0, suppress_garp: "
+	for _, tc := range []struct{ name, yml, want string }{
+		{"true", v2 + "true}\n", ""},
+		{"false", v2 + "false}\n", ""},
+		{"not a boolean", v2 + "sometimes}\n", "wan.suppress_garp: must be true or false"},
+		{"schema 1 refused", "lan: {name: lan0}\nwan: {name: wan0, suppress_garp: true}\n", "wan.suppress_garp: needs schema_version: 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(checkWanMonitor(doc.(dict)), "; ")
+			if tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

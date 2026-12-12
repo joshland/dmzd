@@ -4,6 +4,8 @@ package model
 
 import (
 	"fmt"
+	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,5 +59,41 @@ func TestRetainHours_RCFG34(t *testing.T) {
 		if got := (Dns{QueryLogRetain: in}).RetainHours(); got != want {
 			t.Errorf("RetainHours(%s) = %d, want %d", in, got, want)
 		}
+	}
+}
+
+// R-NET-15, Q-NET-10: the static WAN address and its secondaries are announced; never on a DHCP or shared WAN, a split pair, or with wan.suppress_garp.
+func TestAnnounceAddrs_RNET15_StaticWanOnly(t *testing.T) {
+	ex := func(n string) string { return filepath.Join("..", "..", "reference", "examples", n) }
+	if got := fmt.Sprint(load(t, ex("gateway-standalone.yml")).AnnounceAddrs()); got != "[203.0.113.2]" {
+		t.Errorf("standalone: %s", got)
+	}
+	m := load(t, ex("gateway-standalone.yml"))
+	m.Wan.Secondary = []Iface{{Addr: netip.MustParseAddr("203.0.113.3"), Net: netip.MustParsePrefix("203.0.113.0/29")}}
+	if got := fmt.Sprint(m.AnnounceAddrs()); got != "[203.0.113.2 203.0.113.3]" {
+		t.Errorf("with a secondary: %s", got)
+	}
+	m.Wan.SuppressGarp = true
+	if got := m.AnnounceAddrs(); len(got) != 0 {
+		t.Errorf("suppress_garp: %v", got)
+	}
+	for _, n := range []string{"gateway-6in4.yml", "gateway-ha-shared-wan.yml", "gateway-split-ha.yml"} {
+		if got := load(t, ex(n)).AnnounceAddrs(); len(got) != 0 {
+			t.Errorf("%s announces %v", n, got)
+		}
+	}
+	if got := load(t, ex("gateway-ha-vpn.yml")).AnnounceAddrs(); len(got) == 0 {
+		t.Error("a vip-ha node announces its own static WAN address")
+	}
+	b, err := os.ReadFile(ex("gateway-standalone.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Parse([]byte(strings.Replace(string(b), "wan:\n", "wan:\n  suppress_garp: true\n", 1) + "\nschema_version: 2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := Resolve(doc); err != nil || !r.Wan.SuppressGarp || len(r.AnnounceAddrs()) != 0 {
+		t.Errorf("wan.suppress_garp: true does not reach the model (%v)", err)
 	}
 }

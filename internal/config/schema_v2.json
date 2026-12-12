@@ -1157,6 +1157,11 @@
             "up"
           ],
           "type": "object"
+        },
+        "suppress_garp": {
+          "default": false,
+          "description": "R-NET-15, Q-NET-10: do not announce the static WAN addresses with gratuitous ARP (dmzd announces each one an apply adds, and all of them when the WAN's carrier comes up).",
+          "type": "boolean"
         }
       },
       "type": "object"

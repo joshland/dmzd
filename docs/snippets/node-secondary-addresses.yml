@@ -3,6 +3,8 @@
 #   with a shared WAN (ha.wan.shared): there every WAN address moves with the role.
 # - lan.secondary: an address in the zone's own subnet is an alias; one in another subnet adds that network to the zone (routed, firewalled and
 #   NATed as the zone; DHCP serves only the primary network). Each /29 or larger.
+# - dmzd announces the WAN address and each secondary with gratuitous ARP when an apply adds it and when the WAN's carrier comes up, so the ISP's
+#   router forgets an old box's MAC at once (R-NET-15); `suppress_garp: true` under wan: stops that.
 # - On a vip-ha pair, addresses that must move with the active node go in ha.vip.secondary instead (node-ha-vip.yml), the same on both nodes.
 hostname: fw-a
 wan:

@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-NET-10](../decision/Q-NET-10.md) | open | Announce static WAN addresses with gratuitous ARP when an apply adds them? (report-55 cause) | A, B or C |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-12 | [Q-NET-10](../decision/Q-NET-10.md) | Announce static WAN addresses with gratuitous ARP when an apply adds them? | A, plus `wan.suppress_garp` to switch it off (R-NET-15) |
 | 2026-12-12 | [Q-RTG-8](../decision/Q-RTG-8.md) | A neighbor's accept wider than its zone's allow | A: narrowed to the zone with a note; no overlap or inside deny stays an error |
 | 2026-12-11 | [Q-RTG-7](../decision/Q-RTG-7.md) | BGP filtering without writing filters; loop-protection defaults | Decided (owner): guards accepted; B (accept/announce, prefix_sets, remote_networks bound); zero-config permissive provisionally (sub-question open) |
 | 2026-12-11 | [Q-HA-58](../decision/Q-HA-58.md) | split-ha: how node.yml names a live zone's network with no node IPv4 address | Decided (owner): B, a `network` key replaces `address` in split mode |
