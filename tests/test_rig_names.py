@@ -21,6 +21,7 @@ NAMES = {
     "rig1-hostb": ("hostb", "dut", "main", "rig-dut"),
     "rig2-host": ("hostc", "dut", "main", "rig-dut"),
     "rig1-cli": ("cli1", "client", "main", "rig-client"),
+    "rig1-cli2": ("cli3", "client", "main", "rig-client"),
     "rig2-cli": ("cli2", "client", "main", "rig-client"),
     "rig1-isp": ("cliw", "wan", "main", "rig-client"),
     "rig2-isp": ("clic", "wan", "main", "rig-client"),

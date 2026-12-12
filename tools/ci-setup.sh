@@ -6,7 +6,7 @@
 #   tools/ci-setup.sh [--role ROLE | --host NAME] [--docker] [--list] [--dry-run]
 #
 #   With no option the role is inferred from this machine's host name (owner, 2026-11-17: the machines are rig<N>-<role>, and so are their runner labels): rig1-hosta, rig1-hostb,
-#   rig2-host, rig-sa-a, rig-sa-b, rig1b-hosta, rig1b-hostb are rig-dut; rig1-cli, rig2-cli, rig1-isp, rig2-isp, rig-sa-cli, rig-sa-isp, rig1b-cli, rig1b-isp are rig-client;
+#   rig2-host, rig-sa-a, rig-sa-b, rig1b-hosta, rig1b-hostb are rig-dut; rig1-cli, rig1-cli2, rig2-cli, rig1-isp, rig2-isp, rig-sa-cli, rig-sa-isp, rig1b-cli, rig1b-isp are rig-client;
 #   git-ci-* are ci-runner. The old names (hosta, dmz-testhosta ...) are accepted and mapped to the new ones.
 #   What you supply wins, in this order: --role, the environment variable DMZD_CI_ROLE, --host NAME (the name to infer from instead of this machine's), then the
 #   machine's own name. A name that maps to no role is refused: say --role.
@@ -59,6 +59,7 @@ rig_name() {   # any name of a rig host (the new rigN-<role> name, the short lab
     hostb|dmz-testhostb) echo rig1-hostb ;;
     hostc|dmz-testhostc) echo rig2-host ;;
     cli1|dmz-cli1) echo rig1-cli ;;
+    cli3) echo rig1-cli2 ;;
     cli2|dmz-cli2) echo rig2-cli ;;
     cliw|dmz-cliw) echo rig1-isp ;;
     clic|dmz-clic) echo rig2-isp ;;
@@ -81,7 +82,7 @@ role_of() {
   set -- "$(rig_name "$1")"
   case "$1" in
     *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b) echo rig-dut ;;
-    *-cli|*-isp) echo rig-client ;;
+    *-cli|*-cli[0-9]|*-isp) echo rig-client ;;
     git-ci-*|forgejo-runner*) echo ci-runner ;;
     *) echo "" ;;
   esac

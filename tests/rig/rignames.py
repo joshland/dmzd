@@ -13,6 +13,7 @@ NODES = {
     "hostb": ("rig1-hostb", "dut", "main"),
     "hostc": ("rig2-host", "dut", "main"),
     "cli1": ("rig1-cli", "client", "main"),
+    "cli3": ("rig1-cli2", "client", "main"),   # rig 1's second client (owner, 2026-12-11; split-ha, Q-HA-48)
     "cli2": ("rig2-cli", "client", "main"),
     "cliw": ("rig1-isp", "wan", "main"),
     "clic": ("rig2-isp", "wan", "main"),
