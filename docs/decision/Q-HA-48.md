@@ -33,6 +33,22 @@ That is the decision to build. It leaves the questions of SPLIT-HA.md section 7 
 7. **The elector.** Recommended: keepalived now (Q-HA-39 "A now"), one VRRP instance per slice carrying all the slice's VIPs on their own devices, so no sync group is needed (a sync group is only needed once a slice is split over several instances); opposite priorities (owner 150, the peer 100), `nopreempt`. B (the guard elects, keepalived leaves) is still the direction (Q-HA-39); split-ha is the case that needs B for WAN pivots, not for this LAN-side step.
 8. **The proof.** Recommended: the local KVM bed first (tests/vm, scenario `S1`), then rig-1 with a second client.
 
+## Review (2026-12-11)
+
+Owner asked whether the question is still valid and useful. Still valid, but two of the eight answers are no longer this record's to ask:
+
+- **Answer 7 (the elector) is overtaken by [Q-HA-50](Q-HA-50.md) C** (decided 2026-12-10): keepalived over IPv6 link-local on the live
+  interfaces, one instance per live interface per slice and a sync group per slice, then keepalive-dmzd. What is built (R-SPLIT-4: one VRRPv2
+  instance per slice on the HA link) is the step before; the Q-HA-50 rendering is not built.
+- **Answer 4 (node addresses) is [Q-HA-49](Q-HA-49.md)'s question** and stays open there.
+- **Answers 1, 2, 3, 5, 6 and 8 are as built** (R-SPLIT-1 to R-SPLIT-8, bed S1) and nothing done since changes them. Today's work reaches
+  split-ha too and conflicts with none of them: the pinned failover files (R-HA-58), the HA log (R-HA-56), TZ in keepalived's environment and the
+  failover's journal spool (R-TIME-17, Q-HA-57) are rendered for split-ha's keepalived as for a VIP pair.
+- **Priority:** split-ha is not on the field plan (the first unit standalone then shared-ha, the second a VIP pair), so this blocks no field
+  work. It keeps R-SPLIT honest and lets "provisional" go.
+
+What is asked now: confirm answers 1, 2, 3, 5, 6 and 8 (or change one); 7 is settled by Q-HA-50; 4 waits for Q-HA-49.
+
 ## Decision
 
 Owner (2026-12-06), verbatim: "If you can, write the initial split-ha mode - in this mode, we have live vips on each node in a cluster, which fail over to each other. In our current working plan, we'll be working with nodes in a local lan and using DHCP to hand out default gateways associated with one of the VIPs."

@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-25
 title: "Join a secondary without carrying the pairing token by hand"
-status: open
+status: decided
 raised: 2026-12-09
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: []
 spec: [cli.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CLI-25: Join a secondary without carrying the pairing token by hand
 
-Decision: Not decided.
+Decision: The secondary is joined from the primary with `dmzctl ha add`; bootstrap --join is not extended (no B); bootstrap's future is Q-CLI-26.
 
 ## Question
 
@@ -58,8 +58,12 @@ B, with A's `--token` as the small step now. B removes the only value an admin h
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-cli-25: I think that dmzctl ha add is probably the most natural path.  I think that bootstrap might be a failed concept"
+
+The answer is option C with the command that exists: `dmzctl ha add` on the primary already reaches the second box over SSH as the admin, confirms it (R-CLI-79), and carries the document and every common secret, so no token is carried by hand. The documented way to pair is `ha add`; `bootstrap --join` keeps working as it is, and neither A (`--token`) nor B (a tokenless join) is built. Whether `bootstrap` stays at all is a separate question, raised as [Q-CLI-26](Q-CLI-26.md).
 
 ## Actions
 
-- [ ] The owner's choice.
+- [x] The owner's choice: `ha add`.
+- [x] The bootstrap section of cli.md names `ha add` as the way to pair.
+- [ ] Q-CLI-26: bootstrap's future.

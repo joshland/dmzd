@@ -13,12 +13,8 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
-| [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
-| [Q-AI-3](../decision/Q-AI-3.md) | open | dmz-mcp capture: the conntrack lookup of the captured flow and the hints conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded (raised 2026-12-06) | The owner's choice of K1 and H1 (recommended; built provisionally). |
-| [Q-CLI-25](../decision/Q-CLI-25.md) | open | join a secondary without carrying the 400-character pairing token: a `--token` printer now, then a join by admin login with a host-key comparison, as `ha add` does (raised 2026-12-09) | Owner: option A, B, C or D (jq) of the record |
 | [Q-HA-49](../decision/Q-HA-49.md) | open | split-ha node addresses: a non-routed address per node and every routed address a VIP (the idea files), and what DHCP needs (raised 2026-12-08) | Owner: option A, B (recommended; the working assumption: real addresses for DHCP) or C of the record; the slips in node-a-idea.yml and node-b-idea.yml are listed there |
 | [Q-HA-48](../decision/Q-HA-48.md) | open (built provisionally) | split-ha, the initial LAN-side mode: a VIP slice per node, DHCP hands out the slice's VIP as gateway | confirm or change the recommended answers to SPLIT-HA.md section 7 |
-| [Q-VPN-4](../decision/Q-VPN-4.md) | open | IPsec stage 1: namespace default, transit pool, outbound policy key, if_id, missing secrets, a peer given as a name, weak_override | Recommended a1, b1, c1, d, e1, f1, g1; built provisionally |
 
 ## Work lists that are not decisions
 
@@ -34,6 +30,10 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-11 | [Q-CLI-25](../decision/Q-CLI-25.md) | Join a secondary without carrying the pairing token | Decided (owner): pair with `dmzctl ha add` on the primary; `bootstrap --join` not extended; bootstrap's future is Q-CLI-26 |
+| 2026-12-11 | [Q-VPN-4](../decision/Q-VPN-4.md) | IPsec stage 1: the unspecified choices | Decided (owner): a1, b1, c1, d, e1, f1, g1 as built, until field testing disagrees |
+| 2026-12-11 | [Q-LINK-3](../decision/Q-LINK-3.md) | LLDP on link files, the neighbour metric and alerts, comparing a pair's cabling | Decided (owner): L1, M1, A1, A2, C1, P1 as built |
+| 2026-12-11 | [Q-AI-3](../decision/Q-AI-3.md) | dmz-mcp capture: the conntrack lookup and the further hints | Decided (owner): K1 and H1 as built |
 | 2026-12-11 | [Q-HA-57](../decision/Q-HA-57.md) | With the journal on, the failover's dmzctl writes it to a hung disk | Decided (owner): B: a capped spool in /run (1 MiB), moved to the disk journal every minute and before each run |
 | 2026-12-11 | [Q-HA-56](../decision/Q-HA-56.md) | A setting in dmzd.yml that blocks sync, per category | Decided (owner): B: `sync.block` per category (sections, tokens, keys, zones, all); a block on either node wins; AL-HA-32 after 7 days (R-HA-57) |
 | 2026-12-11 | [Q-HA-55](../decision/Q-HA-55.md) | A cold page cache and a hung disk stall notify.sh | Decided (owner): C: pin the failover's files in memory now; the guard does notify's work in-process with keepalive-dmzd |

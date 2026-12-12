@@ -1,9 +1,9 @@
 ---
 id: Q-LINK-3
 title: "LLDP on link files, the neighbour metric and alerts, and what comparing a pair's cabling means"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-LINK-16]
 spec: [docs/spec/network.md, docs/admin/ALERT-CATALOGUE.md, docs/admin/OBSERVABILITY.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-LINK-3: LLDP on link files, the neighbour metric and alerts, and what comparing a pair's cabling means
 
-Decision: Not decided. Built provisionally as recommended: top-level default reaches link and member files, `dmz_lldp_neighbor`, AL-LINK-2 (info), AL-LINK-3 (doctor), a pair comparison by chassis.
+Decision: L1, M1, A1, A2, C1 and P1, as recommended and built.
 
 ## Question
 
@@ -43,9 +43,11 @@ cable on a switch that does not speak LLDP) are named.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-link-3: recommendations accepted."
+
+R-LINK-14 and R-LINK-16 stand as built: LLDP on link and member files, the neighbour metric, AL-LINK-2 (info), AL-LINK-3 (doctor), the pair comparison by chassis over `GET /v1/lldp`; "provisional" is dropped.
 
 ## Actions
 
 - [x] Built provisionally (R-LINK-14 text, R-LINK-16, tests named there).
-- [ ] The owner's answer; then drop "provisional" from R-LINK-16.
+- [x] The owner's answer (all recommended); "provisional" dropped from R-LINK-14 and R-LINK-16.

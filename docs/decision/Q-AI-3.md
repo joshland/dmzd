@@ -1,9 +1,9 @@
 ---
 id: Q-AI-3
 title: "dmz-mcp capture: the conntrack lookup of the captured flow and the further hints"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-AI-12, R-AI-13]
 spec: [docs/spec/ai.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-AI-3: dmz-mcp capture: the conntrack lookup of the captured flow and the further hints
 
-Decision: Not decided. Built provisionally as recommended: read-only `conntrack -L` for at most 4 flows, findings conntrack-no-nat, conntrack-unreplied, dhcp-to-vip, inbound-not-forwarded.
+Decision: K1 and H1: the read-only conntrack lookup of up to 4 flows and the four findings, as built.
 
 ## Question
 
@@ -36,9 +36,11 @@ K1 and H1: the entry is what tells a leaked flow from a routed one, and the `cap
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-ai-3: K1 and H1"
+
+The capture keeps the read-only `conntrack -L` lookup and the findings conntrack-no-nat, conntrack-unreplied, dhcp-to-vip and inbound-not-forwarded, as built (R-AI-12 items 5 to 7, R-AI-13); "provisional" is dropped from the spec.
 
 ## Actions
 
 - [x] Built provisionally (R-AI-12 items 5 to 7, R-AI-13).
-- [ ] The owner's answer; then drop "provisional" from the spec text.
+- [x] The owner's answer (K1, H1); "provisional" dropped from R-AI-12 and R-AI-13.

@@ -58,6 +58,21 @@ until keepalive-dmzd (whose frames are HMAC-signed, R-ELECT-21) replaces keepali
 B for the bridge, with A's alert (a forged advert is then both harder and visible), and D as the end state Q-HA-50 already plans. If the LAN
 is not trusted at all for the bridge period, C.
 
+## Review (2026-12-11)
+
+Owner asked whether the question is still valid and useful. Still valid while the keepalived bridge on the live interfaces (Q-HA-50 C, step 2)
+is planned, and what was done since makes B cheaper:
+
+- **B's MAC pin now has a precedent:** [Q-HA-54](Q-HA-54.md) (decided 2026-12-11) pins the peer for keepalive-dmzd's heartbeat and alerts on a
+  bad MAC from it. B's `ether saddr` rule and its alert are the same idea for keepalived's adverts on the live interfaces.
+- **D (keepalive-dmzd on the live interfaces) is still far:** the elector is a library and a lab daemon (internal/ha/elector, tests/elector/labd);
+  R-ELECT has one requirement built and 26 planned. The bridge period is long enough to need an answer.
+- **Nothing is built on the live interfaces yet** (the split-ha rendering of Q-HA-50 step 2 waits on this record), so the answer costs no rework.
+- **Priority:** split-ha is not on the field plan; this blocks only R-SPLIT-10's keepalived rendering.
+
+Recommendation unchanged: B with A's alert for the bridge, D as the end state. C only if the LAN is not trusted at all for the bridge period, at
+the cost of the owner's "Keepalived need to operate on the live interfaces" (Q-HA-50).
+
 ## Decision
 
 Not decided.

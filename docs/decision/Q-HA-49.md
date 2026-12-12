@@ -46,6 +46,24 @@ What the idea files raise (found in review, not yet checked on the KVM bed):
 
 B as the working assumption, built provisionally: it is the owner's stated assumption, it removes the Kea blocker, and it keeps the VIP-for-routing idea. Fix the slips in the idea files first (item 1). Decide the rest (items 2, 3, 5) in the spec before code, and verify item 4's interface selection on the KVM bed before offering C.
 
+## Review (2026-12-11)
+
+Owner asked whether the question is still valid and useful. Still valid, and [Q-HA-50](Q-HA-50.md) changes its ground:
+
+- **The election no longer needs an IPv4 node address.** Q-HA-50's bed proof (tests/keepalived6, 2026-12-10) ran two nodes whose LAN
+  interface had **no IPv4 address at all**, only a fixed `fe80::`, and held the IPv4 VIP through keepalived (`virtual_ipaddress_excluded`). So
+  the owner's idea ("all addresses involved in routing are VIPs") can go further than a /30: the node's own address on a live interface can be
+  IPv6 link-local only.
+- **DHCP is still the blocker** (item 4): Kea picks a subnet by the receiving interface's IPv4 address, and a relay needs a stable source. The
+  owner's working assumption (real addresses for DHCP, or the admin's own DHCP) still stands, so B is still the recommendation; the bed check
+  of Kea's per-subnet `interface` selection is still the step that would allow C.
+- **Items 2, 3 and 5 are unchanged** (the default route that follows the WAN VIP, the source of the node's own traffic, router id and SNAT
+  sources); R-HA-58's pin list and the HA log do not touch them.
+- **The idea files' slips (item 1) are still there.**
+- **Priority:** as for Q-HA-48, no field work waits for it.
+
+What is asked now: B as before, and whether "the node's own address" may be link-local only where no DHCP or relay runs on that interface.
+
 ## Decision
 
 Not decided. Owner's working assumption (2026-12-08): real addresses are needed to handle DHCP, and an admin may run their own DHCP instead.

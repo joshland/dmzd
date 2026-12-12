@@ -1,9 +1,9 @@
 ---
 id: Q-VPN-4
 title: "IPsec stage 1: the unspecified choices (namespace, transit, outbound policy key, if_id, missing secrets)"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-IPSEC-5, R-IPSEC-6, R-IPSEC-9, R-IPSEC-11]
 spec: [ipsec.md, vpn.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-VPN-4: IPsec stage 1: the unspecified choices
 
-Decision: Not decided. Building proceeds with the recommended choices a to g, marked provisional in docs/spec/ipsec.md.
+Decision: a1, b1, c1, d, e1, f1, g1 as recommended and built, until field testing disagrees.
 
 ## Question
 
@@ -36,8 +36,10 @@ a1, b1, c1, d as stated, e1, f1, g1. They keep the WireGuard machinery and its e
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-vpn-4: recommendations good until we have real world field testing that might disagree."
+
+The seven choices stand as built (docs/spec/ipsec.md R-IPSEC-21, R-IPSEC-22, R-IPSEC-24 and the tunnel rules). Field evidence that one of them is wrong reopens that point as a new record.
 
 ## Actions
 
-- [ ] On a decision: change docs/spec/ipsec.md and the code where it differs from the recommendation.
+- [x] On a decision: the spec and code already follow the recommendation; nothing differs.
