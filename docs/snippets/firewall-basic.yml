@@ -1,0 +1,10 @@
+# dmzd.yml part: the firewall's own policy (docs/spec/firewall.md). Every value below is the default but wan_to_local and hold_ssh are spelled out: shown to be changed.
+firewall:
+  lan_to_wan: allow                     # LAN to WAN forwarding, masqueraded; allow (default) | deny
+  wan_to_local: [icmp]                  # services the box offers on the WAN: icmp, ssh (default [icmp])
+  lan_to_local: [ssh, dhcp, dns, icmp]  # on the LANs: api, dhcp, dns, icmp, ssh (default [ssh, dhcp, dns, icmp]); a zone overrides it with to_local
+  hold_ssh: lan                         # ssh while only the hold ruleset is loaded (R-FW-6): lan (default) | all (rate-limited, from anywhere) | none
+  hold_strict: false                    # true: the hold admits ssh only from the configured LAN networks (R-FW-42)
+  allow_lockout: false                  # true accepts a config that leaves no ssh from the LAN
+  local_ports:                          # extra ports on the box's own LAN interfaces (R-FW-41)
+    - {proto: tcp, port: 8080, from: [10.10.0.0/24], comment: admin web page}

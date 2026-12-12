@@ -1,0 +1,17 @@
+# node.yml part: one box (no HA), a static WAN address and one LAN zone (R-CFG-58). Starts, in the real file, with schema_version: 2 and the hostname.
+hostname: fw-a                          # this node's name
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}     # the NIC, found by MAC (or `link:` to name a declared link)
+  name: wan0                            # the interface name it gets (default wan0)
+  mode: gateway                         # gateway (default): static default route or DHCP; bird: routes from BIRD
+  address: 203.0.113.2/29               # IPv4 CIDR, /30 or larger
+  gateway: 203.0.113.1                  # required with a static address in mode gateway
+  dns: [9.9.9.9, 149.112.112.112]       # upstream resolvers handed to LAN clients when a zone's DNS is off
+  secondary: [203.0.113.3/29]           # optional extra WAN addresses
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0                            # the zone's name (default lan0); dmzd.yml zones: and firewall rules refer to it
+  mode: flat
+  address: 10.10.0.1/24                 # this box's address on the zone (prefix /29 or larger)
+  domain: lan.example.net               # the zone's DNS domain
+  dns: {enabled: true}                  # the box answers DNS for the zone (default true)

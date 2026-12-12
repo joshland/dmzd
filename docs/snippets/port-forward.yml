@@ -1,0 +1,10 @@
+# dmzd.yml part: IPv4 port forwards (R-NAT, Q-FW-17). Replaces the `firewall:` section: keep the other firewall keys beside it.
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.10.0.10}                      # WAN port 443 on every WAN address to 10.10.0.10:443 (to_port defaults to port)
+    - {proto: tcp, port: 8443, to: 10.10.0.10, to_port: 443}       # a different inside port
+    - {proto: tcp, port: 25, to: 10.10.0.11, wan_ip: 203.0.113.2}  # wan_ip: only the packets addressed to this WAN address (bound to one address)
+    - {proto: udp, port: 5353, to: 10.10.0.12, to_port: 5353}

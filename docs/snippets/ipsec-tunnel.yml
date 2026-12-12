@@ -1,0 +1,14 @@
+# dmzd.yml part: one site-to-site IPsec tunnel with a pre-shared key (R-IPSEC-3, Q-VPN-3; docs/spec/ipsec.md), schema 2, a top-level `ipsec:` section. The key is a file: dmzctl secret set /etc/dmz/ipsec/hq.psk
+ipsec:
+  tunnels:
+    - name: hq
+      peer: 198.51.100.7                 # the other end's public address
+      # local: node                      # node (default): this node's WAN address | vip: the WAN VIP, held by the VRRP master | wan (R-IPSEC-8)
+      auth: {psk_file: /etc/dmz/ipsec/hq.psk}   # or {cert, key, ca} for a certificate
+      local_networks: [10.10.0.0/24]     # what this side offers
+      peer_networks: [10.70.0.0/24]      # what the other side offers
+      inbound: {default: allow}          # what the peer's networks may reach here: allow | deny, with rules
+      outbound:                          # what this side may reach there
+        default: deny
+        rules:
+          - {action: permit, to: lan, proto: tcp, ports: [443]}

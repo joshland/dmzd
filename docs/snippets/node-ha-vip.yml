@@ -1,0 +1,17 @@
+# node.yml part: the `ha` block of a vip-ha pair, the PRIMARY's (R-CFG-58). Needs the node's own wan and lan addresses (node-wan-static.yml) in the same file.
+# The secondary's node.yml: role: secondary, its own wan/lan addresses, its own ha.interface.address (192.168.255.2/30) and ha.peer (192.168.255.1); the VIPs, vrid and secrets are typed alike.
+ha:
+  enabled: true
+  role: primary                           # primary | secondary
+  interface:                              # the dedicated HA link between the two nodes
+    match: {mac: "aa:bb:cc:dd:ee:03"}
+    name: ha0
+    address: 192.168.255.1/30
+  peer: 192.168.255.2                     # the peer's address on the HA link
+  vip:                                    # the shared addresses that move with the active role; the same on both nodes
+    wan: 203.0.113.4/29                   # same network and prefix as wan.address
+    lan: 10.10.0.254/24                   # same network and prefix as lan.address
+  vrid: 10                                # VRRP router id (default 10)
+  auth_pass_file: /etc/dmz/ha/vrrp.secret # the VRRP password, at most 8 characters
+  sync_key_file: /etc/dmz/ha/sync.key     # HMAC key of the guard and sync channel, >= 32 bytes, mode 0600, the same on both nodes
+  preempt: true                           # the primary takes the role back (default true)

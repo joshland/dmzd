@@ -1,0 +1,9 @@
+# dmzd.yml part: which LAN zones may talk to each other (R-CFG-22); needs two zones, see node-two-zones.yml. Replaces the `firewall:` section.
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  between_zones: deny                   # zone to zone traffic no rule below mentions; deny (default) | allow. Inside one zone everything is allowed
+  zones:                                # first match wins
+    - {from: office, to: guest, action: allow}
+    - {from: guest, to: office, action: deny}

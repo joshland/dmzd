@@ -1,0 +1,16 @@
+# node.yml part: the WAN address comes from the ISP's DHCP (wan.address: dhcp), one LAN zone (R-CFG-58). Starts, in the real file, with schema_version: 2 and the hostname.
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp                         # the address and the default route are leased; no `gateway:` key
+  dns: [9.9.9.9, 149.112.112.112]
+  # dhcp_servers: [198.51.100.1]        # optional: accept DHCP answers from these servers only
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.10.0.1/24
+  domain: lan.example.net
+  dns: {enabled: true}

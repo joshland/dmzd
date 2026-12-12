@@ -1,0 +1,22 @@
+# node.yml part: the `ha` block of a split-ha pair, the PRIMARY's (R-SPLIT-1, R-SPLIT-2; docs/spec/split-ha.md): both nodes carry traffic, each owns a slice of VIPs.
+# The secondary's node.yml: role: secondary, its own addresses (lan.address, ha.interface 192.168.255.2/30, ha.peer 192.168.255.1); the same slices and vrid. The node addresses here are 10.10.0.2 and .3, the slice VIPs .4 and .5.
+ha:
+  enabled: true
+  mode: split                              # active-standby (default) | split; with split `vip:` is not given, `slices:` is
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vrid: 20                                 # slice a is VRID 20, slice b VRID 21
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
+  slices:                                  # one VIP per LAN zone (and optionally one WAN VIP) per slice; each node must own at least one
+    - name: a
+      owner: primary                       # the slice's owner carries it while both nodes are up; ha.preempt false (the default) keeps a returning node from taking it back
+      lan: {lan0: 10.10.0.4/24}            # zone name: VIP, handed to the slice's clients as their router
+      wan: 203.0.113.4/29
+      ranges: {lan0: 10.10.0.100 - 10.10.0.149}   # the slice's part of the DHCP range
+    - name: b
+      owner: secondary
+      lan: {lan0: 10.10.0.5/24}
+      wan: 203.0.113.5/29
+      ranges: {lan0: 10.10.0.150 - 10.10.0.199}

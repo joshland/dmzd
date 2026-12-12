@@ -1,0 +1,12 @@
+# node.yml part: two LAN zones on two NICs, office and guest (R-CFG-58); `lan:` becomes a list. Their policy is in firewall-zones.yml, their DHCP in dhcp-zone.yml.
+lan:
+  - name: office                        # zone name (the key under zones: in dmzd.yml)
+    match: {mac: "aa:bb:cc:dd:ee:02"}
+    address: 10.20.0.1/24
+    domain: office.example.net
+    dns: {enabled: true}
+  - name: guest
+    match: {mac: "aa:bb:cc:dd:ee:04"}
+    address: 10.30.0.1/24
+    to_local: [dhcp, icmp]              # per-zone override of firewall.lan_to_local: guests reach DHCP and ping only
+    dns: {enabled: false}

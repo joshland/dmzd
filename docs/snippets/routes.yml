@@ -1,0 +1,4 @@
+# dmzd.yml part: static routes (R-RT-1; docs/spec/routing.md), schema 2. `via` is a router on one of the LAN zones; `to` is a canonical network that does not overlap a zone or the WAN.
+routes:
+  - {to: 10.50.0.0/24, via: 10.10.0.2}
+  - {to: 10.60.0.0/16, via: 10.10.0.2}

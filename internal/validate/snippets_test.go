@@ -47,3 +47,117 @@ func TestSnippets_RCFG63_HATimingValidates(t *testing.T) {
 		t.Errorf("the snippet does not validate: %v", errs)
 	}
 }
+
+// snippetPart is one snippet file of a TestSnippets_RCFG63_AllValidate row: which half of the pair it is (a node.yml part or a dmzd.yml part) and the base
+// example's top-level keys it replaces (the base's own text for them is cut out before the snippet is appended).
+type snippetPart struct {
+	file  string
+	node  bool
+	strip []string
+}
+
+// stripTopLevel cuts the top-level key blocks named in keys out of a YAML text (a key's block runs to the next line that starts a top-level key).
+func stripTopLevel(text []byte, keys ...string) []byte {
+	var out []string
+	skip := false
+	for _, l := range strings.SplitAfter(string(text), "\n") {
+		if l != "" && l[0] != ' ' && l[0] != '#' && l[0] != '\n' && l[0] != '-' {
+			skip = false
+			for _, k := range keys {
+				if strings.HasPrefix(l, k+":") {
+					skip = true
+				}
+			}
+		}
+		if !skip {
+			out = append(out, l)
+		}
+	}
+	return []byte(strings.Join(out, ""))
+}
+
+// TestSnippets_RCFG63_AllValidate is the snippet rule of docs/snippets/README.md for every snippet but ha-timing.yml (its own test above): each row merges the
+// snippet (a node.yml part or a dmzd.yml part) into a schema 2 example, replacing the base sections it names, and the merged document must validate with no
+// warning and carry the snippet's values. The R-ids are the requirements the snippet shows.
+func TestSnippets_RCFG63_AllValidate(t *testing.T) {
+	rows := []struct {
+		name     string // the snippet(s) and the R-ids they show
+		base     string // schema 2 example in reference/examples
+		parts    []snippetPart
+		contains []string // must be in the merged document
+	}{
+		{"time.yml R-TIME-2 R-TIME-17", "gateway-ipsec.yml", []snippetPart{{"time.yml", false, []string{"time"}}},
+			[]string{"tz: Europe/Berlin", "pool: true", "nts: true"}},
+		{"sync-block.yml R-HA-57", "gateway-ipsec-ha.yml", []snippetPart{{"sync-block.yml", false, []string{"sync"}}},
+			[]string{"block: [firewall]", "reason: peer is on the new release"}},
+		{"node-wan-static.yml R-CFG-58", "gateway-ipsec.yml", []snippetPart{{"node-wan-static.yml", true, []string{"hostname", "wan", "lan"}}},
+			[]string{"address: 203.0.113.2/29", "secondary: [203.0.113.3/29]"}},
+		{"node-wan-dhcp.yml R-CFG-58", "gateway-ipsec.yml", []snippetPart{{"node-wan-dhcp.yml", true, []string{"hostname", "wan", "lan"}}},
+			[]string{"address: dhcp"}},
+		{"node-ha-vip.yml R-CFG-58", "gateway-ipsec-ha.yml", []snippetPart{{"node-ha-vip.yml", true, []string{"ha"}}},
+			[]string{"vip:", "lan: 10.10.0.254/24", "preempt: true"}},
+		{"node-ha-split.yml R-SPLIT-1 R-SPLIT-2", "gateway-ipsec-ha.yml", []snippetPart{{"node-ha-split.yml", true, []string{"ha"}}, {"dhcp-zone.yml", false, []string{"zones", "ipsec"}}},
+			[]string{"mode: split", "name: b"}},
+		{"dhcp-zone.yml R-CFG-62 R-TIME-8", "gateway-ipsec.yml", []snippetPart{{"dhcp-zone.yml", false, []string{"zones"}}},
+			[]string{"camera", "ntp_servers: [192.0.2.10]", "lease_time: 3600"}},
+		{"node-two-zones.yml dhcp-two-zones.yml firewall-zones.yml R-CFG-58 R-CFG-22", "gateway-ipsec.yml",
+			[]snippetPart{{"node-two-zones.yml", true, []string{"lan"}}, {"dhcp-two-zones.yml", false, []string{"zones", "ipsec"}}, {"firewall-zones.yml", false, []string{"firewall", "ipsec"}}},
+			[]string{"name: guest", "between_zones: deny", "to: guest, action: allow"}},
+		{"nat.yml R-NAT-11", "gateway-ipsec.yml", []snippetPart{{"nat.yml", false, []string{"firewall"}}},
+			[]string{"action: snat, address: 203.0.113.2", "action: none"}},
+		{"port-forward.yml Q-FW-17", "gateway-ipsec.yml", []snippetPart{{"port-forward.yml", false, []string{"firewall"}}},
+			[]string{"wan_ip: 203.0.113.2"}},
+		{"firewall-basic.yml R-FW-6 R-FW-41 R-FW-42", "gateway-ipsec.yml", []snippetPart{{"firewall-basic.yml", false, []string{"firewall"}}},
+			[]string{"hold_ssh: lan", "local_ports:"}},
+		{"dns.yml R-DNS", "gateway-ipsec.yml", []snippetPart{{"dns.yml", false, []string{"dns"}}},
+			[]string{"mode: forward", "nas.example.net", "action: nxdomain"}},
+		{"routes.yml R-RT-1", "gateway-ipsec.yml", []snippetPart{{"routes.yml", false, []string{"routes"}}},
+			[]string{"to: 10.50.0.0/24"}},
+		{"ipsec-tunnel.yml R-IPSEC-3", "gateway-ipsec.yml", []snippetPart{{"ipsec-tunnel.yml", false, []string{"ipsec"}}},
+			[]string{"psk_file: /etc/dmz/ipsec/hq.psk"}},
+		{"logging-ship.yml R-LOG-15", "gateway-ipsec.yml", []snippetPart{{"logging-ship.yml", false, []string{"logging"}}},
+			[]string{"buffer_mb: 256", "tenant: site-a"}},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			ex, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", r.base))
+			if err != nil {
+				t.Fatal(err)
+			}
+			node, shared, err := config.Split(ex)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range r.parts {
+				snip, err := os.ReadFile(filepath.Join("..", "..", "docs", "snippets", p.file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if p.node {
+					node = append(stripTopLevel(node, p.strip...), snip...)
+				} else {
+					shared = append(stripTopLevel(shared, p.strip...), snip...)
+				}
+			}
+			merged, warns, err := config.MergeWarn(node, shared)
+			if err != nil {
+				t.Fatalf("the snippet does not merge: %v", err)
+			}
+			if len(warns) > 0 {
+				t.Errorf("warnings: %v", warns)
+			}
+			for _, want := range r.contains {
+				if !strings.Contains(string(merged), want) {
+					t.Errorf("%q is not in the merged document:\n%s", want, merged)
+				}
+			}
+			doc, err := config.Parse(merged)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if errs := Validate(doc); len(errs) > 0 {
+				t.Errorf("the snippet does not validate: %v\n%s", errs, merged)
+			}
+		})
+	}
+}

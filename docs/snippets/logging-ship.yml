@@ -1,0 +1,10 @@
+# dmzd.yml part: ship the journal to Loki with Vector (R-LOG-15, Q-LOG-4; docs/spec/logging.md). Absent `logging:` means standalone: nothing is shipped.
+logging:
+  ship:
+    loki:
+      url: https://loki.example.net:3100          # http:// or https:// URL of Loki, required
+      credentials_file: /etc/dmz/loki.cred        # absolute path of a file Vector reads (user and password), mode 0600; no secret in this file
+      tenant: site-a                              # X-Scope-OrgID
+      labels: {site: example}                     # extra stream labels
+      buffer_mb: 256                              # 0 = memory buffer (default); 256 to 4096 = disk buffer
+  storage: auto                                   # auto | ssd | hdd | flash

@@ -1,0 +1,7 @@
+# dmzd.yml part: block a section from the HA pair's config sync for an upgrade (R-HA-57; docs/spec/ha.md, docs/contracts/peer-sync.md).
+# Put it in dmzd.yml of the node that must not send or take the section. A block on either node wins; the sync section itself is never copied to the peer.
+sync:
+  block: [firewall]                  # categories: any top-level dmzd.yml section, zones, tokens, keys; or the single word all (blocks everything)
+  reason: peer is on the new release; firewall is changed on this node only until both are upgraded   # required with a block
+# Runtime switch, nothing in the file: `dmzctl ha sync off` blocks every category (the same as block: [all]) and `dmzctl ha sync on` lifts it again.
+# `dmzctl ha sync status` shows the difference in a blocked category as intended (no AL-HA-14 or AL-HA-15).

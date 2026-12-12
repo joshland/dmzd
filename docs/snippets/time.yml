@@ -1,0 +1,12 @@
+# dmzd.yml part: the clock (R-TIME-2, R-TIME-17; docs/spec/time.md). chrony always runs on a schema 2 box: there is no switch to turn it off (time.enabled is refused, Q-TIME-1).
+# Put the block in dmzd.yml (the same on both nodes). Every key is optional; with no `time:` section the defaults below apply.
+time:
+  servers:                      # the upstream sources; default: the pool 2.pool.ntp.org and time.cloudflare.com with NTS. An entry is a host name or address (a "server" source)
+    - ntp1.example.net          #   a plain host name or an IP address (documentation address: 192.0.2.10)
+    - 192.0.2.10
+    - {host: pool.ntp.example.net, pool: true}   # pool: true writes a "pool" source instead of "server"
+    - {host: time.example.net, nts: true}        # nts: true adds NTS (authenticated time)
+  tz: Europe/Berlin             # the system TZ every service and login gets (R-TIME-17); default UTC0; a zone name, a POSIX rule (CET-1CEST,M3.5.0,M10.5.0/3) or :/path
+# Serving time to the zones: every LAN zone is served by default (chrony "allow" for its networks, UDP 123 open, DHCP option 42 = this box). Per zone, in node.yml's lan entry:
+#   ntp: {enabled: false}       # R-TIME-5: this zone is not served
+# and in dmzd.yml, to hand a zone's clients other NTP servers than the box (R-TIME-8): zones: {lan0: {dhcp: {ntp_servers: [192.0.2.10]}}}  (see dhcp-zone.yml)

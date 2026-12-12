@@ -1,0 +1,11 @@
+# dmzd.yml part: DHCP for two LAN zones, office and guest (R-CFG-62); zone names as in node-two-zones.yml. Each zone has its own pool, lease time and reservations.
+zones:
+  office:
+    dhcp:
+      range: 10.20.0.100 - 10.20.0.199
+      reservations:
+        - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.20.0.20}
+  guest:
+    dhcp:
+      range: 10.30.0.100 - 10.30.0.199
+      lease_time: 1800                  # short leases for guests

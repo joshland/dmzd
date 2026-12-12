@@ -1,0 +1,12 @@
+# dmzd.yml part: a LAN zone's DHCP (Kea) under `zones:`, keyed by the zone's name from node.yml (R-CFG-62, Q-CFG-12). Both nodes of a pair serve the same leases, so it is shared.
+zones:
+  lan0:                                 # the zone's name (node.yml lan[].name)
+    dhcp:
+      enabled: true                     # default true; also needs `dhcp` in the zone's to_local
+      range: 10.10.0.100 - 10.10.0.199  # the dynamic pool "first - last", inside the zone, required when enabled
+      lease_time: 3600                  # seconds, default 3600, minimum 60
+      reservations:                     # fixed leases: mac and ip required, hostname optional; the ip is inside the zone and outside the range
+        - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.10.0.20}
+        - {hostname: camera, mac: "aa:bb:cc:00:00:02", ip: 10.10.0.21}
+      ntp_servers: [192.0.2.10]         # option 42 handed to clients instead of this box (R-TIME-8); default: the box, when it serves the zone
+# DNS (option 6) and the router (option 3) are always this box (or the VIP under HA); the zone's domain comes from node.yml lan[].domain. Remote subnets behind a DHCP relay: dhcp.relay_subnets (R-CFG-52).

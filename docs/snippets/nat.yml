@@ -1,0 +1,11 @@
+# dmzd.yml part: the per-zone NAT policy and a pinned source address (R-NAT-11, Q-FW-15; docs/spec/firewall.md). Replaces the `firewall:` section: keep the other firewall keys beside it.
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  nat:                                  # schema 2; first match wins; with no entry every LAN zone is masqueraded to the WAN address (the implicit last row, auto)
+    - {from: 10.10.0.0/24, to: wan, action: none}                   # from: a LAN zone name or an IPv4 network; to: wan; none = no translation (routed to the ISP, say)
+    - {from: lan0, to: wan, action: snat, address: 203.0.113.2}     # snat needs `address`, a configured WAN address (a shared one under HA)
+    - {from: 10.40.0.0/24, to: wan, action: masquerade}             # masquerade: the WAN interface's address; auto: the default
+  snat:                                 # the older shape: pin one host or network to a WAN address (R-NAT-3), checked before `nat`
+    - {from: 10.10.0.20, wan_ip: 203.0.113.2}

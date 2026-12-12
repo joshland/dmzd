@@ -1,0 +1,13 @@
+# dmzd.yml part: the box's DNS (docs/spec/dns.md): where it forwards, local records and a forwarded zone.
+dns:
+  upstream:
+    mode: forward                       # recurse (default: from the roots) | forward
+    servers: [9.9.9.9, 149.112.112.112] # with forward: the resolvers to ask
+    dnssec: validate                    # validate (default) | off
+  overrides:
+    hosts:                              # names the box answers itself
+      - {name: nas.example.net, address: 10.10.0.30}
+      - {name: wiki.example.net, address: [10.10.0.31, "2001:db8:10::31"], only: [lan0]}   # only: the zones that see it (default all)
+    zones:                              # forward a zone to another server, or block it
+      - {zone: corp.example.net, forward: [10.20.0.53]}
+      - {zone: ads.example.net, action: nxdomain}                 # nxdomain | refuse | address (with `address:`)

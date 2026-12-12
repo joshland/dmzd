@@ -15,8 +15,25 @@ An index of small, working configuration examples: one shape, one file, each wit
 | Snippet | File | What it shows |
 |---|---|---|
 | [ha-timing.yml](ha-timing.yml) | dmzd.yml part | The pair's HA timing values under `ha_timing:` (takeback delay and period, damping), every value the default (R-CFG-63, Q-CFG-15) |
+| [time.yml](time.yml) | dmzd.yml part | The clock: NTP `servers` (host, pool, NTS), the system `tz`, and where serving time to a zone is switched (R-TIME-2, R-TIME-5, R-TIME-17) |
+| [sync-block.yml](sync-block.yml) | dmzd.yml part | Block a section from the pair's config sync for an upgrade, with the `reason`; `all` and `dmzctl ha sync off` (R-HA-57) |
+| [node-wan-static.yml](node-wan-static.yml) | node.yml part | One box: a static WAN address, gateway, DNS and one LAN zone (R-CFG-58) |
+| [node-wan-dhcp.yml](node-wan-dhcp.yml) | node.yml part | One box whose WAN address is leased from the ISP (`address: dhcp`) (R-CFG-58) |
+| [node-two-zones.yml](node-two-zones.yml) | node.yml part | Two LAN zones (office, guest) on two NICs, with a per-zone `to_local` (R-CFG-58) |
+| [node-ha-vip.yml](node-ha-vip.yml) | node.yml part | The `ha` block of a vip-ha pair, the primary's: link, peer, VIPs, vrid, secret files; what differs on the secondary (R-CFG-58) |
+| [node-ha-split.yml](node-ha-split.yml) | node.yml part | The `ha` block of a split-ha pair: `mode: split` and two `slices` (R-SPLIT-1, R-SPLIT-2) |
+| [dhcp-zone.yml](dhcp-zone.yml) | dmzd.yml part | A LAN zone's DHCP under `zones:`: range, lease time, reservations, NTP option (R-CFG-62, R-TIME-8) |
+| [dhcp-two-zones.yml](dhcp-two-zones.yml) | dmzd.yml part | DHCP for the two zones of node-two-zones.yml (R-CFG-62) |
+| [nat.yml](nat.yml) | dmzd.yml part | The NAT table `firewall.nat` (per zone or network: none, snat, masquerade, auto) and the `snat` pin (R-NAT-11, Q-FW-15) |
+| [port-forward.yml](port-forward.yml) | dmzd.yml part | Port forwards, one bound to a WAN address with `wan_ip` (Q-FW-17) |
+| [firewall-basic.yml](firewall-basic.yml) | dmzd.yml part | The firewall's own policy: services on WAN and LAN, `hold_ssh`, `hold_strict`, `local_ports` (R-FW-6, R-FW-41, R-FW-42) |
+| [firewall-zones.yml](firewall-zones.yml) | dmzd.yml part | Which LAN zones may talk to each other: `between_zones` and `zones` rules (R-CFG-22) |
+| [dns.yml](dns.yml) | dmzd.yml part | DNS: upstream mode and servers, local host records, a forwarded and a blocked zone |
+| [routes.yml](routes.yml) | dmzd.yml part | Static routes `routes:` through a router on a LAN zone (R-RT-1) |
+| [ipsec-tunnel.yml](ipsec-tunnel.yml) | dmzd.yml part | One site-to-site IPsec tunnel with a pre-shared key and an outbound policy (R-IPSEC-3, Q-VPN-3) |
+| [logging-ship.yml](logging-ship.yml) | dmzd.yml part | Ship the journal to Loki with Vector (R-LOG-15) |
 
-Next: a port entry bound to an address (Q-FW-17), a per-zone NAT policy (Q-FW-15), an IPsec tunnel (Q-VPN-3).
+Next: WireGuard remote access and site-to-site tunnels (`vpn:`), BGP/OSPF routing, a port entry on the firewall's own address (`firewall.ports`, Q-FW-17, not built), the IPv6 zone keys. Every snippet is tested by `TestSnippets_RCFG63_AllValidate` in `internal/validate/snippets_test.go` (ha-timing.yml by its own test).
 
 ## Whole-document examples that exist today
 
