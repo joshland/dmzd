@@ -53,6 +53,14 @@ What is asked now: confirm answers 1, 2, 3, 5, 6 and 8 (or change one); 7 is set
 
 Owner (2026-12-06), verbatim: "If you can, write the initial split-ha mode - in this mode, we have live vips on each node in a cluster, which fail over to each other. In our current working plan, we'll be working with nodes in a local lan and using DHCP to hand out default gateways associated with one of the VIPs."
 
+Owner (2026-12-11), verbatim, on the answers so far: "q-ha-48: 1:  agreed, 2: agreed, but we should default to preemption, 3: Is it possible
+to use the physical interfaces instead of a macvlan?  This is a significant depature from the rest of our config, but it would also solve the dhcp
+problem." Then, verbatim: "answer 3: for split-ha, probably an extra address on the physical nic using the nic's own mac."
+
+So far: 1 agreed; 2 agreed, with preemption the default (the hold-down `preempt_delay` stays to be confirmed); 3 the VIP is an extra address on
+the physical NIC with the NIC's own MAC, announced by gratuitous ARP, no macvlan (what is built). 5, 6 and 8 are still open; 7 is Q-HA-50's and
+4 is Q-HA-49's.
+
 The initial split-ha mode is built (spec/split-ha.md, R-SPLIT-n). The eight recommended answers above are what is built; each is provisional until the owner answers.
 
 ## Actions
