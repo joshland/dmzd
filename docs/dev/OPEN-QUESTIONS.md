@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CLI-26](../decision/Q-CLI-26.md) | open | Is `dmzctl bootstrap` a failed concept: keep it for one box, retire it, or leave it? (raised 2026-12-11) | Owner: A (recommended: one box only, drop `--join`, then B), B or C |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-HA-49](../decision/Q-HA-49.md) | open | split-ha node addresses: a non-routed address per node and every routed address a VIP (the idea files), and what DHCP needs (raised 2026-12-08) | Owner: option A, B (recommended; the working assumption: real addresses for DHCP) or C of the record; the slips in node-a-idea.yml and node-b-idea.yml are listed there |
