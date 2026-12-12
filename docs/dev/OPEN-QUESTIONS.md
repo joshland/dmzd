@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-58](../decision/Q-HA-58.md) | open | split-ha: how node.yml names a live zone's network when the node has no IPv4 address there | Owner: A (`address` is the network in split), B (a `network` key, recommended) or C |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 
 ## Work lists that are not decisions
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-11 | [Q-HA-58](../decision/Q-HA-58.md) | split-ha: how node.yml names a live zone's network with no node IPv4 address | Decided (owner): B, a `network` key replaces `address` in split mode |
 | 2026-12-11 | [Q-HA-51](../decision/Q-HA-51.md) | split-ha election on the live interfaces without VRRP authentication | Decided (owner): D, split-ha requires keepalive-dmzd (signed frames); no keepalived on the live interfaces; Q-HA-50 amended |
 | 2026-12-11 | [Q-HA-49](../decision/Q-HA-49.md) | split-ha node addresses | Decided (owner): no node IPv4 on a live interface, every IPv4 there a VIP on the physical NIC with its own MAC; the node's own traffic IPv6 link-local; the HA link stays |
 | 2026-12-11 | [Q-HA-48](../decision/Q-HA-48.md) | split-ha, the initial LAN-side mode | Decided (owner): as built, preemption on by default after a 300 s hold-down that never delays a failover; VIP on the physical NIC; `ha.mode: split`; the rig-1 proof with a second client |

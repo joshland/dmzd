@@ -1,9 +1,9 @@
 ---
 id: Q-HA-58
 title: "split-ha: how does node.yml name a live zone's network when the node has no IPv4 address there?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-SPLIT-1, R-SPLIT-2]
 spec: [spec/split-ha.md, spec/config.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-58: split-ha: how does node.yml name a live zone's network when the node has no IPv4 address there?
 
-Decision: Not decided.
+Decision: B: in split mode a live zone and the WAN name a `network`, never an `address`; `address` is refused with split and `network` without it.
 
 ## Question
 
@@ -46,10 +46,13 @@ not an address"). A saves a key at the price of a meaning that changes with the 
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-ha-58: option b."
+
+B. In split mode `lan[].network` and `wan.network` name the live networks (`10.30.0.0/24`, `203.0.113.0/29`); `address` is refused there with
+split, and `network` is refused without it. The service address of a zone is each slice's VIP; listeners accept on VIPs that come and go.
 
 ## Actions
 
-- [ ] The owner's choice.
+- [x] The owner's choice: B.
 - [ ] Schema, config and validation (R-SPLIT-1, R-SPLIT-2; new R-SPLIT-12).
 - [ ] The split testdata documents and their goldens rewritten to the form.
