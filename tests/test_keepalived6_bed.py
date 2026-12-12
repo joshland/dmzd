@@ -35,6 +35,10 @@ class Keepalived6Bed(unittest.TestCase):
         """keepalived capped, outweighed and frozen on the MASTER (the keepalived baseline of docs/dev/ELECTOR-TORTURE.md layer 4)."""
         if not shutil.which("systemd-run"):
             self.skipTest("systemd-run is not installed")
+        # a CI container has systemd-run but no user manager (no D-Bus session): no delegated cgroup, the same skip as starve.sh's exit 77
+        probe = subprocess.run(["systemd-run", "--user", "--scope", "-q", "--", "true"], capture_output=True, text=True, timeout=30)
+        if probe.returncode != 0:
+            self.skipTest("no systemd user manager for a delegated scope: " + probe.stderr.strip())
         self.run_bed("starve.sh", ("systemd-run", "--user", "--scope", "-q", "-p", "Delegate=yes", "--"))
 
 
