@@ -670,6 +670,15 @@ class PhaseW(unittest.TestCase):
         self.assertEqual(set(v["node_nics"]), {A, B})
         self.assertEqual(suite_w.isp_verdict({"nft": None}, S, [])["drops"], 0)
 
+    def test_third_hosts_multicast_dropped_by_the_guard_is_not_the_pairs_run_1656(self):
+        # INV-7: two hosts on the shared Proxmox segment, neither a node NIC, sent IPv4 multicast and IPv6; the guard dropped them
+        S, A, B, X, Y = rigcfg.SHARED_MAC, "02:aa:00:00:00:a1", "02:aa:00:00:00:b1", "bc:24:11:39:69:b4", "bc:24:11:87:f1:03"
+        st = {"nft": {"dhcp": {S: 2}, "arp": {S: 6}, "mc4": {X: 15, Y: 14}, "ip6": {Y: 9}, "drop": {X: 15, Y: 14}}}
+        v = suite_w.isp_verdict(st, S, [A, B])
+        self.assertEqual((v["others"], v["drops"], v["drops_all"]), ({}, 0, 29))
+        st["nft"]["drop"][A] = 2                                   # a node's own NIC is always the pair's
+        self.assertEqual(suite_w.isp_verdict(st, S, [A, B])["drops"], 2)
+
     def test_dhcp_exchanges_ignore_renewals(self):
         e = [{"xid": 1, "reply": "OFFER", "variant": None}, {"xid": 1, "reply": "ACK", "variant": "selecting"},
              {"xid": 2, "reply": "ACK", "variant": "renew"}, {"xid": 3, "reply": "ACK", "variant": "init-reboot"},

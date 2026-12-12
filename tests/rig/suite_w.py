@@ -218,7 +218,11 @@ def isp_verdict(st, shared, node_macs):
             if mac in node_macs + [shared.lower()]:
                 sig += n
     servers = sum(n for m, n in (nft.get("dhcpsrv") or {}).items())
-    return {"others": others, "drops": sum((nft.get("drop") or {}).values()), "drop_by_mac": dict(nft.get("drop") or {}), "node_nics": nic,
+    # INV-7 (runs 1636, 1656): the guard also drops IPv4 multicast and IPv6 of third hosts on the shared Proxmox segment (neither node's NIC,
+    # nothing about the subnet); a drop counts against the pair only from a MAC that sent the subnet something or is a node's NIC
+    drop = dict(nft.get("drop") or {})
+    drops = sum(n for m, n in drop.items() if m in others or m in node_macs)
+    return {"others": others, "drops": drops, "drops_all": sum(drop.values()), "drop_by_mac": drop, "node_nics": nic,
             "signalling": sig, "servers": servers}
 
 
