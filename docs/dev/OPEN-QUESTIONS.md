@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-57](../decision/Q-HA-57.md) | open | With the operations journal on, the failover's dmzctl writes it to the disk: may a hung disk stall the takeover there? (raised 2026-12-11) | Owner: option A (recommended: keepalived's scripts run with DMZ_JOURNAL=0), B or C |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
