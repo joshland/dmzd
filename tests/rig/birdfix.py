@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """K10: the BGP fixture. hosta (the DUT, `routing: bird`) peers with a plain router on cliw ("fixture", AS 65010) over a
-WireGuard tunnel. The fixture announces 192.0.2.0/24 and 198.51.100.0/24 (blackhole routes); hosta's `remote_prefixes`
+WireGuard tunnel. The fixture announces 10.231.1.0/24 and 10.231.2.0/24 (blackhole routes; private, since R-BGP-11 refuses the documentation
+ranges as martians: run 1637 learned nothing from 192.0.2.0/24 and 198.51.100.0/24); hosta's `remote_prefixes`
 admit only one of them, so the import filter is visible. Pure config generators (unit tested, and run against a real
 bird in tests/test_bird_fixture.py).
 """
@@ -14,7 +15,7 @@ PORT = 51822
 TRANSIT = "10.99.255.8/30"
 HOST_END = "10.99.255.9"          # the DUT's BGP source: the host end of the transit /30 (ns_ip is .10)
 DUT_ADDR, FIX_ADDR = "172.31.2.1", "172.31.2.2"
-PREFIXES = ("192.0.2.0/24", "198.51.100.0/24")
+PREFIXES = ("10.231.1.0/24", "10.231.2.0/24")
 BIRD_CONF = "/etc/dmz/bird.conf"
 
 
