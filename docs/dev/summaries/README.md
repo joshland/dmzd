@@ -40,3 +40,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-10-0940](2026-12-10-0940.md) | 2.1.68 (master, pushed to e412e265) | SELinux module 1.0.0: the Fedora VIP pair and DHCP enforcing (runs 1538, 1542, 1549, 1552); reports 119 to 123; Q-VPN-5 raised |
 | [2026-12-11-0100](2026-12-11-0100.md) | 2.1.71 (master) | Fedora IPsec enforcing clean; keepalive-dmzd torture: starvation fix, netlink lab host; Q-HA-51 to 54 raised; report-127 closed |
 | [2026-12-12-1000](2026-12-12-1000.md) | 2.1.84 (master, pushed to 66bc91e3) | split-ha steps 1 to 4 (the guard elects); reports 66, 86, 130 to 132; rig regression waves running |
+| [2026-12-12-1315](2026-12-12-1315.md) | 2.1.86 (master, pushed to ee0d66fb) | split preempt default (Q-HA-48), key mismatch (Q-HA-54), report-55 closed, Q-NET-10 raised; shared torture, X, IP green |
