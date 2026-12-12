@@ -286,6 +286,10 @@ def apply_one(ctx, kind, arg):
                 links.append({"name": "v10", "kind": "vlan", "parent": nic, "id": 10})
             c["links"] = links
         rc = 0 if d.mutate(f"S.apply.{kind}", f) is not None else 1
+        if rc and kind == "vlan-add":   # report-134 (runs 1652, 1655): why networkd did not make v10 within the apply's 21 s
+            L.diag_private(ctx.t, f"S.vlan-add.{ctx.node}", [f"networkctl status {nic} --no-pager", "networkctl status v10 --no-pager", "networkctl list --no-pager",
+                                                            f"udevadm info /sys/class/net/{nic}", f"cat /etc/systemd/network/10-dmz-link-{nic}.link",
+                                                            "journalctl -u systemd-networkd -u systemd-udevd --since -3min --no-pager | tail -n 60"])
     else:
         rc = 2
     return rc, time.time() - t0
