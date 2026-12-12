@@ -1,9 +1,9 @@
 ---
 id: Q-HA-48
 title: "split-ha, the initial LAN-side mode: a live VIP slice on each node, DHCP hands each client its slice's VIP as gateway"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-HA-50]
 spec: [spec/split-ha.md, dev/SPLIT-HA.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-48: split-ha, the initial LAN-side mode
 
-Decision: Build an initial split-ha now: a slice is a VIP per LAN zone owned by one node, DHCP gives each client its slice's VIP as gateway. The recommended answers below are provisional.
+Decision: split-ha as built, with preemption on by default after a hold-down that delays only the automatic failback, never a failover; answer 4 is Q-HA-49's, answer 7 Q-HA-50's.
 
 ## Question
 
@@ -57,14 +57,33 @@ Owner (2026-12-11), verbatim, on the answers so far: "q-ha-48: 1:  agreed, 2: ag
 to use the physical interfaces instead of a macvlan?  This is a significant depature from the rest of our config, but it would also solve the dhcp
 problem." Then, verbatim: "answer 3: for split-ha, probably an extra address on the physical nic using the nic's own mac."
 
-So far: 1 agreed; 2 agreed, with preemption the default (the hold-down `preempt_delay` stays to be confirmed); 3 the VIP is an extra address on
-the physical NIC with the NIC's own MAC, announced by gratuitous ARP, no macvlan (what is built). 5, 6 and 8 are still open; 7 is Q-HA-50's and
-4 is Q-HA-49's.
+Then, verbatim: "q-ha-48: 2: the hold-down is fine, but that needs to be about automatic preemption.  Can we make the failover still work? When
+an admin is running updates, they may not wait a full five minutes.  They'll wait to see that the other nodes is back and then reboot.  5: agreed -
+since split is active/active 6: agreed.  Both DHCP server should be capable of supplying the correct information for each slice, correct? 8:
+agreed.  So I need a setup rig-1 with a second client.  I will add a new cli node for that."
+
+What it means:
+
+1. **Slices:** as recommended (one VIP per LAN zone, optional WAN VIP, one owner node each).
+2. **Preemption is the default** (`ha.preempt` defaults to true for split-ha), after the hold-down `preempt_delay` (300 s). The hold-down delays
+   **only the automatic failback** of a returning node; a failover never waits for it. The admin's update sequence: A reboots, B takes A's slice
+   at once; A is back and stands by for its slice's hold-down; the admin reboots B before the 300 s are up; A takes both slices at once (a
+   failover, not a preemption). The admin's "the other node is back" is `dmzctl ha status` showing the peer ready (heard, synced).
+3. **The VIP is an extra address on the physical NIC with the NIC's own MAC**, announced by gratuitous ARP; no macvlan.
+5. **`ha.mode: split`**, its own mode, active/active; the shared-WAN pivots are refused with it.
+6. **Clients by the DHCP document** (slice ranges and reservations). Both nodes render the same Kea configuration (only `this-server-name`
+   differs) with every slice's pool and its VIP as router, DNS and NTP server, so whichever Kea answers gives a client its slice's information.
+8. **The proof:** the KVM bed first (S1), then rig-1 with a second client (the owner adds the node).
+
+4 is [Q-HA-49](Q-HA-49.md)'s; 7 is [Q-HA-50](Q-HA-50.md)'s.
 
 The initial split-ha mode is built (spec/split-ha.md, R-SPLIT-n). The eight recommended answers above are what is built; each is provisional until the owner answers.
 
 ## Actions
 
 - [x] spec/split-ha.md, SPLIT-HA.md updated, contract ha-state amended (slice state files).
-- [ ] The owner confirms or changes the recommended answers.
+- [x] The owner confirms or changes the recommended answers.
+- [ ] R-SPLIT: `ha.preempt` defaults to true in split mode, `preempt_delay` 300 s; spec, renderer, goldens; "provisional" removed.
+- [ ] Bed S1: the admin's update sequence (reboot A, A back, reboot B inside the hold-down): no slice is left unheld.
+- [ ] Rig-1's second client (the owner adds the node; management address suggested 10.77.5.171).
 - [ ] A rig proof (rig-1 with a second client).
