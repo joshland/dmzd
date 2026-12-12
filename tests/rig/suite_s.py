@@ -502,20 +502,24 @@ def s_dut(ctx):
 
 
 # ------------------------------------------------------------------ cli1
+# INV-8: the temporary rule; the whole rule is one shell word in single quotes, so nft gets the prefix in its double quotes (run 1683: the shell stripped them)
+INVALID_LOG_RULE = "nft --echo --handle insert rule inet dmz forward 'ct state invalid limit rate 100/second log prefix \"dmz-inv: \" level info flags all'"
+
+
 def log_invalid_sample(ctx, after):
     """INV-8 (runs 1669 to 1680: conntrack invalid about +20000 on the master, every HTTP failure a 4 s connect timeout): for 60 s a rule at the top of
     dmzd's forward chain logs the packets conntrack calls invalid (an explicit `log` names its logger, as dmzd's own dmz-drop rule does; the
     nf_conntrack_log_invalid route logged nothing in runs 1672 to 1680 because dmzd's nfnetlink_log holds the IPv4 logger). The rule is deleted by its
     handle after; a sample goes to Loki, never the public job log."""
     time.sleep(after)
-    rc, out = L.sh("nft --echo --handle insert rule inet dmz forward ct state invalid limit rate 100/second log prefix \"dmz-inv: \" level info flags all", timeout=10)
+    rc, out = L.sh(INVALID_LOG_RULE, timeout=10)
     m = re.search(r"# handle (\d+)", out)
     time.sleep(60)
     if m:
         L.sh(f"nft delete rule inet dmz forward handle {m.group(1)}", timeout=10)
     pick = "journalctl -k --since -75s --no-pager | grep 'dmz-inv: '"
     L.diag_private(ctx.t, f"S.invalid.{ctx.node}", [f"echo 'insert rc={rc} handle={m.group(1) if m else None}: {out.strip()[:200]}'", f"{pick} | wc -l",
-                                                     f"{pick} | sed -E 's/.*dmz-inv: //; s/ (SRC|DST|MAC)=[^ ]+//g; s/ (SPT|DPT)=[0-9]{4,5}/ \\1=eph/g; s/ (ID|SEQ|ACK|LEN|WINDOW|TTL|TOS|PREC|URGP|MARK|RES)=[0-9a-fx]+//g; s/ OPT \\([0-9A-F]+\\)//g' | sort | uniq -c | sort -rn | head -n 25",
+                                                     f"{pick} | sed -E 's/.*dmz-inv: //; s/ (SRC|DST|MAC)=[^ ]+//g; s/ (SPT|DPT)=[0-9]{{4,5}}/ \\1=eph/g; s/ (ID|SEQ|ACK|LEN|WINDOW|TTL|TOS|PREC|URGP|MARK|RES)=[0-9a-fx]+//g; s/ OPT \\([0-9A-F]+\\)//g' | sort | uniq -c | sort -rn | head -n 25",
                                                      f"{pick} | tail -n 12"])
 
 
@@ -583,9 +587,11 @@ def s_cli(ctx):
     secs = o["minutes"] * 60
     host = target(o)
     holders = holders_of(o, ld)
-    if T.needs_port_range(holders):                                     # one source IP to one destination ip:port: 28232 ports by default, run 30's kind of limit
+    wide = L.suite_opt("ports", "default") == "wide"                    # INV-8: the client's whole range on purpose, to test port reuse as the loss's cause
+    if T.needs_port_range(holders) or wide:                             # one source IP to one destination ip:port: 28232 ports by default, run 30's kind of limit
         rc, out = L.sh("sysctl -w net.ipv4.ip_local_port_range='1024 65535'", ns=L.NETNS)
-        t.rec("S.port-range", "PASS" if rc == 0 else "FAIL", f"{holders} held connections need more than the default ephemeral range: {out[-80:]}")
+        why = "ports: wide (INV-8)" if wide and not T.needs_port_range(holders) else f"{holders} held connections need more than the default ephemeral range"
+        t.rec("S.port-range", "PASS" if rc == 0 else "FAIL", f"{why}: {out[-80:]}")
     cmd = ["ip", "netns", "exec", L.NETNS, "python3", f"{L.STATE}/bin/stress.py", "load", "--host", host, "--seconds", str(secs),
            "--http-rate", str(ld["http"]), "--udp-rate", str(ld["udp"]), "--holders", str(holders), "--churn", str(ld["churn"]), "--probe"]
     if o["failovers"]:                                                  # run 657: TCP backoff (+12.6 s, +25.4 s) outlasts a 20 s silence after a 10 s outage
