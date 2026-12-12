@@ -1,0 +1,26 @@
+# dmzd.yml part: OSPF version 2 with one area (R-RTG-1; docs/spec/routing.md), schema 2. dmzd writes BIRD's /etc/bird/dmz-routing.conf.
+# - Interfaces are named as dmzd knows them: the WAN's name, a LAN zone, a `links:` entry, or ha0. An interface is in one area only; area 0 is required.
+# - `auth` is md5 with the key in a file under /etc/dmz/ospf (never inline, R-SEC-41); version 3 (IPv6) authenticates with IPsec and takes no auth.
+# - OSPF on an HA pair is refused until a rig run passes (R-RTG-3): this is for a single box.
+# - Without `export:` nothing is announced; the filter below announces the connected zones and the static routes (see routing-filters.yml for the rule language).
+routing:
+  router_id: 10.10.0.1
+  filters:
+    - name: ospf-out
+      default: reject
+      rules:
+        - {source: device, action: accept}                       # connected networks (the zones)
+        - {source: static, set: {ospf_metric: 20}, action: accept} # the `routes:` entries, at a metric of 20
+  ospf:
+    enabled: true
+    version: 2
+    export: ospf-out
+    areas:
+      - id: 0
+        interfaces:
+          - name: lan0
+            type: broadcast
+            cost: 10
+            hello: 10
+            dead: 40
+            auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf/lan0.key}

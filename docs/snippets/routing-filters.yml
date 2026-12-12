@@ -1,0 +1,32 @@
+# dmzd.yml part: named routing filters and where they are used (R-RTG-1, R-RTG-6; docs/spec/routing.md), schema 2.
+# - A filter is a list of rules tried in order; the first rule that matches decides, `default` decides when none does.
+# - A rule matches on `match` (a network; `or_longer: true`, or a length range `ge`/`le`) and/or `source` (ospf, static, device, bgp), may `set` attributes
+#   (preference, ospf_metric, local_pref, med, next_hop: an IPv4 address or `vip` under HA), and ends in `action: accept|reject`.
+# - A BGP neighbor or OSPF names a filter in `import:` / `export:`. For BGP the simpler `accept:` / `announce:` (bgp-neighbor-accept.yml) cover most cases;
+#   a named filter is for attributes (local_pref, med) or ordering. `export:` and `announce:` are not given together.
+# - `routing.static.export_routes: true` lets the `routes:` entries be redistributed (source static).
+routing:
+  router_id: 10.10.0.1
+  static:
+    export_routes: true
+  filters:
+    - name: core-in
+      default: reject
+      rules:
+        - {match: 10.20.0.0/14, ge: 16, le: 24, set: {local_pref: 200}, action: accept}   # the branches, /16 to /24, preferred
+        - {match: 10.99.0.0/16, or_longer: true, action: reject}                          # never the lab range
+        - {match: 10.0.0.0/8, le: 24, set: {local_pref: 100}, action: accept}
+    - name: core-out
+      default: reject
+      rules:
+        - {source: device, action: accept}
+        - {source: static, set: {med: 50}, action: accept}
+  bgp:
+    enabled: true
+    asn: 64512
+    neighbors:
+      - name: core0
+        address: 10.10.0.2
+        asn: 64513
+        import: core-in
+        export: core-out

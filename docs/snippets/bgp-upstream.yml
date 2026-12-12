@@ -1,0 +1,29 @@
+# dmzd.yml part: BGP beyond the LAN (R-RTG-2, R-RTG-15, R-RTG-16; docs/spec/routing.md), schema 2.
+# - isp: an eBGP session to the ISP's router on the WAN network. Only `allow_default: true` lets 0.0.0.0/0 in (the guards refuse a default route otherwise);
+#   announce what is yours, never what you learned (`learned` is the explicit re-export, R-RTG-14).
+# - dc: a session to a router two hops away (`multihop`) from a zone address (`source`). Its address is on no attached network, so the firewall must be told where its
+#   packets arrive: `via: <zone|wan>`, or `connect_only: true` when this box always opens the session and nothing is admitted inbound.
+# - max_prefixes restarts a session that sends more than this (default 1000, R-RTG-13).
+routing:
+  router_id: 10.10.0.1
+  prefix_sets:
+    ours: [10.10.0.0/24]
+  bgp:
+    enabled: true
+    asn: 64512
+    neighbors:
+      - name: isp
+        address: 203.0.113.1
+        asn: 64496
+        accept: [0.0.0.0/0]
+        allow_default: true
+        announce: [ours]
+        max_prefixes: 10
+      - name: dc
+        address: 10.200.0.1
+        asn: 64513
+        multihop: 2
+        source: lan0
+        via: lan0
+        accept: [10.200.0.0/16]
+        announce: [connected]

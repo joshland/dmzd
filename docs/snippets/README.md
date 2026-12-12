@@ -29,12 +29,16 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [firewall-basic.yml](firewall-basic.yml) | dmzd.yml part | The firewall's own policy: services on WAN and LAN, `hold_ssh`, `hold_strict`, `local_ports` (R-FW-6, R-FW-41, R-FW-42) |
 | [firewall-zones.yml](firewall-zones.yml) | dmzd.yml part | Which LAN zones may talk to each other: `between_zones` and `zones` rules (R-CFG-22) |
 | [dns.yml](dns.yml) | dmzd.yml part | DNS: upstream mode and servers, local host records, a forwarded and a blocked zone |
-| [routes.yml](routes.yml) | dmzd.yml part | Static routes `routes:` through a router on a LAN zone (R-RT-1) |
+| [routes.yml](routes.yml) | dmzd.yml part | Static routes `routes:` through a router on a LAN zone, with `metric` and `name`, a more specific route inside another (R-RT-1, Q-RT-2) |
+| [routing-ospf.yml](routing-ospf.yml) | dmzd.yml part | OSPF version 2, area 0 on a zone, md5 key file, an export filter for connected and static routes (R-RTG-1, R-RTG-3) |
+| [routing-filters.yml](routing-filters.yml) | dmzd.yml part | Named `routing.filters` (match with `ge`/`le` or `or_longer`, source, `set` local_pref/med) used as a BGP neighbor's import and export; `static.export_routes` (R-RTG-1, R-RTG-6) |
+| [bgp-upstream.yml](bgp-upstream.yml) | dmzd.yml part | eBGP to the ISP on the WAN with `allow_default`, and a multihop neighbor reached through a zone (`source`, `via`, `connect_only`) (R-RTG-2, R-RTG-13, R-RTG-16) |
+| [bgp-ha.yml](bgp-ha.yml) | dmzd.yml part | BGP on an HA pair: `standby_prepend`, `next_hop: vip` (R-RTG-8, R-RTG-6) |
 | [ipsec-tunnel.yml](ipsec-tunnel.yml) | dmzd.yml part | One site-to-site IPsec tunnel with a pre-shared key and an outbound policy (R-IPSEC-3, Q-VPN-3) |
 | [logging-ship.yml](logging-ship.yml) | dmzd.yml part | Ship the journal to Loki with Vector (R-LOG-15) |
 | [bgp-neighbor-accept.yml](bgp-neighbor-accept.yml) | dmzd.yml part | A BGP neighbor with `accept:` and `announce:`, a `prefix_sets` entry and the zone's `remote_networks: {allow, deny, learn}` bound it narrows (R-RTG-15, R-RTG-16, Q-RTG-7) |
 
-Next: WireGuard remote access and site-to-site tunnels (`vpn:`), BGP/OSPF routing, a port entry on the firewall's own address (`firewall.ports`, Q-FW-17, not built), the IPv6 zone keys. Every snippet is tested by `TestSnippets_RCFG63_AllValidate` in `internal/validate/snippets_test.go` (ha-timing.yml by its own test).
+Next: WireGuard remote access and site-to-site tunnels (`vpn:`), a port entry on the firewall's own address (`firewall.ports`, Q-FW-17, not built), the IPv6 zone keys. Every snippet is tested by `TestSnippets_RCFG63_AllValidate` in `internal/validate/snippets_test.go` (ha-timing.yml and bgp-neighbor-accept.yml by their own tests); the routing snippets also render a BIRD file that a real `bird -p` parses (`TestSnippets_RRTG2_RoutingSnippetsParseInBird`).
 
 ## Whole-document examples that exist today
 
