@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-RTG-8](../decision/Q-RTG-8.md) | open | A neighbor's accept wider than its zone's allow: an error, or narrowed to the zone with a note? (field unit refused, 2.1.87) | A, B or C |
 | [Q-NET-10](../decision/Q-NET-10.md) | open | Announce static WAN addresses with gratuitous ARP when an apply adds them? (report-55 cause) | A, B or C |
 
 ## Work lists that are not decisions
