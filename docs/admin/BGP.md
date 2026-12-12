@@ -34,7 +34,31 @@ No key carries a secret: a neighbor `password` is an unknown key and is refused.
 
 ## Loop protection you get without writing anything (R-RTG-12 to R-RTG-14)
 
-Every neighbor, whatever filters you wrote, refuses on import: the default route (unless the neighbor has `allow_default: true`), martians (loopback, link-local, documentation and multicast space), and **this box's own networks** and anything inside them. That last one matters when a peer sits on the same segment: a peer that announces your connected LAN back would otherwise be believed (and its next hop, the VIP, would beat the connected route on that peer). Every neighbor also has a limit of 1000 accepted prefixes (`max_prefixes: 50` to change it); past it the session restarts and the session alert fires. A route learned from one neighbor is never announced to another unless the neighbor's `export:` filter has a rule `{source: bgp, action: accept}`. VPN site peers (`routing: bird`) get the same guards and `bgp_max_prefixes`. If a neighbor on the same segment is a router you run yourself, put the same rule on its side: reject your own connected prefixes on import. The planned scheme for saying "this neighbor may only announce 10.20.0.0/16" in one line is in [../dev/design/bgp-filters.md](../dev/design/bgp-filters.md).
+Every neighbor, whatever filters you wrote, refuses on import: the default route (unless the neighbor has `allow_default: true`), martians (loopback, link-local, documentation and multicast space), and **this box's own networks** and anything inside them. That last one matters when a peer sits on the same segment: a peer that announces your connected LAN back would otherwise be believed (and its next hop, the VIP, would beat the connected route on that peer). Every neighbor also has a limit of 1000 accepted prefixes (`max_prefixes: 50` to change it); past it the session restarts and the session alert fires. A route learned from one neighbor is never announced to another unless the neighbor's `export:` filter has a rule `{source: bgp, action: accept}`. VPN site peers (`routing: bird`) get the same guards and `bgp_max_prefixes`. If a neighbor on the same segment is a router you run yourself, put the same rule on its side: reject your own connected prefixes on import. Saying "this neighbor may only announce 10.20.0.0/16" in one line is the next section (design: [../dev/design/bgp-filters.md](../dev/design/bgp-filters.md)).
+
+## Saying who may be believed, and what you announce (R-RTG-15, R-RTG-16)
+
+You do not write filters for the common case. The zone says who may be believed; each neighbor can narrow that and says what it is told.
+
+```yaml
+lan:
+  remote_networks:
+    allow: [10.20.0.0/14]   # the list form, remote_networks: [10.20.0.0/14], means the same
+    deny:  [10.23.0.0/16]   # beats allow at any prefix length
+    learn: bgp
+routing:
+  prefix_sets:
+    branch-lans: [10.20.0.0/16, 10.21.0.0/16]
+  bgp:
+    neighbors:
+      - {name: core0, address: 10.10.0.2, asn: 64513, accept: [branch-lans], announce: [connected]}
+```
+
+- `accept:` lists prefixes (each with everything longer inside it), `prefix_sets` names, `any` or `none`. An entry outside the zone's `allow`, or inside its `deny`, is refused by `dmzctl validate`, naming both. With no `accept:` a neighbor on a zone with `remote_networks` takes the zone's `allow`; with neither it believes any prefix the guards allow, and `validate` warns about it.
+- `announce:` lists prefixes, `prefix_sets` names, `connected`, `static`, `any`, `none` or `learned`. `learned` is the declared re-export: without it a route learned from one neighbor is never passed to another. `redistribute:` is the older name for `announce: [connected, static]`.
+- The guards (no default route, no martians, none of this box's own networks, the prefix limit) stay in front of all of it, and a named `import:` or `export:` filter applies after them.
+- `dmzctl validate` prints what you ended up with, per neighbor and per VPN site peer: what it accepts, what it refuses, the limit, what it announces and any re-export. `learn: bgp` is accepted and printed; it does not yet add the learned networks to the zone's client networks (see R-RTG-15).
+- A complete example: [../snippets/bgp-neighbor-accept.yml](../snippets/bgp-neighbor-accept.yml).
 
 ## Under HA
 

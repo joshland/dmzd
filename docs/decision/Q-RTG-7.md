@@ -58,4 +58,4 @@ owner says otherwise.
 - [x] Owner: option B, part 1 accepted.
 - [ ] Owner: the sub-question (permissive or strict zero-config); permissive provisionally.
 - [x] Spec: the guards' requirements no longer provisional (bird.md 9.6, routing.md).
-- [ ] Build R-BGP-15, R-RTG-15, R-RTG-16 (planned in the spec) when decided.
+- [x] Build R-BGP-15, R-RTG-15, R-RTG-16 (2.1.81): R-RTG-15 built, gap (`learn: bgp` bounds the neighbors but does not yet add learned prefixes to the firewall's zone sets); the effective sets print in `dmzctl validate`, not in the plan files. A neighbor on a zone with any `remote_networks` (the list form too) now accepts only that bound by default.

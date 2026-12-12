@@ -33,7 +33,7 @@ IPv6 is not covered: the BGP renderer is IPv4 only (R-BGP-10).
 Proven by: render tests (`bird_guard_test.go`), `bird -p`, and real BIRD in unprivileged namespaces (`bird_mesh_netns_test.go`): a three-site full mesh, a chain without transit, a chain with a declared re-export,
 a triangle with every site re-exporting (no path holds the site's own AS, none longer than two hops, tables stable), the import guards against a hostile neighbor, and the limit.
 
-## 3. The admin's scheme (planned, awaiting Q-RTG-7)
+## 3. The admin's scheme (built, option B of Q-RTG-7; R-RTG-15, R-RTG-16, R-BGP-15)
 
 Principle: **the admin says who may be believed and what is announced; dmzd writes the filters.** Three layers, narrowest wins.
 
@@ -97,7 +97,7 @@ routing:
       - {name: core0, address: 10.10.0.2, asn: 64513, redistribute: [connected]}
 ```
 
-Advanced (built today; `accept`, `announce`, `prefix_sets` and the zone's `remote_networks` are planned, section 3):
+Advanced (`accept`, `announce`, `prefix_sets` and the zone's `remote_networks` are section 3; a complete example is [docs/snippets/bgp-neighbor-accept.yml](../../snippets/bgp-neighbor-accept.yml)):
 
 ```yaml
 routing:
@@ -122,7 +122,7 @@ VPN site peer: `routing: bird`, `bgp_asn`, `remote_prefixes` (the allowed set, u
 
 ## 5. Open points
 
-- Strict or permissive zero-config for an internal neighbor with no `accept` and no `remote_networks` (Q-RTG-7).
+- Zero-config for an internal neighbor with no `accept` and no `remote_networks`: built permissive (guards only) with a validate warning; strict once the zone has `remote_networks` (Q-RTG-7 sub-question, built as recommended).
 - BIRD `import limit` counts accepted routes; a `receive limit` (before the filter) would also stop a peer flooding refused prefixes. Not rendered; `import limit` is the documented, portable form in BIRD 2 and 3.
 - `restart` re-opens the session after the restart delay; `disable` would hold it down until `birdc enable`. `restart` was chosen so a peer that fixes its table recovers without an admin; the alert fires either way.
 - A BGP-learned prefix routed into the firewall's zones (`learn: bgp`) is the larger frozen request; this design only specifies the filter side of it.

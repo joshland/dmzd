@@ -98,7 +98,7 @@ Note to R-BGP-9: HA with `wan.mode: bird` is accepted in schema 2 (R-HA-22, Q-HA
 
 **R-BGP-14** (built; TestBGPGuard_RBGP13_PeerLimitAndNoTransit, TestBird_RBGP3_Include; Q-RTG-7 decided) A route learned from one site shall never be announced to another: every site session exports `dmz_out_lan`, the LAN networks, and nothing else.
 
-**R-BGP-15** (planned; Q-RTG-7) `dmzctl validate` and the plan print, per site peer, the accepted set (`remote_prefixes` minus the guards) and the announced set, as for internal neighbors (R-RTG-16).
+**R-BGP-15** (built; TestValidateCommand_RBGP15_PrintsSitePeers; Q-RTG-7) `dmzctl validate` and the plan print, per site peer, the accepted set (`remote_prefixes` minus the guards) and the announced set, as for internal neighbors (R-RTG-16): `bgp site <name> (AS, address via tunnel)` with `accepts`, `refuses`, `limit`, `announces` (the LAN networks) and `re-export none`. Printed by `validate`; the effective sets are not part of the rendered plan files.
 
 ## Deviations from earlier documents
 
