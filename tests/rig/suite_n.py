@@ -776,6 +776,17 @@ def n7_wan(ctx):
         L.sh(f"ip addr del {spare}/24 dev ens18 2>/dev/null")
 
 
+def neigh_mac(js):
+    """`ip -j neigh show ADDR` -> the lladdr of its entry that has one, lower-case; "" when none."""
+    try:
+        for e in json.loads(js or "[]"):
+            if e.get("lladdr"):
+                return e["lladdr"].lower()
+    except ValueError:
+        pass
+    return ""
+
+
 def n7_snat(ctx):
     """R-NAT-2: the SNAT with `to` pins the pinned client's egress to cliw to the WAN address of the rule; R-NAT-3: udp from source port 5060 keeps it."""
     t, me = ctx.t, ctx.node
@@ -786,7 +797,17 @@ def n7_snat(ctx):
     if me == "cliw":   # runs 492 and 497: the single lane's SNAT'd flow from SPARES[0] reached cliw's port and got no answer; what cliw sees on its side
         # report-55: SPARES[0] was another node's address earlier in the run (phase A, phase C K6 on hosta); cliw kept that node's MAC for it,
         # sent its replies there and only found hostc after the unicast probes failed (5 s and more, past the client's timeout). Forget it first.
+        pre = neigh_mac(L.sh(f"ip -j neigh show {L.SPARES[0]}")[1])
         L.sh(f"ip neigh del {L.SPARES[0]} dev ens18 2>/dev/null; ip neigh flush to {L.SPARES[0]} 2>/dev/null")
+        # R-NET-15 (Q-NET-10, 2.1.90): the apply that gave hostc SPARES[0] announced it, so the entry cliw held already names hostc's MAC, the one a
+        # fresh lookup finds; with no entry before there is nothing to compare
+        L.sh(f"ping -c 1 -W 2 {L.SPARES[0]}", timeout=10)
+        post = neigh_mac(L.sh(f"ip -j neigh show {L.SPARES[0]}")[1])
+        if pre and post:
+            t.rec("N7.garp", "PASS" if pre == post else "FAIL",
+                  f"R-NET-15: cliw's entry for {L.SPARES[0]} before the test named {pre}, a fresh lookup finds {post} (want the same: the apply announced the address)")
+        else:
+            t.skip("N7.garp", f"cliw held no entry for {L.SPARES[0]} before the test (before {pre}, after {post}): nothing to compare")
         L.sh(f"timeout 14 tcpdump -l -U -nn -e -i any 'host {L.SPARES[0]} or arp' > /tmp/n7cliw.txt 2>&1", timeout=30)
         show_n7 = ["head -30 /tmp/n7cliw.txt", "ip -br addr", f"ip route get {L.SPARES[0]}", "ip neigh"]
         L.diag_private(ctx.t, "N7.snat.cliw", show_n7)

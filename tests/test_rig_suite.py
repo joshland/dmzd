@@ -1722,3 +1722,13 @@ class PhaseWT(unittest.TestCase):
         body = src[src.index("def wt8_startup"):src.index("def wt8_wait")]
         self.assertIn("time.sleep(1.5)", body)
         self.assertIs(suite_wt.wt_sw1.__doc__ is not None, True)
+
+
+class NeighMac(unittest.TestCase):
+    """R-NET-15: the N7.garp check reads cliw's ARP entry for the spare address."""
+
+    def test_lladdr_is_read_lower_case_and_missing_is_empty(self):
+        from suite_n import neigh_mac
+        self.assertEqual(neigh_mac('[{"dst":"10.77.9.170","dev":"ens18","lladdr":"BC:24:11:AA:00:01","state":["STALE"]}]'), "bc:24:11:aa:00:01")
+        self.assertEqual(neigh_mac('[{"dst":"10.77.9.170","dev":"ens18","state":["FAILED"]}]'), "")
+        self.assertEqual(neigh_mac(""), "")
