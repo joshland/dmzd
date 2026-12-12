@@ -15,6 +15,7 @@ Forgejo Actions on `https://git.ashbyte.com`, repo `Firewallers/linux-dmzctl`. N
 | hostb | firewall (DUT) on isonet1; HA peer with hosta | active |
 | hostc | firewall (DUT) on isonet2, no HA | active |
 | cli1 | LAN client on isonet1 (probes in netns `lan`) | active |
+| cli3 | second LAN client on isonet1 (rig1-cli2; split-ha proof, Q-HA-48: takes its address by DHCP, so its slice shows) | active (2026-12-11) |
 | cli2 | LAN client on isonet2 (probes in netns `lan`) | active |
 | cliw | orchestrator (barrier coordinator), WAN peer, road-warrior origin, fake ISP gateway for phase W | active |
 
@@ -31,6 +32,7 @@ Owner, 2026-11-17: the CI hosts were renamed because of the growing quantity. Th
 | rig1-hostb | hostb | dmz-testhostb | 10.77.5.161 | rig 1 |
 | rig2-host | hostc | dmz-testhostc | 10.77.5.162 | rig 2 (single node) |
 | rig1-cli | cli1 | dmz-cli1 | 10.77.5.163 | rig 1 client |
+| rig1-cli2 | cli3 | | 10.77.5.171 | rig 1 second client (owner, 2026-12-11; `cli2` is rig 2's client, so the short label is `cli3`) |
 | rig2-cli | cli2 | dmz-cli2 | 10.77.5.164 | rig 2 client |
 | rig1-isp | cliw | dmz-cliw | 10.77.5.165 | rig 1 coordinator ("internet") |
 | rig2-isp | clic | dmz-clic | 10.77.5.175 | rig 2 coordinator and WAN-side simulator for hostc (renamed from `rig2-cli`, which it logged by mistake, on 2026-11-17) |
@@ -55,6 +57,7 @@ fallback). The DHCP range is `10.77.5.50-150`; every rig node is static outside 
 | hostb | `10.77.5.161/24` | isonet1 `192.168.17.12/24` | isomesh `10.254.0.2/30` |
 | hostc | `10.77.5.162/24` | isonet2 `192.168.88.11/24` | none |
 | cli1 | `10.77.5.163/24` | isonet1 `192.168.17.21/24` | none |
+| cli3 (rig1-cli2) | `10.77.5.171/24` | isonet1, **DHCP** from the DUT (no static address: the lease names the slice, Q-HA-48) | isonet3 (owner, 2026-12-11; the rig-1 DUTs list no isonet3 NIC here, so nothing on rig 1 uses it yet) |
 | cli2 | `10.77.5.164/24` | isonet2 `192.168.88.21/24` | none |
 | cliw | `10.77.5.165/24` | none | none |
 | clic | `10.77.5.175/24` (control; the coordinator and the WAN-side simulator for hostc, same L2 as hostc's `ens18`) | isonet2 `192.168.88.22/24` (owner, 2026-11-12: `ens19` is the testing network, address confirmed, VLAN-capable; no test uses it) | none |
