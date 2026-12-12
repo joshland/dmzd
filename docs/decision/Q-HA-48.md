@@ -77,6 +77,12 @@ What it means:
 
 4 is [Q-HA-49](Q-HA-49.md)'s; 7 is [Q-HA-50](Q-HA-50.md)'s.
 
+Then, verbatim, on answer 6: "We must be abel to make reservations within each slice as well.  This is key for steering systems that are
+dedicated.  This is poor-mans active/active for specific circumstances." That is built: a slice's `reservations` names reserved clients (any
+`lan.dhcp.reservations` address, not only inside its range), and each gets the slice's VIP as router, DNS and NTP server (R-SPLIT-3,
+TestSplit_RSPLIT3_KeaHandsEachSlicesClientsItsVIP; bed S1 steers one reserved client to each slice, checks `s1ca-lease` and `s1cb-lease`). A
+steered client follows its slice's VIP when the slice moves.
+
 The initial split-ha mode is built (spec/split-ha.md, R-SPLIT-n). The eight recommended answers above are what is built; each is provisional until the owner answers.
 
 ## Actions
