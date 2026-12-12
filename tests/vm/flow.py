@@ -1332,6 +1332,80 @@ def v28():
     stop_(cl, b, a, i)
 
 
+LOKI_LISTENER = r"""
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(n)
+        with open("/root/pushes.log", "a") as f:
+            f.write(f"{self.path} {n} {self.headers.get('Content-Type')}\n")
+        self.send_response(204); self.end_headers()
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"ready")
+    def log_message(self, *a):
+        pass
+http.server.ThreadingHTTPServer(("0.0.0.0", 3100), H).serve_forever()
+"""
+
+
+def v29():
+    """R-LOG-15 (owner, 2026-12-11: the rigs move from Alloy to dmzd's own Vector): `logging.ship.loki` in a standalone box's document makes the
+    apply install Arch's vector package, write /etc/vector/dmz.toml and its unit drop-in, and run vector.service, which pushes the box's dmz lines
+    to a Loki stand-in on the ISP; Vector itself validates the rendered file (Q-HA-53's open check). Removing the key removes both files and
+    stops and disables Vector."""
+    a, i = "v29a", "v29i"
+    boot(i, idx=5, push=False, lans=(12352,))
+    sh(i, "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+          "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+          "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=198.51.100.1/24\\nDHCPServer=yes\\n\\n[DHCPServer]\\nPoolOffset=100\\nPoolSize=50\\n"
+          "EmitRouter=yes\\nEmitDNS=yes\\nDNS=10.0.2.3\\nDefaultLeaseTimeSec=600\\n' > /etc/systemd/network/31-wan.network; "
+          "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+          "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade")
+    sh(i, "cat > /root/loki.py <<'X'\n" + LOKI_LISTENER + "X\nsystemd-run --unit=fake-loki python3 /root/loki.py")
+    boot(a, idx=1, wan=False, lans=(12352, 12345, 12353))
+    addr = ""
+    for _ in range(20):
+        _, addr = sh(a, "ip -4 -br addr show eth0; ip route show default")
+        if "198.51.100." in addr and "default" in addr:
+            break
+        time.sleep(3)
+    if not rec("V29.wan-dhcp", "198.51.100." in addr, " ".join(addr.split())):
+        stop_(a, i)
+        return
+    rc, out = sh(a, "dmzctl takeover --lan eth1 --address 10.20.0.1/24 > /root/takeover.log 2>&1; echo rc=$?; tail -3 /root/takeover.log", 900)
+    if not rec("V29.takeover", "rc=0" in out, " ".join(out.split())[-300:]):
+        stop_(a, i)
+        return
+    ship = STANDALONE + "logging:\n  ship:\n    loki:\n      url: http://198.51.100.1:3100\n      labels: {rig: bed, host: v29a}\n"
+    sh(a, "cat > /root/ship.yml <<'X'\n" + ship + "X\ncat > /root/plain.yml <<'X'\n" + STANDALONE + "X\n")
+    rc, out = sh(a, "dmzd-webbs install /root/ship.yml --replace >/dev/null 2>&1 && dmzctl apply > /root/apply1.log 2>&1; echo rc=$?; dmzctl confirm >/dev/null 2>&1; "
+                    "grep -iE 'vector|warning' /root/apply1.log | head -5", 1500)
+    rec("V29.apply", "rc=0" in out, " ".join(out.split())[-500:])
+    _, st = sh(a, "pacman -Q vector; systemctl is-active vector; systemctl is-enabled vector; stat -c %a /etc/vector/dmz.toml; "
+                  "test -f /etc/systemd/system/vector.service.d/dmz.conf && echo dropin")
+    w = st.split()
+    ok = len(w) >= 6 and w[0] == "vector" and w[2:6] == ["active", "enabled", "644", "dropin"]
+    why = "" if ok else " | " + " ".join(sh(a, "journalctl -u vector -n 4 --no-pager -o cat | grep -E 'ERROR|error' | tail -2")[1].split())[:500]
+    rec("V29.running", ok, " ".join(w) + why)
+    rc, val = sh(a, "set -o pipefail; vector validate --no-environment --config-toml /etc/vector/dmz.toml 2>&1 | tail -25")
+    rec("V29.vector-validate", rc == 0, " ".join(val.split())[-300:])
+    sh(a, "for n in 1 2 3; do logger -t dmz-bed-ship hello-$n; done")
+    pushes = ""
+    for _ in range(20):
+        _, pushes = sh(i, "grep -c '^/loki/api/v1/push ' /root/pushes.log 2>/dev/null")
+        if pushes.strip() not in ("", "0"):
+            break
+        time.sleep(3)
+    _, head = sh(i, "head -2 /root/pushes.log")
+    rec("V29.shipped", pushes.strip() not in ("", "0"), f"{pushes.strip()} push(es) to the Loki stand-in: " + " | ".join(head.splitlines()))
+    rc, out = sh(a, "dmzd-webbs install /root/plain.yml --replace >/dev/null 2>&1 && dmzctl apply > /root/apply2.log 2>&1; echo rc=$?; dmzctl confirm >/dev/null 2>&1; "
+                    "systemctl is-active vector; systemctl is-enabled vector; ls /etc/vector/dmz.toml /etc/systemd/system/vector.service.d/dmz.conf 2>&1 | grep -c 'No such'", 1500)
+    w = out.split()
+    rec("V29.removed", w[:1] == ["rc=0"] and w[1:2] != ["active"] and w[2:3] != ["enabled"] and w[-1:] == ["2"], " ".join(w)[-300:])
+    stop_(a, i)
+
+
 def v25():
     """report-115, R-APPLY-10: a second node without its HA secrets and with its HA NIC's networkd file gone (the state a failed join leaves) is taken
     forward by a plain apply: HA held, the rest applied (ha0 gets its file and address back), keepalived not started, the primary keeps the role and the
@@ -2403,7 +2477,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "S1": s1}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "S1": s1}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

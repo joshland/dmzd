@@ -14,17 +14,8 @@ type = "filter"
 inputs = ["journal"]
 condition = '''
 unit = string(._SYSTEMD_UNIT) ?? ""
-!exists(.DMZ_FORWARDED) && (
-  starts_with(unit, "dmz")
-  || unit == "kea-dhcp4-server.service"
-  || starts_with(unit, "kresd@")
-  || unit == "dnsdist.service"
-  || unit == "bird.service"
-  || unit == "keepalived.service"
-  || unit == "conntrackd.service"
-  || starts_with(unit, "wg-quick@")
-  || starts_with(string(.message) ?? "", "dmz-drop: ")
-)
+keep = starts_with(unit, "dmz") || unit == "kea-dhcp4-server.service" || starts_with(unit, "kresd@") || unit == "dnsdist.service" || unit == "bird.service" || unit == "keepalived.service" || unit == "conntrackd.service" || starts_with(unit, "wg-quick@") || (string(._TRANSPORT) ?? "") == "kernel" && starts_with(string(.message) ?? "", "dmz-drop: ")
+!exists(.DMZ_FORWARDED) && keep
 '''
 
 [sources.halog]
@@ -57,11 +48,14 @@ msg = replace(msg, r'(?i)(bearer)\s+\S+', "$${1} [redacted]")
 .message = msg
 .unit = string(._SYSTEMD_UNIT) ?? string(.SYSLOG_IDENTIFIER) ?? "kernel"
 .tag = string(.SYSLOG_IDENTIFIER) ?? "none"
+if !match(.unit, r'^[A-Za-z0-9@._:-]{1,64}$') { .unit = "other" }
+if !match(.tag, r'^[A-Za-z0-9@._:-]{1,64}$') { .tag = "other" }
 '''
 
 [sinks.loki]
 type = "loki"
 inputs = ["redact"]
+dangerously_allow_unconfined_template_resolution = true
 endpoint = "https://loki.example.net:3100"
 encoding.codec = "text"
 remove_label_fields = true

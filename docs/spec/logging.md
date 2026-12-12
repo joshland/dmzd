@@ -105,13 +105,13 @@ reads dnsdist's `dumpStats()` and `kresctl metrics`.
 
 ## 14.5 Outside dmzd: Alloy and Loki
 
-**R-LOG-11** (built, gap; a rig tool, checked by tests/test_alloy_add.py; earlier status: built as an operator tool; not part of the contract) Shipping logs off the box is outside dmzd: dmzd installs no shipper and renders no shipper
-configuration. `tools/alloy-add.sh` is an operator tool for the **test rig** only: run on a rig node, it adds a managed block (between `// BEGIN dmz-rig` and `// END dmz-rig`,
-its own file `dmz-rig.alloy` in a configuration directory) to Grafana Alloy's configuration that ships the whole systemd journal (kernel lines, so `dmz-drop:`, included) and
-the rig's own log files to the rig's Loki (default `http://10.77.1.250:3100`) with the labels `rig="dmz"`, `host`, `role` (`dut` | `client` | `wan`), `job`, `unit`, `level`;
-plus a systemd drop-in that gives Alloy low CPU, IO and memory priority, `--disable-reporting`, and the `systemd-journal` group. It can install upstream's release binary
-(checked against SHA256SUMS; the Arch package lacks journal support), `--status` checks it, `--remove --apply` takes it out again. Tested by `tools/alloy-add.sh --status` on the rig nodes. dmzd does
-not implement it.
+**R-LOG-11** (built; a rig tool, checked by tests/test_alloy_add.py; owner, 2026-12-11: the rig moves from Alloy to dmzd's own Vector, "this is all rigging") On a dmzd node the shipper is dmzd's
+own Vector (R-LOG-13 to R-LOG-16): the rig's firewall nodes get `logging.ship.loki` from the suites (`tests/rig/rigcfg.py` `SHIP_NODES`, labels `rig`, `host`,
+`role="dut"`, `job="dmzd-vector"`), one node first beside Alloy, then the rest. `tools/alloy-add.sh` stays the **test rig**'s tool for the nodes that run no dmzd
+(clients and coordinators) and for a firewall node until it ships through Vector: it adds a managed block (between `// BEGIN dmz-rig` and `// END dmz-rig`, its own file
+`dmz-rig.alloy`) that ships the whole systemd journal and the rig's own log files to the rig's Loki (default `http://10.77.1.250:3100`) with the labels `rig="dmz"`,
+`host`, `role` (`dut` | `client` | `wan`), `job`, `unit`, `level`, plus a drop-in for low priority, `--disable-reporting` and the `systemd-journal` group; `--status` checks
+it, `--remove --apply` takes it out. It is not part of dmzd.
 
 ## 14.7 Shipping to Loki with Vector
 
@@ -123,21 +123,29 @@ standalone mode (R-LOG-1). Examples are in `contrib/observability/` ([OBSERVABIL
 `buffer_mb` (0, or 256 to 4096). The renderer (`render.VectorConfig.Render`) refuses anything else; the validator (`checkLogging`) and the model (`model.Logging`) take the same keys, and also `logging.journal.ram` (a boolean) and `logging.storage` (auto, ssd, hdd or flash), which have no effect yet; `reference/gateway.schema.json` is to gain the object (Q-LOG-5, approved). dmzd shall never read the credentials file and never put a secret in `gateway.yml`, the plan, the rendered
 configuration or a log line: the file is a path that Vector reads itself.
 
-**R-LOG-14** (planned; TestVector_RLOG14_UnitsAndLabels, TestVector_RLOG14_RedactsSecrets; Q-LOG-4) What is shipped: the journal lines of `dmz*` units (the daemon, `dmz-*` helpers), `kea-dhcp4-server.service`,
+**R-LOG-14** (built; TestVector_RLOG14_EventLabelsAreBounded, TestAppend_RLOG14_TheFileIsReadableByVector, TestVector_RLOG14_UnitsAndLabels, TestVector_RLOG14_RedactsSecrets, TestVector_RHA56_HALogReadFromTheFileNotTwice; Q-LOG-4) What is shipped: the journal lines of `dmz*` units (the daemon, `dmz-*` helpers), `kea-dhcp4-server.service`,
 `kresd@*.service`, `dnsdist.service`, `bird.service`, `keepalived.service`, `conntrackd.service` and `wg-quick@*.service`, plus the kernel lines tagged `dmz-drop:`; no other unit. Every line carries
-the labels `node`, `ha_role`, `zone` (where known), `unit` and `tag` (`dmz-drop`, `dmz-ha`, `dmz-dns`) and the operator's `labels`. Before it leaves the box the message passes a
+the labels `node`, `ha_role`, `zone` (where known), `unit` and `tag` (`dmz-drop`, `dmz-ha`, `dmz-dns`) and the operator's `labels`. The two labels taken from the event, `unit` and `tag`,
+are bounded before they leave (`[A-Za-z0-9@._:-]`, at most 64 characters, else `other`), and a `dmz-drop:` line is shipped only from the kernel
+(`_TRANSPORT=kernel`), so no local process mints label values; Vector 0.57 refuses event-derived label templates unless the Loki sink sets
+`dangerously_allow_unconfined_template_resolution`, which dmzd sets for that reason only (bed V29, TestVector_RLOG14_EventLabelsAreBounded). Before it leaves the box the message passes a
 redaction step that blanks the value after `token`, `password`, `passwd`, `secret`, `authorization`, `psk`, `private key` and any `Bearer` word; a secret is thus never shipped
 even if a unit logs one.
 On an HA node the keepalived lines come from the HA log file, not the journal (R-HA-56, Q-HA-53): a `file` source on `/run/dmz/keepalived.log`, given
 the unit `keepalived.service` and the tag `keepalived` or `dmz-ha`, through the same redaction; journal entries carrying `DMZ_FORWARDED` (dmzd's copies of
 that file) are not shipped.
 
-**R-LOG-15** (planned; TestVector_RLOG15_ConfigShape; Q-LOG-4) dmzd writes the Vector configuration (`/etc/vector/dmz.toml`, mode 0644, no secret in it) from the typed key, and a unit
+**R-LOG-15** (built; TestVector_RLOG15_ConfigShape, TestVector_RLOG15_ThePlanCarriesVectorOnlyWithTheKey, TestVector_RLOG15_KeyRemovedStopsVector, TestVector_RLOG15_VRLLinesNeverStartWithAnOperator, bed `tests/vm/flow.py V29`; Q-LOG-4) dmzd writes the Vector configuration (`/etc/vector/dmz.toml`, mode 0644, no secret in it) from the typed key, and a unit
 drop-in that runs Vector as the `systemd-journal` group at low CPU and IO priority. It asks for the `vector` package only when `logging.ship.loki` is present, and removes the
 configuration when the key is removed. The Loki sink takes `tenant` as the `X-Scope-OrgID` tenant and the user and password from Vector's `file` secret backend over `credentials_file`
-(a JSON file with `user` and `password`).
+(a JSON file with `user` and `password`). The drop-in (`/etc/systemd/system/vector.service.d/dmz.conf`) replaces the packaged unit's command with
+`vector --config-toml /etc/vector/dmz.toml` and clears its pre-start check. Both paths are owned whether or not the key is present; when the key is removed the
+apply removes them and stops and disables `vector.service`. The files are in their own apply component, `logging` (`dmzctl apply --tags logging`). Arch packages
+Vector (`extra/vector`); Fedora does not, so a Fedora node needs Vector's own repository before the apply can install it. The configuration needs
+**Vector 0.57 or later** (the sink option above). Bed V29 runs it: Arch's package installed by the apply, `vector validate` on the file, lines
+pushed to a Loki stand-in, the key removed.
 
-**R-LOG-16** (planned; TestVector_RLOG16_BufferPolicy; Q-LOG-4) Failure behaviour. Loki unreachable never blocks or slows the box: the sink buffer is `when_full = "drop_newest"`, so Vector never
+**R-LOG-16** (built; TestVector_RLOG16_BufferPolicy, TestVector_RLOG16_ARestartFailureIsOnlyAWarning; Q-LOG-4) Failure behaviour. A Vector that does not (re)start is a warning of the apply, never its failure. Loki unreachable never blocks or slows the box: the sink buffer is `when_full = "drop_newest"`, so Vector never
 back-pressures the journal read. `buffer_mb` 0 (default) is a memory buffer of 5000 events, which writes nothing to flash; a value from 256 (Vector's minimum) is a disk buffer in `/var/lib/vector`
 of that size, for rigs and SSD nodes. The flash storage profile of Q-LOG-4 will refuse the disk buffer once that key exists.
 

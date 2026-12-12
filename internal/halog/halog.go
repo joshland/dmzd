@@ -61,9 +61,10 @@ const ScriptTag = "dmz-ha: "
 var Tags = []string{"dmz-ha", "dmz-nat", "dmz-shaping"}
 
 // Append writes one line, "<tag>: <line>", to the file at path without waiting: the takeover's programs log through it, never through the
-// journal (R-HA-56). Errors are ignored: a line that cannot be written is lost, a step that waits is worse.
+// journal (R-HA-56). Errors are ignored: a line that cannot be written is lost, a step that waits is worse. A file it creates is 0644, as keepalived's
+// StandardOutput=append: makes it: Vector, which runs as its own user, reads it directly (R-LOG-14, bed V29).
 func Append(path, tag, line string) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NONBLOCK, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NONBLOCK, 0o644)
 	if err != nil {
 		return
 	}

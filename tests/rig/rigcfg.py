@@ -63,6 +63,25 @@ def with_time(cfg, node=None):
     return cfg
 
 
+# Log shipping on the firewall nodes (owner, 2026-12-11: the rigs move from Alloy to dmzd's own Vector, R-LOG-15). A node listed here gets
+# `logging.ship.loki` in every schema 2 document the suites apply, so dmzd installs and runs Vector itself; Alloy (tools/alloy-add.sh) keeps
+# running beside it until the two streams agree, and stays on the clients and coordinators, which run no dmzd. `job="dmzd-vector"` keeps the two
+# streams apart in Loki; `host` is the runner label, as Alloy's is. hosta first; the rest after a day side by side.
+SHIP_NODES = {"hosta"}
+SHIP_LOKI = os.environ.get("DMZ_RIG_LOKI", "http://10.77.1.250:3100")
+
+
+def with_ship(cfg, node):
+    """cfg with `logging.ship.loki` when node ships through dmzd's Vector (SHIP_NODES) and the document is schema 2; any other is returned as it is."""
+    if node not in SHIP_NODES or cfg.get("schema_version") != 2 or cfg.get("logging"):
+        return cfg
+    import rignames
+    cfg = copy.deepcopy(cfg)
+    cfg["logging"] = {"ship": {"loki": {"url": SHIP_LOKI, "buffer_mb": 256,
+                                        "labels": {"rig": "dmz", "host": rignames.runner_label(node), "role": "dut", "job": "dmzd-vector"}}}}
+    return cfg
+
+
 def _load(example):
     with open(os.path.join(ROOT, "examples", "rig", f"gateway-{example}.yml")) as fh:
         return yaml.safe_load(fh)
@@ -584,6 +603,7 @@ def main():
     import tempfile
     bad = 0
     for label, node, cfg in all_configs():
+        cfg = with_ship(cfg, node)  # what DUT.apply hands the node (R-LOG-15)
         with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as fh:
             yaml.safe_dump(cfg, fh, sort_keys=False)
         cp = subprocess.run(L.dmzctl_argv_unstaged(ROOT) + ["-c", fh.name, "validate"],

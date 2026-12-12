@@ -79,6 +79,8 @@ msg = replace(msg, r'(?i)(bearer)\s+\S+', "$${1} [redacted]")
 .message = msg
 .unit = string(._SYSTEMD_UNIT) ?? string(.SYSLOG_IDENTIFIER) ?? "kernel"
 .tag = string(.SYSLOG_IDENTIFIER) ?? "none"
+if !match(.unit, r'^[A-Za-z0-9@._:-]{1,64}$') { .unit = "other" }
+if !match(.tag, r'^[A-Za-z0-9@._:-]{1,64}$') { .tag = "other" }
 `
 
 // vecKeep is the VRL condition of the unit filter.
@@ -91,9 +93,11 @@ func vecKeep() string {
 			parts = append(parts, fmt.Sprintf("unit == %q", u))
 		}
 	}
-	parts = append(parts, `starts_with(string(.message) ?? "", "dmz-drop: ")`)
+	// the firewall's drop log is the kernel's: a local process that logs "dmz-drop: ..." itself is not shipped (it would choose its own tag)
+	parts = append(parts, `(string(._TRANSPORT) ?? "") == "kernel" && starts_with(string(.message) ?? "", "dmz-drop: ")`)
 	// R-HA-56: a line dmzd copied from the HA log file into the journal is skipped; the file source ships the original
-	return "unit = string(._SYSTEMD_UNIT) ?? \"\"\n!exists(.DMZ_FORWARDED) && (\n  " + strings.Join(parts, "\n  || ") + "\n)"
+	// VRL takes neither a line that starts with an operator nor a newline inside parentheses (Vector 0.57, bed V29): the test is one line
+	return "unit = string(._SYSTEMD_UNIT) ?? \"\"\nkeep = " + strings.Join(parts, " || ") + "\n!exists(.DMZ_FORWARDED) && keep"
 }
 
 // vecHALog is the remap of the HA log file's lines (R-HA-56): the unit and the identifier they would have had in the journal, keepalived's
@@ -134,6 +138,10 @@ func (c VectorConfig) Render() (string, error) {
 	}
 	b.WriteString("[transforms.redact]\ntype = \"remap\"\ninputs = " + inputs + "\nsource = '''\n" + vecRedact + "'''\n\n")
 	b.WriteString("[sinks.loki]\ntype = \"loki\"\ninputs = [\"redact\"]\n")
+	// Vector 0.57 refuses a label template with no literal prefix unless this is set (bed V29). The two templated labels, unit and tag, are
+	// bounded by the redact step (a fixed character set and length, else "other"); unit is journald's own field and the filter takes only
+	// dmzd's units and the kernel's drop lines, so a local process cannot mint label values.
+	b.WriteString("dangerously_allow_unconfined_template_resolution = true\n")
 	fmt.Fprintf(&b, "endpoint = %q\n", c.URL)
 	b.WriteString("encoding.codec = \"text\"\nremove_label_fields = true\nout_of_order_action = \"accept\"\n")
 	if c.Tenant != "" {

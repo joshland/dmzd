@@ -981,6 +981,8 @@ class DUT:
     def apply(self, cfg, tid="apply", tags=None):
         """Write cfg (a dict) to /etc/dmz/gateway.yml and run the role; returns (rc, out)."""
         self.time_settled = False
+        import rigcfg  # noqa: E402 (rigcfg imports this module)
+        cfg = rigcfg.with_ship(cfg, self.node)  # R-LOG-15: the nodes that ship through dmzd's own Vector
         tmp = self.write(cfg)
         rc, out = self.validate(tmp)
         if rc:

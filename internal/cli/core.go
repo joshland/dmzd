@@ -526,7 +526,7 @@ func privateTunnelWarning(m *model.Model) string {
 }
 
 // ApplyTags are the valid --tags (R-APPLY-46).
-var ApplyTags = []string{"network", "firewall", "dhcp", "dns", "time", "bird", "vpn", "ha", "packages", "tools"}
+var ApplyTags = []string{"network", "firewall", "dhcp", "dns", "time", "bird", "vpn", "ha", "logging", "packages", "tools"}
 
 func knownTag(t string) bool {
 	for _, k := range ApplyTags {

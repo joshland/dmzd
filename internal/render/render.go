@@ -44,10 +44,11 @@ var order = []struct {
 	{"conntrackd", []string{"ha"}},
 	{"bird", []string{"bird"}},
 	{"vpn", []string{"vpn"}},
+	{"vector", []string{"logging"}},
 }
 
 // AllComponents are the plan components of R-APPLY-5 that renderers produce.
-var AllComponents = []string{"hold", "network", "firewall", "dhcp", "dns", "time", "bird", "vpn", "ha"}
+var AllComponents = []string{"hold", "network", "firewall", "dhcp", "dns", "time", "bird", "vpn", "ha", "logging"}
 
 var registered = map[string]Func{}
 

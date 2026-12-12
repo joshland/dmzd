@@ -17,7 +17,7 @@ import (
 var handlerOrder = []string{
 	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
-	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart strongswan", "reload swanctl", "restart chrony", "update ddns",
+	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart strongswan", "reload swanctl", "restart chrony", "update ddns", "restart vector",
 }
 
 // dnsdistDiagnostics is what is printed when dnsdist does not start (R-APPLY-29 row 8, R-APPLY-32).
@@ -82,6 +82,13 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"restart conntrackd":       {"systemctl", "restart", "conntrackd.service"},
 		"restart journald@dmz-dns": {"systemctl", "restart", "systemd-journald@dmz-dns.service"},
 		"restart chrony":           {"systemctl", "restart", "chronyd.service"}, // R-TIME-14
+	}
+	// R-LOG-16: shipping only adds. A Vector that does not start is said, never an apply's failure: the firewall is applied and the logs stay on the box
+	if name == "restart vector" {
+		if r := e.run(ctx, "systemctl", "restart", "vector.service"); !r.OK() {
+			e.say("warning: vector.service did not start (logs are not shipped; the box is applied): %s; see journalctl -u vector.service", strings.TrimSpace(r.Stderr+r.Stdout))
+		}
+		return nil
 	}
 	if argv, ok := simple[name]; ok {
 		if r := e.run(ctx, argv...); !r.OK() {

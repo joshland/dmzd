@@ -220,6 +220,15 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 			}
 		}
 	}
+	// R-LOG-15: logging.ship.loki was removed (dmz.toml is stale): Vector stops and is disabled, so nothing ships without its configuration
+	if comp == "logging" && !e.Opt.Check && len(services) == 0 {
+		for _, p := range e.stale {
+			if p == "/etc/vector/dmz.toml" {
+				services = append(services, plan.Service{Name: "vector.service", Component: "logging", Enabled: false, State: strp("stopped")})
+				break
+			}
+		}
+	}
 	return e.convergeServices(ctx, services)
 }
 

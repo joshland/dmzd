@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -165,5 +166,20 @@ func TestEncode_RHA56_NativeFormat(t *testing.T) {
 	want := "A=b\nM\n\x03\x00\x00\x00\x00\x00\x00\x00x\ny\n"
 	if got != want {
 		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+// R-LOG-14: the file Append creates can be read by Vector, which runs as its own user (Arch: User=vector), as keepalived's own append: does.
+func TestAppend_RLOG14_TheFileIsReadableByVector(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "keepalived.log")
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	Append(p, "dmz-nat", "heal")
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o644 {
+		t.Errorf("mode %o, want 644", fi.Mode().Perm())
 	}
 }

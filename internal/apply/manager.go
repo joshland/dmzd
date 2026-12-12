@@ -745,7 +745,7 @@ func (m *Manager) restoreFile(f fileSnap) (bool, error) {
 var rollbackHandlerUnits = map[string]string{
 	"restart kea": "kea-dhcp4.service", "restart knot-resolver": "knot-resolver.service", "restart dnsdist": "dnsdist.service", "reload dnsdist": "dnsdist.service",
 	"reload bird": "bird.service", "restart chrony": "chronyd.service", "restart keepalived": "keepalived.service", "reload keepalived": "keepalived.service",
-	"restart conntrackd": "conntrackd.service",
+	"restart conntrackd": "conntrackd.service", "restart vector": "vector.service",
 }
 
 // restoreUnit puts a unit back as it was: enabled or disabled, running or stopped. A unit that did not exist (its package came with the apply) is

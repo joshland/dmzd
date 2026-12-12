@@ -94,6 +94,18 @@ class Configs(unittest.TestCase):
             with mock.patch.dict(os.environ, {"DMZD_BIN_DIR": os.path.join(tmp, "bin")}):
                 self.assertEqual(rigcfg.main(), 0)
 
+    def test_ship_RLOG15_only_the_listed_nodes_ship_through_dmzds_vector(self):
+        """R-LOG-15 on the rig: a SHIP_NODES node's schema 2 document gets logging.ship.loki with Alloy's host label and its own job; others, and
+        schema 1, are left alone (test_every_generated_config_validates checks the shipped documents with the real dmzctl)."""
+        macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
+        with mock.patch.object(rigcfg, "SHIP_NODES", {"hosta"}):
+            a = rigcfg.with_ship(rigcfg.ha("hosta", macs), "hosta")
+            loki = a["logging"]["ship"]["loki"]
+            self.assertEqual(loki["labels"], {"rig": "dmz", "host": "rig1-hosta", "role": "dut", "job": "dmzd-vector"})
+            self.assertEqual(loki["url"], rigcfg.SHIP_LOKI)
+            self.assertNotIn("logging", rigcfg.with_ship(rigcfg.ha("hostb", macs), "hostb"))
+            self.assertNotIn("logging", rigcfg.with_ship({"schema_version": 1}, "hosta"))
+
     def test_ha_pair_is_symmetric(self):
         macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
         a, b = rigcfg.ha("hosta", macs), rigcfg.ha("hostb", macs)

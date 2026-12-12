@@ -99,5 +99,8 @@ What it means (R-HA-56):
   1.5.0.
 - [x] A Fedora enforcing pair run: run 1599 (module 1.5.0) was refused journald's native socket (`syslogd_var_run_t`); 1.5.1 (2.1.74): runs 1602
   and 1605 clean, 0 denials; 1605's FP.FO.log checks: the file, `journalctl -u keepalived`, `-t dmz-ha`, `DMZ_FORWARDED`.
-- [ ] `vector validate` and `vector test` on the rendered configuration (not run: no Vector on the build host).
+- [x] `vector validate` on the rendered configuration (2026-12-11, bed V29 and a VM with Arch's Vector 0.57, plain and HA forms). It found
+  three defects the unit tests could not: VRL refused a line starting with `||`, Vector 0.57 refused the event-derived label templates, and
+  halog.Append created the HA log 0600, unreadable to the `vector` user; all fixed in 2.1.79 (R-LOG-14, R-LOG-15). `vector test` (unit tests in
+  Vector's own format) is not added: the bed's push to a Loki stand-in covers the path.
 - [ ] tests/keepalived6/journal.sh's checks moved to the rendered drop-in and scripts.

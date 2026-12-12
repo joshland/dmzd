@@ -284,7 +284,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	}
 	// 16 to 21
 	// R-APPLY-34: units started component by component, each after its flush
-	for _, c := range []string{"firewall", "dhcp", "dns", "time", "bird", "vpn", "ha"} {
+	for _, c := range []string{"firewall", "dhcp", "dns", "time", "bird", "vpn", "ha", "logging"} {
 		if c == "ha" && e.haHeld != "" { // R-APPLY-10: held, the files and units are left as they are
 			continue
 		}
