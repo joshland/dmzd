@@ -1,9 +1,9 @@
 ---
 id: Q-RTG-7
 title: "How does an admin filter BGP without writing filters? (loop protection defaults and the allow/deny scheme)"
-status: open
+status: decided
 raised: 2026-12-06
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-BGP-15, R-RTG-15, R-RTG-16]
 spec: [docs/spec/bird.md, docs/spec/routing.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-RTG-7: How does an admin filter BGP without writing filters? (loop protection defaults and the allow/deny scheme)
 
-Decision: Not decided.
+Decision: the loop-protection guards as built (accepted); B, per-neighbor accept/announce, prefix_sets and the zone remote_networks bound; zero-config sub-question open, permissive provisionally.
 
 ## Question
 
@@ -44,9 +44,18 @@ validate warning ("neighbor X accepts any prefix"), strict once the zone has `re
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-rtg-7: part 1: recommendations accepted, part2: B."
+
+Part 1: the guards every session gets (0/0 refused unless declared, martians, the box's own networks, `import limit` 1000 with restart, no re-export
+unless declared; R-BGP-11 to R-BGP-14, R-RTG-12 to R-RTG-14) stop being provisional. Part 2: option B, the vocabulary of
+[../dev/design/bgp-filters.md](../dev/design/bgp-filters.md) section 3 (`accept`, `announce`, `prefix_sets`, the zone's `remote_networks` as the
+bound a neighbor can only narrow, validate printing the effective sets) is built (R-BGP-15, R-RTG-15, R-RTG-16). The sub-question (a neighbor
+with no `accept` and no zone bound: permissive or strict) was not answered: it stays permissive, as built, with the validate warning, until the
+owner says otherwise.
 
 ## Actions
 
-- [ ] Owner: option, and the sub-question (permissive or strict zero-config).
+- [x] Owner: option B, part 1 accepted.
+- [ ] Owner: the sub-question (permissive or strict zero-config); permissive provisionally.
+- [x] Spec: the guards' requirements no longer provisional (bird.md 9.6, routing.md).
 - [ ] Build R-BGP-15, R-RTG-15, R-RTG-16 (planned in the spec) when decided.
