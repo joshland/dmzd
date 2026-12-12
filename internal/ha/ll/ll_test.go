@@ -361,3 +361,29 @@ func TestPath_QHA10_RestartedPeerRelearnsTheKey(t *testing.T) {
 		t.Fatalf("after b restarted: b %s up %v, a %s", b.PinState(), b.Verdict().Up, a.PinState())
 	}
 }
+
+// TestHandle_RELECT7_ElectFrameLeavesTheHeartbeatAlone: keepalive-dmzd's advert has its own boot and sequence per election. A heartbeat path that
+// took one into its replay memory would drop the peer's next heartbeat as a replay; it ignores it instead (not a drop, not a sighting).
+func TestHandle_RELECT7_ElectFrameLeavesTheHeartbeatAlone(t *testing.T) {
+	c := newClock()
+	p := mk(c, "a", 1)
+	peer := mk(c, "b", 5)
+	if ok, _ := p.Handle(peer.Heartbeat(), "fe80::2"); !ok {
+		t.Fatal("first heartbeat refused")
+	}
+	el := Encode(key, Frame{Kind: KindElect, Node: "b", Pair: "51", Iface: "eth1", Boot: 5, Seq: 1_000_000, TS: c.Now().Unix(), El: "a", St: 2, Pri: 150, EEp: 7})
+	if ok, _ := p.Handle(el, "fe80::2"); ok {
+		t.Error("an election frame was taken as a heartbeat")
+	}
+	if ok, _ := p.Handle(peer.Heartbeat(), "fe80::2"); !ok {
+		t.Error("the heartbeat after an election frame was dropped: the election frame touched the replay memory")
+	}
+	f, err := Decode(key, el)
+	if err != nil || f.El != "a" || f.Pri != 150 || f.EEp != 7 {
+		t.Errorf("election frame round trip: %+v %v", f, err)
+	}
+	hb := peer.Heartbeat()
+	if bytes.Contains(hb, []byte(`"el"`)) || bytes.Contains(hb, []byte(`"hears"`)) {
+		t.Errorf("a heartbeat carries election fields: %s", hb)
+	}
+}

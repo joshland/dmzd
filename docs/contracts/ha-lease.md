@@ -42,7 +42,7 @@ Both nodes send and receive on every path: the heartbeat is symmetric, and each 
 | Field | Type | Meaning |
 |---|---|---|
 | `v` | int | frame version, `1`; any other is dropped |
-| `kind` | string | `hello`, `hb`, `pc` or `pr`; any other is dropped |
+| `kind` | string | `hello`, `hb`, `pc`, `pr`, `bye` or `el`; any other is dropped |
 | `node` | string | the sender's hostname |
 | `pair` | string | the pair's `ha.vrid` (decimal) |
 | `if` | string | the interface name the frame was sent on (the pair uses the same names on both nodes) |
@@ -53,6 +53,7 @@ Both nodes send and receive on every path: the heartbeat is symmetric, and each 
 | `pv` | int, `pc` and `pr` only, omitted when 0 | the pairing protocol version, `2`; a `pc` or `pr` with any other value is dropped (`unsupported pairing version <n>`) |
 | `com` | string, `pc` only, omitted when empty | the commitment: 64 lower-case hex digits |
 | `nonce` | string, `pr` only, omitted when empty | the nonce: 64 lower-case hex digits (32 bytes) |
+| `el`, `st`, `pri`, `eep`, `pre`, `hears` | `el` only, each omitted when empty | keepalive-dmzd's advert (R-ELECT-7): the election's name (a split-ha slice), the sender's state (0 INIT, 1 BACKUP, 2 MASTER, 3 FAULT, 4 STOP, as `internal/ha/elector`), effective priority, election epoch (not the witness `epoch` of `bye`), preempt flag, and the ids of the peers it hears. `boot` and `seq` are the election's own, so the elector host keeps its replay memory per path and election, and a heartbeat path ignores an `el` frame (it never touches that path's replay memory). Sent unicast to the peer's pinned link-local address on each path; one from another source is dropped (R-ELECT-21) |
 | `sig` | string | lower-case hex HMAC-SHA256 |
 
 A `pr` carries the sender's public key in `pub` (base64) and the nonce in `nonce`. The new fields come after `pub` and before `sig`; they are omitted when empty, so a hello and a heartbeat are byte for

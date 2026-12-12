@@ -43,6 +43,11 @@ const (
 	// Pairing (Q-HA-20, R-SW-38): commit, then reveal. Only `dmzctl ha pair` sends them; a node that predates pairing version 2 drops both as an unknown kind.
 	KindPairCommit = "pc"
 	KindPairReveal = "pr"
+
+	// KindElect is keepalive-dmzd's advert (R-ELECT-7, R-ELECT-21; contract ha-lease section 3): the sender's view of one election, signed like every
+	// frame. A node that predates it drops the kind as unknown. Its fields come after Why and are omitted when empty, so the bytes of every other
+	// kind are unchanged.
+	KindElect = "el"
 )
 
 // Frame is the datagram. Field order is the signing order (encoding/json emits struct order).
@@ -62,7 +67,15 @@ type Frame struct {
 	Role  string `json:"role,omitempty"`  // bye: "active" when the sender held the WAN when it stopped, else "standby"
 	Epoch uint64 `json:"epoch,omitempty"` // bye: the witness epoch the sender held, 0 none
 	Why   string `json:"why,omitempty"`   // bye: stop, restart, reboot or link
-	Sig   string `json:"sig"`
+	// el only: the election (a slice's name), the sender's state, effective priority, election epoch (not the witness epoch above), preempt flag and
+	// the peers it hears (R-ELECT-7).
+	El    string   `json:"el,omitempty"`
+	St    int      `json:"st,omitempty"`
+	Pri   int      `json:"pri,omitempty"`
+	EEp   uint64   `json:"eep,omitempty"`
+	Pre   bool     `json:"pre,omitempty"`
+	Hears []string `json:"hears,omitempty"`
+	Sig   string   `json:"sig"`
 }
 
 func signPath(f Frame) string { return "/ll/" + f.Pair + "/" + f.Iface }
@@ -91,7 +104,7 @@ func Decode(key, b []byte) (Frame, error) {
 		return Frame{}, errors.New("unsupported version " + strconv.Itoa(f.V))
 	}
 	switch f.Kind {
-	case KindHello, KindHeartbeat, KindBye:
+	case KindHello, KindHeartbeat, KindBye, KindElect:
 	case KindPairCommit, KindPairReveal:
 		if f.PV != pairing.PairVersion {
 			return Frame{}, errors.New("unsupported pairing version " + strconv.Itoa(f.PV))

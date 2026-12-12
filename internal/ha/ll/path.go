@@ -270,6 +270,11 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 	if f.Node == p.cfg.Node {
 		return false, false // our own multicast hello looped back: not a drop
 	}
+	if f.Kind == KindElect {
+		// keepalive-dmzd's advert (R-ELECT-7) has its own boot and sequence per election: it must never touch this path's replay memory, or the
+		// peer's next heartbeat would be dropped as a replay. The elector host reads these frames; a heartbeat path ignores them (not a drop).
+		return false, false
+	}
 	if f.Kind == KindHello && p.cfg.Pin != "" && f.Pub != p.cfg.Pin {
 		// Q-HA-10: a pinned peer's key never changes by itself; another key (or none) is rejected, and the callback logs it loudly. Not remembered as the peer.
 		p.drop("peer key does not match the pin")

@@ -158,7 +158,7 @@ R-CFG-18	CFG	built	ha.vip (10): lan (CIDR4, same network and prefix as lan.addre
 R-CFG-19	CFG	built	ha.wan and ha.takeback (11):		0	unit	1,internal/validate/validate.go
 R-CFG-20	CFG	built	bird (09): router_id (IP4; required), config_file (absolute path; required), local_asn (integer 1-4294967295; ...		0	none	1,internal/validate/validate.go
 R-CFG-21	CFG	built	firewall (04):		0	none	1,internal/validate/validate.go
-R-CFG-22	CFG	built	List items (all closed key sets):		0	none	1,internal/validate/cross.go
+R-CFG-22	CFG	built	List items (all closed key sets):		0	unit	1,internal/validate/cross.go
 R-CFG-23	CFG	built	monitor (14): nflog_group (integer 0-65535; default 1), detail (boolean; default false), nflog_rate ...		0	unit	1,internal/validate/validate.go
 R-CFG-24	CFG	built	performance (03, 04): flowtable (boolean; default false; refused with HA), rule_counters (boolean; ...		0	unit	1,internal/validate/validate.go
 R-CFG-25	CFG	built	vpn maps a namespace name to a namespace (08). The name matches ...		0	unit	1,internal/validate/vpn.go
@@ -395,21 +395,21 @@ R-ELECT-3	ELECT	planned	The elector shall be opt-in and reversible until its las
 R-ELECT-4	ELECT	planned	No behaviour of keepalived that the field or the rig relies on ...		0	none	0
 R-ELECT-5	ELECT	planned	States are the ones the rest of dmzd already reads (/run/dmz/ha.state, ../contracts/ha-state.md): ...	Q-HA-39	0	unit	0
 R-ELECT-6	ELECT	planned	Priority is the arithmetic of R-HA-5, unchanged, so every number in the ...		0	unit	0
-R-ELECT-7	ELECT	planned	Advertisement. Each heartbeat frame on every path carries the sender's state, effective ...		0	unit	0
+R-ELECT-7	ELECT	built, gap	Advertisement. Each heartbeat frame on every path carries the sender's state, effective ...		2,TestHandle_RELECT7_ElectFrameLeavesTheHeartbeatAlone,TestHost_RELECT17_HALinkAloneDoesNotMoveASlice	unit	2,internal/ha/ll/frame.go,internal/ha/ll/path.go
 R-ELECT-8	ELECT	planned	Preemption. With ha.preempt: true the higher effective priority takes MASTER from a ...		0	unit	0
-R-ELECT-9	ELECT	planned	Epoch and split brain. epoch is a counter raised on every transition ...	Q-HA-52	0	unit	0
+R-ELECT-9	ELECT	built, gap	Epoch and split brain. epoch is a counter raised on every transition ...	Q-HA-52	2,TestElect_RELECT9_OneWayLoss,TestElect_RELECT9_TheNodeThatTookOverKeepsTheVIPs	unit	1,internal/ha/elector/host/host.go
 R-ELECT-10	ELECT	planned	Fencing with the witness: an optional enhancement. The witness is never required: ...	Q-LEASE-1,Q-LEASE-8	0	none	0
-R-ELECT-11	ELECT	planned	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		0	unit	0
-R-ELECT-12	ELECT	planned	VIPs are added and removed through netlink, in the order R-HA-4 gives ...		0	none	0
-R-ELECT-13	ELECT	planned	Ownership is a kernel lease. The elector adds each VIP with a ...	Q-HA-43	1,TestElect_RELECT13_StarvedMasterLosesItsVIPsBeforeTheTakeover	unit	0
+R-ELECT-11	ELECT	built, gap	A clean stop (the guard's SIGTERM, a reboot through systemd) sends a ...		1,TestHost_RELECT11_CleanStopHandsOver	unit	1,internal/ha/elector/host/host.go
+R-ELECT-12	ELECT	built, gap	VIPs are added and removed through netlink, in the order R-HA-4 gives ...		2,TestHost_RSPLIT11_EachNodeHoldsItsOwnSlice,TestHost_RELECT11_CleanStopHandsOver	unit	1,internal/ha/elector/host/host.go
+R-ELECT-13	ELECT	built, gap	Ownership is a kernel lease. The elector adds each VIP with a ...	Q-HA-43	4,TestElect_RELECT13_KilledMasterLosesItsVIPsBeforeTheTakeover,TestHost_RELECT13_KilledNodeLosesItsVIPs,TestNetKernel_RELECT13_KernelExpiresTheVIP	unit	2,internal/ha/elector/host/host.go,internal/ha/elector/host/kernel.go
 R-ELECT-14	ELECT	planned	IPv6 VIPs (ha.vip.lan6 and others) use the same mechanism with nodad semantics ...		0	none	0
-R-ELECT-15	ELECT	planned	On a transition to MASTER, after the VIPs are added, the elector ...		0	none	0
-R-ELECT-16	ELECT	planned	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		0	unit	0
-R-ELECT-17	ELECT	planned	The segment, not only the HA link. VRRP notices a partition of ...		0	none	0
+R-ELECT-15	ELECT	built, gap	On a transition to MASTER, after the VIPs are added, the elector ...		2,TestARPFrames_RELECT15_Layout,TestNetKernel_RELECT13_KernelExpiresTheVIP	unit	1,internal/ha/elector/host/kernel.go
+R-ELECT-16	ELECT	built, gap	Carrier. The elector watches the carrier of the HA interface, every heartbeat ...		2,TestElect_RELECT16_FaultAndReturn,TestHost_RELECT16_LostVIPCarrierYieldsTheSlice	unit	1,internal/ha/elector/host/host.go
+R-ELECT-17	ELECT	planned	The segment, not only the HA link. VRRP notices a partition of ...		0	unit	0
 R-ELECT-18	ELECT	planned	Tracked inputs are read by the elector directly, without the file indirection, ...		0	none	0
 R-ELECT-19	ELECT	planned	A transition shall do, in this order: add or remove the VIPs, ...	Q-HA-53	0	none	0
 R-ELECT-20	ELECT	planned	dmzctl ha status shall show the elector: state, epoch, effective priority and ...		0	none	0
-R-ELECT-21	ELECT	planned	Authority is the pair's sync key (ha.sync_key_file, ../contracts/ha-guard.md section 2) and the ...		0	none	0
+R-ELECT-21	ELECT	built, gap	Authority is the pair's sync key (ha.sync_key_file, ../contracts/ha-guard.md section 2) and the ...		1,TestHost_RELECT21_ForgedFramesChangeNothing	unit	3,internal/ha/elector/host/host.go,internal/ha/elector/host/sock.go,internal/ha/ll/frame.go
 R-ELECT-22	ELECT	planned	The elector shall be deterministic under test (built as internal/ha/elector with its ...		0	unit	0
 R-ELECT-23	ELECT	planned	keepalived stays as the interop fallback. ha.elector: keepalived is a supported mode ...		0	none	0
 R-ELECT-24	ELECT	planned	Shared-WAN pairs (ha.wan.shared: true, R-SW) keep keepalived in the first phases: validation ...		0	none	0
@@ -718,14 +718,14 @@ R-SEC-49	SEC	built, gap	The dmzd SELinux domain. On a system with SELinux (Fedor
 R-SPLIT-1	SPLIT	built	ha.mode is active-standby (the default, every pair before this one) or split. ...	Q-HA-48	3,TestSchemaV2_RSPLIT1_Slices,TestSplit_RSPLIT2_Validation,TestSplit_RSPLIT1_OtherModesUnchanged	unit	7,internal/model/model.go,internal/model/resolve.go,internal/model/split.go,internal/render/splitha.go,internal/sysctl/schema_split.go,internal/validate/split.go,internal/validate/validate.go
 R-SPLIT-2	SPLIT	built	Validation: each node owns at least one slice (owner primary and owner ...		2,TestSplit_RSPLIT2_Validation,TestSplit_RSPLIT2_ExpandsToTheVIPForm	golden+unit	1,internal/validate/split.go
 R-SPLIT-3	SPLIT	built	A client's slice is its gateway. A slice's ranges (zone to "<first> ...		2,TestSplit_RSPLIT3_KeaHandsEachSlicesClientsItsVIP,TestSplit_RSPLIT2_Validation	golden+unit	4,internal/model/split.go,internal/render/kea.go,internal/sysctl/schema_split.go,internal/validate/split.go
-R-SPLIT-4	SPLIT	built, gap	keepalived carries one VRRP instance per slice (DMZ_<NAME>, VRID ha.vrid + index, ...	Q-HA-39	4,TestSplit_RSPLIT4_OneInstancePerSliceOppositePriorities,TestSplit_RSPLIT4_NotifyRecordsTheSliceAndTheAggregate,TestSplit_RSPLIT4_NoGuardInSplit	golden+unit	7,internal/model/split.go,internal/paths/paths.go,internal/render/hapin.go,internal/render/keepalived.go,internal/render/splitha.go,internal/validate/split.go,internal/validate/validate.go
+R-SPLIT-4	SPLIT	built, gap	keepalived carries one VRRP instance per slice (DMZ_<NAME>, VRID ha.vrid + index, ...	Q-HA-39	4,TestSplit_RSPLIT4_OneInstancePerSliceOppositePriorities,TestSplit_RSPLIT4_NotifyRecordsTheSliceAndTheAggregate,TestSplit_RSPLIT4_NoGuardInSplit	golden+unit	8,internal/ha/elector/host/host.go,internal/model/split.go,internal/paths/paths.go,internal/render/hapin.go,internal/render/keepalived.go,internal/render/splitha.go,internal/validate/split.go,internal/validate/validate.go
 R-SPLIT-5	SPLIT	built, gap	Failback is manual by default. ha.preempt defaults to false in split-ha (it ...	Q-HA-48	2,TestSplit_RSPLIT4_OneInstancePerSliceOppositePriorities,TestSplit_RSPLIT5_PreemptIsAutomaticFailbackAfterAHoldDown	bed+unit	3,internal/ctl/ha/split.go,internal/model/resolve.go,internal/render/splitha.go
 R-SPLIT-6	SPLIT	built	Source NAT per slice. When the slices have a WAN VIP, each ...		1,TestSplit_RSPLIT6_SnatPerSliceBeforeTheGenericRule	bed+unit	5,internal/model/split.go,internal/render/firewall.go,internal/render/splitha.go,internal/validate/ha.go,internal/validate/split.go
 R-SPLIT-7	SPLIT	built, gap	Connection tracking both ways. conntrackd keeps the FTFW replication over the HA ...	Q-HA-47	2,TestSplit_RSPLIT7_ConntrackdIgnoresEverySlicesVIPs,TestSplit_RSPLIT4_NotifyRecordsTheSliceAndTheAggregate	bed+golden+unit	3,internal/render/kea.go,internal/render/keepalived.go,internal/render/splitha.go
 R-SPLIT-8	SPLIT	built, gap	dmzctl ha status prints a slices block: per slice its name, owner, ...		1,TestStatus_RSPLIT8_ShowsTheSliceOwners	bed+unit	2,internal/ctl/ha/ha.go,internal/ctl/ha/split.go
 R-SPLIT-9	SPLIT	planned	dmzctl ha failback [<slice>]: give a slice back to its owner on ...	Q-HA-48	0	none	0
 R-SPLIT-10	SPLIT	planned	What this step leaves to the next: the two-owner guard as elector ...	Q-HA-39,Q-HA-48	0	none	0
-R-SPLIT-11	SPLIT	planned	Split-ha elects with keepalive-dmzd (ha-elector.md, R-ELECT): signed frames (R-ELECT-21) on the HA ...	Q-HA-49,Q-HA-50,Q-HA-51	0	none	0
+R-SPLIT-11	SPLIT	planned	Split-ha elects with keepalive-dmzd (ha-elector.md, R-ELECT): signed frames (R-ELECT-21) on the HA ...	Q-HA-49,Q-HA-50,Q-HA-51	0	unit	0
 R-SW-1	SW	built	Validation shall be as in the table below. Errors are strings <path>: ...		2,TestGoldenErrors,TestPeerLanV1StillNeedsShared	golden+unit	3,internal/ctl/ha/convert.go,internal/ctl/setup/setup.go,internal/ha/doc.go
 R-SW-2	SW	built	No VRRP, multicast or other HA signalling shall ever be sent on ...		1,TestStatusSharedNoGuardAndCounters_RCLI26	golden+unit	3,internal/alerts/rules.go,internal/ctl/ha/ha.go,internal/render/firewall.go
 R-SW-3	SW	built	The standby shall send nothing on the WAN (no address, no IPv6, ...		0	rig	2,internal/render/network.go,internal/render/sysctl.go
