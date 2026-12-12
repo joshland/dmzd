@@ -27,6 +27,7 @@ and held connections survive (conntrackd).
 """
 import json
 import os
+import re
 import resource
 import shutil
 import subprocess
@@ -502,22 +503,20 @@ def s_dut(ctx):
 
 # ------------------------------------------------------------------ cli1
 def log_invalid_sample(ctx, after):
-    """INV-8 (run 1669: conntrack invalid rose by 25562 on the master, HTTP lost 0.7 %): the kernel logs every packet conntrack calls invalid for 60 s
-    (nf_conntrack_log_invalid, TCP), then the setting goes back; a sample of the lines goes to Loki, never the public job log."""
+    """INV-8 (runs 1669 to 1680: conntrack invalid about +20000 on the master, every HTTP failure a 4 s connect timeout): for 60 s a rule at the top of
+    dmzd's forward chain logs the packets conntrack calls invalid (an explicit `log` names its logger, as dmzd's own dmz-drop rule does; the
+    nf_conntrack_log_invalid route logged nothing in runs 1672 to 1680 because dmzd's nfnetlink_log holds the IPv4 logger). The rule is deleted by its
+    handle after; a sample goes to Loki, never the public job log."""
     time.sleep(after)
-    # run 1672 logged nothing with 6 (TCP only) and no logger bound; run 1677 had nfnetlink_log bound (dmzd's monitor) and the name written was the module's:
-    # every protocol (255), and nf_log_ipv4 (registered by nf_log_syslog) bound for the window, the old binding put back after
-    rc, old = L.sh("sysctl -n net.netfilter.nf_conntrack_log_invalid", timeout=10)
-    old = old.strip() if rc == 0 and old.strip() else "0"
-    rc, oldlog = L.sh("cat /proc/sys/net/netfilter/nf_log/2", timeout=10)
-    oldlog = oldlog.strip() if rc == 0 and oldlog.strip() else "NONE"
-    L.sh("modprobe nf_log_syslog 2>/dev/null; echo nf_log_ipv4 > /proc/sys/net/netfilter/nf_log/2; sysctl -qw net.netfilter.nf_conntrack_log_invalid=255", timeout=10)
+    rc, out = L.sh("nft --echo --handle insert rule inet dmz forward ct state invalid limit rate 100/second log prefix \"dmz-inv: \" level info flags all", timeout=10)
+    m = re.search(r"# handle (\d+)", out)
     time.sleep(60)
-    L.sh(f"sysctl -qw net.netfilter.nf_conntrack_log_invalid={old}; echo {oldlog} > /proc/sys/net/netfilter/nf_log/2", timeout=10)
-    pick = "journalctl -k --since -70s --no-pager | grep -E 'nf_ct_[a-z0-9]+:'"
-    L.diag_private(ctx.t, f"S.invalid.{ctx.node}", [f"{pick} | wc -l", f"cat /proc/sys/net/netfilter/nf_log/2  # was {oldlog}",
-                                                     f"{pick} | sed -E 's/.*(nf_ct_[a-z0-9]+: )/\\1/; s/ (SRC|DST)=[^ ]+//g; s/ (SPT|DPT|ID|SEQ|ACK|LEN|WINDOW|TTL|TOS|PREC|URGP|MARK)=[0-9a-fx]+//g' | sort | uniq -c | sort -rn | head -n 25",
-                                                     f"{pick} | tail -n 15"])
+    if m:
+        L.sh(f"nft delete rule inet dmz forward handle {m.group(1)}", timeout=10)
+    pick = "journalctl -k --since -75s --no-pager | grep 'dmz-inv: '"
+    L.diag_private(ctx.t, f"S.invalid.{ctx.node}", [f"echo 'insert rc={rc} handle={m.group(1) if m else None}: {out.strip()[:200]}'", f"{pick} | wc -l",
+                                                     f"{pick} | sed -E 's/.*dmz-inv: //; s/ (SRC|DST|MAC)=[^ ]+//g; s/ (SPT|DPT)=[0-9]{4,5}/ \\1=eph/g; s/ (ID|SEQ|ACK|LEN|WINDOW|TTL|TOS|PREC|URGP|MARK|RES)=[0-9a-fx]+//g; s/ OPT \\([0-9A-F]+\\)//g' | sort | uniq -c | sort -rn | head -n 25",
+                                                     f"{pick} | tail -n 12"])
 
 
 def kernel_counters():
