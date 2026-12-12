@@ -936,6 +936,9 @@ func natPrefixes(v any) []netip.Prefix {
 // resolveTime reads the schema v2 `time` section (R-TIME-2); the document is validated first. An empty or absent list is the default list.
 func resolveTime(cfg dict) *TimeConf {
 	t := &TimeConf{}
+	if v, ok := get(sub(cfg, "time"), "tz").(string); ok { // R-HA-58
+		t.TZ = v
+	}
 	for _, x := range items(sub(cfg, "time"), "servers") {
 		switch v := x.(type) {
 		case string:

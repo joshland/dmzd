@@ -58,6 +58,16 @@
       "owner": "root",
       "validate": null
     },
+    "/etc/dmz/ha-pin.list": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload dmz-ha-guard"
+      ],
+      "owner": "root",
+      "validate": null
+    },
     "/etc/dmz/nftables.hold": {
       "component": "hold",
       "group": "root",
@@ -106,6 +116,14 @@
       "owner": "root",
       "validate": "dnsdist --check-config -C %s"
     },
+    "/etc/environment": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
     "/etc/kea/kea-dhcp4.conf": {
       "component": "dhcp",
       "group": "kea",
@@ -151,6 +169,14 @@
       "notify": [
         "reload nftables"
       ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/profile.d/10-tz.sh": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
       "owner": "root",
       "validate": null
     },
@@ -231,6 +257,14 @@
       "notify": [
         "reload networkd"
       ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system.conf.d/10-tz.conf": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
       "owner": "root",
       "validate": null
     },
@@ -366,6 +400,7 @@
     "/etc/dmz/dns-client.lua",
     "/etc/dmz/dns-overrides.lua",
     "/etc/dmz/ha-guard.json",
+    "/etc/dmz/ha-pin.list",
     "/etc/dmz/he-update.json",
     "/etc/dmz/leased.json",
     "/etc/dmz/nftables.hold",
@@ -374,10 +409,12 @@
     "/etc/dmz/vpn/*.json",
     "/etc/dmz/vpn/*.nft",
     "/etc/dnsdist.conf",
+    "/etc/environment",
     "/etc/kea/kea-dhcp4.conf",
     "/etc/keepalived/keepalived.conf",
     "/etc/knot-resolver/config.yaml",
     "/etc/modules-load.d/dmz.conf",
+    "/etc/profile.d/10-tz.sh",
     "/etc/radvd.conf",
     "/etc/sysctl.d/90-dmz.conf",
     "/etc/systemd/journald@dmz-dns.conf",
@@ -387,6 +424,7 @@
     "/etc/systemd/network/*-dmz-wgadm-*.network",
     "/etc/systemd/network/*-dmz-wgha.netdev",
     "/etc/systemd/network/*-dmz-wgha.network",
+    "/etc/systemd/system.conf.d/10-tz.conf",
     "/etc/systemd/system/bird.service.d/dmz-ha.conf",
     "/etc/systemd/system/chronyd.service.d/dmz-time.conf",
     "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf",

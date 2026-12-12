@@ -56,9 +56,16 @@ const (
 	ProvisionAPIListen = "127.0.0.1:8443"
 	HAMaintFile        = "/run/dmz/ha.maint" // keepalived track_file; 0 = normal, 1 = demote this node
 	// HA with a shared WAN port
-	HAHoldFile     = "/run/dmz/ha.hold"       // track_file owned by dmz-ha-guard: 1 = this node stays in FAULT
-	HAWanFile      = "/run/dmz/ha.wan"        // track_file owned by dmz-ha-guard in a VIP pair: 1 = the WAN gateway is not trusted up (damped), 0 = trusted (R-HA-25)
-	HAGuardFile    = "/run/dmz/ha.guard"      // the guard's status, JSON
+	HAHoldFile    = "/run/dmz/ha.hold"             // track_file owned by dmz-ha-guard: 1 = this node stays in FAULT
+	HAWanFile     = "/run/dmz/ha.wan"              // track_file owned by dmz-ha-guard in a VIP pair: 1 = the WAN gateway is not trusted up (damped), 0 = trusted (R-HA-25)
+	HAGuardFile   = "/run/dmz/ha.guard"            // the guard's status, JSON
+	JournalMarker = "/etc/dmz/journal.on"          // switches the operations journal on (R-LOG-12); every dmzctl looks for it, so the pin list names it (R-HA-58)
+	JournalSpool  = "/run/dmz/journal-spool.jsonl" // the failover's journal lines, moved to the disk journal later (R-LOG-12, Q-HA-57)
+	HAPinList     = "/etc/dmz/ha-pin.list"         // every file a VRRP transition runs, rendered; the guard keeps them in memory (R-HA-58)
+	HAPinFile     = "/run/dmz/ha.pin"              // what the guard holds in memory and what it could not (R-HA-58, AL-HA-33), JSON
+	// HAScriptPATH is the PATH keepalived and the scripts it runs have (R-HA-7's drop-in): the guard looks the scripts' programs up in it as the
+	// shell does, and keeps every miss before the hit cached (R-HA-58)
+	HAScriptPATH   = "/usr/sbin:/usr/bin:/sbin:/bin"
 	HAGuardSocket  = "/run/dmz/ha-guard.sock" // local control socket of the guard
 	HAGarpFile     = "/run/dmz/ha.garp"
 	HAPivotFile    = "/run/dmz/ha.pivot"

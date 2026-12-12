@@ -5,6 +5,7 @@ package haguardd
 import (
 	"context"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"io"
 	"net"
 	"os"
@@ -128,6 +129,29 @@ func Run(o Options) int {
 		}
 	}
 
+	// R-HA-58 (Q-HA-55 C): every file a VRRP transition runs stays in memory while the guard runs
+	pinner := NewPinner(o.Root, PinExtra(o.Root, o.Config), sys.Log)
+	repin := make(chan struct{}, 1)
+	pinStop := make(chan struct{})
+	pinDone := make(chan struct{})
+	go func() { defer close(pinDone); pinner.Loop(pinStop, repin) }()
+	defer func() { close(pinStop); <-pinDone }()
+
+	// R-LOG-12 (Q-HA-57 B): the failover's journal lines wait in /run; they are moved to the disk every minute, in a goroutine of their own so
+	// that a hung disk stalls only the move. It is not waited for at the guard's stop: a move stuck on the disk must not hold the stop.
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-pinStop:
+				return
+			case now := <-t.C:
+				journal.Drain(o.Root, now)
+			}
+		}
+	}()
+
 	var mu sync.Mutex // the current address and the running sync server
 	var srv *syncServer
 	addr := net.JoinHostPort(cfg.HAAddr, strconv.Itoa(cfg.SyncPort))
@@ -195,6 +219,10 @@ func Run(o Options) int {
 						}
 					})
 					mu.Unlock()
+					select { // R-HA-58: the list may have changed with the configuration
+					case repin <- struct{}{}:
+					default:
+					}
 				}
 			}
 		}

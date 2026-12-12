@@ -1,0 +1,22 @@
+# dmzd (R-HA-58, Q-HA-55): every file a VRRP transition runs. dmz-ha-guard keeps each in memory with the interpreter, loader and
+# libraries it needs; a bare name is a program found in /usr/sbin:/usr/bin:/sbin:/bin, as the scripts find it; ?/path is held when it exists.
+/etc/conntrackd/conntrackd.conf
+/usr/bin/conntrackd
+/usr/bin/dmzctl
+/usr/lib/dmz/ha/notify.sh
+?/etc/dmz/journal.on
+?/etc/zoneinfo/UTC0
+?/usr/lib/locale/TZ/UTC0
+?/usr/share/lib/zoneinfo/UTC0
+?/usr/share/zoneinfo/UTC0
+?/var/run/conntrackd.ctl
+awk
+cat
+conntrack
+date
+head
+ip
+mkdir
+mv
+systemctl
+tail

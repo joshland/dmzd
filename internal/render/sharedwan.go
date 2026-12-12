@@ -166,6 +166,7 @@ func sharedwanGuardSettings(m *model.Model) string {
 func renderSharedwan(m *model.Model, p *plan.Plan) {
 	if vipGuarded(m) {
 		renderVipGuard(m, p)
+		renderHAPin(m, p) // R-HA-58
 		return
 	}
 	if m.Ha == nil || m.Ha.Shared == nil {
@@ -184,6 +185,7 @@ func renderSharedwan(m *model.Model, p *plan.Plan) {
 		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
 	p.AddFile(sharedwanGuardSetting, sharedwanGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))
 	p.AddService("dmz-ha-guard.service", "ha", true, "started")
+	renderHAPin(m, p) // R-HA-58
 }
 
 // sharedwanTunnelUpdate is what the lease hook adds when a 6in4 tunnel ends on the shared WAN address (schema v2): the broker learns the new address at once,

@@ -43,6 +43,13 @@ func TestTime_RTIME1_Keys(t *testing.T) {
 		{"servers not a list", v2("time:\n  servers: pool.ntp.org\n"), "time.servers: must be a list"},
 		{"bad host", v2("time:\n  servers: ['Not A Host']\n"), "time.servers[0]: invalid host name"},
 		{"bad entry", v2("time:\n  servers: [7]\n"), "time.servers[0]: must be a host name"},
+		{"tz rule", v2("time:\n  tz: CET-1CEST,M3.5.0,M10.5.0/3\n"), ""},     // R-TIME-17
+		{"tz zone", v2("time:\n  tz: Europe/Berlin\n"), ""},                  // R-TIME-17
+		{"tz path", v2("time:\n  tz: :/usr/share/zoneinfo/UTC\n"), ""},       // R-TIME-17
+		{"tz space", v2("time:\n  tz: 'UTC0 X'\n"), "time.tz: must be a TZ"}, // R-TIME-17: it goes into unit files
+		{"tz shell", v2("time:\n  tz: 'UTC0;x'\n"), "time.tz: must be a TZ"},
+		{"tz dots", v2("time:\n  tz: ../../etc/x\n"), "time.tz: must be a TZ"},
+		{"tz number", v2("time:\n  tz: 5\n"), "time.tz: must be a TZ"},
 		{"bad mapping key", v2("time:\n  servers: [{host: a.example.net, tls: true}]\n"), "time.servers[0].tls: unknown key"},
 		{"nts not bool", v2("time:\n  servers: [{host: a.example.net, nts: maybe}]\n"), "time.servers[0].nts: must be true or false"},
 		{"zone ntp off", zone("  mode: flat\n", "  mode: flat\n  ntp: {enabled: false}\n"), ""},

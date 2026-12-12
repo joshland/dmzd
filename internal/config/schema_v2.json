@@ -985,6 +985,12 @@
             ]
           },
           "type": "array"
+        },
+        "tz": {
+          "default": "UTC0",
+          "description": "The TZ of every service and login (R-TIME-17): a POSIX rule, a zone name or :/path. Default UTC0. /etc/localtime is left as it is. Services see a change at the next reboot; keepalived at its next restart.",
+          "pattern": "^:?[A-Za-z0-9_+,.:\u003c\u003e/-]{1,64}$",
+          "type": "string"
         }
       },
       "type": "object"

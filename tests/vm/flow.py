@@ -771,12 +771,89 @@ V27_EVICT = ("sync; echo 3 > /proc/sys/vm/drop_caches; "
              "fincore $(for f in $L; do readlink -f $f; done | sort -u) 2>/dev/null | sort -k1 -h | tail -6; grep -E '^Cached' /proc/meminfo")
 
 
+V27_TRACE = r"""command -v strace >/dev/null || pacman -Sy --noconfirm --needed strace 2>&1 | tail -2
+command -v strace >/dev/null || { echo "no strace"; exit 0; }
+E=$(tr '\0' ' ' < /proc/$(cat /run/keepalived.pid)/environ)
+T=trace=open,openat,execve,stat,newfstatat,lstat,access,faccessat,faccessat2,readlink,readlinkat,statx
+env -i $E strace -f -qq -e $T -o /root/t1 /usr/lib/dmz/ha/notify.sh BACKUP >/dev/null 2>&1
+env -i $E strace -f -qq -e $T -o /root/t2 /usr/bin/dmzctl conn nat-heal --check >/dev/null 2>&1
+env -i $E strace -f -qq -e $T -o /root/t3 /usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf -s >/dev/null 2>&1
+awk '{print $6}' /proc/$(pidof dmz-ha-guard)/maps | grep '^/' | sort -u > /root/held
+cat /root/t1 /root/t2 /root/t3 | grep -o '"/[^"]*"' | tr -d '"' | grep -Ev '^/(proc|sys|run|dev|tmp)(/|$)' | sort -u |
+while read -r f; do
+  if [ -e "$f" ]; then r=$(readlink -f "$f"); if [ -d "$r" ]; then continue; fi; grep -qxF "$r" /root/held && continue; echo "NOT-HELD:$f"
+  else echo "MISS:$f"; fi
+done
+echo "held=$(wc -l < /root/held)"
+"""
+
+
+def v27_ptree(name):
+    """keepalived's process tree with what each process waits on, read through the guest agent's file calls only (no process is started)."""
+    out = []
+    gpid = vm.cat(name, "/run/dmz/ha-guard.pid", 40).strip()   # unused when absent: the guard's pid is found below
+    held = set()
+
+    def inodes(pid):
+        got = {}
+        for ln in vm.cat(name, f"/proc/{pid}/maps", 65536).splitlines():
+            f = ln.split()
+            if len(f) >= 6 and f[5].startswith("/"):
+                got[f[4]] = f[5]
+        return got
+
+    def walk(pid, depth):
+        if depth > 6:
+            return
+        cmd = vm.cat(name, f"/proc/{pid}/cmdline", 400).replace("\0", " ").strip()
+        wchan = vm.cat(name, f"/proc/{pid}/wchan", 100).strip()
+        sysf = vm.cat(name, f"/proc/{pid}/syscall", 200).strip().split(" ")
+        sysc = sysf[0]
+        if sysc in ("257", "2", "4", "6", "21", "89", "262", "332") and len(sysf) > 2:   # a path argument: openat/statx/newfstatat (2nd), open/stat/lstat/access/readlink (1st)
+            addr = int(sysf[2] if sysc in ("257", "262", "332") else sysf[1], 16)
+            sysc += "(" + vm.read_at(name, f"/proc/{pid}/mem", addr, 256).split(b"\0")[0].decode(errors="replace") + ")"
+        stack = " < ".join(ln.split("]")[-1].strip().split("+")[0] for ln in vm.cat(name, f"/proc/{pid}/stack", 2000).splitlines()[:8])
+        unheld = sorted({f"{p}#{i}" for i, p in inodes(pid).items() if i not in held}) if held else []
+        out.append(f"[{pid} {cmd[:80]!r} wchan={wchan} sys={sysc} stack={stack} mapped-not-held={unheld}]")
+        nthr = 0
+        for ln in vm.cat(name, f"/proc/{pid}/status", 4000).splitlines():
+            if ln.startswith("Threads:"):
+                nthr = int(ln.split()[1])
+        if nthr > 1:   # a Go program waits in one thread on another: each thread's own wait (tids follow the pid, mostly)
+            for tid in range(int(pid) + 1, int(pid) + 3 * nthr + 10):
+                tst = vm.cat(name, f"/proc/{pid}/task/{tid}/stack", 2000)
+                if tst.startswith("<"):
+                    continue
+                tsf = vm.cat(name, f"/proc/{pid}/task/{tid}/syscall", 200).strip().split(" ")
+                tsc = tsf[0]
+                if tsc in ("257", "2", "4", "6", "21", "89", "262", "332") and len(tsf) > 2:
+                    addr = int(tsf[2] if tsc in ("257", "262", "332") else tsf[1], 16)
+                    tsc += "(" + vm.read_at(name, f"/proc/{pid}/mem", addr, 256).split(b"\0")[0].decode(errors="replace") + ")"
+                if "futex" in tst or "ep_poll" in tst or "do_epoll_wait" in tst:
+                    continue
+                out.append(f"[thread {tid} sys={tsc} stack=" + " < ".join(x.split("]")[-1].strip().split("+")[0] for x in tst.splitlines()[:8]) + "]")
+        for c in vm.cat(name, f"/proc/{pid}/task/{pid}/children", 400).split():
+            if c.isdigit():
+                walk(c, depth + 1)
+    del gpid
+    gp = vm.cat(name, "/sys/fs/cgroup/system.slice/dmz-ha-guard.service/cgroup.procs", 100).split()
+    if gp and gp[0].isdigit():
+        held = set(inodes(gp[0]))
+        out.append(f"guard {gp[0]} maps {len(held)} files")
+    kpid = vm.cat(name, "/run/keepalived.pid").strip()
+    if kpid.isdigit():
+        walk(kpid, 0)
+    return " ".join(out)
+
+
 def v27_cold(window, guest_now, throttle):
     """V27: B of V26 with a cold page cache (owner, 2026-12-11: "I was worried about that"). Every disk test before ran with the failover's
     programs cached; on a box under memory pressure they can be evicted, and with the disk hung the first exec of an evicted program blocks.
     The backup's page cache is emptied (drop_caches) and every program and library notify.sh runs is evicted (dd iflag=nocache), then its
     disk hangs and the master is paused. Measured: does keepalived move the VIPs (the referee), and how far does notify.sh get while the disk
-    hangs (ha.state and the steps line, read through the guest agent: no process started in the guest), and after it comes back."""
+    hangs (ha.state and the steps line, read through the guest agent: no process started in the guest), and after it comes back.
+    R-HA-58 (Q-HA-55 C): the guard holds the failover's files in memory (mlock), which neither drop_caches nor iflag=nocache evicts, so
+    notify.sh's MASTER step must finish while the disk still hangs (V27.cold-notify-finished, judged)."""
     # the backup must be a real BACKUP first: right after the takeover the guard's startup hold keeps it in FAULT (first run, 2026-12-11)
     t0, st0 = time.time(), ""
     while time.time() - t0 < 240:
@@ -787,9 +864,31 @@ def v27_cold(window, guest_now, throttle):
     rec("V27.backup-ready", st0 == "BACKUP", f"the backup is {st0!r} after {time.time() - t0:.0f} s")
     if st0 != "BACKUP":
         return
+    # the operations journal (R-LOG-12) is on, as the bed switches it on in every guest: the failover's dmzctl writes its lines to the spool in
+    # /run (Q-HA-57 B), never to the hung disk. V27_JOURNAL=0 runs with it off, as shipped.
+    if os.environ.get("V27_JOURNAL") == "0":
+        sh("v26b", "dmzctl journal off >/dev/null")
     time.sleep(10)
+    pin = vm.cat("v26b", "/run/dmz/ha.pin").strip()
+    try:
+        pj = json.loads(pin)
+    except ValueError:
+        pj = {}
+    rec("V27.pinned", bool(pj.get("files")) and not pj.get("failed"), f"the guard holds {pj.get('files')} files, {int(pj.get('bytes', 0)) >> 20} MiB, "
+        f"{pj.get('links')} links, {pj.get('warm')} names kept warm; failed: {pj.get('failed')}" if pj else f"no pin status: {pin[:200]!r}")
+    kpid = vm.cat("v26b", "/run/keepalived.pid").strip()
+    env = vm.cat("v26b", f"/proc/{kpid}/environ", 4000).replace("\0", " ") if kpid else ""
+    rec("V27.keepalived-env", "PATH=/usr/sbin:/usr/bin:/sbin:/bin" in env and "LC_ALL=C" in env and "TZ=" in env, "keepalived's environment (its scripts inherit it): "
+        + " ".join(w for w in env.split() if w.startswith(("PATH=", "LC_", "LANG=", "TZ="))))
+    # every path the transition's programs touch outside tmpfs and the kernel's file systems, with keepalived's own environment, against the
+    # guard's pinned set: a path here and not pinned is a disk read a cold failover can wait on (R-HA-58)
+    _, tr = sh("v26b", V27_TRACE, 300)
+    rec("V27.trace", True, "paths the transition touches that the guard does not hold: " + " ".join(tr.split())[-1500:])
     _, ev = sh("v26b", V27_EVICT)
     rec("V27.evicted", True, "the backup's cache after the eviction (largest residents of the failover's files, then Cached): " + " | ".join(ev.split("\n")[-7:]))
+    # R-HA-58: what cannot be locked (a name a lookup does not find, a link's text on btrfs) the guard looks up again every second; memory
+    # pressure evicts, then the disk hangs. A hang within that second of a full cache drop is the residual the spec names.
+    time.sleep(float(os.environ.get("V27_GAP", "3")))
     throttle("v26b", True)
     time.sleep(3)
     t = guest_now()
@@ -800,8 +899,11 @@ def v27_cold(window, guest_now, throttle):
     st = vm.cat("v26b", "/run/dmz/ha.state").strip()
     lg = vm.cat("v26b", "/run/dmz/keepalived.log", 4000)
     steps = [ln for ln in lg.splitlines() if "notify MASTER steps" in ln]
+    rec("V27.stuck", True, "keepalived's processes while the disk hangs (pid, command, wchan, syscall, kernel stack): " + v27_ptree("v26b")[-3000:])
     rec("V27.cold-takeover", took and rb[1] == 0, f"disk hung, cache cold, master paused 40 s: the backup {'took over' if took else 'did NOT take over'}; "
         + rb[0] + f"; ha.state={st!r}; notify MASTER finished: {'yes: ' + steps[-1][-200:] if steps else 'no'}")
+    rec("V27.cold-notify-finished", bool(steps) and st == "MASTER", "R-HA-58: notify.sh's MASTER step finished while the disk still hung" if steps and st == "MASTER"
+        else f"notify.sh did not finish while the disk hung (ha.state={st!r})")
     rec("V27.cold-log-tail", True, " / ".join(lg.splitlines()[-8:])[-900:])
     throttle("v26b", False)
     time.sleep(20)
@@ -809,6 +911,10 @@ def v27_cold(window, guest_now, throttle):
     lg2 = vm.cat("v26b", "/run/dmz/keepalived.log", 4000)
     steps2 = [ln for ln in lg2.splitlines() if "notify MASTER steps" in ln]
     rec("V27.after-disk-back", True, f"20 s after the disk came back: ha.state={st2!r}; notify MASTER: {steps2[-1][-260:] if steps2 else 'still not finished'}")
+    if os.environ.get("V27_JOURNAL") != "0":   # Q-HA-57 B: the failover's journal lines are kept (spool, then the disk), none lost to the hang
+        _, jo = sh("v26b", "dmzctl journal show 2>&1 | grep -c 'nat-heal' ; ls -la /run/dmz/journal-spool.jsonl* 2>&1 | tail -2")
+        n = int((jo.split() or ["0"])[0]) if (jo.split() or ["x"])[0].isdigit() else 0
+        rec("V27.journal-kept", n > 0, f"journal lines of the takeover's nat-heal: {n}; spool: {' '.join(jo.splitlines()[1:])[:200]}")
     vm.qmp("v26a", "cont")
     time.sleep(20)
 

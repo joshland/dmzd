@@ -1,9 +1,9 @@
 ---
 id: Q-HA-57
 title: "With the operations journal on, the failover's dmzctl writes it to disk: may a hung disk stall the takeover there?"
-status: open
+status: decided
 raised: 2026-12-11
-decided:
+decided: 2026-12-11
 decider: owner
 blocks: [R-HA-58]
 spec: [ha.md R-HA-58, logging.md R-LOG-12]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-57: With the operations journal on, the failover's dmzctl writes it to disk: may a hung disk stall the takeover there?
 
-Decision: Not decided.
+Decision: B: the failover's journal lines go to a capped spool in /run (1 MiB), moved to the disk journal every minute and before each run.
 
 ## Question
 
@@ -44,9 +44,16 @@ the disk. B only if a complete journal across takeovers matters.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-11), verbatim: "q-ha-57: Option B.  Diagnostics and troubleshooting require the data. Just be sure it won't fill/overflow the space."
+
+keepalived's drop-in sets `DMZ_JOURNAL_SPOOL=1` (R-HA-7). A run with it writes its journal lines to `/run/dmz/journal-spool.jsonl`, never to the
+disk, and does not prune. The spool is capped at 1 MiB: a line that would take it past the cap is not written but counted in
+`journal-spool.jsonl.dropped`, and the drain writes one `spool` line saying how many were dropped. The guard drains it every minute (in a goroutine of
+its own, so a hung disk stalls only the move), and every ordinary run with the journal on drains it before its own first line. A drain renames the
+spool before it reads it, and a writer checks under the lock that its file is still the spool, so no line is lost or moved twice. `dmzctl journal
+show` reads the spool too. The disk side stays bounded by the 30 days of day files (R-LOG-12).
 
 ## Actions
 
-- [ ] The chosen option in the spec (R-HA-7 or R-HA-58, R-LOG-12's gap) and the code.
-- [ ] V27 with the journal on, as the bed runs it.
+- [x] The spool, its cap and the drain (internal/journal), the guard's drain, `DMZ_JOURNAL_SPOOL=1` in keepalived's drop-in; R-LOG-12 and R-HA-7 (2.1.77).
+- [x] V27 with the journal on, as the bed runs it (2026-12-11, 2.1.77: notify.sh finished in 60 ms on the hung disk; V27.journal-kept: the nat-heal run is in the journal).

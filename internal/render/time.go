@@ -139,8 +139,27 @@ func timeRoleCall(m *model.Model, state string) string {
 	return "    ( " + timeRoleScript + " " + state + " pivot >/dev/null 2>&1 & )    # time sources by role (R-TIME-11)\n"
 }
 
-// renderTime implements R-TIME-1 to R-TIME-5, R-TIME-11 and R-TIME-12.
+// The system TZ (R-TIME-17; owner, 2026-12-11: "/etc/environment and /etc/systemd/system.conf.d/10-tz.conf", "Feel free to add a third file to
+// profile.d"): every service gets TZ through systemd's DefaultEnvironment, every login through pam_env's /etc/environment, and a login shell
+// whose pam stack has no pam_env (Arch's su) through profile.d; /etc/localtime is left as it is. systemd reads its manager
+// configuration at boot, so a change reaches the services at the next reboot; keepalived has it in its own drop-in at once (R-HA-7).
+const (
+	tzSystemConf  = "/etc/systemd/system.conf.d/10-tz.conf"
+	tzEnvironment = "/etc/environment"
+	tzProfile     = "/etc/profile.d/10-tz.sh"
+)
+
+func renderTZ(m *model.Model, p *plan.Plan) {
+	tz := m.TZ()
+	p.Own(tzSystemConf, tzEnvironment, tzProfile)
+	p.AddFile(tzSystemConf, "# "+tzSystemConf+"\n[Manager]\nDefaultEnvironment=TZ="+tz+"\n", plan.Component("time"))
+	p.AddFile(tzEnvironment, "TZ="+tz+"\n", plan.Component("time"))
+	p.AddFile(tzProfile, "# "+tzProfile+"\nexport TZ="+tz+"\n", plan.Component("time"))
+}
+
+// renderTime implements R-TIME-1 to R-TIME-5, R-TIME-11, R-TIME-12 and R-TIME-17.
 func renderTime(m *model.Model, p *plan.Plan) {
+	renderTZ(m, p)     // every node, schema 1 too (R-TIME-17)
 	if m.Time == nil { // schema 1: no time configuration (R-TIME-1, a gap kept on purpose)
 		return
 	}

@@ -614,3 +614,39 @@ func TestCheckGuard_RHA41_RSW29_WitnessAndLinkFindings(t *testing.T) {
 		}
 	}
 }
+
+// R-HA-58. TestCheckGuard_RHA58_PinFinding: with the guard's pin status the doctor says the failover's files are held (OK) or names what is not
+// (AL-HA-33, the engine's own condition); without the status file it says nothing about pinning.
+func TestCheckGuard_RHA58_PinFinding(t *testing.T) {
+	for _, c := range []struct {
+		name, pin, alert string
+		lvl              Level
+		has              bool
+	}{
+		{"none", "", "", OK, false},
+		{"held", `{"files":36,"bytes":50000000}`, "", OK, true},
+		{"missing", `{"files":35,"failed":[{"path":"birdc","error":"not found in /usr/sbin:/usr/bin:/sbin:/bin"}]}`, "AL-HA-33", Warn, true},
+	} {
+		root := t.TempDir()
+		_ = os.MkdirAll(filepath.Join(root, "run/dmz"), 0o755)
+		_ = os.WriteFile(filepath.Join(root, "run/dmz/ha.guard"), []byte(`{"phase":"active","ready":true}`), 0o644)
+		if c.pin != "" {
+			_ = os.WriteFile(filepath.Join(root, "run/dmz/ha.pin"), []byte(c.pin), 0o644)
+		}
+		var got *Finding
+		for _, f := range checkGuard(root) {
+			if f.Check == "ha.pin" {
+				got = &f
+			}
+		}
+		if (got != nil) != c.has {
+			t.Fatalf("%s: pin finding %+v", c.name, got)
+		}
+		if got != nil && (got.Level != c.lvl || got.Alert != c.alert) {
+			t.Errorf("%s: %+v", c.name, *got)
+		}
+		if c.alert != "" && !strings.Contains(got.Text, "birdc") {
+			t.Errorf("%s: the finding does not name the file: %q", c.name, got.Text)
+		}
+	}
+}

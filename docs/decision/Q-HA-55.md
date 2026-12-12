@@ -80,9 +80,24 @@ Owner (2026-12-11), verbatim: "q-ha-55: Option c is correct."
 
 Option C: now, a resident helper (the guard) maps and locks every file a transition runs, from a list the renderer writes, and keepalived locks its own memory (`vrrp_no_swap`, `checker_no_swap`); V27 must show notify.sh finishing while the disk still hangs. Later, with keepalive-dmzd, the guard does notify's work in-process (B, Q-HA-43) and the pinning goes.
 
+Owner (2026-12-11), on the time zone after V27 stalled in `date +%s` following `/etc/localtime` on the hung disk, verbatim: "I am ambivalent,
+whether we set it to UTC0 or some other zone - I think that we should sefault to UTC0 but allow it to be overrideen in dmzd.yml.  Changes will mean a
+reboot, but hopefully that won't be an issue." So keepalived and its scripts run with `TZ` from dmzd.yml (first `time.failover_tz`, renamed `time.tz` below), default `UTC0`
+(R-HA-7, R-HA-58).
+
+Owner (2026-12-11), verbatim: "Let's ensure that we set TZ in a fashion that causes all services and logins to get the variable, and we'll leave
+/etc/localtime alone." Asked which nodes, the owner chose every node (standalone and HA). So the key is `time.tz` and it is the system's TZ: systemd's
+DefaultEnvironment, profile.d, environment.d, and keepalived's drop-in (R-TIME-17).
+
+Owner (2026-12-11), verbatim, on the files: "/etc/environment and /etc/systemd/system.conf.d/10-tz.conf -- TZ=America/Los_Angeles  /   #
+/etc/systemd/system.conf.d/10-tz.conf [Manager] DefaultEnvironment=TZ=America/Los_Angeles". So the two files are `/etc/environment` (`TZ=<tz>`) and
+`/etc/systemd/system.conf.d/10-tz.conf` in that form; no environment.d file. Then, verbatim: "Feel free to add a third file to profile.d"
+(for a login whose pam stack has no pam_env): `/etc/profile.d/10-tz.sh`, `export TZ=<tz>`.
+
 ## Actions
 
-- [ ] Spec: R-HA-9 (or a new requirement) for the pinned failover files, and keepalived's `vrrp_no_swap` / `checker_no_swap`.
-- [ ] The renderer writes the list of every file a transition runs (scripts, interpreters, programs and their libraries); the guard maps and locks them and alerts on a file it cannot lock.
-- [ ] V27 as the check: notify.sh finishes while the disk still hangs.
+- [x] Spec: R-HA-58 for the pinned failover files, and keepalived's `vrrp_no_swap` / `checker_no_swap` (R-HA-4), its PATH and locale (R-HA-7) (2.1.77).
+- [x] The renderer writes the list of every file a transition runs (`/etc/dmz/ha-pin.list`: scripts, programs, files they read); the guard adds interpreters, loaders and libraries, maps and locks them, keeps the names a lookup misses warm, and raises AL-HA-33 on a file it cannot hold (2.1.77).
+- [x] `time.tz` (default UTC0) for every service and login on every node, and in keepalived's drop-in (R-TIME-17, 2.1.77).
+- [x] V27 as the check: notify.sh finishes while the disk still hangs (2026-12-11, 2.1.77: 59 ms with the journal off, 60 ms on; R-HA-58).
 - [ ] Later (keepalive-dmzd): the guard does notify's work in-process; the pinning goes.

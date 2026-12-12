@@ -10,16 +10,16 @@ is specified with the HA frames ([ha.md](ha.md), [../contracts/ha-guard.md](../c
 
 **R-TIME-1** (built, gap; TestTime_RTIME1_SchemaOneRendersNothing, TestTime_RTIME1_Keys; Q-TIME-1) The time service shall be a **schema 2** feature. A schema 2 document renders chrony
 whatever it says: chrony always runs, the host's clock is always managed, and there is no switch to turn it off. A `time` section that tries (`time.enabled`) is refused:
-`time.enabled: the time service cannot be disabled (Q-TIME-1); override the upstream list with time.servers`. The keys are `time.servers`, `lan[].ntp.enabled` and
+`time.enabled: the time service cannot be disabled (Q-TIME-1); override the upstream list with time.servers`. The keys are `time.servers`, `time.tz` (R-TIME-17), `lan[].ntp.enabled` and
 `lan[].dhcp.ntp_servers` (JSON Schema fragment `internal/config/schema_v2.json`; `reference/gateway.schema.json` is the owner's and does not carry them, and no reference example sets
-them: the examples get the defaults). All three are refused in a schema 1 document (`needs schema_version: 2`). **Gap:** a schema 1 document renders no time configuration at all (no
-chrony file, no UDP 123 rule, no option 42): its goldens did not have any, and the formula's schema is closed. The owner's decision is silent on schema 1; it is a deviation row
+them: the examples get the defaults). All three are refused in a schema 1 document (`needs schema_version: 2`). **Gap:** a schema 1 document renders no time configuration (no
+chrony file, no UDP 123 rule, no option 42; the system TZ of R-TIME-17 is rendered for it, at its default): its goldens did not have any, and the formula's schema is closed. The owner's decision is silent on schema 1; it is a deviation row
 ([../DEVIATIONS.md](../dev/DEVIATIONS.md)) and a reason to move to schema 2.
 
 **R-TIME-2** (built; TestTime_RTIME2_RTIME3_ServersAndFile, TestTime_RTIME1_Keys; Q-TIME-1) `time.servers` shall be the host's upstream list, the only thing the admin can override of the
 host's own time management. An entry is a host name or IP address (a plain string: a `server` source), or a mapping `{host, pool: bool, nts: bool}` (`pool` makes a `pool` source,
 `nts` adds NTS). Absent or empty, the default list applies: the pool `2.pool.ntp.org` and `time.cloudflare.com` with NTS. Every source is written with `iburst`. Host names are lower
-case DNS names; a malformed entry is a validation error (`time.servers[<i>]: ...`).
+case DNS names; a malformed entry is a validation error (`time.servers[<i>]: ...`). The section's other key, `time.tz`, is not chrony's: it is the system's TZ (R-TIME-17).
 
 **R-TIME-3** (built; TestTime_RTIME2_RTIME3_ServersAndFile; goldens of the schema 2 examples) With a schema 2 document the plan shall install `/etc/chrony.conf` (root:root 0644, component
 `time`, notify `restart chrony`), add the package `chrony`, and converge `chronyd.service` enabled and started (component `time`). The file is written from the model, in this order:
@@ -108,3 +108,12 @@ dropped (a probe from the WAN host sees no answer).
 4. **Schema 1** renders no time configuration (R-TIME-1).
 5. **Peer clock drift** of an HA pair: not here (another work item).
 6. **The follower's chrony** must reach the VIP: if the active node's LAN input rule were blocked by the admin's own `firewall` section it would not follow; the generated rule is the only one dmzd adds.
+
+**R-TIME-17** (built; TestTime_RTIME17_TZForEveryServiceAndLogin, TestTime_RTIME1_Keys, TestHA_RHA58_FailoverTZ; [Q-HA-55](../decision/Q-HA-55.md)) **The system TZ.** Every node, schema 1 and 2, HA or not, gives every program the environment variable `TZ`: `time.tz` (schema 2; a POSIX rule such as `CET-1CEST,M3.5.0,M10.5.0/3`, a zone name such as `Europe/Berlin`, or `:/path`; no spaces or shell characters: `time.tz: must be a TZ value ...`), default `UTC0` (owner, 2026-12-11: "we should sefault to UTC0 but allow it to be overrideen in dmzd.yml"; "set TZ in a fashion that causes all services and logins to get the variable, and we'll leave /etc/localtime alone"; every node; "/etc/environment and /etc/systemd/system.conf.d/10-tz.conf"). Rendered:
+1. `/etc/systemd/system.conf.d/10-tz.conf`: `# /etc/systemd/system.conf.d/10-tz.conf`, `[Manager]`, `DefaultEnvironment=TZ=<tz>`: every service systemd starts;
+2. `/etc/environment`: `TZ=<tz>`, the whole file (dmzd owns it): every login, through pam_env;
+3. `/etc/profile.d/10-tz.sh`: `export TZ=<tz>`: every login shell, also one whose pam stack has no pam_env (owner: "Feel free to add a third file to profile.d");
+4. keepalived's own drop-in carries it too (R-HA-7), so the failover has it at keepalived's next restart without waiting for a reboot.
+A zone name (`America/Los_Angeles`) is a file glibc opens and the guard holds (R-HA-58); a POSIX rule (`UTC0`) is first looked for as a file that does not exist, a name the guard can only look up again every second. Go programs (dmzd, dmzctl, the guard) read a zone name the same way but do not parse a POSIX rule: with `CET-1CEST,M3.5.0,M10.5.0/3` they show UTC; `UTC0` is UTC either way, and a zone name is right everywhere.
+Checked on Arch, Fedora and Debian by `tests/vm/tz.py` (a reboot, then systemd's DefaultEnvironment, services, ssh logins, `su -l`, `runuser -l`, `login -f`, a user's systemd; UTC0 and America/Los_Angeles; `/etc/localtime` unchanged). With only the first two files, Arch's `su -l` had no TZ (its pam stack has no pam_env): that is what the profile.d file is for.
+`/etc/localtime` is neither rendered nor changed: a program with `TZ` does not read it (a failover with a hung disk read it on every `date`: tests/vm V27, R-HA-58). systemd reads its manager configuration at boot, so a changed `time.tz` reaches the services at the next reboot (owner: "Changes will mean a reboot, but hopefully that won't be an issue"); log lines and times shown by programs follow `TZ`, the journal's own timestamps are UTC internally either way.

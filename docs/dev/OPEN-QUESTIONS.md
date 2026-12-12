@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-57](../decision/Q-HA-57.md) | open | With the operations journal on, the failover's dmzctl writes it to the disk: may a hung disk stall the takeover there? (raised 2026-12-11) | Owner: option A (recommended: keepalived's scripts run with DMZ_JOURNAL=0), B or C |
 | [Q-HA-51](../decision/Q-HA-51.md) | open | split-ha's keepalived bridge elects on the live interfaces with VRRPv3 (no authentication): what keeps a LAN host from forging adverts? (raised 2026-12-10) | Owner: option A, B (recommended, with A's alert), C or D |
 | [Q-RTG-7](../decision/Q-RTG-7.md) | open | How does an admin filter BGP without writing filters? Loop-protection defaults (built provisionally) and the allow/deny scheme | Owner: option A, B (recommended) or C of [design/bgp-filters.md](design/bgp-filters.md), and permissive or strict zero-config |
 | [Q-LINK-3](../decision/Q-LINK-3.md) | open | LLDP on link and member files, the neighbour metric and alerts (AL-LINK-2, AL-LINK-3), and what comparing a pair's cabling means (raised 2026-12-06) | The owner's choice of L1, M1, A1, A2, C1, P1 (recommended; built provisionally). |
@@ -35,6 +34,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-11 | [Q-HA-57](../decision/Q-HA-57.md) | With the journal on, the failover's dmzctl writes it to a hung disk | Decided (owner): B: a capped spool in /run (1 MiB), moved to the disk journal every minute and before each run |
 | 2026-12-11 | [Q-HA-56](../decision/Q-HA-56.md) | A setting in dmzd.yml that blocks sync, per category | Decided (owner): B: `sync.block` per category (sections, tokens, keys, zones, all); a block on either node wins; AL-HA-32 after 7 days (R-HA-57) |
 | 2026-12-11 | [Q-HA-55](../decision/Q-HA-55.md) | A cold page cache and a hung disk stall notify.sh | Decided (owner): C: pin the failover's files in memory now; the guard does notify's work in-process with keepalive-dmzd |
 | 2026-12-11 | [Q-HA-54](../decision/Q-HA-54.md) | keepalive-dmzd with different heartbeat keys is a split brain | Decided (owner): A, C, and B on the HA link only (alert, previous key accepted, no takeover on the HA link) |

@@ -497,6 +497,14 @@ func checkGuard(root string) []Finding {
 		}
 		alarms = append(alarms, Finding{Check: check, Level: lvl, Alert: k.ID, Text: k.Reason})
 	}
+	// R-HA-58: the failover's files the guard holds in memory, with the alert engine's own condition (alerts.PinConds)
+	if pb, err := os.ReadFile(paths.RP(root, paths.HAPinFile)); err == nil {
+		pin := Finding{Check: "ha.pin", Level: OK, Text: "every file a failover runs is held in memory (" + paths.HAPinFile + ")"}
+		for _, k := range alerts.PinConds(pb) {
+			pin = Finding{Check: "ha.pin", Level: Warn, Alert: k.ID, Text: k.Reason}
+		}
+		alarms = append(alarms, pin)
+	}
 	return append(guardPhase(j.Phase, j.Ready, j.Reason), alarms...)
 }
 

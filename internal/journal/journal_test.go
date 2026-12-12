@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -304,4 +306,156 @@ func TestRead_RLOG12_FiltersBySinceAndOp(t *testing.T) {
 	if s := Format(all[0]); !strings.Contains(s, "start") || !strings.Contains(s, "dmzctl apply") {
 		t.Errorf("format: %q", s)
 	}
+}
+
+// R-LOG-12, Q-HA-57 B (owner, 2026-12-11: "Diagnostics and troubleshooting require the data. Just be sure it won't fill/overflow the space.").
+// TestSpool_RLOG12_TheFailoverWritesRunNotTheDisk: a run with DMZ_JOURNAL_SPOOL=1 (keepalived's scripts) writes its lines to the spool in
+// /run and nothing under the disk journal; the next ordinary run moves them into the day file, and `journal show` sees them before that.
+func TestSpool_RLOG12_TheFailoverWritesRunNotTheDisk(t *testing.T) {
+	root := t.TempDir()
+	if err := SwitchOn(root, t0, "test"); err != nil {
+		t.Fatal(err)
+	}
+	j := Open(root, envOf(map[string]string{"DMZ_JOURNAL_SPOOL": "1"}), "dmzctl", []string{"dmzctl", "conn", "nat-heal"}, clock())
+	j.Event("step", "heal")
+	j.End(0)
+	if _, err := os.Stat(filepath.Join(root, Dir)); err == nil {
+		t.Fatal("the failover's run touched the disk journal")
+	}
+	if got := readSpool(t, root); len(got) != 3 || got[0].Kind != "start" || got[2].Kind != "end" {
+		t.Fatalf("spool: %+v", got)
+	}
+	if got, _ := Read(root, time.Time{}, j.Op()); len(got) != 3 {
+		t.Errorf("journal show does not see the spooled lines: %d", len(got))
+	}
+	k := Open(root, noEnv, "dmzctl", []string{"dmzctl", "status"}, clock()) // an ordinary run drains first
+	k.End(0)
+	if _, err := os.Stat(filepath.Join(root, Spool)); err == nil {
+		t.Error("the spool is still there after an ordinary run")
+	}
+	var ops []string
+	for _, e := range readLines(t, root) {
+		ops = append(ops, e.Op+":"+e.Kind)
+	}
+	if want := []string{j.Op() + ":start", j.Op() + ":step", j.Op() + ":end", k.Op() + ":start", k.Op() + ":end"}; strings.Join(ops, " ") != strings.Join(want, " ") {
+		t.Errorf("disk journal %v, want %v", ops, want)
+	}
+	if got, _ := Read(root, time.Time{}, j.Op()); len(got) != 3 {
+		t.Errorf("after the drain journal show has %d lines of the failover's run (counted twice or lost)", len(got))
+	}
+}
+
+// TestSpool_RLOG12_NeverPastItsCap: the spool never grows past SpoolMax; the lines it cannot take are counted, and the drain writes one line
+// that says how many were dropped.
+func TestSpool_RLOG12_NeverPastItsCap(t *testing.T) {
+	root := t.TempDir()
+	_ = SwitchOn(root, t0, "test")
+	big := strings.Repeat("x", 4000)
+	j := Open(root, envOf(map[string]string{"DMZ_JOURNAL_SPOOL": "1"}), "dmzctl", nil, clock())
+	n := 2 * SpoolMax / 4000
+	for i := 0; i < n; i++ {
+		j.Event("step", big)
+	}
+	fi, err := os.Stat(filepath.Join(root, Spool))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > SpoolMax {
+		t.Fatalf("the spool is %d bytes, past its cap %d", fi.Size(), SpoolMax)
+	}
+	kept := len(readSpool(t, root))
+	d, _ := os.ReadFile(filepath.Join(root, Spool) + ".dropped")
+	if kept == 0 || strings.TrimSpace(string(d)) != strconv.Itoa(n+1-kept) {
+		t.Fatalf("kept %d of %d lines, dropped count %q", kept, n+1, d)
+	}
+	Drain(root, t0.Add(time.Hour))
+	var note string
+	for _, e := range readLines(t, root) {
+		if e.Kind == "spool" {
+			note = e.Msg
+		}
+	}
+	if !strings.HasPrefix(note, strconv.Itoa(n+1-kept)+" lines of the failover's journal were dropped") {
+		t.Errorf("no line says what was dropped: %q", note)
+	}
+	if _, err := os.Stat(filepath.Join(root, Spool) + ".dropped"); err == nil {
+		t.Error("the dropped count survives the drain")
+	}
+}
+
+// TestSpool_RLOG12_DrainWhileWritingLosesNothing: writers and drains at the same time; every line ends in the disk journal exactly once.
+func TestSpool_RLOG12_DrainWhileWritingLosesNothing(t *testing.T) {
+	root := t.TempDir()
+	_ = SwitchOn(root, t0, "test")
+	const writers, each = 8, 200
+	var wg sync.WaitGroup
+	for w := 0; w < writers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			j := Open(root, envOf(map[string]string{"DMZ_JOURNAL_SPOOL": "1"}), "dmzctl", nil, clock())
+			for i := 0; i < each; i++ {
+				j.Event("step", strconv.Itoa(i))
+			}
+		}()
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				Drain(root, t0)
+			}
+		}
+	}()
+	wg.Wait()
+	close(stop)
+	<-done
+	Drain(root, t0)
+	steps := 0
+	for _, e := range readLines(t, root) {
+		if e.Kind == "step" {
+			steps++
+		}
+	}
+	if steps != writers*each {
+		t.Errorf("%d step lines in the disk journal, want %d", steps, writers*each)
+	}
+}
+
+// TestSpool_RLOG12_AHalfDoneDrainIsFinished: a claimed file left by a drain that stopped is moved by the next, before a new claim.
+func TestSpool_RLOG12_AHalfDoneDrainIsFinished(t *testing.T) {
+	root := t.TempDir()
+	_ = SwitchOn(root, t0, "test")
+	sp := filepath.Join(root, Spool)
+	_ = os.MkdirAll(filepath.Dir(sp), 0o755)
+	b, _ := json.Marshal(Entry{Time: t0, Op: "left", Kind: "step", Prog: "dmzctl"})
+	_ = os.WriteFile(sp+".draining", append(b, '\n'), 0o600)
+	Drain(root, t0)
+	if got := readLines(t, root); len(got) != 1 || got[0].Op != "left" {
+		t.Errorf("the claimed lines were not moved: %+v", got)
+	}
+	if _, err := os.Stat(sp + ".draining"); err == nil {
+		t.Error("the claimed file is still there")
+	}
+}
+
+func readSpool(t *testing.T, root string) []Entry {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, Spool))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []Entry
+	for _, ln := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var e Entry
+		if json.Unmarshal([]byte(ln), &e) == nil {
+			out = append(out, e)
+		}
+	}
+	return out
 }

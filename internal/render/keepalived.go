@@ -118,6 +118,8 @@ func kaConfText(m *model.Model) string {
 		"    enable_script_security",
 		"    script_user root",
 		"    vrrp_check_unicast_src          # SR-008: an advert from an address that is not the configured peer is ignored",
+		"    vrrp_no_swap                    # R-HA-58: the VRRP process keeps its memory locked: a hung disk cannot stop an advert or a takeover",
+		"    checker_no_swap",
 		"}",
 		"",
 		"track_file dmz_maint {",
@@ -382,7 +384,14 @@ const haLogFn = `log() { printf 'dmz-ha: %s\n' "$*" >> ` + paths.HALogFile + ` 2
 
 // kaExec is keepalived's command line (R-HA-7, Q-HA-53): the console log only (-l), no syslog (-G), no -D; with the unit's StandardOutput it
 // goes to the tmpfs log file. It replaces the distro's ExecStart, so KEEPALIVED_OPTIONS in /etc/sysconfig/keepalived is not read.
-const kaExec = "ExecStart=\nExecStart=/usr/sbin/keepalived --dont-fork -G -l\nStandardOutput=append:" + paths.HALogFile + "\nStandardError=inherit\n"
+//
+// R-HA-58: keepalived and the scripts it runs have a fixed PATH (the one the guard looks the pinned programs up in) and the C locale, so a shell
+// and its programs read no locale file from the disk.
+// The TZ is time.tz or UTC0: a POSIX rule, so date and keepalived's log read no zone file.
+func kaExec(m *model.Model) string {
+	return "ExecStart=\nExecStart=/usr/sbin/keepalived --dont-fork -G -l\nStandardOutput=append:" + paths.HALogFile + "\nStandardError=inherit\n" +
+		"Environment=PATH=" + paths.HAScriptPATH + " LC_ALL=C TZ=" + m.TZ() + " DMZ_JOURNAL_SPOOL=1\n" // the failover's journal lines go to /run (Q-HA-57)
+}
 
 // R-HA-7: the keepalived drop-in
 func kaDropinText(m *model.Model) string {
@@ -392,7 +401,7 @@ func kaDropinText(m *model.Model) string {
 			"After=conntrackd.service dmz-ha-guard.service network-online.target\n" +
 			"\n" +
 			"[Service]\n" +
-			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" + kaExec
+			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" + kaExec(m)
 	}
 	if m.Ha.Shared != nil { // the guard is up first (hold file)
 		return "[Unit]\n" +
@@ -401,14 +410,14 @@ func kaDropinText(m *model.Model) string {
 			"\n" +
 			"[Service]\n" +
 			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" +
-			"ExecStopPost=-" + kaWanSh + " STOP\n" + kaExec
+			"ExecStopPost=-" + kaWanSh + " STOP\n" + kaExec(m)
 	}
 	return "[Unit]\n" +
 		"Wants=conntrackd.service\n" +
 		"After=conntrackd.service network-online.target\n" +
 		"\n" +
 		"[Service]\n" +
-		"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" + kaExec
+		"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n" + kaExec(m)
 }
 
 // renderKeepalived is R-HA-1 to R-HA-4 (keepalived, notify scripts, drop-in).

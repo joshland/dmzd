@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.5.1)
+policy_module(dmzd, 1.5.2)
 
 ########################################
 # Declarations
@@ -213,6 +213,11 @@ allow init_t dmzd_runtime_t:dir { add_name getattr search write };
 allow init_t dmzd_runtime_t:file { append create getattr ioctl open };
 allow keepalived_t init_t:fd use;
 allow keepalived_t dmzd_runtime_t:file { append ioctl };
+
+# R-HA-58 (Q-HA-55 C, module 1.5.2, not yet from AVC evidence: the next rig-fed round checks it): keepalived.conf's vrrp_no_swap and
+# checker_no_swap make keepalived lock its memory (mlockall), which needs CAP_IPC_LOCK. dmz-ha-guard, which locks the failover's files, runs
+# unconfined (unconfined_service_t) and needs nothing here.
+allow keepalived_t self:capability ipc_lock;
 
 # keepalived -t: the validator of the rendered keepalived.conf runs in dmzd_t; it keeps the consolidated configuration in a memfd
 can_exec(dmzd_t, keepalived_exec_t)

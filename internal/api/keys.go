@@ -158,7 +158,11 @@ func (s *Service) guardRule() alerts.Rule {
 		if err != nil {
 			return nil
 		}
-		return alerts.GuardConds(b)
+		out := alerts.GuardConds(b)
+		if pb, err := os.ReadFile(paths.RP(s.Root, paths.HAPinFile)); err == nil { // R-HA-58: AL-HA-33
+			out = append(out, alerts.PinConds(pb)...)
+		}
+		return out
 	}
 }
 

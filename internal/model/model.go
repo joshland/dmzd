@@ -332,6 +332,20 @@ type TimeSource struct {
 type TimeConf struct {
 	Servers []TimeSource `json:"servers"`
 	Custom  bool         `json:"custom,omitempty"` // time.servers was given (the defaults are not used)
+	TZ      string       `json:"tz,omitempty"`     // time.tz (R-TIME-17); empty: DefaultTZ
+}
+
+// DefaultTZ is the TZ of every service and login when time.tz is not set (R-TIME-17, R-HA-58; owner, 2026-12-11: "we should default to UTC0
+// but allow it to be overrideen in dmzd.yml", "set TZ in a fashion that causes all services and logins to get the variable, and we'll leave
+// /etc/localtime alone"): a POSIX rule, so no program reads a zone file, a failover on a hung disk included.
+const DefaultTZ = "UTC0"
+
+// TZ is the system's TZ (R-TIME-17): time.tz, or DefaultTZ (schema 1 too, where there is no time section).
+func (m *Model) TZ() string {
+	if m.Time != nil && m.Time.TZ != "" {
+		return m.Time.TZ
+	}
+	return DefaultTZ
 }
 
 // DefaultTimeServers is the list used when time.servers is absent or empty (R-TIME-2): a pool and time.cloudflare.com with NTS.

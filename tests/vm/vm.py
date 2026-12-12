@@ -148,6 +148,21 @@ def cat(name, remote, tail=16384):
     return out[-tail:].decode(errors="replace")
 
 
+def read_at(name, remote, offset, count):
+    """count bytes of a guest file from offset (a process's memory in /proc/PID/mem): the guest agent's file calls only."""
+    g = QGA(name, 20)
+    try:
+        h = g.call("guest-file-open", path=remote, mode="r")
+        g.call("guest-file-seek", handle=h, offset=offset, whence=0)
+        r = g.call("guest-file-read", handle=h, count=count)
+        g.call("guest-file-close", handle=h)
+        return base64.b64decode(r.get("buf-b64", ""))
+    except RuntimeError as e:
+        return f"<{e}>".encode()
+    finally:
+        g.close()
+
+
 def put(name, local, remote):
     g = QGA(name, 60)
     h = g.call("guest-file-open", path=remote, mode="wb")
@@ -202,7 +217,8 @@ def main(a):
     op, name, rest = a[1], a[2], a[3:]
     if op == "start":
         base = rest[rest.index("--base") + 1] if "--base" in rest else os.path.join(HERE, "Arch-Linux-x86_64-cloudimg.qcow2")
-        start(name, base, "--fresh" in rest)
+        port = int(rest[rest.index("--http") + 1]) if "--http" in rest else 8765  # the seed server's port (another setup may hold 8765)
+        start(name, base, "--fresh" in rest, http_port=port)
         return 0
     if op == "wait":
         return 0 if wait_agent(name, int(rest[0]) if rest else 600) else 1

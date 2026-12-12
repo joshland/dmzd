@@ -141,6 +141,11 @@ with fraction of the first DHCP answer since the last pivot; removed at every pi
 `/var/lib/dmz/ha-takeback.json`, `/var/lib/dhcpcd/<wan.name>.lease` (mode 0640, owner of the directory, mtime = the active node's). Config: `/etc/dmz/dhcpcd-wan.conf`,
 `/etc/dmz/ha/sync.key` (operator-supplied path), `/etc/dmz/ha-guard.json`. Link-local mode: [ha-lease](ha-lease.md) 2.
 
+The pinned failover files (R-HA-58): the renderer writes `/etc/dmz/ha-pin.list` (one absolute path or program name a line, `#` comments; a change reloads the guard), the
+guard maps and locks what it names with the interpreters, loaders and libraries they need, and writes `/run/dmz/ha.pin` (JSON `{"at", "files", "bytes", "links", "warm",
+"failed": [{"path", "error"}]}`, mode 0644, rewritten atomically at each pass: at start, every minute, at a reload). dmzd's alert engine and `dmzctl doctor` read it
+(AL-HA-33). No list: nothing is held and no status is written.
+
 ### 3.7 Pivot record and journal line
 
 The record is the line below with the spaces turned into newlines (`ha.pivot`: `key=value` per line), rewritten after each step. The journal line is written with `logger -t dmz-ha`
@@ -189,6 +194,7 @@ guard leaves the hold as it was, and the unit restarts it after 2 s with a fresh
 | a save of the state file fails | logged, retried at the next change |
 | the guard dies | the hold file keeps its value; the unit restarts the guard (a fresh hold of 1, or a resume on the active node) |
 | no lease file on the active node | `/lease` answers 404; the standby's next pivot starts dhcpcd with DISCOVER |
+| a pinned file is missing or cannot be locked (R-HA-58) | the rest is held; the file is in `/run/dmz/ha.pin`'s `failed`, AL-HA-33 is raised and the guard logs the change once; the next pass (a minute, a reload) tries again |
 
 ## 6. Versioning
 

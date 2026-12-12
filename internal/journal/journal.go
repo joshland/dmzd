@@ -17,17 +17,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
 const (
 	// Marker switches the journal on (R-LOG-12). It lives in /etc/dmz so that it works before a gateway.yml exists.
-	Marker = "/etc/dmz/journal.on"
+	Marker = paths.JournalMarker
 	// Dir holds one file per UTC day, <YYYY-MM-DD>.jsonl.
 	Dir = "/var/log/dmz/journal"
 	// KeepDays is how many days of files are kept, today included.
@@ -35,6 +38,12 @@ const (
 	// tail is how much of a failed command's output is kept.
 	tailErr = 2048
 	tailOut = 1024
+	// Spool is where a run with DMZ_JOURNAL_SPOOL=1 (keepalived's scripts: the failover) writes, in /run, so a hung disk cannot stall the
+	// takeover in a journal write (Q-HA-57 B; owner, 2026-12-11: "Diagnostics and troubleshooting require the data. Just be sure it won't
+	// fill/overflow the space."). Drain moves it into Dir.
+	Spool = paths.JournalSpool
+	// SpoolMax caps the spool: a line that would take it past this is dropped and counted (in Spool+".dropped"), never written.
+	SpoolMax = 1 << 20
 )
 
 // Entry is one line of the journal.
@@ -133,6 +142,7 @@ type Journal struct {
 	now   func() time.Time
 	start time.Time
 	on    bool
+	spool bool // DMZ_JOURNAL_SPOOL=1: write to Spool, never to the disk
 }
 
 // Open starts the record of one run (a "start" line) when the journal is on; otherwise it returns a Journal that does nothing.
@@ -147,7 +157,12 @@ func Open(root string, env func(string) string, prog string, argv []string, now 
 	j.on = true
 	j.op = newOp()
 	j.start = now()
-	prune(root, j.start)
+	if env != nil && env("DMZ_JOURNAL_SPOOL") == "1" {
+		j.spool = true // the failover: no prune, no drain, nothing on the disk (Q-HA-57)
+	} else {
+		Drain(root, j.start)
+		prune(root, j.start)
+	}
 	ssh := false
 	if env != nil {
 		ssh = env("SSH_CONNECTION") != ""
@@ -252,7 +267,104 @@ func (j *Journal) write(e Entry) {
 	if e.PID == 0 && e.Kind != "exec" {
 		e.PID = os.Getpid()
 	}
+	if j.spool {
+		spoolLine(j.root, e)
+		return
+	}
 	appendLine(j.root, e)
+}
+
+// spoolLine writes one line to the spool in /run, under a lock, unless it would take the spool past SpoolMax: then the line is counted in
+// Spool+".dropped" instead. Every failure is ignored (R-LOG-12).
+func spoolLine(root string, e Entry) {
+	if e.UID == 0 {
+		e.UID = os.Getuid()
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return
+	}
+	p := rp(root, Spool)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return
+	}
+	var f *os.File
+	for try := 0; ; try++ { // a drain may rename the file between the open and the lock: then open the new one
+		if f, err = os.OpenFile(p, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600); err != nil {
+			return
+		}
+		if syscall.Flock(int(f.Fd()), syscall.LOCK_EX) != nil {
+			f.Close()
+			return
+		}
+		held, e1 := f.Stat()
+		named, e2 := os.Stat(p)
+		if e1 == nil && e2 == nil && os.SameFile(held, named) {
+			break
+		}
+		f.Close() // closing drops the lock
+		if try == 3 {
+			return
+		}
+	}
+	defer f.Close()
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	if fi, err := f.Stat(); err != nil || fi.Size()+int64(len(b))+1 > SpoolMax {
+		n := 0
+		if d, err := os.ReadFile(p + ".dropped"); err == nil {
+			_, _ = fmt.Sscan(string(d), &n)
+		}
+		_ = os.WriteFile(p+".dropped", []byte(strconv.Itoa(n+1)+"\n"), 0o600)
+		return
+	}
+	_, _ = f.Write(append(b, '\n'))
+}
+
+// Drain moves the spool into the disk journal (R-LOG-12, Q-HA-57): each line into the day file of its own time, then one "spool" line when lines
+// were dropped. The spool is renamed first, so a run that spools meanwhile starts a new one and two drains never move the same lines; a drain
+// that stopped halfway (a claimed file left) is finished by the next. The guard calls it every minute; every run outside the failover first.
+func Drain(root string, now time.Time) {
+	p := rp(root, Spool)
+	claim := p + ".draining"
+	if _, err := os.Stat(claim); err != nil {
+		f, err := os.OpenFile(p, os.O_WRONLY, 0)
+		if err != nil {
+			return // nothing spooled
+		}
+		if syscall.Flock(int(f.Fd()), syscall.LOCK_EX) != nil { // no line half written into the claimed file
+			f.Close()
+			return
+		}
+		err = os.Rename(p, claim)
+		dropped, _ := os.ReadFile(p + ".dropped")
+		_ = os.Remove(p + ".dropped")
+		f.Close()
+		if err != nil {
+			return
+		}
+		if n := strings.TrimSpace(string(dropped)); n != "" && n != "0" {
+			b, _ := json.Marshal(Entry{Time: now, Kind: "spool", Prog: "journal", UID: os.Getuid(),
+				Msg: n + " lines of the failover's journal were dropped: the spool was full (" + strconv.Itoa(SpoolMax>>10) + " KiB)"})
+			if f, err := os.OpenFile(claim, os.O_WRONLY|os.O_APPEND, 0); err == nil {
+				_, _ = f.Write(append(b, '\n'))
+				f.Close()
+			}
+		}
+	}
+	fh, err := os.Open(claim)
+	if err != nil {
+		return
+	}
+	s := bufio.NewScanner(fh)
+	s.Buffer(make([]byte, 1<<20), 1<<20)
+	for s.Scan() {
+		var e Entry
+		if json.Unmarshal(s.Bytes(), &e) == nil {
+			appendLine(root, e)
+		}
+	}
+	fh.Close()
+	_ = os.Remove(claim)
 }
 
 // appendLine writes one line; every failure is ignored (R-LOG-12: the journal never fails an operation).
@@ -385,10 +497,15 @@ func Read(root string, since time.Time, op string) ([]Entry, error) {
 		return nil, err
 	}
 	sort.Strings(files)
+	files = append(files, rp(root, Spool)+".draining", rp(root, Spool)) // lines not yet moved to the disk (Q-HA-57)
 	var out []Entry
 	for _, f := range files {
 		m := dayFile.FindStringSubmatch(filepath.Base(f))
-		if m == nil || (!since.IsZero() && m[1] < since.UTC().Format("2006-01-02")) {
+		if strings.HasPrefix(f, rp(root, Spool)) {
+			if _, err := os.Stat(f); err != nil {
+				continue
+			}
+		} else if m == nil || (!since.IsZero() && m[1] < since.UTC().Format("2006-01-02")) {
 			continue
 		}
 		fh, err := os.Open(f)

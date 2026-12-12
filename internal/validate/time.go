@@ -5,6 +5,8 @@ package validate
 import (
 	"fmt"
 	"net/netip"
+	"regexp"
+	"strings"
 )
 
 // The time service (schema v2; Q-TIME-1, docs/spec/time.md R-TIME-1 to R-TIME-12). Three keys, all schema 2 only:
@@ -14,6 +16,9 @@ import (
 //	lan[].dhcp.ntp_servers  DHCP option 42 written by hand for the zone (R-TIME-8)
 //
 // Nothing is checked against what the admin does around them (a DNAT of port 123, a hand-set option 42 with the service off): R-TIME-10.
+
+// failoverTZ is a TZ value without spaces, quotes or shell characters: it goes into keepalived's drop-in (R-HA-58).
+var failoverTZ = regexp.MustCompile(`^:?[A-Za-z0-9_+,.:<>/-]{1,64}$`)
 
 // timeServerKeys are the keys of a mapping form of a time.servers entry.
 var timeServerKeys = []string{"host", "pool", "nts"}
@@ -38,6 +43,10 @@ func checkTime(cfg dict) []string {
 	for _, k := range d.Keys() {
 		switch k {
 		case "servers":
+		case "tz": // R-HA-58
+			if v, ok := get(d, "tz").(string); !ok || !failoverTZ.MatchString(v) || strings.Contains(v, "..") {
+				r.err("time.tz", "must be a TZ value: a POSIX rule (UTC0, CET-1CEST,M3.5.0,M10.5.0/3), a zone name (Europe/Berlin) or :/path/to/zonefile")
+			}
 		case "enabled":
 			r.err("time.enabled", "the time service cannot be disabled (Q-TIME-1); override the upstream list with time.servers")
 		default:

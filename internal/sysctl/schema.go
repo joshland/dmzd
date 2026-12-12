@@ -204,6 +204,8 @@ func TimeSchemaFragment() map[string]any {
 		"type": "object", "additionalProperties": false,
 		"description": "The host's time service (chrony runs always; schema_version 2 only). Only the upstream list is the admin's.",
 		"properties": map[string]any{
+			"tz": map[string]any{"type": "string", "pattern": `^:?[A-Za-z0-9_+,.:<>/-]{1,64}$`, "default": "UTC0",
+				"description": "The TZ of every service and login (R-TIME-17): a POSIX rule, a zone name or :/path. Default UTC0. /etc/localtime is left as it is. Services see a change at the next reboot; keepalived at its next restart."},
 			"servers": map[string]any{"type": "array", "description": "Upstream time sources; empty or absent means the default list (a pool and time.cloudflare.com with NTS).",
 				"items": map[string]any{"oneOf": []any{host, map[string]any{
 					"type": "object", "additionalProperties": false, "required": []any{"host"},
