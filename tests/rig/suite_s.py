@@ -469,6 +469,8 @@ def s_dut(ctx):
     t0 = time.time()
     if extras(o) or o["holders"]:
         prepare_dut(ctx, o)
+    if ha_name(ctx) == "MASTER" and not o["failovers"]:   # INV-8: which packets conntrack calls invalid, 60 s of them, mid-run, private (Loki)
+        threading.Thread(target=log_invalid_sample, args=(ctx, min(300, secs // 3)), daemon=True).start()
     if extras(o):
         timeline(ctx, o, t0, secs)
     else:
@@ -499,6 +501,20 @@ def s_dut(ctx):
 
 
 # ------------------------------------------------------------------ cli1
+def log_invalid_sample(ctx, after):
+    """INV-8 (run 1669: conntrack invalid rose by 25562 on the master, HTTP lost 0.7 %): the kernel logs every packet conntrack calls invalid for 60 s
+    (nf_conntrack_log_invalid, TCP), then the setting goes back; a sample of the lines goes to Loki, never the public job log."""
+    time.sleep(after)
+    rc, old = L.sh("sysctl -n net.netfilter.nf_conntrack_log_invalid", timeout=10)
+    old = old.strip() if rc == 0 and old.strip() else "0"
+    L.sh("sysctl -qw net.netfilter.nf_conntrack_log_invalid=6", timeout=10)
+    time.sleep(60)
+    L.sh(f"sysctl -qw net.netfilter.nf_conntrack_log_invalid={old}", timeout=10)
+    L.diag_private(ctx.t, f"S.invalid.{ctx.node}", ["journalctl -k --since -70s --no-pager | grep -c nf_ct_proto_6",
+                                                     "journalctl -k --since -70s --no-pager | grep nf_ct_proto_6 | sed -E 's/.*nf_ct_proto_6: //; s/ (SRC|DST)=[^ ]+//g; s/ (SPT|DPT|ID|SEQ|ACK|LEN|WINDOW)=[0-9]+//g' | sort | uniq -c | sort -rn | head -n 20",
+                                                     "journalctl -k --since -70s --no-pager | grep nf_ct_proto_6 | tail -n 15"])
+
+
 def kernel_counters():
     """INV-8: conntrack statistics, softnet and interface drops of this node, summed (stress.parse_*)."""
     out = {}

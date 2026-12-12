@@ -13,9 +13,18 @@ daemons were flat, and the only `dmz-drop` lines were late ACKs on the rig's man
 The forward chain drops `ct state invalid` without a counter, so a connection conntrack refuses leaves no line. TCP-only loss with no log
 fits that, but is not shown.
 
+## Run 1669 (2.1.89, 25 min, applies on)
+
+HTTP lost 0.73 % (1248 of 169882) again. The node counters (`S.kernel-drops`): on hosta, the master, conntrack `invalid` rose by 25562 and
+`insert` by 139332; on hostb, the standby, `insert` rose by 267743 and `invalid` by none; softnet and the client-path NICs dropped nothing
+(`ens21`, the VLAN test NIC, 44 on both). So the master's conntrack marks packets invalid and the forward chain drops them silently: the loss is
+in the pair, not the rig network.
+
 ## Next
 
 - Phase S now records the kernel counters that rose on each node during the run (`S.kernel-drops`, information only: `conntrack -S`, softnet
   drops and squeezes, each interface's drops). The next S run says whether the pair drops the connections and where.
+- Phase S now has the kernel log the packets conntrack calls invalid for 60 s mid-run on the master (`nf_conntrack_log_invalid`), a sample to
+  Loki (`[S.invalid.<node>]`): which flags and states.
 - If `invalid` rises with the load: find which state (port reuse against TIME_WAIT entries at about 200 connections a second is the first
   suspect) and whether a forward-chain counter on `ct state invalid` belongs in the product.
