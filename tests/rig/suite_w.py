@@ -283,7 +283,9 @@ def garp_formula():
 
 
 def pivot_lines():
-    rc, out = L.sh("journalctl -b --no-pager -t dmz-ha -o short-unix")
+    """The pivot lines of wan.sh: since 2.1.73 its `log` writes `dmz-ha: ...` to /run/dmz/keepalived.log, never to the journal (R-HA-56,
+    Q-HA-53); the journal is read too, for a node on an older build. Each line carries its own notify= epoch, so the file needs no timestamps."""
+    rc, out = L.sh("journalctl -b --no-pager -t dmz-ha -o short-unix; cat /run/dmz/keepalived.log 2>/dev/null")
     return [ln for ln in out.splitlines() if " pivot dir=" in ln]
 
 
