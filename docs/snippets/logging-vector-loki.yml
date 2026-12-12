@@ -1,0 +1,19 @@
+# dmzd.yml part: the journal to Loki through Vector, step by step (R-LOG-13 to R-LOG-16; docs/admin/OBSERVABILITY.md). logging-ship.yml is the short form.
+# 1. Loki's user and password go in a JSON file Vector reads; dmzd never opens it and no secret is in this file:
+#      sudo install -m 0600 -o root -g root /dev/null /etc/dmz/loki.cred
+#      sudo editor /etc/dmz/loki.cred            # {"user": "123456", "password": "glc_..."}
+#    Without authentication (a Loki on the LAN), leave credentials_file out.
+# 2. Fedora only: add Vector's own repository first (Fedora does not package Vector; Arch has extra/vector). Vector 0.57 or later.
+# 3. sudo dmzctl apply --check; sudo dmzctl apply; sudo dmzctl confirm. The apply installs Vector, writes /etc/vector/dmz.toml and starts it
+#    (`dmzctl apply --tags logging` touches only this). A Vector that fails to start is a warning, never a failed apply; Loki unreachable never slows the box.
+# 4. Check: `systemctl status vector`, `vector validate /etc/vector/dmz.toml`, and in Grafana {node="fw-a"} or {unit="dmzd.service"}.
+#    Every line carries node, ha_role, zone, unit and tag (dmz-drop, dmz-ha, dmz-dns) plus the labels below. On a pair both nodes ship, each as its own node.
+# Removing `logging:` (or `ship:`) stops and disables Vector and removes its files.
+logging:
+  ship:
+    loki:
+      url: https://logs.example.net:3100               # Loki's base URL, http:// or https://; Vector adds /loki/api/v1/push itself
+      credentials_file: /etc/dmz/loki.cred             # JSON {"user", "password"}, mode 0600
+      tenant: site-a                                   # X-Scope-OrgID, for a multi-tenant Loki
+      labels: {site: example, env: prod}               # extra stream labels: [a-z_][a-z0-9_]*, never node, unit or tag
+      buffer_mb: 512                                   # disk buffer while Loki is away (256 to 4096); 0 = memory, the default; newest lines drop when full

@@ -1,0 +1,27 @@
+# Prometheus side (prometheus.yml, not a dmzd file): scrape both nodes of an HA pair (R-API-18 to R-API-23; OBSERVABILITY.md "Scraping a pair").
+# /etc/prometheus/dmz-pair-ca.pem: `ssh admin@10.10.0.2 sudo dmzctl ha ca show` (public, the same on both nodes); a renewed node certificate needs no change.
+# One token for both: made on the primary (`sudo dmzd token create prometheus read`), it reaches the backup within seconds; revoking it there removes it from both.
+# Targets are each node's own api.listen, never the VIP (the API does not listen on it, and the VIP would show only the active node).
+scrape_configs:
+  - job_name: dmzd
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 15s
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/dmzd.token}
+    tls_config: {ca_file: /etc/prometheus/dmz-pair-ca.pem, server_name: dmzd}
+    static_configs:
+      - targets: ["10.10.0.2:8443"]
+        labels: {site: main, node: fw-a}
+      - targets: ["10.10.0.3:8443"]
+        labels: {site: main, node: fw-b}
+  - job_name: dmzd-node
+    scheme: https
+    metrics_path: /metrics/node
+    scrape_interval: 15s
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/dmzd.token}
+    tls_config: {ca_file: /etc/prometheus/dmz-pair-ca.pem, server_name: dmzd}
+    static_configs:
+      - targets: ["10.10.0.2:8443", "10.10.0.3:8443"]
+        labels: {site: main}
+rule_files:
+  - /etc/prometheus/rules/dmzd.rules.yml   # its DmzNoMaster and DmzTwoMasters rules need both nodes in the one job

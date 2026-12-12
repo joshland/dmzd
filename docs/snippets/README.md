@@ -9,6 +9,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 - A snippet carries no field data: documentation addresses only (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 10.x examples).
 - Until the snippets exist, an example is a complete one-file document (the legacy `gateway.yml` form, read for one more release) and is named as such: `dmzctl -c FILE validate FILE` works on one file. A configuration is now two files, `node.yml` (hostname, `wan`, `lan`, `ha`) and `dmzd.yml` (everything else); `dmzctl migrate split` splits a one-file document ([TWO-FILES.md](../install/TWO-FILES.md)). A new snippet is a `node.yml` part or a `dmzd.yml` part and says which.
 - Every snippet has a row below.
+- The Prometheus-side files (`prometheus-scrape-*.yml`) are not dmzd configuration: they go in `prometheus.yml` on the monitoring host, and `tests/test_snippets_prometheus.py` checks them against the shipped job in `contrib/observability/prometheus/dmzd.yml`.
 
 ## Snippets
 
@@ -62,3 +63,10 @@ These are `reference/examples/` (the owner's golden inputs; not edited here), ea
 | [gateway-standalone.yml](../../reference/examples/gateway-standalone.yml) | 1 (to be rewritten, Q-CFG-11) |
 | [gateway-vlan.yml](../../reference/examples/gateway-vlan.yml) | 1 (to be rewritten, Q-CFG-11) |
 | [gateway-vpn-policy.yml](../../reference/examples/gateway-vpn-policy.yml) | 1 (to be rewritten, Q-CFG-11) |
+| [links-vlan.yml](links-vlan.yml) | dmzd.yml part | VLANs: one trunk NIC by MAC and a `kind: vlan` link per tag; a WAN on a VLAN (R-LINK-1, R-LINK-2) |
+| [node-vlan-zones.yml](node-vlan-zones.yml) | node.yml part | Two LAN zones on those VLANs, each named by `link:`; how to add a VLAN later (R-CFG-58, R-LINK-2) |
+| [node-secondary-addresses.yml](node-secondary-addresses.yml) | node.yml part | Extra node addresses: `wan.secondary`, and `lan.secondary` as an alias or a second network on the zone; `ha.vip.secondary` for addresses that move (R-CFG-58) |
+| [logging-vector-loki.yml](logging-vector-loki.yml) | dmzd.yml part | Logs to Loki through Vector step by step: the credentials JSON file, Fedora's repository, apply, checks, labels, disk buffer, removal (R-LOG-13 to R-LOG-16) |
+| [metrics-api.yml](metrics-api.yml) | dmzd.yml part | Open the API on a LAN address for Prometheus (`api.listen`, `api` in `lan_to_local`), the read token and the certificate; host metrics with `dmzd-prometheus` (R-API-8, R-API-14, R-API-15) |
+| [prometheus-scrape-node.yml](prometheus-scrape-node.yml) | Prometheus side | Scrape one standalone node: `/metrics` and `/metrics/node`, bearer token file, the pinned certificate, the rules file (R-API-15) |
+| [prometheus-scrape-pair.yml](prometheus-scrape-pair.yml) | Prometheus side | Scrape an HA pair: both nodes' own addresses (never the VIP), one token, the pair CA (R-API-18 to R-API-23) |

@@ -1,0 +1,26 @@
+# Prometheus side (prometheus.yml, not a dmzd file): scrape one standalone node opened by metrics-api.yml. Full set with rules and Alertmanager:
+# /usr/share/dmzd/observability/prometheus/ (contrib/observability/prometheus/ in the source).
+# /etc/prometheus/dmzd.token: the token from `dmzd token create prometheus read` (mode 0600, owner prometheus).
+# /etc/prometheus/dmzd-api.crt: /etc/dmz/api.crt copied from the node; it pins the self-signed certificate, issued for the name dmzd.
+# Check: curl --cacert dmzd-api.crt --resolve dmzd:8443:10.10.0.1 -H "Authorization: Bearer $(cat dmzd.token)" https://dmzd:8443/metrics | head
+scrape_configs:
+  - job_name: dmzd
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 15s
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/dmzd.token}
+    tls_config: {ca_file: /etc/prometheus/dmzd-api.crt, server_name: dmzd}
+    static_configs:
+      - targets: ["10.10.0.1:8443"]
+        labels: {site: main, node: fw-a}
+  - job_name: dmzd-node                 # with dmzd-prometheus installed on the node: host metrics through dmzd
+    scheme: https
+    metrics_path: /metrics/node
+    scrape_interval: 15s
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/dmzd.token}
+    tls_config: {ca_file: /etc/prometheus/dmzd-api.crt, server_name: dmzd}
+    static_configs:
+      - targets: ["10.10.0.1:8443"]
+        labels: {site: main, node: fw-a}
+rule_files:
+  - /etc/prometheus/rules/dmzd.rules.yml   # contrib/observability/prometheus/dmzd.rules.yml: forwards dmz_alert_firing and adds API down, no master, ...

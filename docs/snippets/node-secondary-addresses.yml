@@ -1,0 +1,25 @@
+# node.yml part: extra addresses on the node's own interfaces (R-CFG-58; the `secondary` rows of docs/spec/config.md).
+# - wan.secondary: more addresses from the ISP's block, each /30 or larger; a port forward binds one with `wan_ip:` (port-forward.yml). Not allowed
+#   with a shared WAN (ha.wan.shared): there every WAN address moves with the role.
+# - lan.secondary: an address in the zone's own subnet is an alias; one in another subnet adds that network to the zone (routed, firewalled and
+#   NATed as the zone; DHCP serves only the primary network). Each /29 or larger.
+# - On a vip-ha pair, addresses that must move with the active node go in ha.vip.secondary instead (node-ha-vip.yml), the same on both nodes.
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+  secondary: [203.0.113.3/29, 203.0.113.5/29]   # two more addresses of the /29
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.10.0.1/24
+  domain: lan.example.net
+  dns: {enabled: true}
+  secondary:
+    - 10.10.0.2/24                      # an alias in the same subnet (a service address that is not the gateway)
+    - 10.11.0.1/24                      # a second network on the same wire: hosts there use 10.11.0.1 as their gateway

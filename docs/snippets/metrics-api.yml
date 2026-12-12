@@ -1,0 +1,14 @@
+# dmzd.yml part: open dmzd's API on a LAN address so Prometheus can scrape /metrics (R-API-8, R-API-14, R-API-15; docs/admin/OBSERVABILITY.md).
+# api.listen is one LAN address of this box (not the WAN, a VIP or a wildcard) and a port; the firewall then admits the port on that LAN only.
+# `api` in lan_to_local lets every LAN host reach it (or put it in one zone's to_local); without it only the listen address's own zone may.
+# Then, on the box:  sudo dmzd token create prometheus read > prometheus.token   (the token; read scope)
+#                    sudo cat /etc/dmz/api.crt                                    (the self-signed certificate, made when the listener opens)
+# and on the Prometheus host: prometheus-scrape-node.yml. A pair: each node listens on its own address (never the VIP), the token is made on the
+# primary and reaches the backup by itself (R-API-23), and the pair CA replaces the certificate (prometheus-scrape-pair.yml).
+# Host metrics too: `pacman -S dmzd-prometheus` on the node; dmzd passes the node exporter through at /metrics/node behind the same token, no new port.
+api:
+  listen: 10.10.0.1:8443                # a LAN address of this node and a port
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp, api]   # api: tcp 8443 from the LAN interfaces only

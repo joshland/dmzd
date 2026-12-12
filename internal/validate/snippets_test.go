@@ -125,6 +125,15 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"standby_prepend: 3", "next_hop: vip"}},
 		{"logging-ship.yml R-LOG-15", "gateway-ipsec.yml", []snippetPart{{"logging-ship.yml", false, []string{"logging"}}},
 			[]string{"buffer_mb: 256", "tenant: site-a"}},
+		{"links-vlan.yml node-vlan-zones.yml R-LINK-2 R-CFG-58", "gateway-ipsec.yml",
+			[]snippetPart{{"node-vlan-zones.yml", true, []string{"lan"}}, {"links-vlan.yml", false, []string{"links"}}, {"dhcp-two-zones.yml", false, []string{"zones", "ipsec"}}, {"firewall-zones.yml", false, []string{"firewall", "ipsec"}}},
+			[]string{"kind: vlan, parent: trunk0, id: 20", "link: v30"}},
+		{"node-secondary-addresses.yml R-CFG-58", "gateway-ipsec.yml", []snippetPart{{"node-secondary-addresses.yml", true, []string{"hostname", "wan", "lan"}}},
+			[]string{"secondary: [203.0.113.3/29, 203.0.113.5/29]", "10.11.0.1/24"}},
+		{"logging-vector-loki.yml R-LOG-13 R-LOG-15", "gateway-ipsec.yml", []snippetPart{{"logging-vector-loki.yml", false, []string{"logging"}}},
+			[]string{"credentials_file: /etc/dmz/loki.cred", "buffer_mb: 512"}},
+		{"metrics-api.yml R-API-8 R-API-14", "gateway-ipsec.yml", []snippetPart{{"metrics-api.yml", false, []string{"api", "firewall"}}},
+			[]string{"listen: 10.10.0.1:8443", "icmp, api]"}},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {

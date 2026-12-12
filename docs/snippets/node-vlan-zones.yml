@@ -1,0 +1,14 @@
+# node.yml part: two LAN zones on the VLANs of links-vlan.yml (R-CFG-58, R-LINK-2). A zone names its VLAN with `link:` instead of `match:`.
+# Same zone names as node-two-zones.yml, so dhcp-two-zones.yml and firewall-zones.yml apply unchanged. Adding a VLAN later: a link in dmzd.yml,
+# a zone here, `dmzctl apply --check`, `apply`, `confirm`; networkd makes the new VLAN within the apply.
+lan:
+  - name: office
+    link: v20                           # the VLAN link declared in dmzd.yml links:
+    address: 10.20.0.1/24
+    domain: office.example.net
+    dns: {enabled: true}
+  - name: guest
+    link: v30
+    address: 10.30.0.1/24
+    to_local: [dhcp, icmp]              # guests reach DHCP and ping only
+    dns: {enabled: false}
