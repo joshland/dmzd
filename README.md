@@ -90,13 +90,13 @@ Start: [examples/vip-ha/](examples/vip-ha/) · [Quickstart, part 3](docs/install
 
 <img src="assets/dmzd-split-ha.jpeg" alt="Two armored penguins side by side, each holding its own shield" width="200" align="right">
 
-In the other pair modes one node waits while the other works. In split-HA both carry traffic. Each node owns a slice: its own virtual gateway address on every LAN (and, if you
-want, its own WAN address) plus its share of the DHCP range. Kea hands each client the gateway of its slice, so half your clients go out through one box and half through the other.
+In the other pair modes one node waits while the other works. In split-HA both carry traffic. Each node owns a slice: its own virtual gateway address on every LAN and its own WAN
+address, plus its share of the DHCP range. Kea hands each client the gateway of its slice, so half your clients go out through one box and half through the other.
 When a node fails, the survivor takes over its slice, and the connection table is replicated both ways so established connections keep running.
 
 Failback is manual by default: a node that returns does not snatch its slice back in the middle of someone's download. Set `ha.preempt` if you would rather it did.
 
-This mode is provisional. It is IPv4 only, the WAN side is gratuitous ARP only, and the election will move to dmzd's own elector (keepalive-dmzd). Expect it to change.
+This mode is provisional. It is IPv4 only and the WAN side is gratuitous ARP only. The election is dmzd's own elector (keepalive-dmzd, in `dmz-ha-guard`), not keepalived. Expect it to change.
 
 Start: [examples/split-ha/](examples/split-ha/) · [The requirements](docs/spec/split-ha.md)
 

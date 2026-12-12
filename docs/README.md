@@ -35,6 +35,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 |---|---|---|
 | 1 | [admin/FIELD-OPERATIONS.md](admin/FIELD-OPERATIONS.md) | **Every everyday change, each one tested**: port forwards, SNAT, VIPs, growing a pair, BGP, DHCP relay, DNS names, MCP, cutover, linking a pair's API (`ha peer setup`) |
 | 2 | [admin/FIELD-TEST.md](admin/FIELD-TEST.md) | What to run on a new box, and what to capture when something goes wrong |
+| 2 | [admin/SPLIT-HA-FIELD.md](admin/SPLIT-HA-FIELD.md) | The split-ha field round: cabling, documents, bring-up, the failover tests and what to save |
 | 3 | [admin/HOWTO-NETWORK.md](admin/HOWTO-NETWORK.md) | Interfaces, zones, static routes and access to the box |
 | 4 | [admin/HOWTO-ROUTED-NETWORKS.md](admin/HOWTO-ROUTED-NETWORKS.md) | Networks behind a router: masquerade, SNAT, DHCP helpers |
 | 5 | [admin/BGP.md](admin/BGP.md) | Internal BGP, including under HA |
