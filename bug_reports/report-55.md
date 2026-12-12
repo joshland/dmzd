@@ -1,6 +1,6 @@
 # report-55: N7 on the single rig: a SNAT `to` flow's replies are not translated back (the "N7 snat flake")
 
-- **Status:** open
+- **Status:** closed 2026-12-12: the rig harness (a stale ARP entry at the far end), not dmzd; the product question it raises is Q-NET-10
 - **Found:** listed in NEXT-RELEASE section 4 as "the N7 snat flake on cli2/hostc (unexplained)"; seen again 2026-11-25 in rig run 789 (1.40.92):
   `N.N7.snat-to` and `N.N7.static-port.flow` FAIL on cli2; the same checks PASS on the vip-ha pair (cli1) in the same run
 - **Area:** firewall, NAT
@@ -40,3 +40,16 @@ Q-FW-10.
 Run 1047 (2.0.48, `22daf590`, phase N on rig-1 and rig-2): N7.snat-to and N7.static-port.flow failed on cli2 (hostc); the other 130 jobs passed. Same signature as before (cliw sees `None`, the flow times out). Still unexplained; the plan of diagnostics above stands.
 
 Run 1435 (2.1.67, `fb1e7272`, phase N on rig-2, 2026-12-09): the same two checks failed on cli2, the same signature. The private diagnostics (Loki, `[N7.snat.cliw]`) show cliw answering the SYN from 10.77.5.166 with a SYN-ACK to hostc's WAN MAC (bc:..:f8:55, the MAC of .167 too), five times; cli2 never sees the answer, and hostc finally answers with a RST from 10.77.5.166. So the reply reaches hostc and is not translated back to the client: hostc takes it as its own. Still open.
+
+## Cause (2026-12-12, runs 1627 and 1637, 2.1.83 and 2.1.85)
+
+Not dmzd. The secondary WAN address of the single node is the rig's `SPARES[0]`, which earlier phases put on another node (phase A; phase C K6 adds
+it to hosta's WAN). cliw kept that node's MAC for it. In cliw's capture (Loki `[N7.snat.cliw]`) the SYN-ACKs leave at once with no ARP; at
++5 s the kernel sends three unicast ARP probes to the cached MAC, none answered; at +10 s a broadcast ARP is answered by hostc, the next SYN-ACK
+reaches hostc, is translated back and the client, which gave up at +5 s, answers it with a RST that hostc NATs to the secondary address. That RST
+is the "hostc answers with a RST" of the earlier sightings, and the CLOSE state of the entry. hostc translated every reply it received; the pair
+passes because its address is the VIP, which keepalived announces.
+
+Fix: phase N's N7 on cliw clears its neighbour entry for `SPARES[0]` first (tests/rig/suite_n.py `n7_snat`). The product question, whether dmzd
+should announce a static WAN address with gratuitous ARP when it adds one (a real ISP router cannot be cleared by the harness, and the OPNsense
+cutover moves addresses), is [Q-NET-10](../docs/decision/Q-NET-10.md).

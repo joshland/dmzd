@@ -784,6 +784,9 @@ def n7_snat(ctx):
         return
     res, want = (RES, VIP) if me == "cli1" else ("192.168.88.50", L.SPARES[0])
     if me == "cliw":   # runs 492 and 497: the single lane's SNAT'd flow from SPARES[0] reached cliw's port and got no answer; what cliw sees on its side
+        # report-55: SPARES[0] was another node's address earlier in the run (phase A, phase C K6 on hosta); cliw kept that node's MAC for it,
+        # sent its replies there and only found hostc after the unicast probes failed (5 s and more, past the client's timeout). Forget it first.
+        L.sh(f"ip neigh del {L.SPARES[0]} dev ens18 2>/dev/null; ip neigh flush to {L.SPARES[0]} 2>/dev/null")
         L.sh(f"timeout 14 tcpdump -l -U -nn -e -i any 'host {L.SPARES[0]} or arp' > /tmp/n7cliw.txt 2>&1", timeout=30)
         show_n7 = ["head -30 /tmp/n7cliw.txt", "ip -br addr", f"ip route get {L.SPARES[0]}", "ip neigh"]
         L.diag_private(ctx.t, "N7.snat.cliw", show_n7)

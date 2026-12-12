@@ -132,7 +132,7 @@ R-BGP-7	BGP	built	With wan.mode: bird, lan.mode: bird or any routing: bird peer,
 R-BGP-8	BGP	built, gap	With HA and BIRD in use the plan shall add: - /usr/lib/dmz/ha/bird-gate.sh ...		0	unit	2,internal/render/bird.go,internal/render/hapin.go
 R-BGP-9	BGP	built, gap	HA with wan.mode: bird: each node keeps its own static WAN address, ...		1,TestBird_RBGP9_HAWithABirdWAN	unit	1,internal/ctl/ha/convert.go
 R-BGP-10	BGP	not built	BGP and OSPFv3 over IPv6 for mode: bird zones and site peers, ...	Q-FEAT-5	0	none	0
-R-BGP-11	BGP	built	Every dmz_in_<n> filter shall refuse, before it looks at the peer's declared ...	Q-RTG-7	2,TestBGPGuard_RBGP11_VPNIncludeGuards,TestBird_RBGP3_Include	golden+unit	3,internal/model/bgp_policy.go,internal/render/bird.go,internal/render/bird_guard.go
+R-BGP-11	BGP	built	Every dmz_in_<n> filter shall refuse, before it looks at the peer's declared ...	Q-RTG-7	2,TestBGPGuard_RBGP11_VPNIncludeGuards,TestBird_RBGP3_Include	rig+golden+unit	3,internal/model/bgp_policy.go,internal/render/bird.go,internal/render/bird_guard.go
 R-BGP-12	BGP	built	A site peer shall import a default route only when remote_prefixes declares ...	Q-RTG-7	1,TestBGPGuard_RBGP11_VPNIncludeGuards	unit	0
 R-BGP-13	BGP	built	Every site session shall have import limit <n> action restart;, n = ...	Q-RTG-7	3,TestBGPGuard_RBGP11_VPNIncludeGuards,TestBGPGuard_RBGP13_PeerLimitAndNoTransit,TestRouting_RBGP13_PeerMaxPrefixesValidation	unit	2,internal/model/model.go,internal/render/bird_guard.go
 R-BGP-14	BGP	built	A route learned from one site shall never be announced to another: ...	Q-RTG-7	2,TestBGPGuard_RBGP13_PeerLimitAndNoTransit,TestBird_RBGP3_Include	unit	1,internal/render/bird_guard.go
