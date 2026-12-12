@@ -114,6 +114,10 @@ if starts_with(line, "dmz-ha: ") {
 `
 
 // Render returns the Vector configuration (TOML) for the key. Everything in it is derived from the typed struct; there is no secret in it.
+// vectorDiskMin is the smallest disk buffer Vector accepts: 256 MiB of data plus its 32-byte header (Vector refuses 256 << 20 with "max_buffer_size
+// ... must be greater than or equal to 268435488 bytes", rig-1 run 1627, report-133), so buffer_mb 256 renders this.
+const vectorDiskMin = 268435488
+
 func (c VectorConfig) Render() (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
@@ -169,7 +173,7 @@ func (c VectorConfig) Render() (string, error) {
 	if c.BufferMB == 0 {
 		b.WriteString("type = \"memory\"\nmax_events = 5000\nwhen_full = \"drop_newest\"\n")
 	} else {
-		fmt.Fprintf(&b, "type = \"disk\"\nmax_size = %d\nwhen_full = \"drop_newest\"\n", int64(c.BufferMB)<<20)
+		fmt.Fprintf(&b, "type = \"disk\"\nmax_size = %d\nwhen_full = \"drop_newest\"\n", max(int64(c.BufferMB)<<20, vectorDiskMin))
 	}
 	return b.String(), nil
 }

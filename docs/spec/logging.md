@@ -145,9 +145,9 @@ Vector (`extra/vector`); Fedora does not, so a Fedora node needs Vector's own re
 **Vector 0.57 or later** (the sink option above). Bed V29 runs it: Arch's package installed by the apply, `vector validate` on the file, lines
 pushed to a Loki stand-in, the key removed.
 
-**R-LOG-16** (built; TestVector_RLOG16_BufferPolicy, TestVector_RLOG16_ARestartFailureIsOnlyAWarning; Q-LOG-4) Failure behaviour. A Vector that does not (re)start is a warning of the apply, never its failure. Loki unreachable never blocks or slows the box: the sink buffer is `when_full = "drop_newest"`, so Vector never
+**R-LOG-16** (built; TestVector_RLOG16_BufferPolicy, TestVector_RLOG16_ARestartFailureIsOnlyAWarning, TestVector_RLOG16_AStartFailureInTheServicesStepIsOnlyAWarning; Q-LOG-4, report-133) Failure behaviour. A Vector that does not (re)start, in the restart handler or in the services step, is a warning of the apply, never its failure. Loki unreachable never blocks or slows the box: the sink buffer is `when_full = "drop_newest"`, so Vector never
 back-pressures the journal read. `buffer_mb` 0 (default) is a memory buffer of 5000 events, which writes nothing to flash; a value from 256 (Vector's minimum) is a disk buffer in `/var/lib/vector`
-of that size, for rigs and SSD nodes. The flash storage profile of Q-LOG-4 will refuse the disk buffer once that key exists.
+of that size (at least 268435488 bytes: Vector wants 256 MiB plus its 32-byte header), for rigs and SSD nodes. The flash storage profile of Q-LOG-4 will refuse the disk buffer once that key exists.
 
 ## Deviations from earlier documents
 

@@ -118,3 +118,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-130](report-130.md) | time.tz accepts an unknown zone name or a broken POSIX rule | fixed in 2.1.80 |
 | [report-131](report-131.md) | dmzctl ha sync push does not carry the time section | fixed in 2.1.80 |
 | [report-132](report-132.md) | On Fedora (SELinux enforcing) every apply fails at /etc/profile.d/10-tz.sh | fixed in 2.1.84 (rig-fed run 1632) |
+| [report-133](report-133.md) | With logging.ship.loki.buffer_mb 256 Vector refuses to start and every apply fails | fixed in 2.1.85 |

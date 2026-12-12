@@ -137,6 +137,10 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 			return nil
 		}
 		if r := e.run(ctx, "systemctl", "start", s.Name); !r.OK() {
+			if s.Name == "vector.service" { // R-LOG-16: shipping only adds; a Vector that does not start is a warning here too (report-133)
+				e.say("warning: vector.service did not start (logs are not shipped; the box is applied): %s; see journalctl -u vector.service", strings.TrimSpace(r.Stderr+r.Stdout))
+				return nil
+			}
 			return errf("systemctl start %s: %s", s.Name, strings.TrimSpace(r.Stderr))
 		}
 		e.report.change("started %s", s.Name)

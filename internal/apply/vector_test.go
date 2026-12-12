@@ -46,3 +46,23 @@ func TestVector_RLOG16_ARestartFailureIsOnlyAWarning(t *testing.T) {
 		t.Errorf("no warning:\n%s", out.String())
 	}
 }
+
+// R-LOG-16, report-133 (rig-1 run 1627): a Vector already in its start limit is started by the services step, not by the handler; that failure is a
+// warning too, never the apply's failure.
+func TestVector_RLOG16_AStartFailureInTheServicesStepIsOnlyAWarning(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddService("vector.service", "logging", true, "started")
+	e, _, run := newEnv(t, p, Extras{}, nil)
+	var out bytes.Buffer
+	e.Out = &out
+	run.On(`^systemctl is-enabled vector.service`, Result{Stdout: "enabled\n"})
+	run.On(`^systemctl is-active vector.service`, Result{Code: 3, Stdout: "failed\n"})
+	run.On(`^systemctl start vector.service`, Result{Code: 1, Stderr: "Job for vector.service failed because start of the service was attempted too often."})
+	apply(t, e)
+	if len(run.Ran("systemctl start vector.service")) == 0 {
+		t.Fatalf("vector was not started: %v", run.Log)
+	}
+	if !strings.Contains(out.String(), "warning: vector.service did not start") {
+		t.Errorf("no warning:\n%s", out.String())
+	}
+}

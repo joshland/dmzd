@@ -97,7 +97,8 @@ func TestVector_RLOG16_BufferPolicy(t *testing.T) {
 		err  bool
 	}{
 		{"memory", 0, "type = \"memory\"\nmax_events = 5000\nwhen_full = \"drop_newest\"", false},
-		{"disk", 256, "type = \"disk\"\nmax_size = 268435456\nwhen_full = \"drop_newest\"", false},
+		{"disk at the minimum", 256, "type = \"disk\"\nmax_size = 268435488\nwhen_full = \"drop_newest\"", false}, // report-133: Vector's floor, not 256 << 20
+		{"disk", 512, "type = \"disk\"\nmax_size = 536870912\nwhen_full = \"drop_newest\"", false},
 		{"too small", 100, "", true},
 		{"too big", 5000, "", true},
 	} {
