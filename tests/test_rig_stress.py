@@ -308,3 +308,27 @@ class Sampling(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KernelCounters(unittest.TestCase):
+    """INV-8: the kernel counters S records on each node, summed and differenced."""
+
+    def test_conntrack_stats_are_summed_over_cpus(self):
+        txt = ("cpu=0   \tfound=0 invalid=12 insert=0 insert_failed=1 drop=0 early_drop=0 error=0 search_restart=3\n"
+               "cpu=1   \tfound=2 invalid=30 insert=0 insert_failed=0 drop=4 early_drop=0 error=0 search_restart=0\n")
+        got = stress.parse_conntrack_stats(txt)
+        self.assertEqual((got["invalid"], got["insert_failed"], got["drop"], got["search_restart"]), (42, 1, 4, 3))
+        self.assertNotIn("cpu", got)
+
+    def test_softnet_columns_are_hex(self):
+        txt = "0000a000 00000002 0000000f 00000000\n00000100 00000001 00000001 00000000\n"
+        self.assertEqual(stress.parse_softnet(txt), {"softnet_dropped": 3, "softnet_squeezed": 16})
+
+    def test_link_drops_skip_lo(self):
+        js = ('[{"ifname":"lo","stats64":{"rx":{"dropped":9},"tx":{"dropped":9}}},'
+              '{"ifname":"lan0","stats64":{"rx":{"dropped":5},"tx":{"dropped":0}}}]')
+        self.assertEqual(stress.parse_link_drops(js), {"lan0.rx_dropped": 5, "lan0.tx_dropped": 0})
+
+    def test_delta_keeps_only_what_rose_and_survives_a_reset(self):
+        self.assertEqual(stress.counter_delta({"invalid": 10, "drop": 4, "x": 7}, {"invalid": 25, "drop": 4, "x": 2, "new": 1}),
+                         {"invalid": 15, "new": 1, "x": 2})

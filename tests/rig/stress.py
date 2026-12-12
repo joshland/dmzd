@@ -12,6 +12,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import socket
 import socketserver
 import subprocess
@@ -628,3 +629,51 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# INV-8 (rig-1 runs 1662, 1663): HTTP through the pair lost 0.7 % of new connections with no failover and no log line; the forward chain drops
+# `ct state invalid` without a counter. These read the kernel's own counters so a run can say where the packets went: conntrack's per-CPU
+# statistics, softnet drops and squeezes, and each interface's receive and transmit drops.
+def parse_conntrack_stats(text):
+    """`conntrack -S` -> the per-CPU counters summed: {"invalid": n, "insert_failed": n, "drop": n, "early_drop": n, ...}."""
+    out = {}
+    for ln in text.splitlines():
+        for k, v in re.findall(r"(\w+)=(\d+)", ln):
+            if k != "cpu":
+                out[k] = out.get(k, 0) + int(v)
+    return out
+
+
+def parse_softnet(text):
+    """/proc/net/softnet_stat (hex columns: processed, dropped, time_squeeze per CPU) -> {"softnet_dropped": n, "softnet_squeezed": n}."""
+    d = q = 0
+    for ln in text.splitlines():
+        f = ln.split()
+        if len(f) >= 3:
+            d += int(f[1], 16)
+            q += int(f[2], 16)
+    return {"softnet_dropped": d, "softnet_squeezed": q}
+
+
+def parse_link_drops(js):
+    """`ip -s -j link` -> {"<iface>.rx_dropped": n, "<iface>.tx_dropped": n} (lo left out)."""
+    out = {}
+    for l in json.loads(js or "[]"):
+        n = l.get("ifname")
+        st = l.get("stats64") or l.get("stats") or {}
+        if not n or n == "lo":
+            continue
+        out[n + ".rx_dropped"] = (st.get("rx") or {}).get("dropped", 0)
+        out[n + ".tx_dropped"] = (st.get("tx") or {}).get("dropped", 0)
+    return out
+
+
+def counter_delta(before, after):
+    """The counters that rose, {name: rise}; a counter that fell (a reset) counts from zero."""
+    out = {}
+    for k, v in after.items():
+        b = before.get(k, 0)
+        r = v - b if v >= b else v
+        if r:
+            out[k] = r
+    return dict(sorted(out.items()))

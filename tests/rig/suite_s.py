@@ -463,6 +463,7 @@ def s_dut(ctx):
             L.rearm_deadman()
 
     threading.Thread(target=keep_armed, daemon=True).start()
+    k0 = kernel_counters()
     th = threading.Thread(target=stress.sample, args=(out, secs, SAMPLE_EVERY, lambda: ha_name(ctx), nft_size, stop), daemon=True)
     th.start()
     t0 = time.time()
@@ -487,6 +488,8 @@ def s_dut(ctx):
     t.rec("S.rss-fd", "PASS" if not j.get("problems") else "FAIL", f"{ctx.node}: {j.get('problems') or 'no daemon grew past 5 % and no fd leak'}; rss {json.dumps(j.get('rss'))[:300]}")
     t.rec("S.ha-flaps", "PASS" if o["failovers"] or j.get("ha_changes", 0) == 0 else "FAIL",
           f"{ctx.node}: HA state changed {j.get('ha_changes')} times in {j.get('minutes')} min" + (" (failovers on: expected)" if o["failovers"] else " (want 0)"))
+    t.rec("S.kernel-drops", "PASS", f"{ctx.node}: kernel counters that rose during the run (information, never a verdict; INV-8): "
+          f"{json.dumps(stress.counter_delta(k0, kernel_counters()))[:600]}")
     t.rec("S.memory", "PASS" if j.get("swap_max_mb", 0) < 200 else "FAIL", f"{ctx.node}: lowest MemAvailable {j.get('mem_avail_min_mb')} MB, swap peak {j.get('swap_max_mb')} MB, conntrack peak {j.get('ct_peak')}")
     with open(out) as fh:
         print(f"--- samples {ctx.node}: {sum(1 for _ in fh) - 1} rows in {out}", flush=True)
@@ -496,6 +499,26 @@ def s_dut(ctx):
 
 
 # ------------------------------------------------------------------ cli1
+def kernel_counters():
+    """INV-8: conntrack statistics, softnet and interface drops of this node, summed (stress.parse_*)."""
+    out = {}
+    rc, txt = L.sh("conntrack -S", timeout=15)
+    if rc == 0:
+        out.update(stress.parse_conntrack_stats(txt))
+    try:
+        with open("/proc/net/softnet_stat") as fh:
+            out.update(stress.parse_softnet(fh.read()))
+    except OSError:
+        pass
+    rc, js = L.sh("ip -s -j link", timeout=15)
+    if rc == 0:
+        try:
+            out.update(stress.parse_link_drops(js))
+        except ValueError:
+            pass
+    return out
+
+
 def lift_nofile():
     """The load process holds every connection as a descriptor: 50000 held connections need more than the 1024 soft / 524288 hard of a service."""
     try:
