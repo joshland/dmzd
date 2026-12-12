@@ -41,3 +41,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-11-0100](2026-12-11-0100.md) | 2.1.71 (master) | Fedora IPsec enforcing clean; keepalive-dmzd torture: starvation fix, netlink lab host; Q-HA-51 to 54 raised; report-127 closed |
 | [2026-12-12-1000](2026-12-12-1000.md) | 2.1.84 (master, pushed to 66bc91e3) | split-ha steps 1 to 4 (the guard elects); reports 66, 86, 130 to 132; rig regression waves running |
 | [2026-12-12-1315](2026-12-12-1315.md) | 2.1.86 (master, pushed to ee0d66fb) | split preempt default (Q-HA-48), key mismatch (Q-HA-54), report-55 closed, Q-NET-10 raised; shared torture, X, IP green |
+| [2026-12-12-1955](2026-12-12-1955.md) | 2.1.90 (master, pushed to 5d08267f) | reports 134, 135 (the torture's vlan-add), Q-RTG-8 and Q-NET-10 built, snippets, INV-7 closed, INV-8 in the master's conntrack |
