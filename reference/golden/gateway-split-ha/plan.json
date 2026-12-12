@@ -38,6 +38,16 @@
       "owner": "root",
       "validate": null
     },
+    "/etc/dmz/ha-guard.json": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload dmz-ha-guard"
+      ],
+      "owner": "root",
+      "validate": null
+    },
     "/etc/dmz/nftables.hold": {
       "component": "hold",
       "group": "root",
@@ -83,16 +93,6 @@
       ],
       "owner": "root",
       "validate": "kea-dhcp4 -t %s"
-    },
-    "/etc/keepalived/keepalived.conf": {
-      "component": "ha",
-      "group": "root",
-      "mode": "0o600",
-      "notify": [
-        "reload keepalived"
-      ],
-      "owner": "root",
-      "validate": "keepalived -t -f %s"
     },
     "/etc/knot-resolver/config.yaml": {
       "component": "dns",
@@ -219,6 +219,17 @@
       "owner": "root",
       "validate": null
     },
+    "/etc/systemd/system/dmz-ha-guard.service": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart dmz-ha-guard"
+      ],
+      "owner": "root",
+      "validate": null
+    },
     "/etc/systemd/system/dmz-nic-tune.service": {
       "component": "network",
       "group": "root",
@@ -226,16 +237,6 @@
       "notify": [
         "daemon-reload",
         "restart dmz-nic-tune"
-      ],
-      "owner": "root",
-      "validate": null
-    },
-    "/etc/systemd/system/keepalived.service.d/dmz-ha.conf": {
-      "component": "ha",
-      "group": "root",
-      "mode": "0o644",
-      "notify": [
-        "daemon-reload"
       ],
       "owner": "root",
       "validate": null
@@ -274,6 +275,7 @@
     "/etc/conntrackd/conntrackd.conf",
     "/etc/dmz/dns-client.lua",
     "/etc/dmz/dns-overrides.lua",
+    "/etc/dmz/ha-guard.json",
     "/etc/dmz/he-update.json",
     "/etc/dmz/leased.json",
     "/etc/dmz/nftables.hold",
@@ -302,6 +304,7 @@
     "/etc/systemd/system/chronyd.service.d/dmz-time.conf",
     "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf",
     "/etc/systemd/system/dmz-dnsnames.service",
+    "/etc/systemd/system/dmz-ha-guard.service",
     "/etc/systemd/system/dmz-he-update.service",
     "/etc/systemd/system/dmz-he-update.timer",
     "/etc/systemd/system/dmz-nic-tune.service",
@@ -319,7 +322,6 @@
     "dnsdist",
     "ethtool",
     "kea",
-    "keepalived",
     "knot-resolver",
     "nftables",
     "wireguard-tools"
@@ -381,8 +383,14 @@
     },
     {
       "component": "ha",
-      "enabled": true,
+      "enabled": false,
       "name": "keepalived.service",
+      "state": "stopped"
+    },
+    {
+      "component": "ha",
+      "enabled": true,
+      "name": "dmz-ha-guard.service",
       "state": "started"
     },
     {

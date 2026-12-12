@@ -246,7 +246,7 @@ func (e *Engine) apply(ctx context.Context) error {
 				units = []string{"kea-dhcp4.service", "dnsdist.service"}
 			}
 			if e.droppedHAInterface() {
-				units = append(units, "keepalived.service", "conntrackd.service")
+				units = append(units, e.electorUnit(), "conntrackd.service")
 			}
 			e.run(ctx, append([]string{"systemctl", "try-restart"}, units...)...)
 			e.report.change("try-restart of the services that hold sockets on a recreated link")
@@ -533,6 +533,19 @@ func (e *Engine) removeStale(ctx context.Context) error {
 var _ = plan.Handlers
 
 // droppedHAInterface reports that a device dropped in step 9 is one keepalived or conntrackd binds (Extras.HAInterfaces).
+// electorUnit is the unit that holds the VIPs: keepalived, or the guard where the plan disables keepalived (split-ha, R-SPLIT-11: its
+// heartbeat sockets are bound to the recreated link). try-restart never starts a unit that is not running.
+func (e *Engine) electorUnit() string {
+	if e.in.Plan != nil {
+		for _, s := range e.in.Plan.Services {
+			if s.Name == "keepalived.service" && !s.Enabled {
+				return "dmz-ha-guard.service"
+			}
+		}
+	}
+	return "keepalived.service"
+}
+
 func (e *Engine) droppedHAInterface() bool {
 	for _, d := range e.droppedNames {
 		for _, n := range e.in.Extras.HAInterfaces {

@@ -77,7 +77,11 @@ func compareReplication(c *cli.Ctx, m *model.Model, state string, ct *ctStats) r
 func readiness(c *cli.Ctx, m *model.Model, keepalived string, peerUp, maint bool, ct *ctStats, kea string, repl replication) []string {
 	var why []string
 	if keepalived != "active" {
-		why = append(why, "keepalived is "+keepalived)
+		if m.SplitLive() { // R-SPLIT-11: the elector is the guard
+			why = append(why, "the elector (dmz-ha-guard) is "+keepalived)
+		} else {
+			why = append(why, "keepalived is "+keepalived)
+		}
 	}
 	if !peerUp {
 		why = append(why, "the peer is not reachable on "+m.Ha.Link.Name)

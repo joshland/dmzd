@@ -208,11 +208,15 @@ func status(c *cli.Ctx, m *model.Model) error {
 	} else {
 		c.Println("maintenance  off")
 	}
-	ka, err := unitActive(c, "keepalived")
+	elUnit, elLabel := "keepalived", "keepalived"
+	if m.SplitLive() { // R-SPLIT-11, R-SPLIT-8: the guard elects in split-ha
+		elUnit, elLabel = "dmz-ha-guard", "elector"
+	}
+	ka, err := unitActive(c, elUnit)
 	if err != nil {
 		return err
 	}
-	c.Printf("keepalived   %s\n", ka)
+	c.Printf("%-12s %s\n", elLabel, ka)
 	pr, err := run(c, "ping", "-c1", "-W1", m.Ha.Peer.String())
 	if err != nil {
 		return err

@@ -135,7 +135,11 @@ func ConfiguredUnits(m *model.Model) []Unit {
 		units = append(units, Unit{"time", "chronyd.service"})
 	}
 	if m.Ha != nil {
-		units = append(units, Unit{"ha", "keepalived.service"}, Unit{"ha", "conntrackd.service"})
+		ka := "keepalived.service"
+		if m.SplitLive() { // R-SPLIT-11: the guard elects; keepalived does not run
+			ka = "dmz-ha-guard.service"
+		}
+		units = append(units, Unit{"ha", ka}, Unit{"ha", "conntrackd.service"})
 	}
 	if m.Bird != nil {
 		units = append(units, Unit{"bird", "bird.service"})

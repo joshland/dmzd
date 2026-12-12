@@ -175,7 +175,14 @@ func (h *Host) Run(ctx context.Context) {
 		for i := len(el.spec.VIPs) - 1; i >= 0; i-- { // R-ELECT-12: no VIP on a node that is not MASTER, also after a crash
 			h.k.DelAddr(el.spec.VIPs[i])
 		}
-		go h.notifier(ctx, el)
+	}
+	var nw sync.WaitGroup
+	for _, el := range h.els {
+		nw.Add(1)
+		go func(el *election) { defer nw.Done(); h.notifier(el) }(el)
+		// R-ELECT-19: a node starts in BACKUP and says so, as keepalived's notify_backup at start did: a slice this node carried
+		// before a restart must not keep its MASTER record (bed S1, 2026-12-12: `ha status` said the peer's slice was carried here)
+		el.notify <- notice{elector.Backup, "start"}
 	}
 	in := h.inputs
 	for _, el := range h.els {
@@ -195,7 +202,15 @@ func (h *Host) Run(ctx context.Context) {
 				h.exec(el, el.m.Shutdown(h.now()))
 			}
 			for _, el := range h.els {
+				close(el.notify) // the notifier runs the queued STOP, then ends
 				el.closeEpoch()
+			}
+			done := make(chan struct{})
+			go func() { nw.Wait(); close(done) }()
+			select { // a hung notify script must not hold up the stop
+			case <-done:
+			case <-time.After(notifyStopWait):
+				h.cfg.Log("elector: a notify script still runs at the stop; not waited for")
 			}
 			return
 		case <-h.tr.Wake():
@@ -423,28 +438,16 @@ func (h *Host) send(el *election, adv elector.Advert) {
 	}
 }
 
-func (h *Host) notifier(ctx context.Context, el *election) {
-	for {
-		select {
-		case <-ctx.Done():
-			// the STOP of the shutdown is queued after ctx ends: run what is queued, then return
-			for {
-				select {
-				case n := <-el.notify:
-					if h.cfg.Notify != nil {
-						h.cfg.Notify(el.spec.Name, n.st, n.reason)
-					}
-				default:
-					return
-				}
-			}
-		case n := <-el.notify:
-			if h.cfg.Notify != nil {
-				h.cfg.Notify(el.spec.Name, n.st, n.reason)
-			}
+func (h *Host) notifier(el *election) {
+	for n := range el.notify {
+		if h.cfg.Notify != nil {
+			h.cfg.Notify(el.spec.Name, n.st, n.reason)
 		}
 	}
 }
+
+// notifyStopWait bounds the wait for the STOP notify at the stop of the host.
+const notifyStopWait = 5 * time.Second
 
 func epochFile(dir, name string) string { return filepath.Join(dir, "epoch."+name) }
 

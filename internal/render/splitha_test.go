@@ -39,9 +39,9 @@ func splitFile(t *testing.T, p *plan.Plan, path string) string {
 	return s
 }
 
-// R-SPLIT-4, R-SPLIT-7. TestSplit_RSPLIT4_Golden: the split-ha files of both nodes are the golden bytes.
+// R-SPLIT-4, R-SPLIT-7, R-SPLIT-11. TestSplit_RSPLIT4_Golden: the split-ha files of both nodes are the golden bytes.
 func TestSplit_RSPLIT4_Golden(t *testing.T) {
-	files := []string{kaConf, kaNotify, kaDropin, keaConf, ctConf, "/etc/dmz/nftables.nft"}
+	files := []string{kaNotify, keaConf, ctConf, "/etc/dmz/nftables.nft", sharedwanGuardUnit, sharedwanGuardSetting}
 	for _, node := range []string{"primary", "secondary"} {
 		t.Run(node, func(t *testing.T) {
 			_, p := renderSplit(t, node)
@@ -65,60 +65,66 @@ func TestSplit_RSPLIT4_Golden(t *testing.T) {
 	}
 }
 
-// R-SPLIT-4. TestSplit_RSPLIT4_OneInstancePerSliceOppositePriorities: each node is MASTER-eligible first (priority 150) for its own slice and 100 for the peer's, every
-// slice has its own VRID and carries all its VIPs on their devices, nothing preempts, and no sync group is needed.
-func TestSplit_RSPLIT4_OneInstancePerSliceOppositePriorities(t *testing.T) {
-	for _, tc := range []struct {
-		node         string
-		prioA, prioB string
-	}{
-		{"primary", "priority 150", "priority 100"},
-		{"secondary", "priority 100", "priority 150"},
-	} {
-		t.Run(tc.node, func(t *testing.T) {
-			_, p := renderSplit(t, tc.node)
-			conf := splitFile(t, p, kaConf)
-			a := between(conf, "vrrp_instance DMZ_A {", "\n}")
-			b := between(conf, "vrrp_instance DMZ_B {", "\n}")
-			for _, c := range []struct{ name, body string }{{"a", a}, {"b", b}} {
-				if c.body == "" {
-					t.Fatalf("instance of slice %s is missing:\n%s", c.name, conf)
+// R-SPLIT-11, R-SPLIT-4. TestSplit_RSPLIT11_NoKeepalivedTheGuardElects: a split node renders no keepalived.conf and no drop-in, does not install
+// keepalived and stops it; the guard unit and its settings are rendered and started (the guard elects, one election per slice: the elections
+// themselves are TestSplitConfig_RSPLIT11_OneElectionPerSliceOverTheLinkLocalPaths); the notify chain stays.
+func TestSplit_RSPLIT11_NoKeepalivedTheGuardElects(t *testing.T) {
+	for _, node := range []string{"primary", "secondary"} {
+		t.Run(node, func(t *testing.T) {
+			m, p := renderSplit(t, node)
+			for _, f := range []string{kaConf, kaDropin} {
+				if _, ok := fileText(p, f); ok {
+					t.Errorf("%s is rendered in split-ha", f)
 				}
-				for _, want := range []string{"state BACKUP", "nopreempt", "unicast_peer", "notify_master \"" + kaNotify + " " + c.name + " MASTER\""} {
-					if !strings.Contains(c.body, want) {
-						t.Errorf("slice %s lacks %q:\n%s", c.name, want, c.body)
+			}
+			for _, pk := range p.Packages {
+				if pk == "keepalived" {
+					t.Error("keepalived is installed in split-ha")
+				}
+			}
+			var ka, guard bool
+			for _, sv := range p.Services {
+				if sv.Name == "keepalived.service" {
+					ka = true
+					if sv.Enabled || sv.State == nil || *sv.State != "stopped" {
+						t.Errorf("keepalived is not disabled and stopped: %+v", sv)
 					}
 				}
-			}
-			for _, want := range []string{tc.prioA, "virtual_router_id 20", "10.30.0.2/24 dev lan0", "203.0.113.3/29 dev wan0"} {
-				if !strings.Contains(a, want) {
-					t.Errorf("slice a lacks %q:\n%s", want, a)
+				if sv.Name == "dmz-ha-guard.service" {
+					guard = sv.Enabled && sv.State != nil && *sv.State == "started"
 				}
 			}
-			for _, want := range []string{tc.prioB, "virtual_router_id 21", "10.30.0.3/24 dev lan0", "203.0.113.4/29 dev wan0"} {
-				if !strings.Contains(b, want) {
-					t.Errorf("slice b lacks %q:\n%s", want, b)
+			if !ka || !guard {
+				t.Errorf("keepalived listed %v, the guard enabled and started %v", ka, guard)
+			}
+			set := splitFile(t, p, sharedwanGuardSetting)
+			for _, want := range []string{`"mode": "split"`, `"role": "` + node + `"`, `"name": "a"`, `"name": "b"`, `"wan": "203.0.113.3/29"`} {
+				if !strings.Contains(set, want) {
+					t.Errorf("ha-guard.json lacks %s:\n%s", want, set)
 				}
 			}
-			for _, not := range []string{"vrrp_sync_group", "dmz_hold", "preempt_delay"} {
-				if strings.Contains(conf, not) {
-					t.Errorf("keepalived.conf has %q", not)
-				}
-			}
-			if strings.Contains(a, "10.30.0.3/24") || strings.Contains(b, "10.30.0.2/24") {
-				t.Error("a slice carries another slice's VIP")
+			splitFile(t, p, sharedwanGuardUnit)
+			splitFile(t, p, kaNotify)
+			if vipGuarded(m) || kaGuarded(m) || !splitGuarded(m) {
+				t.Error("a split node is guarded as a VIP pair")
 			}
 		})
 	}
 }
 
-// R-SPLIT-5. TestSplit_RSPLIT5_PreemptIsAutomaticFailbackAfterAHoldDown: ha.preempt true replaces nopreempt by a hold-down.
-func TestSplit_RSPLIT5_PreemptIsAutomaticFailbackAfterAHoldDown(t *testing.T) {
-	m, _ := renderSplit(t, "primary")
-	m.Ha.Preempt = true
-	conf := kaConfText(m)
-	if strings.Contains(conf, "nopreempt") || strings.Count(conf, "preempt_delay 300") != 2 {
-		t.Errorf("want a hold-down on both slices and no nopreempt:\n%s", conf)
+// R-SPLIT-11, R-ELECT-17. TestSplit_RSPLIT11_ElectorFramesOnTheHALinkAndTheLANsOnly: nft admits UDP 7946 from fe80::/10 on the HA link and each LAN
+// zone, never on the WAN.
+func TestSplit_RSPLIT11_ElectorFramesOnTheHALinkAndTheLANsOnly(t *testing.T) {
+	_, p := renderSplit(t, "primary")
+	nft := splitFile(t, p, "/etc/dmz/nftables.nft")
+	for _, want := range []string{`iifname "ha0" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport 7946 accept`,
+		`iifname "lan0" ip6 saddr fe80::/10 ip6 daddr fe80::/10 udp dport 7946 accept`} {
+		if !strings.Contains(nft, want) {
+			t.Errorf("no elector rule: %s", want)
+		}
+	}
+	if strings.Contains(nft, `iifname "wan0" ip6 saddr fe80::/10 ip6 daddr fe80::/10 udp dport 7946`) {
+		t.Error("the WAN admits elector frames (R-ELECT-17)")
 	}
 }
 
@@ -231,17 +237,6 @@ func TestSplit_RSPLIT7_ConntrackdIgnoresEverySlicesVIPs(t *testing.T) {
 	}
 }
 
-// R-SPLIT-4. TestSplit_RSPLIT4_NoGuardInSplit: the guard and its hold file are not part of a split-ha node.
-func TestSplit_RSPLIT4_NoGuardInSplit(t *testing.T) {
-	m, p := renderSplit(t, "primary")
-	if vipGuarded(m) || kaGuarded(m) {
-		t.Error("the guard must not run in split-ha")
-	}
-	if _, ok := fileText(p, "/etc/dmz/ha-guard.json"); ok {
-		t.Error("ha-guard.json is rendered in split-ha")
-	}
-}
-
 // R-SPLIT-1. TestSplit_RSPLIT1_OtherModesUnchanged: a pair without ha.mode renders no slice (the existing goldens prove the bytes).
 func TestSplit_RSPLIT1_OtherModesUnchanged(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", "gateway-ha-vpn.yml"))
@@ -259,18 +254,6 @@ func TestSplit_RSPLIT1_OtherModesUnchanged(t *testing.T) {
 	if m.Ha.IsSplit() || strings.Contains(kaConfText(m), "DMZ_") {
 		t.Error("an active-standby pair renders split-ha instances")
 	}
-}
-
-func between(s, from, to string) string {
-	i := strings.Index(s, from)
-	if i < 0 {
-		return ""
-	}
-	s = s[i:]
-	if j := strings.Index(s, to); j >= 0 {
-		return s[:j]
-	}
-	return s
 }
 
 // R-SPLIT-12 (Q-HA-49, Q-HA-58). TestNetwork_RSPLIT12_NoNodeIPv4OnLiveInterfaces: on a split-ha node networkd puts no IPv4 address on the LAN or the WAN (every IPv4

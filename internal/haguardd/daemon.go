@@ -87,6 +87,16 @@ func Run(o Options) int {
 	if err != nil {
 		return die("%v", err)
 	}
+	if m.SplitLive() { // R-SPLIT-11: a split node runs the elector and nothing else of the guard
+		if m.Ha.SyncKeyFile == "" {
+			return die("split-ha needs ha.sync_key_file: the elector signs every frame with it (R-ELECT-21)")
+		}
+		key, err := LoadKey(o.Root, m.Ha.SyncKeyFile)
+		if err != nil {
+			return die("%v", err)
+		}
+		return runSplit(o, m, key)
+	}
 	cfg, keyFile, err := BuildConfig(m)
 	if err != nil {
 		return die("%v", err)

@@ -47,11 +47,11 @@ func TestGolden_NewExamples_ShowTheirProperty(t *testing.T) {
 		// one and the identity is given instead.
 		{"RIPSEC14_SharedWanLocal", "gateway-ipsec-shared-wan", "/etc/swanctl/swanctl.conf",
 			[]string{"# local: wan;", "id = fw.example.net"}, []string{"local_addrs"}},
-		// R-SPLIT-2 (via R-SPLIT-3): each node is the higher priority for its own slice, no preemption.
-		{"RSPLIT3_PrimaryOwnsA", "gateway-split-ha", "/etc/keepalived/keepalived.conf",
-			[]string{"vrrp_instance DMZ_A {", "vrrp_instance DMZ_B {", "nopreempt"}, nil},
-		{"RSPLIT3_SecondaryOwnsB", "gateway-split-ha-secondary", "/etc/keepalived/keepalived.conf",
-			[]string{"vrrp_instance DMZ_A {", "vrrp_instance DMZ_B {", "nopreempt"}, nil},
+		// R-SPLIT-2 (via R-SPLIT-3), R-SPLIT-11: the guard elects both slices, no preemption, and keepalived is not rendered.
+		{"RSPLIT3_PrimaryOwnsA", "gateway-split-ha", "/etc/dmz/ha-guard.json",
+			[]string{`"mode": "split"`, `"name": "a"`, `"name": "b"`, `"preempt": false`}, nil},
+		{"RSPLIT3_SecondaryOwnsB", "gateway-split-ha-secondary", "/etc/dmz/ha-guard.json",
+			[]string{`"mode": "split"`, `"name": "a"`, `"name": "b"`, `"preempt": false`}, nil},
 		// Kea: each slice's range gets its slice's LAN VIP as router.
 		{"RSPLIT_KeaRouterPerSlice", "gateway-split-ha", "/etc/kea/kea-dhcp4.conf",
 			[]string{`"data": "10.30.0.2"`, `"data": "10.30.0.3"`}, nil},
@@ -81,18 +81,29 @@ func TestGolden_NewExamples_ShowTheirProperty(t *testing.T) {
 	}
 }
 
-// R-SPLIT-3: the two nodes' priorities are mirrored, so each node is MASTER for its own slice only.
+// R-SPLIT-3, R-SPLIT-11: the two nodes name the same slices with the same owners and opposite roles, so each node elects its own slice at 150 and
+// the peer's at 100 (the priorities themselves: TestSplitConfig_RSPLIT11_OneElectionPerSliceOverTheLinkLocalPaths); neither renders keepalived.
 func TestGolden_RSPLIT3_PrioritiesAreMirrored(t *testing.T) {
-	prio := regexp.MustCompile(`(?s)vrrp_instance (DMZ_[AB]) \{.*?priority (\d+)`)
-	get := func(example string) map[string]string {
+	owner := regexp.MustCompile(`"name": "([ab])",\s*"owner": "(\w+)"`)
+	role := regexp.MustCompile(`"role": "(\w+)"`)
+	get := func(example string) (string, map[string]string) {
+		g := goldenFile(t, example, "/etc/dmz/ha-guard.json")
 		out := map[string]string{}
-		for _, m := range prio.FindAllStringSubmatch(goldenFile(t, example, "/etc/keepalived/keepalived.conf"), -1) {
+		for _, m := range owner.FindAllStringSubmatch(g, -1) {
 			out[m[1]] = m[2]
 		}
-		return out
+		r := ""
+		if m := role.FindStringSubmatch(g); m != nil {
+			r = m[1]
+		}
+		if _, err := os.Stat(filepath.Join("..", "..", "reference", "golden", example, "etc__keepalived__keepalived.conf")); err == nil {
+			t.Errorf("%s renders keepalived.conf", example)
+		}
+		return r, out
 	}
-	a, b := get("gateway-split-ha"), get("gateway-split-ha-secondary")
-	if a["DMZ_A"] != "150" || a["DMZ_B"] != "100" || b["DMZ_A"] != "100" || b["DMZ_B"] != "150" {
-		t.Errorf("priorities: primary %v, secondary %v; want A 150/100 and B 100/150", a, b)
+	ra, a := get("gateway-split-ha")
+	rb, b := get("gateway-split-ha-secondary")
+	if ra != "primary" || rb != "secondary" || a["a"] != "primary" || a["b"] != "secondary" || b["a"] != "primary" || b["b"] != "secondary" {
+		t.Errorf("roles %s/%s, owners primary %v, secondary %v", ra, rb, a, b)
 	}
 }

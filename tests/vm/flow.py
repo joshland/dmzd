@@ -80,7 +80,7 @@ S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw
    by fw-a, b by fw-b), and two LAN clients with DHCP reservations, one per slice. Each node holds only its own slice's VIPs; each client gets its slice's VIP as
    gateway and reaches the ISP from its slice's WAN VIP; one client keeps a TCP connection open to the ISP. keepalived is stopped on fw-a: its slice moves to fw-b,
    the client keeps its gateway address, its connection (conntrackd's two-way sync, R-SPLIT-7) and its source address at the ISP (per-slice SNAT, R-SPLIT-6); fw-a
-   comes back and does not take the slice back (no preemption, R-SPLIT-5). Placement of the slices at start is an election of both nodes together (both keepalived restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
+   comes back and does not take the slice back (no preemption, R-SPLIT-5). Placement of the slices at start is an election of both nodes together (both guards, the elector of R-SPLIT-11, restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import traceback
@@ -1896,14 +1896,18 @@ def s1():
             stop_("s1b", "s1a", "s1i")
             return
     # fw-a was alone when it came up and took both slices; fw-b's return does not take its own back (no preemption, R-SPLIT-5). Placing the slices is an
-    # election of both nodes at once: both keepalived restart together and each wins its own slice by priority.
+    # election of both nodes at once: both guards (the elector, R-SPLIT-11) restart together and each wins its own slice by priority after the
+    # startup grace (three dead intervals, R-ELECT-5).
     import threading
-    ts = [threading.Thread(target=sh, args=(n, "systemctl restart keepalived")) for n in ("s1a", "s1b")]
+    ts = [threading.Thread(target=sh, args=(n, "systemctl restart dmz-ha-guard")) for n in ("s1a", "s1b")]
     for t in ts:
         t.start()
     for t in ts:
         t.join()
-    time.sleep(15)
+    time.sleep(25)
+    for n in ("s1a", "s1b"):
+        _, ka = sh(n, "systemctl is-active keepalived; test -e /etc/keepalived/keepalived.conf && echo conf-present")
+        rec(f"S1.{n}-no-keepalived", "conf-present" not in ka and ka.split()[0] != "active", "keepalived does not run in split-ha (R-SPLIT-11): " + " ".join(ka.split()))
 
     def addrs(n):
         return " ".join(sh(n, "ip -br addr show wan0; ip -br addr show lan0")[1].split())
@@ -1915,7 +1919,8 @@ def s1():
     _, sa = sh("s1a", "dmzctl ha status 2>&1")
     _, sb = sh("s1b", "dmzctl ha status 2>&1")
     rec("S1.status-owners", "a        owner primary   carried here" in sa and "b        owner secondary carried by the peer" in sa
-        and "b        owner secondary carried here" in sb and "a        owner primary   carried by the peer" in sb, " ".join((sa + sb).split())[-400:])
+        and "b        owner secondary carried here" in sb and "a        owner primary   carried by the peer" in sb,
+        "a: " + " ".join(sa[sa.find("slices"):].split())[:300] + " b: " + " ".join(sb[sb.find("slices"):].split())[:300])
     # the clients: ca (reservation in slice a), cb (reservation in slice b)
     for cn, idx, hub_idx in (("s1ca", 4, 0), ("s1cb", 6, 0)):
         boot(cn, idx=idx, push=False, wan=False, lans=(hubs[1],))
@@ -1940,8 +1945,8 @@ def s1():
     _, n0 = sh("s1ca", "grep -c ' ok ' /root/flow.log")
     rec("S1.flow-before", int(n0.strip() or 0) >= 3, f"{n0.strip()} round trips of the open connection before the failover")
 
-    # the failover of slice a: keepalived stops on fw-a
-    sh("s1a", "systemctl stop keepalived")
+    # the failover of slice a: fw-a's guard stops (the clean stop of R-ELECT-11: a STOP advert, then its VIPs go)
+    sh("s1a", "systemctl stop dmz-ha-guard")
     moved = ""
     for _ in range(20):
         moved = addrs("s1b")
@@ -1968,8 +1973,8 @@ def s1():
     rec("S1.one-source-port", len(fm.split()) == 1 and fm.split()[0].startswith("203.0.113.3:"), "the ISP saw one source, the slice's WAN VIP and one port: " + " ".join(fm.split()))
 
     # fw-a comes back: no preemption
-    sh("s1a", "systemctl start keepalived")
-    time.sleep(20)
+    sh("s1a", "systemctl start dmz-ha-guard")
+    time.sleep(25)
     a, b = addrs("s1a"), addrs("s1b")
     rec("S1.no-preempt", "10.20.0.11/24" in b and "10.20.0.11/24" not in a and "10.20.0.12/24" not in a, f"fw-a back, fw-b keeps both slices; a: {a} b: {b}")
     _, sa = sh("s1a", "dmzctl ha status 2>&1")

@@ -1347,7 +1347,7 @@ type haLLRule struct{ rule, comment string }
 // heartbeat UDP from fe80::/10 to fe80::/10 or ff02::1. Nil for v1 and for mode v4.
 func haLinkLocalRules(m *model.Model) []haLLRule {
 	if !m.Ha.LinkLocal() {
-		return nil
+		return splitElectorRules(m, nil)
 	}
 	ifs := []string{m.Ha.Link.Name}
 	for _, n := range m.Ha.LinkMode.HeartbeatInterfaces {
@@ -1362,6 +1362,32 @@ func haLinkLocalRules(m *model.Model) []haLLRule {
 				"HA link-local (Q-HA-9) " + n + ": neighbour discovery"},
 			haLLRule{fmt.Sprintf(`iifname "%s" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport %d accept`, n, llHeartbeatPort),
 				"HA link-local (Q-HA-9) " + n + ": heartbeat"})
+	}
+	return splitElectorRules(m, out)
+}
+
+// splitElectorRules add keepalive-dmzd's paths of a split node to the HA link's (R-SPLIT-11, R-ELECT-17, R-ELECT-21): neighbour discovery and
+// UDP 7946 from fe80::/10 to fe80::/10 on every LAN zone, never on the WAN. The HA link keeps its rules above (a split pair's link is link-local).
+// The frames are signed and each path's queue is bounded in the host, so a flood on one path cannot starve another; nft only keeps the rest out.
+func splitElectorRules(m *model.Model, out []haLLRule) []haLLRule {
+	if !m.SplitLive() {
+		return out
+	}
+	have := map[string]bool{}
+	for _, r := range out {
+		have[r.rule] = true
+	}
+	for _, l := range m.Lans {
+		for _, r := range []haLLRule{
+			{fmt.Sprintf(`iifname "%s" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept`, l.Name),
+				"split-ha elector (R-SPLIT-11) " + l.Name + ": neighbour discovery"},
+			{fmt.Sprintf(`iifname "%s" ip6 saddr fe80::/10 ip6 daddr fe80::/10 udp dport %d accept`, l.Name, llHeartbeatPort),
+				"split-ha elector (R-SPLIT-11) " + l.Name + ": heartbeat"},
+		} {
+			if !have[r.rule] {
+				out = append(out, r)
+			}
+		}
 	}
 	return out
 }

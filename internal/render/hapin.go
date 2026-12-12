@@ -23,7 +23,7 @@ import (
 // conntrackd waited in the lookup on the hung disk).
 var haPinBase = []string{kaNotify, "/usr/bin/conntrackd", paths.ConntrackdConf, "?/var/run/conntrackd.ctl", "awk", "cat", "date", "mkdir", "mv", "tail"}
 
-// haPinList is the list for a pair whose guard runs (vipGuarded, or a shared WAN); split-ha has no guard yet (R-SPLIT-4) and is not pinned.
+// haPinList is the list for a pair whose guard runs (vipGuarded, or a shared WAN); the split guard is not pinned yet (R-SPLIT-11 gap).
 func haPinList(m *model.Model) []string {
 	l := slices.Clone(haPinBase)
 	add := func(s ...string) { l = append(l, s...) }

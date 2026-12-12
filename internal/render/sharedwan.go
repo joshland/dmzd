@@ -164,6 +164,10 @@ func sharedwanGuardSettings(m *model.Model) string {
 
 // renderSharedwan: R-SW-12 (nothing without ha.wan.shared), R-SW-5, R-SW-6, R-SW-11.
 func renderSharedwan(m *model.Model, p *plan.Plan) {
+	if splitGuarded(m) {
+		renderSplitGuard(m, p)
+		return
+	}
 	if vipGuarded(m) {
 		renderVipGuard(m, p)
 		renderHAPin(m, p) // R-HA-58
@@ -241,5 +245,37 @@ func renderVipGuard(m *model.Model, p *plan.Plan) {
 	p.AddFile(sharedwanGuardUnit, sharedwanFill(vip_guard_unit, "@@GUARD_BIN@@", sharedwanGuardBin), plan.Component("ha"),
 		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
 	p.AddFile(sharedwanGuardSetting, vipGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))
+	p.AddService("dmz-ha-guard.service", "ha", true, "started")
+}
+
+// splitGuarded is a split-ha node: its guard runs the elections (R-SPLIT-11), so no keepalived is rendered.
+func splitGuarded(m *model.Model) bool { return m.Ha != nil && m.Ha.IsSplit() }
+
+// splitGuardSettings is the guard's view of a split node's document: it changes when an election input changes, so the apply reloads the
+// guard (R-SW-22), which reports whether the change waits for its next start.
+func splitGuardSettings(m *model.Model) string {
+	var slices []any
+	for _, s := range m.Ha.Split.Slices {
+		var lan []any
+		for _, v := range s.Lan {
+			lan = append(lan, map[string]any{"zone": v.Zone, "vip": v.Vip.String()})
+		}
+		var wan any
+		if s.Wan != nil {
+			wan = s.Wan.String()
+		}
+		slices = append(slices, map[string]any{"name": s.Name, "owner": s.Owner, "lan": lan, "wan": wan})
+	}
+	d := map[string]any{"mode": "split", "role": m.Ha.Role, "vrid": m.Ha.Vrid, "preempt": m.Ha.Preempt, "sync_key_file": m.Ha.SyncKeyFile,
+		"ha_interface": m.Ha.Link.Name, "wan": m.Wan.Name, "wan_check": map[string]any{"fall": m.Ha.WanFall()}, "slices": slices}
+	return pyJSONDumps(d) + "\n"
+}
+
+// renderSplitGuard is the guard unit of a split node (R-SPLIT-11, SPLIT-HA-ROUND1 step 4).
+func renderSplitGuard(m *model.Model, p *plan.Plan) {
+	p.Own(sharedwanGuardUnit, sharedwanGuardSetting)
+	p.AddFile(sharedwanGuardUnit, sharedwanFill(split_guard_unit, "@@GUARD_BIN@@", sharedwanGuardBin), plan.Component("ha"),
+		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
+	p.AddFile(sharedwanGuardSetting, splitGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))
 	p.AddService("dmz-ha-guard.service", "ha", true, "started")
 }

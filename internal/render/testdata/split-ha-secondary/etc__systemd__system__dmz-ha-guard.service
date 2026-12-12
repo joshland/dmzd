@@ -1,0 +1,27 @@
+# dmzd (R-SPLIT-11): the HA guard of a split-ha node. It runs keepalive-dmzd, one election per slice, and adds and
+# removes the slices' VIPs itself; keepalived does not run in split-ha.
+[Unit]
+Description=dmz HA guard (keepalive-dmzd elections) for a split-ha node
+Wants=conntrackd.service
+After=network.target systemd-networkd.service conntrackd.service
+
+[Service]
+Type=notify
+ExecStartPre=/usr/bin/mkdir -p /run/dmz
+ExecStart=/usr/bin/dmz-ha-guard
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+ProtectHome=yes
+LockPersonality=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

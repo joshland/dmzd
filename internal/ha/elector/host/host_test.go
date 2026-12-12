@@ -5,6 +5,7 @@ package host
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -327,4 +328,30 @@ func TestHost_RELECT17_HALinkAloneDoesNotMoveASlice(t *testing.T) {
 
 func (n *memNet) deliverFrom(from netip.Addr, dev string, to netip.Addr, b []byte) {
 	n.deliver(dev, from, to, b)
+}
+
+// R-ELECT-19, R-ELECT-5 (bed S1, 2026-12-12): every election says BACKUP when the host starts, before anything else, and the STOP of a clean stop
+// has run when Run returns, so the notify script's record of a slice never keeps a MASTER from before a restart.
+func TestHost_RELECT19_BackupAtStartAndStopBeforeReturn(t *testing.T) {
+	net := newMemNet()
+	a := split(t, net, "primary", false)
+	b := split(t, net, "secondary", false)
+	eventually(t, 3*time.Second, "placed", func() bool { return a.k.has(vipA) && b.k.has(vipB) })
+	a.cancel()
+	<-a.done
+	notes := a.noted()
+	first := map[string]string{}
+	last := map[string]string{}
+	for _, n := range notes {
+		f := strings.Fields(n)
+		if _, ok := first[f[0]]; !ok {
+			first[f[0]] = f[1]
+		}
+		last[f[0]] = f[1]
+	}
+	for _, el := range []string{"a", "b"} {
+		if first[el] != "BACKUP" || last[el] != "STOP" {
+			t.Errorf("slice %s: first %q, last %q, want BACKUP then STOP: %v", el, first[el], last[el], notes)
+		}
+	}
 }

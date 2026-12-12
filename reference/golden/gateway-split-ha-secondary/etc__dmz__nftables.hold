@@ -33,6 +33,8 @@ table inet dmz {
         iifname "ha0" ip6 saddr fe80::/10 tcp dport 22 accept
         iifname "ha0" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept                  # HA link-local (Q-HA-9) ha0: neighbour discovery
         iifname "ha0" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport 7946 accept                  # HA link-local (Q-HA-9) ha0: heartbeat
+        iifname "lan0" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept                  # split-ha elector (R-SPLIT-11) lan0: neighbour discovery
+        iifname "lan0" ip6 saddr fe80::/10 ip6 daddr fe80::/10 udp dport 7946 accept                  # split-ha elector (R-SPLIT-11) lan0: heartbeat
     }
     chain forward {
         type filter hook forward priority filter; policy drop;
