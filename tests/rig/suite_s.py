@@ -465,6 +465,11 @@ def s_dut(ctx):
 
     threading.Thread(target=keep_armed, daemon=True).start()
     k0 = kernel_counters()
+    c0 = ctsync_counts()
+    sync_off = L.suite_opt("ctsync", "on") == "off"                     # INV-8: the run without conntrackd's sync, to test the sync as the loss's cause
+    if sync_off:
+        rc, out = L.sh("systemctl stop conntrackd.service", timeout=30)
+        t.rec("S.ctsync-off", "PASS" if rc == 0 else "FAIL", f"{ctx.node}: conntrackd stopped for the run (ctsync: off, INV-8): rc={rc} {out.strip()[-120:]}")
     th = threading.Thread(target=stress.sample, args=(out, secs, SAMPLE_EVERY, lambda: ha_name(ctx), nft_size, stop), daemon=True)
     th.start()
     t0 = time.time()
@@ -472,18 +477,23 @@ def s_dut(ctx):
         prepare_dut(ctx, o)
     if ha_name(ctx) == "MASTER" and not o["failovers"]:   # INV-8: which packets conntrack calls invalid, 60 s of them, mid-run, private (Loki)
         threading.Thread(target=log_invalid_sample, args=(ctx, min(300, secs // 3)), daemon=True).start()
-    if extras(o):
-        timeline(ctx, o, t0, secs)
-    else:
-        k = 0
-        while o["failovers"] and time.time() - t0 < secs - 300:
-            at = t0 + FIRST_EVENT + k * EVENT_EVERY
-            if at > t0 + secs - 300:
-                break
-            time.sleep(max(0, at - time.time()))
-            failover_step(ctx, o, k)
-            k += 1
-    time.sleep(max(0, t0 + secs - time.time()))
+    try:
+        if extras(o):
+            timeline(ctx, o, t0, secs)
+        else:
+            k = 0
+            while o["failovers"] and time.time() - t0 < secs - 300:
+                at = t0 + FIRST_EVENT + k * EVENT_EVERY
+                if at > t0 + secs - 300:
+                    break
+                time.sleep(max(0, at - time.time()))
+                failover_step(ctx, o, k)
+                k += 1
+        time.sleep(max(0, t0 + secs - time.time()))
+    finally:
+        if sync_off:
+            rc, out = L.sh("systemctl start conntrackd.service", timeout=60)
+            print(f"--- conntrackd started again on {ctx.node}: rc={rc} {out.strip()[-120:]}", flush=True)
     stop.set()
     th.join(timeout=60)
     j = stress.judge(out, first_min=min(60, o["minutes"] // 2))          # docs/ci/TESTING.md: growth is judged after the warm-up (the first hour of a long run)
@@ -493,6 +503,8 @@ def s_dut(ctx):
           f"{ctx.node}: HA state changed {j.get('ha_changes')} times in {j.get('minutes')} min" + (" (failovers on: expected)" if o["failovers"] else " (want 0)"))
     t.rec("S.kernel-drops", "PASS", f"{ctx.node}: kernel counters that rose during the run (information, never a verdict; INV-8): "
           f"{json.dumps(stress.counter_delta(k0, kernel_counters()))[:600]}")
+    t.rec("S.ctsync", "PASS", f"{ctx.node}: conntrackd counters that rose during the run (information, never a verdict; INV-8): "
+          f"{json.dumps(stress.counter_delta(c0, ctsync_counts()))[:700]}")
     t.rec("S.memory", "PASS" if j.get("swap_max_mb", 0) < 200 else "FAIL", f"{ctx.node}: lowest MemAvailable {j.get('mem_avail_min_mb')} MB, swap peak {j.get('swap_max_mb')} MB, conntrack peak {j.get('ct_peak')}")
     with open(out) as fh:
         print(f"--- samples {ctx.node}: {sum(1 for _ in fh) - 1} rows in {out}", flush=True)
@@ -521,6 +533,12 @@ def log_invalid_sample(ctx, after):
     L.diag_private(ctx.t, f"S.invalid.{ctx.node}", [f"echo 'insert rc={rc} handle={m.group(1) if m else None}: {out.strip()[:200]}'", f"{pick} | wc -l",
                                                      f"{pick} | sed -E 's/.*dmz-inv: //; s/ (SRC|DST|MAC)=[^ ]+//g; s/ (SPT|DPT)=[0-9]{{4,5}}/ \\1=eph/g; s/ (ID|SEQ|ACK|LEN|WINDOW|TTL|TOS|PREC|URGP|MARK|RES)=[0-9a-fx]+//g; s/ OPT \\([0-9A-F]+\\)//g' | sort | uniq -c | sort -rn | head -n 25",
                                                      f"{pick} | tail -n 12"])
+
+
+def ctsync_counts():
+    """INV-8: conntrackd's own counters on this node (external inject, message tracking, the sync link), {} when it is not running."""
+    rc, out = L.sh("conntrackd -C /etc/conntrackd/conntrackd.conf -s", timeout=15)
+    return stress.parse_conntrackd_stats(out) if rc == 0 else {}
 
 
 def kernel_counters():

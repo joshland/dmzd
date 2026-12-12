@@ -694,6 +694,29 @@ def parse_link_drops(js):
     return out
 
 
+def parse_conntrackd_stats(out):
+    """INV-8: `conntrackd -s` as flat counters, {"<section>/<name>": n, "<section>/<name>.failed": m}. A section is a line ending in a colon with no
+    number ("external inject:", "UDP traffic (active device=ha0):"); the device part of a section name is dropped so both nodes read alike."""
+    res, sec = {}, ""
+    for ln in out.splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        if ln.endswith(":") and not re.search(r"\d+\s*$", ln[:-1]):
+            sec = re.sub(r"\s*\(.*\)", "", ln[:-1]).strip()
+            continue
+        for name, num in re.findall(r"([A-Za-z][A-Za-z /_-]*?):\s*(\d+)", ln):
+            name = name.strip()
+            key = f"{sec}/{name}" if name != "failed" else None
+            if key is None:
+                prev = [k for k in res if k.startswith(sec + "/") and not k.endswith(".failed")]
+                if prev:
+                    res[prev[-1] + ".failed"] = int(num)
+                continue
+            res[key] = int(num)
+    return res
+
+
 def counter_delta(before, after):
     """The counters that rose, {name: rise}; a counter that fell (a reset) counts from zero."""
     out = {}

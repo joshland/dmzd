@@ -350,3 +350,18 @@ class FailKinds(unittest.TestCase):
         c.add(False, kind="timeout@4s")
         c.add(True, 0.001)
         self.assertEqual(c.summary()["fail_kinds"], {"timeout@4s": 2})
+
+
+class ConntrackdStats(unittest.TestCase):
+    """INV-8: `conntrackd -s` read as flat counters, sections kept apart."""
+
+    def test_sections(self):
+        out = ("cache internal:\ncurrent active connections:\t 7\nconnections created:\t 9\tfailed:\t 1\n\n"
+               "external inject:\nconnections created:\t 30\tfailed:\t 0\nconnections destroyed:\t 12\tfailed:\t 3\n\n"
+               "UDP traffic (active device=ha0):\n  4000 Bytes sent  1 Bytes recv\n")
+        got = stress.parse_conntrackd_stats(out)
+        self.assertEqual(got["cache internal/current active connections"], 7)
+        self.assertEqual(got["cache internal/connections created.failed"], 1)
+        self.assertEqual(got["external inject/connections destroyed"], 12)
+        self.assertEqual(got["external inject/connections destroyed.failed"], 3)
+        self.assertNotIn("external inject/connections created.failed", [k for k, v in got.items() if v])
