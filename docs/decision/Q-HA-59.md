@@ -1,0 +1,64 @@
+---
+id: Q-HA-59
+title: "Without an external cache the standby echoes the active node's flows back and live NAT entries are lost: go back to the external cache?"
+status: open
+raised: 2026-12-12
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/ha.md 10.5 (R-HA-12, R-HA-49)]
+related: [Q-HA-47]
+superseded_by:
+kind:
+---
+
+# Q-HA-59: Without an external cache the standby echoes the active node's flows back and live NAT entries are lost: go back to the external cache?
+
+Decision: Not decided.
+
+## Question
+
+Q-HA-47 1B (2.1.43) runs conntrackd with `DisableExternalCache on`. The owner's condition was "assuming that doesn't create the failed NAT problem".
+Under steady load, with no failover, it does: on rig-1 (vip-ha) about 0.7 to 0.9 % of new HTTP connections through the pair fail (report-136, INV-8).
+Stopping conntrackd on both nodes for one run removes the loss completely. 1B has to be undone or changed.
+
+## Context
+
+Rig-1, phase S, 20 min, about 200 new connections a second through the active node (hosta), no failover, no HA state change:
+
+| Run | conntrackd | Requests | Failed |
+|---|---|---|---|
+| 1686 | on (1B) | 136194 | 990 (0.722 %) |
+| 1690 | on (1B) | 124989 | 1103 (0.875 %) |
+| 1691 | stopped on both nodes | 240008 | 0 |
+
+conntrackd's own counters in run 1690 show the echo. On the **active** node, `external inject` created 110243, updated 221065, destroyed 5350;
+the active node inserted 110253 entries of its own. So every flow the active node made came back from the standby and was written into its
+table again, and 5350 deletions came back as well. The standby counted 110715 in its *internal* cache: it treats the entries it injected as its own
+and syncs them back. A lost entry breaks the NAT of a live connection: the server's reply matches no mapping, the client waits out its timeout,
+and its FIN is invalid (about 21 invalid packets per failed request; every invalid packet sampled was such a FIN).
+
+The correction in Q-HA-47 measured the commit at 0.036 s or less on every rig takeover: 1B saves almost no outage.
+
+## Options
+
+- **A: back to the external cache** (Q-HA-47 1A, conntrackd.conf without `DisableExternalCache`, notify.sh commits on MASTER as before 2.1.43). The
+  echo is impossible: the peer's entries stay in userspace until a takeover. Costs the commit step again (0.036 s or less measured), and the R-HA-36
+  readiness count goes back to reading the external cache. Goldens: every HA example's conntrackd.conf and notify.sh.
+- **B: keep 1B and stop the echo.** conntrackd has no setting that makes the standby's sync one-way, so dmzd would have to keep the standby's
+  conntrackd from sending (for example a notify step on BACKUP), unproven and outside conntrackd's documented use; the KVM bed and both rigs first.
+- **C: keep 1B as it is.** About 0.7 % of new connections lost on a busy pair. Not recommended.
+
+## Recommendation
+
+A. It removes the cause rather than working around it, the outage it costs back was measured as negligible, and it is the configuration the field
+units ran before 2.1.43. The proof: phase S on rig-1 with 0 failed requests and the failover suite on rig-1 and rig-sa with irtt.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] The decision; then the spec (R-HA-12, R-HA-49, R-HA-36), conntrackd.conf and notify.sh with their goldens, the bed (V21, V22), rig-1 phase S
+  and the failover suite on rig-1 and rig-sa.

@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-59](../decision/Q-HA-59.md) | open | Without an external cache the standby echoes the active node's flows back and live NAT entries are lost (report-136): back to the external cache? | A (back to the external cache), B (keep 1B, stop the echo) or C |
 
 ## Work lists that are not decisions
 
