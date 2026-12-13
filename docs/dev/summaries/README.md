@@ -43,3 +43,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-12-1315](2026-12-12-1315.md) | 2.1.86 (master, pushed to ee0d66fb) | split preempt default (Q-HA-48), key mismatch (Q-HA-54), report-55 closed, Q-NET-10 raised; shared torture, X, IP green |
 | [2026-12-12-1955](2026-12-12-1955.md) | 2.1.90 (master, pushed to 5d08267f) | reports 134, 135 (the torture's vlan-add), Q-RTG-8 and Q-NET-10 built, snippets, INV-7 closed, INV-8 in the master's conntrack |
 | [2026-12-13-0040](2026-12-13-0040.md) | 2.1.90 (master, pushed to 2fc306d5; budget spent) | INV-8 cause: conntrackd without an external cache echoes flows back (report-136, Q-HA-59); rig-sa 88/88 |
+| [2026-12-13-0610](2026-12-13-0610.md) | 2.1.91 (master, pushed to f8b4fd71) | Q-HA-59 A built (external cache again), report-136 proved (0 failed); S, F G, rig-sa, B C N, Fedora, mesh green; soak running |
