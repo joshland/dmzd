@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-59](../decision/Q-HA-59.md) | open | Without an external cache the standby echoes the active node's flows back and live NAT entries are lost (report-136): back to the external cache? | A (back to the external cache), B (keep 1B, stop the echo) or C |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-13 | [Q-HA-59](../decision/Q-HA-59.md) | Without an external cache the standby echoes the active node's flows back (report-136): back to the external cache? | A: external cache and the commit again on VIP and shared-WAN pairs; split-ha unchanged |
 | 2026-12-12 | [Q-NET-10](../decision/Q-NET-10.md) | Announce static WAN addresses with gratuitous ARP when an apply adds them? | A, plus `wan.suppress_garp` to switch it off (R-NET-15) |
 | 2026-12-12 | [Q-RTG-8](../decision/Q-RTG-8.md) | A neighbor's accept wider than its zone's allow | A: narrowed to the zone with a note; no overlap or inside deny stays an error |
 | 2026-12-11 | [Q-RTG-7](../decision/Q-RTG-7.md) | BGP filtering without writing filters; loop-protection defaults | Decided (owner): guards accepted; B (accept/announce, prefix_sets, remote_networks bound); zero-config permissive provisionally (sub-question open) |

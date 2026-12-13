@@ -121,4 +121,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-133](report-133.md) | With logging.ship.loki.buffer_mb 256 Vector refuses to start and every apply fails | fixed in 2.1.85 |
 | [report-134](report-134.md) | A VLAN on a NIC named by MAC is not configured in time: udev tries to rename it to the NIC's name | fixed in 2.1.87 (the rename is gone in run 1663); report-135 was behind it |
 | [report-135](report-135.md) | An apply that starts to use a spare NIC keeps it unmanaged through the reload; a VLAN put on it never comes up | fixed in 2.1.88 (rig-1 run 1666) |
-| [report-136](report-136.md) | Without conntrackd's external cache the standby echoes the active node's flows back; about 0.7 % of new connections lose their NAT entry | open (waits for Q-HA-59) |
+| [report-136](report-136.md) | Without conntrackd's external cache the standby echoes the active node's flows back; about 0.7 % of new connections lose their NAT entry | fixed in 2.1.91 (rig proof pending) |

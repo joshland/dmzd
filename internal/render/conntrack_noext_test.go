@@ -7,29 +7,32 @@ import (
 	"testing"
 )
 
-// TestConntrackd_RHA12_NoExternalCache is R-HA-12 and R-HA-9 under Q-HA-47 1B: conntrackd writes the peer's entries straight into the kernel table, so a takeover has nothing to
-// commit; the MASTER step runs no `conntrackd -c`, and the kernel timers are shortened only when the node leaves MASTER (a FAULT, or a BACKUP reached
-// from FAULT, would otherwise shorten the dead peer's flows and lose the idle ones, as report-81 did).
-func TestConntrackd_RHA12_NoExternalCache(t *testing.T) {
+// TestConntrackd_QHA59_ExternalCacheOnAVIPOrSharedPair is R-HA-12 and R-HA-9 under Q-HA-59 A (report-136): a VIP or shared-WAN pair keeps conntrackd's
+// external cache, because without it the standby echoed every flow back and the active node lost live NAT entries (rig-1 run 1690: 0.875 % of new
+// connections; run 1691 with conntrackd stopped: none). The MASTER step commits again, and BACKUP and FAULT shorten the kernel timers, which then hold
+// this node's own flows only. A split-ha pair keeps no external cache (R-SPLIT-7: both nodes send).
+func TestConntrackd_QHA59_ExternalCacheOnAVIPOrSharedPair(t *testing.T) {
 	for _, ex := range []string{"gateway-ha-vpn", "gateway-ha-shared-wan", "gateway-bird-ha", "gateway-ha-6in4"} {
 		m := renderExampleModel(t, ex)
-		conf := ctConfText(m)
-		if !strings.Contains(conf, "DisableExternalCache on") {
-			t.Errorf("%s: conntrackd.conf without DisableExternalCache on", ex)
+		if conf := ctConfText(m); strings.Contains(conf, "DisableExternalCache") {
+			t.Errorf("%s: conntrackd.conf disables the external cache (report-136):\n%s", ex, conf)
 		}
 		n := kaNotifyScript(m)
-		if strings.Contains(n, "$CT -c") {
-			t.Errorf("%s: notify.sh still commits the external cache", ex)
+		if !strings.Contains(n, `if [ "$STATE" = MASTER ]; then $CT -c & CTPID=$!; fi`) || !strings.Contains(n, "    tm commit\n") {
+			t.Errorf("%s: notify.sh does not commit the external cache on MASTER", ex)
 		}
-		fault := n[strings.Index(n, "\nFAULT)"):]
-		fault = fault[:strings.Index(fault, ";;")]
-		if strings.Contains(fault, "$CT -t") && !strings.Contains(fault, `[ "$PREV" = MASTER ] && { $CT -t`) {
-			t.Errorf("%s: FAULT shortens the kernel timers without leaving MASTER:%s", ex, fault)
+		for _, st := range []string{"\nBACKUP)", "\nFAULT)"} {
+			b := n[strings.Index(n, st):]
+			b = b[:strings.Index(b, ";;")]
+			if !strings.Contains(b, "\n    $CT -t || log") {
+				t.Errorf("%s: %s does not shorten the kernel timers:%s", ex, st, b)
+			}
 		}
-		backup := n[strings.Index(n, "\nBACKUP)"):]
-		backup = backup[:strings.Index(backup, ";;")]
-		if !strings.Contains(backup, `[ "$PREV" = MASTER ] && { $CT -t`) {
-			t.Errorf("%s: BACKUP shortens the kernel timers without leaving MASTER:%s", ex, backup)
+	}
+	for _, side := range []string{"primary", "secondary"} {
+		_, p := renderSplit(t, side)
+		if ct := splitFile(t, p, ctConf); !strings.Contains(ct, "DisableExternalCache on") {
+			t.Errorf("split-ha %s: R-SPLIT-7 needs the peer's flows in the kernel table", side)
 		}
 	}
 }

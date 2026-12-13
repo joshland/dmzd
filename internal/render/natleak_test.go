@@ -79,16 +79,16 @@ func TestNatGuard_RNAT8_NotInTheHold(t *testing.T) {
 	}
 }
 
-const natHealNotify = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n"
+const natHealNotify = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" 2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n"
 
-// R-NAT-9, R-HA-9. TestNotify_RNAT9_MasterHealsFirst: on every HA example (VIP and shared WAN) the MASTER step of notify.sh runs the self-heal first
-// (Q-HA-47 1B: the peer's entries are already in the kernel, an entry without NAT included, report-84) and before the caches
+// R-NAT-9, R-HA-9. TestNotify_RNAT9_MasterHealsFirst: on every HA example (VIP and shared WAN) the MASTER step of notify.sh runs the self-heal right after
+// the commit (Q-HA-59 A: the commit carries the peer's entries as they were, an entry without NAT included, report-84) and before the caches
 // are flushed and resynced, so the deletes reach the peer; no other state runs it; a node without a lan -> wan NAT rule does not.
 func TestNotify_RNAT9_MasterHealsFirst(t *testing.T) {
 	for _, ex := range []string{"gateway-ha-vpn", "gateway-ha-6in4", "gateway-bird-ha", "gateway-ha-shared-wan", "gateway-ha-shared-wan-lab", "gateway-ha-shared-wan-secondary"} {
 		t.Run(ex, func(t *testing.T) {
 			sh := rqFile(t, rqPlan(t, ex, ""), kaNotify)
-			rqOrder(t, ex, sh, "MASTER)\n", natHealNotify+"    tm heal\n    $CT -f ||", "BACKUP)")
+			rqOrder(t, ex, sh, "MASTER)\n", "    tm commit\n"+natHealNotify+"    tm heal\n    $CT -f ||", "BACKUP)")
 			if strings.Count(sh, "nat-heal") != 2 { // the command and its failure line, once
 				t.Errorf("the heal is in the MASTER step only:\n%s", sh)
 			}

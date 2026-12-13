@@ -1,6 +1,6 @@
 # report-136: without conntrackd's external cache the standby echoes the active node's flows back; about 0.7 % of new connections lose their NAT entry
 
-**Status:** open (the fix waits for [Q-HA-59](../docs/decision/Q-HA-59.md))
+**Status:** fixed in 2.1.91 (Q-HA-59 A: the external cache again; TestConntrackd_QHA59_ExternalCacheOnAVIPOrSharedPair, TestNotify_RHA49_CommitRunsBesideThePivot); rig proof pending
 **Found:** 2026-12-12, rig-1 phase S (vip-ha, 2.1.87 to 2.1.90), runs 1662 to 1691; investigated as INV-8
 **Area:** HA state replication (conntrackd.conf, Q-HA-47 1B)
 **Requirements:** R-HA-12, R-HA-49
@@ -40,8 +40,11 @@ active node's table outside a takeover).
 
 ## Fix and test
 
-Waits for Q-HA-59 (recommended: back to the external cache). The proof is rig-1 phase S with `S.http` at 0 failed and the failover suite on
-rig-1 and rig-sa with irtt.
+Q-HA-59 A (owner, 2026-12-13): conntrackd.conf of a VIP or shared-WAN pair keeps the external cache again, and notify.sh commits it beside the WAN
+pivot and waits for it before the heal (R-HA-12, R-HA-49). Tests: TestConntrackd_QHA59_ExternalCacheOnAVIPOrSharedPair (fails on 2.1.90),
+TestNotify_RHA49_CommitRunsBesideThePivot, TestNotify_RNAT9_MasterHealsFirst. Goldens: conntrackd.conf and notify.sh of the 8 VIP and shared-WAN
+examples. Split-ha keeps no external cache (R-SPLIT-7). The rig proof is rig-1 phase S with `S.http` at 0 failed and the failover suite on rig-1
+and rig-sa with irtt.
 
 ## Related decisions
 

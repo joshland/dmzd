@@ -1,9 +1,9 @@
 ---
 id: Q-HA-59
 title: "Without an external cache the standby echoes the active node's flows back and live NAT entries are lost: go back to the external cache?"
-status: open
+status: decided
 raised: 2026-12-12
-decided:
+decided: 2026-12-13
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md 10.5 (R-HA-12, R-HA-49)]
@@ -14,7 +14,7 @@ kind:
 
 # Q-HA-59: Without an external cache the standby echoes the active node's flows back and live NAT entries are lost: go back to the external cache?
 
-Decision: Not decided.
+Decision: A: back to the external cache on VIP and shared-WAN pairs; the MASTER step commits again. Split-ha keeps no external cache (R-SPLIT-7).
 
 ## Question
 
@@ -56,9 +56,16 @@ units ran before 2.1.43. The proof: phase S on rig-1 with 0 failed requests and 
 
 ## Decision
 
-Not decided.
+Owner (2026-12-13), verbatim: "q-ha-59: back to option A"
+
+What it means: conntrackd.conf of a VIP or shared-WAN pair has no `DisableExternalCache` again; notify.sh starts `conntrackd -c` beside the WAN pivot,
+the MASTER step waits for it before the heal (`--why "VRRP MASTER, after the commit"`), and BACKUP and FAULT shorten the kernel timers as before 2.1.43
+(R-HA-12, R-HA-9, R-HA-49). The readiness count (R-HA-36) reads the external cache again; it already handled both forms. Scope: a split-ha pair keeps
+`DisableExternalCache on`, because both of its nodes are active and its design rests on each kernel holding the other's flows (R-SPLIT-7); whether
+it shows the same echo is not measured yet and goes back to the owner with the split-ha rig work. Built in 2.1.91.
 
 ## Actions
 
-- [ ] The decision; then the spec (R-HA-12, R-HA-49, R-HA-36), conntrackd.conf and notify.sh with their goldens, the bed (V21, V22), rig-1 phase S
-  and the failover suite on rig-1 and rig-sa.
+- [x] The spec (R-HA-12, R-HA-9, R-HA-49, R-HA-36), conntrackd.conf and notify.sh with their goldens (2.1.91).
+- [ ] The bed (V21, V22), rig-1 phase S with 0 failed requests, the failover suite on rig-1 and rig-sa with irtt.
+- [ ] Split-ha: measure the echo on a split pair (phase S on rig 1b) and put the result to the owner.

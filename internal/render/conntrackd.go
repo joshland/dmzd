@@ -161,11 +161,17 @@ func ctConfText(m *model.Model) string {
 	if o := ha.Overlay; o.Active() {
 		bind, iface = fmt.Sprintf("IPv6_address %s\n        IPv6_Destination_Address %s", o.Self, o.Peer), o.Iface
 	}
+	// R-HA-12 (Q-HA-59 A): a VIP or shared-WAN pair keeps the external cache; the standby holds the peer's entries in userspace and the MASTER step
+	// commits them (R-HA-49). Without it the standby echoed every flow back and the active node lost live NAT entries (report-136). A split-ha pair has
+	// no single active node: both send, and each kernel table holds the other's flows (R-SPLIT-7).
+	cache := ""
+	if m.Ha.IsSplit() {
+		cache = "        DisableExternalCache on\n"
+	}
 	return fmt.Sprintf(`# dmzd from /etc/dmz/gateway.yml - do not edit.
 Sync {
     Mode FTFW {
-        DisableExternalCache on
-    }
+%[6]s    }
     UDP {
         %[1]s
         Port %[2]d
@@ -198,7 +204,7 @@ General {
         }
     }
 }
-`, bind, ctPort, iface, protos, addrs)
+`, bind, ctPort, iface, protos, addrs, cache)
 }
 
 // renderConntrackd is R-HA conntrackd state sync: FTFW over the HA link.

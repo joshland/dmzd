@@ -577,8 +577,9 @@ def c_v6_flow(ctx):
 
 
 def d_v6_sync(ctx):
-    """conntrackd: the standby holds the master's IPv6 flow (state sync works for IPv6, not just v4). Since 2.1.43 conntrackd runs without an
-    external cache (Q-HA-47 1B, `DisableExternalCache on`): the synced flow is in the standby's kernel table, not in `conntrackd -e` (run 1637)."""
+    """conntrackd: the standby holds the master's IPv6 flow (state sync works for IPv6, not just v4). From 2.1.43 to 2.1.90 conntrackd ran without
+    an external cache (Q-HA-47 1B): the synced flow was in the standby's kernel table (run 1637); since 2.1.91 (Q-HA-59 A) it is in `conntrackd -e`.
+    Both are read."""
     if ctx.node != "hostb":
         return
     end, seen, out = time.time() + 30, False, ""

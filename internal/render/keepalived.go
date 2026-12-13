@@ -296,9 +296,9 @@ func kaNotifyScript(m *model.Model) string {
 		wan += fmt.Sprintf("[ -x %s ] && %s \"$STATE\"     # the WAN pivot first: it is what the outage is measured on\n", kaWanSh, kaWanSh)
 	}
 	heal := ""
-	if len(m.LanNatNets()) > 0 { // R-NAT-9: the sync carries the peer's entries as they were, an entry without NAT included (report-84): it goes now
+	if len(m.LanNatNets()) > 0 { // R-NAT-9: the commit carries the peer's entries as they were, an entry without NAT included (report-84): it goes now
 		// the output is kept: a failing heal said nothing in the journal and the rig1-hostb failures of 2026-12-04 had no cause (R-NAT-9)
-		heal = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER" 2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n    tm heal\n" // Q-HA-47: the heal's own mark, so the steps line splits it from the cache steps
+		heal = `    out=$(/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" 2>&1) || log "dmzctl conn nat-heal failed (R-NAT-9): $(printf %s "$out" | head -c 300)"` + "\n    tm heal\n" // Q-HA-47: the heal's own mark, so the steps line splits it from the cache steps
 	}
 	if m.Wan.Shaping != nil { // R-HA-40: only the active node shapes the WAN; the standby's qdiscs and IFB device go
 		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || log \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)
@@ -326,22 +326,25 @@ printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "
 tail -n 100 ` + paths.HAHistoryFile + ` > ` + paths.HAHistoryFile + `.$$ && mv -f ` + paths.HAHistoryFile + `.$$ ` + paths.HAHistoryFile + `
 log "VRRP state: $STATE"
 tm history
-# R-HA-14 (Q-HA-47 1B): conntrackd runs without an external cache, so the peer's entries are already in this node's kernel table: nothing to commit.
+# R-HA-49 (Q-HA-59 A): the commit of the external cache runs beside the WAN pivot, so the peer's entries are in the kernel before the first packet of
+# the new path and the commit adds nothing to the outage; the MASTER step below waits for it before the heal.
+CTPID=
+if [ "$STATE" = MASTER ]; then $CT -c & CTPID=$!; fi
 ` + wan + `tm wan
 case "$STATE" in
 MASTER)
+    wait "$CTPID" || log "conntrackd -c (commit external cache) failed"
+    tm commit
 ` + heal + `    $CT -f || log "conntrackd -f (flush caches) failed"
     $CT -R || log "conntrackd -R (resync internal cache) failed"
     $CT -B || log "conntrackd -B (bulk update to peer) failed"
     ;;
 BACKUP)
-    # the kernel timers are shortened only on leaving MASTER (this node's own flows, which the new master now owns): the kernel table also holds
-    # the peer's flows (Q-HA-47 1B), and after a FAULT the peer may be dead and never refresh them (report-81: the idle flows would be lost)
-    [ "$PREV" = MASTER ] && { $CT -t || log "conntrackd -t (shorten kernel timers) failed"; }
+    $CT -t || log "conntrackd -t (shorten kernel timers) failed"
     $CT -n || log "conntrackd -n (request resync) failed"
     ;;
 FAULT)
-    [ "$PREV" = MASTER ] && { $CT -t || log "conntrackd -t (shorten kernel timers) failed"; }
+    $CT -t || log "conntrackd -t (shorten kernel timers) failed"
     ;;
 esac
 tm conntrackd
