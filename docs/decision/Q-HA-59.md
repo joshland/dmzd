@@ -67,5 +67,5 @@ it shows the same echo is not measured yet and goes back to the owner with the s
 ## Actions
 
 - [x] The spec (R-HA-12, R-HA-9, R-HA-49, R-HA-36), conntrackd.conf and notify.sh with their goldens (2.1.91).
-- [ ] The bed (V21, V22), rig-1 phase S with 0 failed requests, the failover suite on rig-1 and rig-sa with irtt.
+- [x] The bed (V21 12/12, V22 22/22), rig-1 phase S run 1696 (0 of 240008 failed), the failover suite run 1697 on rig-1 and rig-sa with irtt (all checks passed; manual failover: no iperf3 silence, voice gaps up to 0.3 s; kill -9 and reboot: voice gaps 8.9 s on rig-1 and 17 s on rig-sa, within the limits).
 - [ ] Split-ha: measure the echo on a split pair (phase S on rig 1b) and put the result to the owner.

@@ -1,6 +1,6 @@
 # report-136: without conntrackd's external cache the standby echoes the active node's flows back; about 0.7 % of new connections lose their NAT entry
 
-**Status:** fixed in 2.1.91 (Q-HA-59 A: the external cache again; TestConntrackd_QHA59_ExternalCacheOnAVIPOrSharedPair, TestNotify_RHA49_CommitRunsBesideThePivot); rig proof pending
+**Status:** fixed in 2.1.91 (Q-HA-59 A: the external cache again; TestConntrackd_QHA59_ExternalCacheOnAVIPOrSharedPair, TestNotify_RHA49_CommitRunsBesideThePivot); proved on rig-1 run 1696 (0 of 240008 requests failed, no invalid packet on the active node, the standby's external cache holds the flows) and the failover suite run 1697 (F and G on rig-1 and rig-sa, every check passed)
 **Found:** 2026-12-12, rig-1 phase S (vip-ha, 2.1.87 to 2.1.90), runs 1662 to 1691; investigated as INV-8
 **Area:** HA state replication (conntrackd.conf, Q-HA-47 1B)
 **Requirements:** R-HA-12, R-HA-49
