@@ -468,8 +468,8 @@ def s_dut(ctx):
     c0 = ctsync_counts()
     sync_off = L.suite_opt("ctsync", "on") == "off"                     # INV-8: the run without conntrackd's sync, to test the sync as the loss's cause
     if sync_off:
-        rc, out = L.sh("systemctl stop conntrackd.service", timeout=30)
-        t.rec("S.ctsync-off", "PASS" if rc == 0 else "FAIL", f"{ctx.node}: conntrackd stopped for the run (ctsync: off, INV-8): rc={rc} {out.strip()[-120:]}")
+        rc, so = L.sh("systemctl stop conntrackd.service", timeout=30)    # not `out`: that is the samples file (run 1691)
+        t.rec("S.ctsync-off", "PASS" if rc == 0 else "FAIL", f"{ctx.node}: conntrackd stopped for the run (ctsync: off, INV-8): rc={rc} {so.strip()[-120:]}")
     th = threading.Thread(target=stress.sample, args=(out, secs, SAMPLE_EVERY, lambda: ha_name(ctx), nft_size, stop), daemon=True)
     th.start()
     t0 = time.time()
@@ -492,8 +492,8 @@ def s_dut(ctx):
         time.sleep(max(0, t0 + secs - time.time()))
     finally:
         if sync_off:
-            rc, out = L.sh("systemctl start conntrackd.service", timeout=60)
-            print(f"--- conntrackd started again on {ctx.node}: rc={rc} {out.strip()[-120:]}", flush=True)
+            rc, so = L.sh("systemctl start conntrackd.service", timeout=60)
+            print(f"--- conntrackd started again on {ctx.node}: rc={rc} {so.strip()[-120:]}", flush=True)
     stop.set()
     th.join(timeout=60)
     j = stress.judge(out, first_min=min(60, o["minutes"] // 2))          # docs/ci/TESTING.md: growth is judged after the warm-up (the first hour of a long run)

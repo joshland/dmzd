@@ -1,6 +1,6 @@
 # INV-8: HTTP through the vip-ha pair loses about 0.7 % of new connections with no failover
 
-- **Status:** open
+- **Status:** promoted to report-136 (2026-12-12): [report-136](../../bug_reports/report-136.md) (conntrackd without an external cache echoes flows back; Q-HA-59)
 - **First seen:** rig-1 runs 1662 (2.1.87, phase S, stress vip, 15 min, no failovers) and 1663 (2.1.87, 25 min, applies on)
 - **Promote to:** a bug report if a node counter shows the pair dropping the connections (conntrack `invalid`, `insert_failed`, softnet or NIC drops)
 
@@ -52,7 +52,18 @@ inserts about 213000 per run, twice the master); if the standby's copy of an old
 destroy back, the master deletes its live entry for the same, reused, tuple. The next run reads conntrackd's counters on both nodes (external
 inject on the master) and then runs once with conntrackd stopped (`ctsync: off`).
 
-## Next
+## Runs 1690 and 1691: the cause
+
+| Run | conntrackd | Requests | Failed |
+|---|---|---|---|
+| 1690 | on (1B) | 124989 | 1103 (0.875 %) |
+| 1691 | stopped on both nodes | 240008 | 0 |
+
+In 1690 the active node's conntrackd injected 110243 creates, 221065 updates and 5350 destroys from the standby while it inserted 110253 entries
+itself: the standby echoes every flow back. **Closed: became [report-136](../../bug_reports/report-136.md)**, the fix waits for
+[Q-HA-59](../decision/Q-HA-59.md).
+
+## Next (superseded by report-136)
 
 - Phase S now records the kernel counters that rose on each node during the run (`S.kernel-drops`, information only: `conntrack -S`, softnet
   drops and squeezes, each interface's drops). The next S run says whether the pair drops the connections and where.
