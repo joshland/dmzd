@@ -1940,6 +1940,7 @@ def s1():
     sh("s1cb", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
     _, log = sh("s1i", "cat /root/isp-http.log")
     rec("S1.snat-per-slice", "203.0.113.3" in log and "203.0.113.5" in log, "the ISP sees ca from 203.0.113.3 and cb from 203.0.113.5 (R-SPLIT-6): " + " ".join(log.split())[-200:])
+    s1_echo()
     sh("s1ca", "cat > /root/tcp-flow.py <<'X'\n" + TCP_FLOW + "X\n(nohup python3 /root/tcp-flow.py > /dev/null 2>&1 &)")
     time.sleep(6)
     _, n0 = sh("s1ca", "grep -c ' ok ' /root/flow.log")
@@ -2019,6 +2020,53 @@ def s1():
     rec("S1.kill9-client-internet", rc == 0, "ca reaches the ISP after the kill -9")
     sh("s1ca", "pkill -f '[t]cp-flow.py'")
     stop_("s1cb", "s1ca", "s1b", "s1a", "s1i")
+
+
+S1_CHURN = """import sys, time, urllib.request
+ok = fail = 0
+end = time.time() + float(sys.argv[1])
+while time.time() < end:
+    t = time.time()
+    try:
+        urllib.request.urlopen("http://203.0.113.1:9000/", timeout=4).read()
+        ok += 1
+    except OSError:
+        fail += 1
+    time.sleep(max(0, 0.02 - (time.time() - t)))
+print(ok, fail)
+"""
+
+
+def s1_echo():
+    """report-136, Q-HA-59 (split-ha action): does a split pair, which keeps conntrackd without an external cache (R-SPLIT-7), echo the flows back?
+    A minute of short HTTP connections from ca (slice a, carried by fw-a) to the ISP; conntrackd's counters on both nodes before and after. On a VIP
+    pair with 1B the active node injected about one create per own connection, the destroys broke live entries and requests failed (run 1690)."""
+    def counts(n):
+        _, out = sh(n, "conntrackd -C /etc/conntrackd/conntrackd.conf -s 2>/dev/null")
+        res, sec = {}, ""
+        for ln in out.splitlines():
+            ln = ln.strip()
+            if ln.endswith(":") and not any(ch.isdigit() for ch in ln):
+                sec = ln[:-1].split(" (")[0]
+            elif ":" in ln and sec in ("cache internal", "cache external", "external inject"):
+                k, _, v = ln.partition(":")
+                num = v.split()[0] if v.split() else ""
+                if num.isdigit():
+                    res[f"{sec}/{k.strip()}"] = int(num)
+        return res
+    c0 = {n: counts(n) for n in ("s1a", "s1b")}
+    sh("s1ca", "cat > /root/churn.py <<'X'\n" + S1_CHURN + "X")
+    _, out = sh("s1ca", "python3 /root/churn.py 60", 120)
+    ok, fail = (int(x) for x in (out.split() + ["0", "0"])[:2])
+    time.sleep(3)
+    for n in ("s1a", "s1b"):
+        c1 = counts(n)
+        d = {k: v - c0[n].get(k, 0) for k, v in c1.items() if v - c0[n].get(k, 0)}
+        rec(f"S1.echo-counters-{n}", True, f"conntrackd counters that rose on {n} during the churn (information): {dict(sorted(d.items()))}")
+    a = {k: v - c0["s1a"].get(k, 0) for k, v in counts("s1a").items()}
+    own, back = a.get("cache internal/connections created", 0), a.get("external inject/connections created", 0)
+    rec("S1.echo-churn", fail == 0 and ok > 100, f"{ok} short connections from ca through fw-a, {fail} failed (report-136: a VIP pair with no external cache lost about 0.7 %)")
+    rec("S1.echo-no-echo", own > 0 and back * 4 < own, f"fw-a made {own} entries of its own and took {back} back from fw-b through external inject (an echo would be about one per entry)")
 
 
 def v16():

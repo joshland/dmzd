@@ -62,10 +62,14 @@ What it means: conntrackd.conf of a VIP or shared-WAN pair has no `DisableExtern
 the MASTER step waits for it before the heal (`--why "VRRP MASTER, after the commit"`), and BACKUP and FAULT shorten the kernel timers as before 2.1.43
 (R-HA-12, R-HA-9, R-HA-49). The readiness count (R-HA-36) reads the external cache again; it already handled both forms. Scope: a split-ha pair keeps
 `DisableExternalCache on`, because both of its nodes are active and its design rests on each kernel holding the other's flows (R-SPLIT-7); whether
-it shows the same echo is not measured yet and goes back to the owner with the split-ha rig work. Built in 2.1.91.
+it shows the same echo was measured on the KVM bed (S1, 2026-12-13): it does not (below). Built in 2.1.91.
 
 ## Actions
 
 - [x] The spec (R-HA-12, R-HA-9, R-HA-49, R-HA-36), conntrackd.conf and notify.sh with their goldens (2.1.91).
 - [x] The bed (V21 12/12, V22 22/22), rig-1 phase S run 1696 (0 of 240008 failed), the failover suite run 1697 on rig-1 and rig-sa with irtt (all checks passed; manual failover: no iperf3 silence, voice gaps up to 0.3 s; kill -9 and reboot: voice gaps 8.9 s on rig-1 and 17 s on rig-sa, within the limits).
-- [ ] Split-ha: measure the echo on a split pair (phase S on rig 1b) and put the result to the owner.
+- [x] Split-ha: measure the echo on a split pair. Measured on the KVM bed's S1 instead of rig 1b: no rig has a split-ha harness yet, and a split
+  takeover on rig nodes before the bed had shown the question at all risked a node. A minute of short HTTP connections (about 50 a second) from
+  client ca through fw-a, its slice's holder: 2969 connections, 0 failed. fw-a made 2969 entries of its own and took **0** back through
+  `external inject`; fw-b injected the 2969 (one-way, as R-SPLIT-7 intends). No echo, so split-ha keeps `DisableExternalCache on`. The checks
+  `S1.echo-churn` and `S1.echo-no-echo` stay in S1; S1 29/29.
