@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-14
 title: "A web interface for home users on a running box: where it runs, how they log in, secrets, reach, and the API it needs"
-status: open
+status: decided
 raised: 2026-12-14
-decided:
+decided: 2026-12-14
 decider: owner
 blocks: []
 spec: [spec/api.md, spec/webbs.md, spec/security.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-WEB-14: A web interface for home users on a running box
 
-Decision: Not decided.
+Decision: 1 A (grow /ui/ on the API), 2 web-only users, 3 A, 4 WAN listener allowed only with an IP or CIDR allow-list, 5 A.
 
 ## Question
 
@@ -53,9 +53,18 @@ A box marked `managed_by: terraform` (Q-WEB-7) gets the overview only under ever
 
 ## Decision
 
-Not decided.
+Numbering: this record was raised in a local branch as Q-WEB-13 while another session raised its own Q-WEB-13 (NIC placeholders by device name) on the pushed master; it became Q-WEB-14 when the branches were joined, so the owner's words below say "q-web-13".
+
+Owner (2026-12-14), verbatim: "q-web-13: 1. ok; 2. yes we want users which are dedicated to the web; 3. correct; 4. the admin shouold be allowed to add WAN listening.  Require an IP or CIDR if it's listening on WAN.; 5. yes, we want to have this information presentable."
+
+1. **A.** The home pages grow from `/ui/` on dmzd's API listener; webbs's boxes and editors become a shared library.
+2. **A, with web-only users.** The page logs in with a user name and password and a session cookie. These users exist only for the web: they are not Linux accounts and not API tokens, and they cannot log in over ssh or at the console.
+3. **A.** The box generates what it can (a WireGuard peer's keys, shown once as a file and a QR code); a secret the user must type is write-only through `PUT /v1/secrets`, never echoed. This amends Q-WEB-4 for this page.
+4. **A, plus an opt-in WAN listener.** LAN by default (R-API-8). The admin may add listening on the WAN, and such a listener requires an allow-list of IP addresses or CIDRs: the ruleset opens the port on the WAN only from those sources, and the validator refuses a WAN listener without one.
+5. **A.** `GET /v1/leases` and the WAN state in `/v1/status`, read-only, scope `read`, presented on the overview and the Devices page.
 
 ## Actions
 
-- [ ] Spec: the requirements in api.md, webbs.md and security.md for the chosen options.
+- [ ] Spec: requirements in api.md (the home pages, leases, WAN state, the WAN listener and its allow-list), security.md (web-only users, sessions, lockout) and webbs.md (the shared editors).
+- [ ] The validator refuses a WAN listener without an allow-list; a golden test for the rendered WAN rule.
 - [ ] Build on the `ui-dev` branch, with the demo server over `examples/` for the owner's review.

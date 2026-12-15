@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-WEB-14](../decision/Q-WEB-14.md) | open | A web interface for home users on a running box: where it runs, login, secrets in the browser, reach, the API it needs | The owner picks an option on each of the five points (recommended: A on all) |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-14 | [Q-WEB-14](../decision/Q-WEB-14.md) | A web interface for home users on a running box | Grow `/ui/` on the API; web-only users with sessions; the box generates WireGuard keys, typed secrets write-only; LAN by default, a WAN listener only with an IP or CIDR allow-list; leases and WAN state in the API |
 | 2026-12-14 | [Q-WEB-13](../decision/Q-WEB-13.md) | NIC placeholders by device name on the workstation, resolved on the node, and `dmzctl ifconfig` | 1A and 2A; ifconfig lists NICs and adopts/takes over specific ones; other paths unchanged |
 | 2026-12-13 | [Q-HA-59](../decision/Q-HA-59.md) | Without an external cache the standby echoes the active node's flows back (report-136): back to the external cache? | A: external cache and the commit again on VIP and shared-WAN pairs; split-ha unchanged |
 | 2026-12-12 | [Q-NET-10](../decision/Q-NET-10.md) | Announce static WAN addresses with gratuitous ARP when an apply adds them? | A, plus `wan.suppress_garp` to switch it off (R-NET-15) |
