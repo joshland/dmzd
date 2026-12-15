@@ -8,4 +8,5 @@ COPY . /src
 RUN chown -R builder /src
 USER builder
 WORKDIR /src/packaging/arch
-CMD makepkg -f --nocheck --noconfirm -s && mkdir -p /out && cp *.pkg.tar.* /out/ && ls -l /out
+# -d: the image holds the makedepends (go, git, zig); the runtime depends are not needed to build, and the builder has no sudo to install them
+CMD makepkg -f --nocheck --noconfirm -d && mkdir -p /out && cp *.pkg.tar.* /out/ && ls -l /out
