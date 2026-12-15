@@ -360,7 +360,7 @@ func needScope(method, path string) string {
 		return "plan"
 	case path == "/v1/apply" || path == "/v1/confirm" || path == "/v1/rollback":
 		return "apply"
-	case path == "/v1/plan" || path == "/v1/validate":
+	case path == "/v1/plan" || path == "/v1/validate" || path == HomePlanPath: // R-API-26: the home plan needs what a plan needs
 		return "plan"
 	case strings.HasPrefix(path, "/v1/tokens") || strings.HasPrefix(path, "/v1/audit"):
 		return "admin"

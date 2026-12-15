@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 let planned = null;   // {hash, document} the Apply button may use
 const tokKey = "dmzd.token";
 let csrf = "";        // R-SEC-51: the session's CSRF token, sent on every request that changes something
+let role = "";        // the session's role (apply or read); "" with an API token
+let pendingNow = false;
 $("tok").value = sessionStorage.getItem(tokKey) || "";
 $("save").onclick = () => { sessionStorage.setItem(tokKey, $("tok").value.trim()); start(); };
 
@@ -32,9 +34,10 @@ function showLogin(msg) {
 }
 function showApp(s) {
   $("login").hidden = true; $("app").hidden = false;
-  if (s) { csrf = s.csrf; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
-  else { $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
-  refresh(); loadAlerts();
+  if (s) { csrf = s.csrf; role = s.role; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
+  else { role = ""; $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
+  showTab(location.hash.slice(1));
+  refresh(); loadAlerts(); loadHome();
 }
 $("loginform").onsubmit = async ev => {
   ev.preventDefault();
@@ -76,10 +79,13 @@ async function refresh() {
     const v = await api("GET", "/v1/status");
     $("ver").textContent = "v" + v.version;
     const p = v.pending;
-    show("pending", p ? [h("b", { class: "warn" }, "An apply waits for its confirm"), ` (id ${p.id}). It rolls back at `, h("b", {}, new Date(p.deadline).toLocaleTimeString()), " unless you confirm."] : "None.");
+    $("pendingbar").hidden = !p;
+    show("pending", p ? [h("b", {}, "A change is running on trial."), " Check that everything still works, then keep it. Without that it is undone by itself at ",
+      h("b", {}, new Date(p.deadline).toLocaleTimeString()), "."] : null);
     $("confirm").disabled = $("rollback").disabled = !p;
     $("confirm").dataset.id = p ? p.id : "";
-  } catch (e) { show("pending", h("span", { class: "bad" }, e.message)); }
+    if (!!p !== pendingNow) { pendingNow = !!p; if (!p) loadHome(); else renderHome(); }
+  } catch (e) { $("pendingbar").hidden = false; show("pending", h("span", { class: "bad" }, e.message)); }
 }
 
 $("load").onclick = async () => { try { $("doc").value = await api("GET", "/v1/config", undefined, true); say("Loaded.", "ok"); } catch (e) { say(e.message, "bad"); } };
@@ -101,19 +107,23 @@ function diffNodes(d) {
   return out;
 }
 
+function showPlan(cp, effId, filesId) {
+  const eff = cp.effects || [];
+  show(effId, cp.error ? h("p", { class: "bad" }, "The apply would fail: " + cp.error) : null,
+    eff.length ? h("ul", {}, eff.map(e => h("li", {}, e))) : (cp.error ? null : h("p", { class: "ok" }, "Nothing to change.")));
+  const files = cp.files || [];
+  show(filesId, files.length ? [h("h3", {}, "Files"), files.map(f =>
+    h("details", {}, h("summary", {}, h("span", { class: "tag" }, f.action), " " + f.path + (f.secret ? " (secret)" : "")),
+      h("pre", {}, f.diff ? diffNodes(f.diff) : "no diff shown")))] : null);
+}
+
 $("plan").onclick = async () => {
   planned = null; $("apply").disabled = true;
   try {
     const cp = await api("POST", "/v1/plan", $("doc").value);
     $("planbox").hidden = false;
     $("hash").textContent = cp.hash.slice(0, 12);
-    const eff = cp.effects || [];
-    show("effects", cp.error ? h("p", { class: "bad" }, "The apply would fail: " + cp.error) : null,
-      eff.length ? h("ul", {}, eff.map(e => h("li", {}, e))) : (cp.error ? null : h("p", { class: "ok" }, "Nothing to change.")));
-    const files = cp.files || [];
-    show("files", files.length ? [h("h3", {}, "Files"), files.map(f =>
-      h("details", {}, h("summary", {}, h("span", { class: "tag" }, f.action), " " + f.path + (f.secret ? " (secret)" : "")),
-        h("pre", {}, f.diff ? diffNodes(f.diff) : "no diff shown")))] : null);
+    showPlan(cp, "effects", "files");
     const rows = [];
     const row = (a, b) => rows.push(h("tr", {}, h("td", {}, a), h("td", {}, b)));
     for (const s of cp.services || []) row(s.name, s.action);
@@ -139,8 +149,8 @@ $("apply").onclick = async () => {
   } catch (e) { say(e.status === 409 ? "The box changed since the plan, or another apply waits: " + e.message + " (plan again)" : e.message, "bad"); }
 };
 
-$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); } };
-$("rollback").onclick = async () => { if (!confirm("Roll back to the state before the apply?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); } };
+$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); hsay("Kept and saved.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
+$("rollback").onclick = async () => { if (!confirm("Undo the change and go back to how the box was before?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); hsay("Undone.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
 $("refresh").onclick = refresh;
 
 const sync = t => { $("sync").hidden = false; $("sync").textContent = t; };
@@ -186,5 +196,265 @@ $("doctor-run").onclick = async () => {
   } catch (e) { show("doctor", h("span", { class: "bad" }, e.message)); }
 };
 
+// ---- R-API-26: the home tabs. Each tab edits sections of GET /v1/home; Review plans them with POST /v1/home/plan; Apply and Keep are /v1/apply and
+// /v1/confirm, as for any client. Every value is put in an input's value or a text node, never parsed as markup (R-API-7).
+let home = null;      // the reply of GET /v1/home
+let orig = {};        // section id -> the value as read
+let cur = {};         // section id -> the value being edited
+let ddnsList = false; // the document has the list form of ddns
+let hplanned = null;  // {document, hash} the Apply button applies
+
+const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.tab);
+function showTab(t) {
+  if (!TABS.includes(t)) t = "overview";
+  for (const x of TABS) $("tab-" + x).hidden = x !== t;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+}
+$("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
+
+const hsay = (t, cls) => show("homemsg", t ? h("p", { class: "tight " + (cls || "") }, t) : null);
+const clone = v => v === null || v === undefined ? v : JSON.parse(JSON.stringify(v));
+const readOnly = () => role === "read" || !!(home && home.managed) || pendingNow;
+
+// prune drops empty values, so an untouched blank row or field is not a change, and an emptied list removes its key.
+function prune(v) {
+  if (Array.isArray(v)) { const l = v.map(prune).filter(x => x !== undefined); return l.length ? l : undefined; }
+  if (v && typeof v === "object") {
+    const o = {};
+    for (const k of Object.keys(v)) { const x = prune(v[k]); if (x !== undefined) o[k] = x; }
+    return Object.keys(o).length ? o : undefined;
+  }
+  return v === "" || v === null || v === undefined ? undefined : v;
+}
+function outValue(id) {
+  let v = prune(cur[id]);
+  if (id === "ddns" && v && ddnsList && v.enabled !== false) v = v.names; // keep the document's own form
+  return v === undefined ? null : v;
+}
+const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+function dirtyIds() { return Object.keys(cur).filter(id => !same(outValue(id), prune(orig[id]) ?? null)); }
+
+const sectionName = id => {
+  const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
+  if (m) return "Devices (" + m[1] + ")";
+  return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "Local names",
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS" }[id] || id;
+};
+function changed() {
+  hplanned = null; $("reviewbox").hidden = true;
+  const d = dirtyIds();
+  $("changes").hidden = !d.length;
+  $("dirtylist").textContent = d.map(sectionName).join(", ");
+  if (d.length) hsay(""); // an edit clears the last result; a reload keeps "Kept and saved"
+}
+
+// One input for one key of obj. f: {k, label, type: text|int|list|select|check, opts, ph, list, wide}
+function fieldInput(f, obj) {
+  const v = obj[f.k];
+  let el;
+  if (f.type === "select") {
+    const opts = (typeof f.opts === "function" ? f.opts() : f.opts).map(o => Array.isArray(o) ? o : [o, o]);
+    if (v !== undefined && v !== null && !opts.some(o => o[0] === String(v))) opts.push([String(v), String(v)]);
+    el = h("select", {}, opts.map(([val, lab]) => { const o = h("option", { value: val }, lab); if (String(v ?? "") === val) o.selected = true; return o; }));
+  } else if (f.type === "check") {
+    el = h("input", { type: "checkbox" });
+    el.checked = v === undefined ? !!f.dflt : v === true;
+  } else {
+    el = h("input", { type: "text", placeholder: f.ph || "", class: f.wide ? "wide" : f.type === "int" ? "num" : "" });
+    el.value = v === undefined || v === null ? "" : Array.isArray(v) ? v.join(", ") : String(v);
+    if (f.list) el.setAttribute("list", f.list);
+  }
+  el.disabled = readOnly() || !!f.fixed;
+  if (f.label) el.setAttribute("aria-label", f.label);
+  const read = () => {
+    if (f.type === "check") return el.checked;
+    const t = el.value.trim();
+    if (f.type === "int") return /^\d+$/.test(t) ? Number(t) : t; // not a number: sent as typed, and the validator says what is wrong
+    if (f.type === "list") return t ? t.split(/[\s,]+/).filter(Boolean) : undefined;
+    if (f.type === "addr") { const l = t.split(/[\s,]+/).filter(Boolean); return l.length > 1 ? l : (l[0] || undefined); }
+    return t || undefined;
+  };
+  el.addEventListener(f.type === "check" || f.type === "select" ? "change" : "input", () => {
+    const x = read();
+    if (x === undefined) delete obj[f.k]; else obj[f.k] = x;
+    changed();
+  });
+  return el;
+}
+
+// A table of entries: one row each, Add, Remove, and up and down where the order matters.
+function listEditor(host, holder, key, fields, opts) {
+  opts = opts || {};
+  const render = () => {
+    const l = Array.isArray(holder[key]) ? holder[key] : [];
+    const ro = readOnly();
+    const btn = (t, title, fn, dis) => { const b = h("button", { class: "sm", title }, t); b.disabled = ro || dis; b.onclick = () => { fn(); render(); changed(); }; return b; };
+    const rows = l.map((item, i) => h("tr", {}, fields.map(f => h("td", {}, fieldInput(f, item))),
+      h("td", { class: "acts" },
+        opts.ordered ? [btn("↑", "move up", () => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }, i === 0), btn("↓", "move down", () => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; }, i === l.length - 1)] : null,
+        btn("Remove", "remove this line", () => { l.splice(i, 1); }))));
+    const add = h("button", {}, opts.add || "Add");
+    add.disabled = ro;
+    add.onclick = () => { if (!Array.isArray(holder[key])) holder[key] = []; holder[key].push(clone(opts.blank || {})); render(); changed(); };
+    host.replaceChildren(
+      l.length ? h("table", { class: "ed" }, h("tr", {}, fields.map(f => h("th", { title: f.help || "" }, f.label)), h("th", {})), rows)
+        : h("p", { class: "mut tight" }, opts.empty || "None."),
+      h("div", { class: "row" }, add));
+  };
+  render();
+}
+
+// Labelled fields of one mapping.
+function formEditor(host, obj, fields) {
+  host.replaceChildren(h("div", { class: "form" }, fields.map(f => h("label", {}, h("span", {}, f.label), fieldInput(f, obj),
+    f.help ? h("small", { class: "mut" }, f.help) : null))));
+}
+
+const netNames = () => (home ? home.networks : []).map(n => n.name);
+function devicesList() {
+  // the reserved devices, offered where an address is asked for
+  const dl = h("datalist", { id: "devices" });
+  for (const n of netNames()) for (const r of ((cur["lan[" + n + "].dhcp"] || {}).reservations || []))
+    if (r && r.ip) dl.append(h("option", { value: r.ip }, (r.hostname || "") + " (" + n + ")"));
+  return dl;
+}
+
+function renderHome() {
+  if (!home) return;
+  $("readonly").hidden = !readOnly();
+  $("readonly").textContent = home.managed ? home.managed
+    : role === "read" ? "Your user may look but not change anything."
+    : pendingNow ? "Keep or undo the change on trial before making another." : "";
+  $("review").disabled = readOnly();
+
+  const fw = $("ed-forwards");
+  fw.replaceChildren(devicesList(), h("div", {}));
+  listEditor(fw.lastChild, cur, "firewall.port_forwards", [
+    { k: "proto", label: "Protocol", type: "select", opts: ["tcp", "udp"] },
+    { k: "port", label: "Internet port", type: "int", ph: "443" },
+    { k: "to", label: "To device", ph: "192.168.10.20", list: "devices", help: "the device's address at home" },
+    { k: "to_port", label: "Device port", type: "int", ph: "same" },
+    { k: "wan_ip", label: "Only on address", ph: "any", help: "only this internet address of the box" },
+  ], { blank: { proto: "tcp" }, add: "Add a port forward", empty: "No port is open to the internet." });
+
+  listEditor($("ed-between"), cur, "firewall.zones", [
+    { k: "from", label: "From", type: "select", opts: () => ["", ...netNames()] },
+    { k: "to", label: "To", type: "select", opts: () => ["", ...netNames()] },
+    { k: "action", label: "Then", type: "select", opts: [["allow", "allow"], ["deny", "block"]] },
+  ], { ordered: true, blank: { action: "allow" }, add: "Add a rule", empty: "No rule: every network is kept apart from the others." });
+
+  const dev = $("ed-devices");
+  dev.replaceChildren();
+  for (const n of home.networks) {
+    const id = "lan[" + n.name + "].dhcp";
+    if (!cur[id] || typeof cur[id] !== "object") cur[id] = {};
+    const form = h("div", {}), res = h("div", {});
+    dev.append(h("section", {}, h("h2", {}, "Network " + n.name + " ", h("span", { class: "mut" }, n.address || "")), form, h("h3", {}, "Devices with a fixed address"), res));
+    formEditor(form, cur[id], [
+      { k: "enabled", label: "Hand out addresses (DHCP)", type: "check" },
+      { k: "range", label: "Addresses handed out", ph: "first - last", wide: true },
+      { k: "lease_time", label: "Lease time (seconds)", type: "int", ph: "default" },
+    ]);
+    listEditor(res, cur[id], "reservations", [
+      { k: "hostname", label: "Name", ph: "printer" },
+      { k: "mac", label: "MAC address", ph: "aa:bb:cc:dd:ee:ff" },
+      { k: "ip", label: "Address", ph: "outside the handed-out range" },
+    ], { add: "Add a device", empty: "None." });
+  }
+
+  if (!cur["dns.overrides"] || typeof cur["dns.overrides"] !== "object") cur["dns.overrides"] = {};
+  listEditor($("ed-hosts"), cur["dns.overrides"], "hosts", [
+    { k: "name", label: "Name", ph: "nas.home.arpa", wide: true },
+    { k: "address", label: "Address", type: "addr", ph: "192.168.10.20", list: "devices" },
+    { k: "only", label: "Only for networks", type: "list", ph: "all" },
+  ], { add: "Add a name", empty: "None." });
+  listEditor($("ed-zones"), cur["dns.overrides"], "zones", [
+    { k: "zone", label: "Name", ph: "ads.example.com", wide: true },
+    { k: "action", label: "Block with", type: "select", opts: [["", "(forward it)"], ["nxdomain", "no such name"], ["refuse", "refused"], ["address", "this address"]] },
+    { k: "address", label: "Address", ph: "with: this address" },
+    { k: "forward", label: "Or forward to", type: "list", ph: "server addresses" },
+    { k: "only", label: "Only for networks", type: "list", ph: "all" },
+  ], { blank: { action: "nxdomain" }, add: "Add a name", empty: "None." });
+  if (!cur["dns.upstream"] || typeof cur["dns.upstream"] !== "object") cur["dns.upstream"] = {};
+  formEditor($("ed-upstream"), cur["dns.upstream"], [
+    { k: "mode", label: "Look names up", type: "select", opts: [["", "(default: from the root servers)"], ["recurse", "from the root servers"], ["forward", "through these servers"]] },
+    { k: "servers", label: "Servers", type: "list", ph: "9.9.9.9, 149.112.112.112", wide: true },
+    { k: "dnssec", label: "DNSSEC", type: "select", opts: [["", "(default: validate)"], ["validate", "validate"], ["off", "off"]] },
+  ]);
+
+  const dd = $("ed-ddns");
+  const form = h("div", {}), names = h("div", {});
+  dd.replaceChildren(form, names);
+  formEditor(form, cur.ddns, [{ k: "enabled", label: "Keep the names up to date", type: "check", dflt: true }]);
+  listEditor(names, cur.ddns, "names", [
+    { k: "provider", label: "Provider", type: "select", opts: () => ["", ...(home.ddns_providers || [])] },
+    { k: "name", label: "Name", ph: "home.example.net", wide: true },
+    { k: "zone", label: "Zone", ph: "looked up" },
+    { k: "secret_file", label: "Key file", ph: "/etc/dmz/ddns/…", help: "set by an administrator" },
+    { k: "ttl", label: "TTL", type: "int", ph: "300" },
+  ], { add: "Add a name", empty: "None." });
+
+  renderOverview();
+}
+
+function renderOverview() {
+  const rows = home.networks.map(n => {
+    const d = orig["lan[" + n.name + "].dhcp"] || {};
+    return h("tr", {}, h("td", {}, n.name), h("td", {}, n.address || ""), h("td", {}, d.enabled ? "DHCP " + (d.range || "on") : "no DHCP"),
+      h("td", {}, String((d.reservations || []).length) + " fixed"));
+  });
+  const fw = orig["firewall.port_forwards"] || [];
+  show("ovnets", h("table", {}, h("tr", {}, ["Network", "Address", "Addresses", "Devices"].map(t => h("th", {}, t))), rows),
+    h("p", { class: "tight" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
+}
+
+async function loadHome() {
+  try {
+    home = await api("GET", "/v1/home");
+  } catch (e) {
+    home = null;
+    show("ovnets", h("span", { class: "bad" }, e.status === 404 ? "This dmzd has no home pages." : e.message));
+    return;
+  }
+  orig = {}; cur = {};
+  for (const id of Object.keys(home.sections)) { orig[id] = home.sections[id]; cur[id] = clone(home.sections[id]); }
+  ddnsList = Array.isArray(cur.ddns);
+  if (ddnsList) cur.ddns = { names: cur.ddns };
+  if (!cur.ddns || typeof cur.ddns !== "object") cur.ddns = {};
+  hplanned = null; $("reviewbox").hidden = true;
+  renderHome(); changed();
+}
+
+$("discard").onclick = () => { if (confirm("Forget the changes not applied?")) { loadHome(); hsay(""); } };
+
+$("review").onclick = async () => {
+  const sections = {};
+  for (const id of dirtyIds()) sections[id] = outValue(id);
+  hplanned = null; $("reviewbox").hidden = true;
+  try {
+    const r = await api("POST", "/v1/home/plan", { base: home.base, sections });
+    showPlan(r.plan, "heffects", "hfiles");
+    $("reviewbox").hidden = false;
+    $("happly").disabled = !!r.plan.error;
+    if (!r.plan.error) hplanned = { document: r.document, hash: r.plan.hash };
+    hsay("This is what would change. Nothing has changed on the box yet.", "mut");
+  } catch (e) {
+    if (e.body && e.body.errors) show("homemsg", errBox("bad", "Not possible as it is:", e.body.errors));
+    else if (e.body && e.body.stale) show("homemsg", h("p", { class: "bad tight" }, e.message));
+    else hsay(e.message, "bad");
+  }
+};
+
+$("happly").onclick = async () => {
+  if (!hplanned) return;
+  try {
+    const r = await api("POST", "/v1/apply", { document: hplanned.document, hash: hplanned.hash, window_minutes: +$("hwin").value, save: true });
+    hplanned = null; $("reviewbox").hidden = true; $("changes").hidden = true;
+    hsay("");
+    await refresh();
+  } catch (e) { hsay(e.status === 409 ? e.message + " (review again)" : e.message, "bad"); }
+};
+
 start();
-setInterval(() => { if (!$("app").hidden) loadAlerts(); }, 15000);
+setInterval(() => { if (!$("app").hidden) { loadAlerts(); refresh(); } }, 15000);

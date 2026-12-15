@@ -28,3 +28,22 @@
   .login label { display:grid; gap:.25rem; }
   .login input { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.45rem .6rem; font:inherit; }
   header details { font-size:.9rem; } header details[open] { display:flex; gap:.5rem; align-items:center; }
+  .tabs { display:flex; gap:.25rem; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  .tabs button { border:1px solid transparent; border-radius:6px 6px 0 0; background:transparent; margin-bottom:-1px; }
+  .tabs button.on { background:var(--card); border-color:var(--line); border-bottom-color:var(--card); font-weight:600; }
+  .panel { display:grid; gap:1rem; }
+  .panel[hidden], .bar[hidden], [hidden] { display:none; }
+  .bar { border-color:var(--acc); }
+  .warnbar { border-color:var(--warn); }
+  h3 { font-size:.95rem; margin:.8rem 0 .3rem; }
+  .sp { flex:1; }
+  table.ed td { padding:.2rem .3rem; }
+  table.ed input, table.ed select, .form input, .form select { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.3rem .45rem; font:inherit; width:100%; min-width:6rem; }
+  table.ed input.num { min-width:4.5rem; max-width:7rem; }
+  table.ed input.wide { min-width:12rem; }
+  table.ed .acts { white-space:nowrap; width:1%; }
+  button.sm { padding:.2rem .5rem; font-size:.85rem; }
+  .form { display:grid; gap:.6rem; max-width:36rem; }
+  .form label { display:grid; grid-template-columns:14rem 1fr; gap:.5rem; align-items:center; }
+  .form label small { grid-column:2; }
+  .form input[type=checkbox] { width:auto; min-width:0; justify-self:start; }

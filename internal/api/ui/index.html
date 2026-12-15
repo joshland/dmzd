@@ -25,46 +25,127 @@
   <p id="loginmsg" class="tight"></p>
 </section>
 <main id="app" hidden>
-  <section>
-    <h2>Pending apply</h2>
-    <div id="pending" class="mut">…</div>
-    <div class="row"><button id="confirm" class="p" disabled>Confirm</button><button id="rollback" class="d" disabled>Roll back</button><button id="refresh">Refresh</button></div>
+  <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
+  <nav id="tabs" class="tabs">
+    <button data-tab="overview">Overview</button>
+    <button data-tab="forwards">Port forwards</button>
+    <button data-tab="between">Between networks</button>
+    <button data-tab="devices">Devices</button>
+    <button data-tab="names">Local names</button>
+    <button data-tab="ddns">Dynamic DNS</button>
+    <button data-tab="advanced">Advanced</button>
+  </nav>
+  <section id="pendingbar" class="bar warnbar" hidden>
+    <div id="pending"></div>
+    <div class="row"><button id="confirm" class="p" disabled>Keep it (confirm)</button><button id="rollback" class="d" disabled>Undo (roll back)</button><button id="refresh">Refresh</button></div>
   </section>
-  <section>
-    <h2>Configuration</h2>
-    <textarea id="doc" spellcheck="false" placeholder="gateway.yml"></textarea>
-    <div class="row">
-      <button id="load">Load from the box</button>
-      <button id="validate">Validate</button>
-      <button id="plan" class="p">Plan</button>
-      <label class="mut">rollback window <input id="win" type="number" min="1" max="60" value="5" class="narrow"> min</label>
-      <label class="mut"><input id="save2" type="checkbox" checked> save when confirmed</label>
-      <button id="apply" class="d" disabled title="plan first: the apply refuses a plan that changed">Apply the planned document</button>
+  <section id="changes" class="bar" hidden>
+    <div class="row"><b>Changes not applied yet:</b> <span id="dirtylist"></span><span class="sp"></span>
+      <button id="review" class="p">Review changes</button><button id="discard">Discard</button></div>
+    <div id="reviewbox" hidden>
+      <div id="heffects"></div>
+      <div id="hfiles"></div>
+      <div class="row">
+        <label class="mut">undo by itself after <input id="hwin" type="number" min="1" max="60" value="5" class="narrow"> min unless kept</label>
+        <button id="happly" class="d">Apply</button>
+      </div>
     </div>
-    <div id="msg" class="row"></div>
   </section>
-  <section id="planbox" hidden>
-    <h2>Plan <span id="hash" class="tag"></span></h2>
-    <div id="effects"></div>
-    <div id="files"></div>
-    <div id="svcs"></div>
-  </section>
-  <section>
-    <h2>Pair sync</h2>
-    <div class="row"><button id="syncst">Compare with the peer</button><button id="push" class="d">Push shared sections</button></div>
-    <pre id="sync" hidden></pre>
-  </section>
-  <section>
-    <h2>Alerts</h2>
-    <div class="row"><button id="alerts-refresh">Refresh</button><label class="mut"><input id="alerts-all" type="checkbox"> include resolved</label></div>
-    <div id="alerts" class="mut">…</div>
-  </section>
-  <section>
-    <h2>Doctor</h2>
-    <p class="mut tight">Read-only checks of this node and its HA pair. A key that differs from the peer's is fixed by hand.</p>
-    <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
-    <div id="doctor"></div>
-  </section>
+  <div id="homemsg"></div>
+  <p id="readonly" class="mut tight" hidden></p>
+
+  <div class="panel" id="tab-overview">
+    <section>
+      <h2>This box</h2>
+      <div id="ovnets"></div>
+      <p class="mut tight">With nothing waiting above, the box runs the configuration it has saved.</p>
+    </section>
+    <section>
+      <h2>Alerts</h2>
+      <div class="row"><button id="alerts-refresh">Refresh</button><label class="mut"><input id="alerts-all" type="checkbox"> include resolved</label></div>
+      <div id="alerts" class="mut">…</div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-forwards" hidden>
+    <section>
+      <h2>Port forwards</h2>
+      <p class="mut tight">Open a port on the internet side to a device at home: a game console, a server. Remove the line to close it again.</p>
+      <div id="ed-forwards"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-between" hidden>
+    <section>
+      <h2>Between networks</h2>
+      <p class="mut tight">Networks reach the internet, but not each other unless a rule here allows it. The first rule that matches wins.</p>
+      <div id="ed-between"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-devices" hidden>
+    <div id="ed-devices"></div>
+  </div>
+
+  <div class="panel" id="tab-names" hidden>
+    <section>
+      <h2>Local names</h2>
+      <p class="mut tight">Names the box answers itself, for every network or only some.</p>
+      <div id="ed-hosts"></div>
+    </section>
+    <section>
+      <h2>Blocked and forwarded names</h2>
+      <p class="mut tight">Block a name and everything under it, or send its questions to other servers.</p>
+      <div id="ed-zones"></div>
+    </section>
+    <section>
+      <h2>Where other names are looked up</h2>
+      <div id="ed-upstream"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-ddns" hidden>
+    <section>
+      <h2>Dynamic DNS</h2>
+      <p class="mut tight">Keep a name pointed at the home's internet address when the provider changes it. The provider's key is set by an administrator
+        (<span class="tag">dmzctl secret set FILE</span>); this page cannot set or change the key file.</p>
+      <div id="ed-ddns"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-advanced" hidden>
+    <section>
+      <h2>Configuration</h2>
+      <p class="mut tight">The whole document, for an operator. The tabs change it one section at a time.</p>
+      <textarea id="doc" spellcheck="false" placeholder="gateway.yml"></textarea>
+      <div class="row">
+        <button id="load">Load from the box</button>
+        <button id="validate">Validate</button>
+        <button id="plan" class="p">Plan</button>
+        <label class="mut">rollback window <input id="win" type="number" min="1" max="60" value="5" class="narrow"> min</label>
+        <label class="mut"><input id="save2" type="checkbox" checked> save when confirmed</label>
+        <button id="apply" class="d" disabled title="plan first: the apply refuses a plan that changed">Apply the planned document</button>
+      </div>
+      <div id="msg" class="row"></div>
+    </section>
+    <section id="planbox" hidden>
+      <h2>Plan <span id="hash" class="tag"></span></h2>
+      <div id="effects"></div>
+      <div id="files"></div>
+      <div id="svcs"></div>
+    </section>
+    <section>
+      <h2>Pair sync</h2>
+      <div class="row"><button id="syncst">Compare with the peer</button><button id="push" class="d">Push shared sections</button></div>
+      <pre id="sync" hidden></pre>
+    </section>
+    <section>
+      <h2>Doctor</h2>
+      <p class="mut tight">Read-only checks of this node and its HA pair. A key that differs from the peer's is fixed by hand.</p>
+      <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
+      <div id="doctor"></div>
+    </section>
+  </div>
 </main>
 <script src="app.js"></script>
 </body>

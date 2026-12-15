@@ -140,6 +140,35 @@ func build(s *Service) (http.Handler, []string) {
 		}
 		reply(w, 200, cp)
 	})
+	mux.HandleFunc("GET "+HomePath, func(w http.ResponseWriter, r *http.Request) { // R-API-26
+		v, err := s.Home()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, 200, v)
+	})
+	mux.HandleFunc("POST "+HomePlanPath, func(w http.ResponseWriter, r *http.Request) { // R-API-26
+		var req HomePlanRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+			return
+		}
+		doc, cp, err := s.HomePlan(r.Context(), req)
+		var hc *HomeConflictError
+		var hr *HomeRequestError
+		switch {
+		case errors.As(err, &hc):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "stale": true})
+		case errors.As(err, &hr):
+			reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		case err != nil:
+			fail(w, err)
+		default:
+			reply(w, 200, map[string]any{"document": doc, "plan": cp})
+		}
+	})
 	mux.HandleFunc("POST /v1/apply", func(w http.ResponseWriter, r *http.Request) {
 		var req ApplyRequest
 		if b := body(r); len(b) > 0 {
