@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-PKG-9](../decision/Q-PKG-9.md) | open | dmzd on Debian 13 as a third family: releases, DNS (no Knot Resolver 6), AppArmor, channel, `ha add` | Five choices; recommended 1A 2A 3A 4A 5A (the Fedora path) |
 
 ## Work lists that are not decisions
 
