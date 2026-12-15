@@ -7,14 +7,18 @@
 // internal/api/ui shows on a reload.
 //
 // What an apply did is read back under /demo/: GET /demo/files (every file in the pretend box, with its size), GET /demo/file?path=P (one file's
-// content), GET /demo/commands?since=N (the commands the box would have run, from the Nth on). MemFS has no lock, so every request runs alone.
+// content), GET /demo/commands?since=N (the commands the box would have run, from the Nth on), GET /demo/audit (the API's audit log: logins, applies).
+// The page logs in as a network listener's page does (R-API-25): the demo makes one web user, --user and --password. MemFS has no lock, so every request runs alone.
 //
-//	dmzd-uidemo [--listen 127.0.0.1:8480] [--example standalone] [--ui internal/api/ui]
+//	dmzd-uidemo [--listen 127.0.0.1:8480] [--example home] [--ui internal/api/ui]
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -29,19 +33,24 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
+	"gopkg.in/yaml.v3"
 )
 
 func main() {
 	banner.Main("dmzd-uidemo")
 	listen := flag.String("listen", "127.0.0.1:8480", "address to serve the demo on (plain HTTP; a pretend box, so anyone who can reach it only sees the example)")
-	example := flag.String("example", "standalone", "folder under --examples holding node.yml (or node-a.yml) and dmzd.yml")
+	example := flag.String("example", "home", "folder under --examples holding node.yml (or node-a.yml) and dmzd.yml")
 	examples := flag.String("examples", "examples", "the examples folder")
 	uiDir := flag.String("ui", "internal/api/ui", "the page's files, read at each request")
+	user := flag.String("user", "demo", "the demo's web user (role apply)")
+	password := flag.String("password", "demo-password", "its password (at least 10 characters)")
 	fresh := flag.Bool("fresh", false, "start from an empty box; by default the example is applied and confirmed first, so a run shows only its own changes")
 	flag.Parse()
 
@@ -59,7 +68,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	mgr, mem, run := newManager()
+	mgr, mem, run := newManager(nicsOf(doc))
 	svc := &api.Service{
 		Mgr:           mgr,
 		ConfigPath:    cfg,
@@ -70,23 +79,34 @@ func main() {
 		NodeExporter:  "http://127.0.0.1:1/",              // nothing listens: no node metrics
 		CaptureRunner: &apply.FakeRunner{},                // never tcpdump on this host
 	}
-	apiH := api.TrustScopeHeader(api.Handler(svc)) // no header: the caller is root on the pretend box, as dmzctl on the socket
 	if !*fresh {
-		if err := seed(apiH, doc); err != nil {
+		// the seed is root on the pretend box, as dmzctl on the socket; the browser is not (below)
+		if err := seed(api.TrustScopeHeader(api.Handler(svc)), doc); err != nil {
 			log.Fatalf("dmzd-uidemo: applying the example: %v", err)
 		}
 		run.Log = nil // nothing else runs yet: the log starts at the seeded box
 	}
 	h := http.NewServeMux()
 	h.Handle("/ui/", noStore(http.StripPrefix("/ui/", http.FileServer(http.Dir(*uiDir)))))
-	h.Handle("/", apiH)
+	// the browser gets what a network listener serves (R-API-25): a web session or a bearer token, the audit log, no root-only route
+	web := webauth.New(filepath.Join(state, "web-users.json"))
+	if err := web.Users.Add(*user, "apply", *password, time.Now()); err != nil {
+		log.Fatalf("dmzd-uidemo: the demo user: %v", err)
+	}
+	audit := &api.Audit{Path: filepath.Join(state, "audit.log")}
+	h.Handle("/", api.NetworkHandler(&api.Tokens{Path: svc.TokensPath}, web, audit, api.Handler(svc)))
+	h.HandleFunc("GET /demo/audit", func(w http.ResponseWriter, _ *http.Request) {
+		b, _ := os.ReadFile(audit.Path)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(b)
+	})
 	inspect(h, mem, run)
 
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("dmzd-uidemo: example %s, page from %s\n  open http://%s/ui/\n", *example, *uiDir, ln.Addr())
+	fmt.Printf("dmzd-uidemo: example %s, page from %s\n  open http://%s/ui/ and log in as %s (password %s)\n", *example, *uiDir, ln.Addr(), *user, *password)
 	// Stopped by a signal, the server returns and the deferred removal of the state folder runs (log.Fatal would skip it).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -113,7 +133,7 @@ func loadExample(dir string) ([]byte, error) {
 }
 
 // newManager is an apply manager whose commands are answered by a fake and whose files live in memory (the API tests' service, server_test.go).
-func newManager() (*apply.Manager, *apply.MemFS, *apply.FakeRunner) {
+func newManager(nics []nic) (*apply.Manager, *apply.MemFS, *apply.FakeRunner) {
 	run := &apply.FakeRunner{}
 	mem := apply.NewMemFS()
 	run.OnFunc(`openssl rand -base64 32 > /etc/dmz/dns-console.key`, func() apply.Result {
@@ -122,11 +142,75 @@ func newManager() (*apply.Manager, *apply.MemFS, *apply.FakeRunner) {
 	})
 	run.On(`^nft list table inet dmz`, apply.Result{Code: 1})
 	run.On(`^ip -d -j link show`, apply.Result{Stdout: "[]"})
-	run.On(`^ip -j link show`, apply.Result{Stdout: `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01"},{"ifname":"lan0","address":"aa:bb:cc:dd:ee:02"}]`})
+	links, _ := json.Marshal(nics)
+	run.On(`^ip -j link show`, apply.Result{Stdout: string(links)})
 	opt := apply.DefaultOptions()
 	opt.ManagePackages, opt.ManageResolvConf = false, false
 	units := &unitRunner{FakeRunner: run, enabled: map[string]bool{}, active: map[string]bool{}}
 	return apply.NewManager(opt, mem, units, apply.RealClock{}, "demo", nil), mem, run
+}
+
+// wgKey answers `wg genkey` and `wg pubkey` as wg does (X25519, base64), so a tunnel on the pretend box has a real key pair.
+func wgKey(verb, stdin string) apply.Result {
+	switch verb {
+	case "genkey":
+		k, err := ecdh.X25519().GenerateKey(rand.Reader)
+		if err != nil {
+			return apply.Result{Code: 1, Stderr: err.Error()}
+		}
+		return apply.Result{Stdout: base64.StdEncoding.EncodeToString(k.Bytes()) + "\n"}
+	case "pubkey":
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(stdin))
+		if err != nil {
+			return apply.Result{Code: 1, Stderr: "Key is not the correct length or format"}
+		}
+		k, err := ecdh.X25519().NewPrivateKey(raw)
+		if err != nil {
+			return apply.Result{Code: 1, Stderr: "Key is not the correct length or format"}
+		}
+		return apply.Result{Stdout: base64.StdEncoding.EncodeToString(k.PublicKey().Bytes()) + "\n"}
+	}
+	return apply.Result{Code: 1, Stderr: "wg " + verb + ": not faked"}
+}
+
+// nic is one line of `ip -j link show`.
+type nic struct {
+	Name string `json:"ifname"`
+	MAC  string `json:"address"`
+}
+
+// nicsOf is the NICs a box built for the example has: the WAN and every LAN zone that names a MAC, already renamed as the document asks (as after
+// the first apply and a reboot), so the apply does not stop at "not named as configured yet".
+func nicsOf(doc []byte) []nic {
+	type iface struct {
+		Name  string `yaml:"name"`
+		Match struct {
+			MAC string `yaml:"mac"`
+		} `yaml:"match"`
+	}
+	var d struct {
+		Wan iface     `yaml:"wan"`
+		Lan yaml.Node `yaml:"lan"`
+	}
+	if yaml.Unmarshal(doc, &d) != nil {
+		return nil
+	}
+	var lans []iface
+	if d.Lan.Kind == yaml.SequenceNode {
+		_ = d.Lan.Decode(&lans)
+	} else {
+		var one iface
+		if d.Lan.Decode(&one) == nil {
+			lans = []iface{one}
+		}
+	}
+	var out []nic
+	for _, i := range append([]iface{d.Wan}, lans...) {
+		if i.Name != "" && i.Match.MAC != "" {
+			out = append(out, nic{i.Name, i.Match.MAC})
+		}
+	}
+	return out
 }
 
 // unitRunner remembers what systemctl enabled and started, as a box does: without it every apply would enable and start every unit again and
@@ -139,6 +223,9 @@ type unitRunner struct {
 
 func (u *unitRunner) Run(ctx context.Context, c apply.Cmd) apply.Result {
 	r := u.FakeRunner.Run(ctx, c)
+	if len(c.Argv) == 2 && c.Argv[0] == "wg" {
+		return wgKey(c.Argv[1], c.Stdin)
+	}
 	f := strings.Fields(c.String())
 	if len(f) < 3 || f[0] != "systemctl" {
 		return r

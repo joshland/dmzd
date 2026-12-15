@@ -202,6 +202,10 @@ var rootNeeds = map[string]cli.RootNeed{
 	"secret generate":         cli.RootNone,
 	"secret set":              cli.RootNone,
 	"secret check":            cli.RootConfig,
+	"web user add":            cli.RootYes, // R-SEC-50: root's 0600 web users file
+	"web user passwd":         cli.RootYes,
+	"web user remove":         cli.RootYes,
+	"web user list":           cli.RootYes,
 	"secret migrate":          cli.RootYes,
 	"secrets migrate":         cli.RootYes,
 	"expire":                  cli.RootYes,

@@ -11,7 +11,7 @@ test:
 # The web UI on a pretend box (cmd/dmzd-uidemo, Q-WEB-14): the real API over a fake runner and memory, the page read from disk at each request.
 # make uidemo LISTEN=10.77.5.49:8480 EXAMPLE=vip-ha
 LISTEN ?= 127.0.0.1:8480
-EXAMPLE ?= standalone
+EXAMPLE ?= home
 uidemo:
 	go run ./cmd/dmzd-uidemo --listen $(LISTEN) --example $(EXAMPLE)
 

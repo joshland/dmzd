@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/garp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/halog"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"net"
 	"net/http"
 	"net/netip"
@@ -290,13 +291,14 @@ func cmdServe(args []string, stderr *os.File) int {
 		Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
 	pc.Tick()
 	go followPairCert(ctx, pc, svc.LiveDocument, 5*time.Second, time.Hour)
+	web := webauth.New(paths.RP(svc.Root, webauth.UsersPath)) // R-API-25: the web users' sessions, shared by the network listeners
 	if lnIP != nil {
 		cert, err := api.EnsureCert(*certFile, *keyFile, lnIP)
 		if err != nil {
 			fmt.Fprintf(stderr, "dmzd: TLS certificate: %v\n", err)
 			return 1
 		}
-		ns := api.NetworkServer(*listen, cert, &api.Tokens{Path: *tokenFile}, audit, api.Handler(svc))
+		ns := api.NetworkServerWeb(*listen, cert, &api.Tokens{Path: *tokenFile}, web, audit, api.Handler(svc))
 		api.ReloadCert(ns, *certFile, *keyFile) // R-API-20
 		go func() { <-ctx.Done(); _ = ns.Shutdown(context.Background()) }()
 		go func() {
@@ -304,10 +306,10 @@ func cmdServe(args []string, stderr *os.File) int {
 				fmt.Fprintf(stderr, "dmzd: network listener: %v\n", err)
 			}
 		}()
-		fmt.Fprintf(stderr, "dmzd: API on https://%s (bearer tokens)\n", *listen)
+		fmt.Fprintf(stderr, "dmzd: API on https://%s (bearer tokens and web sessions)\n", *listen)
 	}
 	if lnIP == nil { // R-API-14 (Q-API-3): without --listen, the listener follows api.listen of the applied document, checked every 5 s
-		nl := &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: *tokenFile}, Audit: audit, Handler: api.Handler(svc),
+		nl := &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: *tokenFile}, Web: web, Audit: audit, Handler: api.Handler(svc),
 			Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
 		go followAPIListen(ctx, nl, *cfgPath, 5*time.Second)
 	} else if want := configListen(*cfgPath); want != "" && want != *listen {
@@ -315,7 +317,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	}
 	// R-OVL-7: the API on the admin overlay, on each path's own overlay address, beside --listen and api.listen; it follows the document's admin section
 	ol := &api.OverlayListeners{Skip: *listen, New: func() *api.Listener {
-		return &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: *tokenFile}, Audit: audit, Handler: api.Handler(svc),
+		return &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: *tokenFile}, Web: web, Audit: audit, Handler: api.Handler(svc),
 			Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
 	}}
 	go followOverlay(ctx, ol, svc.LiveDocument, 5*time.Second)

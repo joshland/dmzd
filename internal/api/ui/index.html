@@ -9,10 +9,22 @@
 <body>
 <header>
   <h1>dmzd</h1><span id="ver" class="mut"></span><span class="sp"></span>
-  <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
-  <button id="save">Use</button>
+  <span id="who" class="mut"></span><button id="logout" hidden>Log out</button>
+  <details id="tokbox"><summary class="mut">Use an API token instead</summary>
+    <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
+    <button id="save">Use</button>
+  </details>
 </header>
-<main>
+<section id="login" class="login" hidden>
+  <h2>Log in</h2>
+  <form id="loginform">
+    <label>User name <input id="user" name="username" autocomplete="username" required></label>
+    <label>Password <input id="pass" name="password" type="password" autocomplete="current-password" required></label>
+    <button id="dologin" class="p" type="submit">Log in</button>
+  </form>
+  <p id="loginmsg" class="tight"></p>
+</section>
+<main id="app" hidden>
   <section>
     <h2>Pending apply</h2>
     <div id="pending" class="mut">…</div>

@@ -23,3 +23,8 @@
   .add { color:var(--ok); } .del { color:var(--bad); }
   .narrow { width:4.5rem; }
   .tight { margin:.2rem 0; }
+  .login { max-width:24rem; margin:3rem auto; }
+  .login form { display:grid; gap:.7rem; }
+  .login label { display:grid; gap:.25rem; }
+  .login input { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.45rem .6rem; font:inherit; }
+  header details { font-size:.9rem; } header details[open] { display:flex; gap:.5rem; align-items:center; }

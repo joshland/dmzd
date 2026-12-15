@@ -2,20 +2,60 @@
 const $ = id => document.getElementById(id);
 let planned = null;   // {hash, document} the Apply button may use
 const tokKey = "dmzd.token";
+let csrf = "";        // R-SEC-51: the session's CSRF token, sent on every request that changes something
 $("tok").value = sessionStorage.getItem(tokKey) || "";
-$("save").onclick = () => { sessionStorage.setItem(tokKey, $("tok").value.trim()); refresh(); };
+$("save").onclick = () => { sessionStorage.setItem(tokKey, $("tok").value.trim()); start(); };
 
 async function api(method, path, body, raw) {
   const h = {};
   const t = sessionStorage.getItem(tokKey);
   if (t) h.Authorization = "Bearer " + t;
+  else if (csrf && method !== "GET") h["X-Dmz-CSRF"] = csrf;
   let data = body;
   if (body !== undefined && typeof body !== "string") { data = JSON.stringify(body); h["Content-Type"] = "application/json"; }
-  const r = await fetch(path, { method, headers: h, body: data });
+  const r = await fetch(path, { method, headers: h, body: data, credentials: "same-origin" });
   const text = await r.text();
   let j = null; try { j = JSON.parse(text); } catch (e) {}
+  if (r.status === 401 && !t && path !== "/v1/session") showLogin("Your session has ended: log in again.");
   if (!r.ok) { const err = new Error((j && j.error) || text || r.status); err.status = r.status; err.body = j; throw err; }
   return raw ? text : j;
+}
+
+// R-API-25: the login. Without a session (and without a token) only the login form is shown.
+function showLogin(msg) {
+  csrf = "";
+  $("app").hidden = true; $("logout").hidden = true; $("who").textContent = "";
+  $("login").hidden = false;
+  $("loginmsg").className = "tight " + (msg ? "bad" : "");
+  $("loginmsg").textContent = msg || "";
+  $("user").focus();
+}
+function showApp(s) {
+  $("login").hidden = true; $("app").hidden = false;
+  if (s) { csrf = s.csrf; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
+  else { $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
+  refresh(); loadAlerts();
+}
+$("loginform").onsubmit = async ev => {
+  ev.preventDefault();
+  $("dologin").disabled = true;
+  try {
+    const s = await api("POST", "/v1/session", { user: $("user").value.trim(), password: $("pass").value });
+    $("pass").value = "";
+    showApp(s);
+  } catch (e) {
+    $("pass").value = "";
+    showLogin(e.status === 429 ? "Too many failed logins: wait a few minutes and try again." : e.message);
+  } finally { $("dologin").disabled = false; }
+};
+$("logout").onclick = async () => { try { await api("DELETE", "/v1/session"); } catch (e) {} showLogin("Logged out."); $("loginmsg").className = "tight mut"; };
+async function start() {
+  if (sessionStorage.getItem(tokKey)) { showApp(null); return; }
+  try { showApp(await api("GET", "/v1/session")); }
+  catch (e) {
+    if (e.status === 404) showApp(null); // a listener without web users (the unix socket): the token or nothing
+    else showLogin("");
+  }
 }
 const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
 
@@ -146,6 +186,5 @@ $("doctor-run").onclick = async () => {
   } catch (e) { show("doctor", h("span", { class: "bad" }, e.message)); }
 };
 
-refresh();
-loadAlerts();
-setInterval(loadAlerts, 15000);
+start();
+setInterval(() => { if (!$("app").hidden) loadAlerts(); }, 15000);
