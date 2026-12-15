@@ -68,8 +68,8 @@ func TestEveryExampleValidatesAndRenders(t *testing.T) {
 			t.Errorf("%s renders nothing", f)
 		}
 	}
-	if n != 12 {
-		t.Errorf("expected 12 node files (standalone 2, vip-ha 4, shared-ha 4, split-ha 2), found %d", n)
+	if n != 13 {
+		t.Errorf("expected 13 node files (standalone 2, home 1, vip-ha 4, shared-ha 4, split-ha 2), found %d", n)
 	}
 }
 

@@ -1,0 +1,28 @@
+# Two files (R-CFG-58): this one is /etc/dmz/node.yml (what is true of this node only); the shared policy is dmzd.yml beside it.
+# A home firewall on a four-port mini PC: the ISP's DHCP on the WAN, and three networks on their own ports: home (your computers, phones and
+# the NAS), guest (visitors: the internet only) and iot (TVs, cameras, smart plugs: the internet only, and no way into home).
+# Copy node.yml and dmzd.yml to /etc/dmz/, change the MAC addresses (ip -br link), then: dmzctl validate && dmzctl apply
+schema_version: 2
+hostname: homefw
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"} # the port the ISP's modem or ONT is plugged into
+  name: wan0
+  mode: gateway
+  address: dhcp # the ISP hands out the address and the default route
+  dns: [9.9.9.9, 149.112.112.112] # for the box itself; clients get the box as their resolver
+lan:
+  - name: home
+    match: {mac: "aa:bb:cc:dd:ee:02"}
+    address: 192.168.10.1/24
+    domain: home.arpa
+    dns: {enabled: true, register_leases: true} # devices are found by name: nas.home.arpa
+  - name: guest
+    match: {mac: "aa:bb:cc:dd:ee:03"}
+    address: 192.168.20.1/24
+    to_local: [dhcp, dns, icmp] # guests get an address and names, nothing else of the box (no ssh)
+    dns: {enabled: true}
+  - name: iot
+    match: {mac: "aa:bb:cc:dd:ee:04"}
+    address: 192.168.30.1/24
+    to_local: [dhcp, dns, icmp]
+    dns: {enabled: true}

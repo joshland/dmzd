@@ -1,0 +1,62 @@
+# Home firewall: shared policy. Install as /etc/dmz/dmzd.yml. Edit it, then: dmzctl validate && dmzctl apply
+schema_version: 2
+firewall:
+  lan_to_wan: allow # every network reaches the internet
+  wan_to_local: [icmp] # the internet side answers ping and nothing else
+  lan_to_local: [ssh, dhcp, dns, icmp] # home only: guest and iot have their own to_local in node.yml
+  port_forwards:
+    - {proto: tcp, port: 443, to: 192.168.10.20, to_port: 443} # the NAS's web server
+    - {proto: udp, port: 25565, to: 192.168.10.30} # a game server on the desktop
+  # networks not listed here cannot reach each other (between_zones: deny is the default)
+  zones:
+    - {from: home, to: iot, action: allow} # home can cast to the TV and open the cameras
+dns:
+  upstream:
+    mode: forward
+    servers: [9.9.9.9, 149.112.112.112]
+  overrides:
+    hosts:
+      - {name: nas.home.arpa, address: 192.168.10.20}
+      - {name: printer.home.arpa, address: 192.168.10.21}
+    zones:
+      - {zone: ads.example.com, action: nxdomain} # a name blocked for every network
+ddns:
+  enabled: true
+  names:
+    - {provider: cloudflare, name: home.example.net, secret_file: /etc/dmz/ddns/cloudflare} # set it with: dmzctl secret set /etc/dmz/ddns/cloudflare
+zones:
+  home:
+    dhcp:
+      enabled: true
+      range: 192.168.10.100 - 192.168.10.199
+      reservations:
+        - {hostname: nas, mac: "aa:bb:cc:00:10:20", ip: 192.168.10.20}
+        - {hostname: printer, mac: "aa:bb:cc:00:10:21", ip: 192.168.10.21}
+        - {hostname: desktop, mac: "aa:bb:cc:00:10:30", ip: 192.168.10.30}
+  guest:
+    dhcp:
+      enabled: true
+      range: 192.168.20.100 - 192.168.20.199
+      lease_time: 3600 # visitors come and go
+  iot:
+    dhcp:
+      enabled: true
+      range: 192.168.30.100 - 192.168.30.199
+      reservations:
+        - {hostname: tv, mac: "aa:bb:cc:00:30:10", ip: 192.168.30.10}
+        - {hostname: camera-door, mac: "aa:bb:cc:00:30:11", ip: 192.168.30.11}
+vpn:
+  remote:
+    transit: 10.99.255.0/30
+    tunnels:
+      - name: phones # the family's phones and laptops reach home from anywhere
+        listen_port: 51820
+        address: 10.99.0.1/24
+        policy:
+          default: deny
+          rules:
+            - {action: permit, to: lan}
+            - {action: permit, to: internet}
+        peers:
+          - {name: alex-phone, ip: 10.99.0.2, public_key: "K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA="}
+          - {name: sam-laptop, ip: 10.99.0.3, public_key: "TCbZB0wn2J7eWScMCsFLceBxsVI5UZ91R0svO6Y0gfU="}
