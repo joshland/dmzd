@@ -13,16 +13,19 @@ jobs:
       - name: Fetch the commit
         run: |
           set -eu
-          rm -rf src && git init -q src && cd src
+          # a container may have left root-owned directories in an earlier run's tree (run 1712: the zig cache)
+          rm -rf src 2>/dev/null || docker run --rm -v "$PWD:/w" archlinux:base-20261101.0.620205 rm -rf /w/src
+          git init -q src && cd src
           git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
       - name: make check, in the Arch image the package is built in
         run: |
           cd src
-          docker run --rm -v "$PWD:/src" -w /src archlinux:base-20261101.0.620205 sh -c '
-            pacman -Syu --noconfirm --needed base-devel go zig git >/dev/null &&
+          # the packages ci.yml installs (run 1712: no pytest); the tree is handed back to the runner's user, whatever the result
+          docker run --rm -e HOST_ID="$(id -u):$(id -g)" -v "$PWD:/src" -w /src archlinux:base-20261101.0.620205 sh -c '
+            pacman -Syu --noconfirm --needed base-devel go zig git python python-yaml python-pytest >/dev/null &&
             git config --global --add safe.directory /src &&
-            make check && make check-provider'
+            make check && make check-provider; rc=$?; chown -R "$HOST_ID" /src; exit $rc'
 
   packages:
     runs-on: git-ci-0
@@ -31,7 +34,9 @@ jobs:
       - name: Fetch the commit
         run: |
           set -eu
-          rm -rf src && git init -q src && cd src
+          # a container may have left root-owned directories in an earlier run's tree (run 1712: the zig cache)
+          rm -rf src 2>/dev/null || docker run --rm -v "$PWD:/w" archlinux:base-20261101.0.620205 rm -rf /w/src
+          git init -q src && cd src
           git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
       - name: build
