@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-WEB-13](../decision/Q-WEB-13.md) | open | NIC placeholders by device name on the workstation (zones and WANs), resolved on the node, and `dmzctl ifconfig` | 1A or 1B, 2A or 2B, and what `rename ens18 lan` names the NIC |
 
 ## Work lists that are not decisions
 

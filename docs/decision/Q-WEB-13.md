@@ -1,0 +1,76 @@
+---
+id: Q-WEB-13
+title: "NIC placeholders by device name on the workstation (zones and WANs), resolved on the node, and `dmzctl ifconfig`"
+status: open
+raised: 2026-12-14
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/webbs.md (R-WEB-56, R-WEB-70), docs/spec/cli.md (R-CLI-104), docs/spec/network.md (R-LINK-1, R-LINK-2)]
+related: [Q-WEB-12]
+superseded_by:
+kind:
+---
+
+# Q-WEB-13: NIC placeholders by device name on the workstation (zones and WANs), resolved on the node, and `dmzctl ifconfig`
+
+Decision: Not decided.
+
+## Question
+
+Owner, 2026-12-14, verbatim: "webbs: when we're importing a config, we correctly identify the zone, we also need to specfiy the wans. I see the basic
+setup and import - we need to be able to put in place holders for nics. I hate copying mac addresses. It's great how we use them, but they're
+absolutely the devil. So when using webbs on a work station to create a demo config, and then render and copy it to the node, I want to have
+pre-suggested device names which will allow auto-takeover. I think that we might concurrently needs dmzd ifconfig - a wrapper around
+systemd/network which allows for simple device management. 1. webbs should permit me on my workstation to use expected device labels - ens18, or
+whatever. Second, dmzctl ifconfig rename ens18 lan"
+
+Two things to decide: what a device name typed on the workstation becomes on the node, and what `dmzctl ifconfig` is.
+
+## Context
+
+- On the workstation webbs binds nothing (R-WEB-70): zones and the WAN have no NIC, and `dmzctl config import FILE --zone lan=ens18` (R-CLI-104)
+  binds them on the node, one prompt or `--zone` per slot, writing the NIC's MAC.
+- The schema already has `match: {name}`, but it renders `OriginalName=`, which systemd matches against the kernel's own name (`eth0`), never a
+  predictable name like `ens18` (report-137). A name can therefore not be kept as the binding; it can only be a placeholder that the node
+  turns into the MAC.
+
+## Options
+
+**1. The workstation placeholder**
+
+- **A (recommended): a device name per slot, resolved to the MAC on the node.** On the workstation the Zones page lists the WAN, every zone and the
+  HA link, each with a "device on the node" field, pre-filled: from the node's real NICs when it is connected through the probe (R-WEB-58),
+  otherwise `ens18`, `ens19`, ... in order (editable). The document carries it as `match: {name: ens18}`. On the node, `config import` and the
+  takeover resolve every `match.name` to that NIC's permanent MAC and write `match: {mac}`, with no prompt when every name exists; a name
+  that is missing, or one NIC named twice, refuses as today with the NIC list. Nothing renders `OriginalName=` for a resolved slot, which also
+  closes report-137 for this path. Cost: the import, the takeover and the Zones page; one bed scenario.
+- **B: keep the name as the binding** and render the `.link` with udev's `Property=ID_NET_NAME_*=ens18`. No MAC at all, but it relies on udev
+  internals that differ between systemd versions and between path, slot and onboard names; unproven. Not recommended.
+
+**2. `dmzctl ifconfig`**
+
+- **A (recommended): a front end to the node's config, not a second network manager.** `dmzctl ifconfig` lists the NICs (name, MAC, link,
+  driver, speed) with the slot that binds each; `dmzctl ifconfig rename ens18 lan` binds the slot `lan` (the WAN, a zone or the HA link, by
+  its config name) to NIC `ens18`: it writes `match: {mac}` into node.yml with a restore point, and the next apply renames the NIC to the slot's
+  interface name through dmzd's own `.link` file (R-LINK-1) as it does today. `--apply` applies at once, with the usual confirm.
+- **B: a general wrapper around systemd-networkd** that writes its own `.link` and `.network` files outside the config. Two writers to
+  `/etc/systemd/network` would fight dmzd's own rendering, the rollback and the takeover. Not recommended.
+
+Also to confirm: under 2A, `rename ens18 lan` gives the NIC the slot's interface name (`lan0` when the zone's `name` is `lan0`), not a
+literal `lan`; a literal name is `dmzctl ifconfig rename ens18 lan --name lan`, which also sets the zone's interface name.
+
+## Recommendation
+
+1A and 2A: names on the workstation, MACs on the node, with no MAC ever typed or copied, and one writer of the network files.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] The spec: R-WEB-70 (the placeholder table on the workstation, the WAN included), R-CLI-104 (resolve `match.name`), a new R-CLI for
+  `dmzctl ifconfig`, R-LINK-1 and R-LINK-2 (report-137).
+- [ ] The webbs Zones page, the import and takeover resolution, `dmzctl ifconfig`, with tests; a bed scenario from a workstation document to an
+  automatic takeover.
