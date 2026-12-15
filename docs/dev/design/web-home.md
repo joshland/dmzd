@@ -14,6 +14,12 @@ Status: **draft**, categories only. Nothing here is a requirement; the open poin
 
 So the safe change path (plan, apply with a rollback window, confirm) and a feature model (the boxes) both exist. What is missing is a page for the everyday tasks of a home user, on a running box.
 
+## The demo server (branch `ui-dev`)
+
+`make uidemo LISTEN=<address>:8480 EXAMPLE=standalone` runs `cmd/dmzd-uidemo`: dmzd's real API handler on a pretend box made from one folder of `examples/` (its node file and `dmzd.yml`), every command answered by a fake runner and every file written to memory, so validate, plan, apply, confirm and roll back behave as on a box and leave nothing on the host. The page is read from `internal/api/ui` at each request with the box's own CSP, so an edit shows on a reload. Plain HTTP, no login: listen on a trusted network only. Not packaged.
+
+The box starts as a box running the example: it is applied and confirmed once at start (`--fresh` starts empty). A run then shows only its own effects, read back under `/demo/`: `GET /demo/files` (every file on the box and its size), `GET /demo/file?path=/etc/dmz/nftables.nft` (one file), `GET /demo/commands?since=N` (the commands the box would have run, from the Nth on). The fake remembers what `systemctl` enabled and started; every other command succeeds, so the validators an apply calls (`nft -c`, `kea-dhcp4 -t`, ...) are not really run: the rendered files are dmzd's, the command answers are not.
+
 ## The categories
 
 Every key of the document (the model's top level: `hostname`, `wan`, `lans`, `links`, `ha`, `bird`, `routes`, `routing`, `firewall`, `vpn`, `dns`, `ddns`, `time`, `admin`, `api`, `logging`, `lldp`, `performance`, `monitor`, `sysctl`, `doctor`, `pd`) falls into one of three tiers. The tier says what the home page offers, not what dmzd supports.

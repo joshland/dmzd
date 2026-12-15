@@ -1,4 +1,4 @@
-.PHONY: deps index build test check validate hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: uidemo deps index build test check validate hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
@@ -8,6 +8,13 @@ test:
 
 # The browser migrator of dmzd-webbs (R-WEB-16): the OPNsense migrator compiled to WebAssembly, and the Go runtime shim, embedded by internal/webbs.
 # Not in git; run before building dmzd-webbs for a release. Without them the import page says "not in this build".
+# The web UI on a pretend box (cmd/dmzd-uidemo, Q-WEB-14): the real API over a fake runner and memory, the page read from disk at each request.
+# make uidemo LISTEN=10.77.5.49:8480 EXAMPLE=vip-ha
+LISTEN ?= 127.0.0.1:8480
+EXAMPLE ?= standalone
+uidemo:
+	go run ./cmd/dmzd-uidemo --listen $(LISTEN) --example $(EXAMPLE)
+
 webbs-wasm:
 	GOOS=js GOARCH=wasm go build -ldflags='-s -w' -o internal/webbs/assets/migrate.wasm ./cmd/dmzd-migrate-wasm
 	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" internal/webbs/assets/wasm_exec.js
