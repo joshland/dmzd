@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-13
 title: "NIC placeholders by device name on the workstation (zones and WANs), resolved on the node, and `dmzctl ifconfig`"
-status: open
+status: decided
 raised: 2026-12-14
-decided:
+decided: 2026-12-14
 decider: owner
 blocks: []
 spec: [docs/spec/webbs.md (R-WEB-56, R-WEB-70), docs/spec/cli.md (R-CLI-104), docs/spec/network.md (R-LINK-1, R-LINK-2)]
@@ -14,7 +14,7 @@ kind:
 
 # Q-WEB-13: NIC placeholders by device name on the workstation (zones and WANs), resolved on the node, and `dmzctl ifconfig`
 
-Decision: Not decided.
+Decision: 1A and 2A: device names on the workstation resolved to MACs on the node; `dmzctl ifconfig` lists NICs and adopts or takes over specific ones.
 
 ## Question
 
@@ -66,7 +66,14 @@ literal `lan`; a literal name is `dmzctl ifconfig rename ens18 lan --name lan`, 
 
 ## Decision
 
-Not decided.
+Owner (2026-12-14), verbatim: "q-web-13: 1a and 2a;  dmzctl ifconfig should neatly display devices, and it should have suitable commands to adopt/takeover specific devices.  Other paths should probably remain unchanged."
+
+What it means: on the workstation every slot (the WAN, each zone, the HA link) takes a device name, pre-filled and editable; the document carries
+it as `match: {name}`, and on the node `config import` and the takeover resolve each name to that NIC's permanent MAC, without a prompt when every
+name exists. `dmzctl ifconfig` shows the NICs in a neat table with the slot that binds each, and has commands that adopt a specific NIC into a slot
+and take it over (through the existing apply and confirm). It writes the node's config only; dmzd stays the one writer of the network files. Other
+paths stay as they are: binding by MAC, `--zone`, the prompts of `config import` for a slot without a name. The interface keeps the slot's own
+name (`lan0`); the owner did not ask for a literal name, so no `--name` is built.
 
 ## Actions
 

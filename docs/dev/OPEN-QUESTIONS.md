@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-WEB-13](../decision/Q-WEB-13.md) | open | NIC placeholders by device name on the workstation (zones and WANs), resolved on the node, and `dmzctl ifconfig` | 1A or 1B, 2A or 2B, and what `rename ens18 lan` names the NIC |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-14 | [Q-WEB-13](../decision/Q-WEB-13.md) | NIC placeholders by device name on the workstation, resolved on the node, and `dmzctl ifconfig` | 1A and 2A; ifconfig lists NICs and adopts/takes over specific ones; other paths unchanged |
 | 2026-12-13 | [Q-HA-59](../decision/Q-HA-59.md) | Without an external cache the standby echoes the active node's flows back (report-136): back to the external cache? | A: external cache and the commit again on VIP and shared-WAN pairs; split-ha unchanged |
 | 2026-12-12 | [Q-NET-10](../decision/Q-NET-10.md) | Announce static WAN addresses with gratuitous ARP when an apply adds them? | A, plus `wan.suppress_garp` to switch it off (R-NET-15) |
 | 2026-12-12 | [Q-RTG-8](../decision/Q-RTG-8.md) | A neighbor's accept wider than its zone's allow | A: narrowed to the zone with a note; no overlap or inside deny stays an error |
@@ -313,6 +313,7 @@ Replaced by a later decision; the records are kept in [decision/superseded/](../
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-14 | [Q-WEB-13](../decision/Q-WEB-13.md) | NIC placeholders by device name on the workstation, resolved on the node, and `dmzctl ifconfig` | 1A and 2A; ifconfig lists NICs and adopts/takes over specific ones; other paths unchanged |
 | 2026-11-15 | [Q-DHCP-3](../decision/superseded/Q-DHCP-3.md) | Kea and the VIP | K2 (owner: "that is what we want to try"): a firewall rule maps udp 67 to the VIP onto the node's own address; Kea is unchanged. Scheduled for the **next release cycle**, not built. The `ip_nonlocal_bind` default (option A) is not changed by this answer and is to be confirmed when K2 is built. |
 | 2026-10-26 | [Q-CORE-1](../decision/superseded/Q-CORE-1.md) | What is dmzd's first milestone? | Parity is the first milestone. |
 | 2026-10-27 | [Q-APPLY-4](../decision/superseded/Q-APPLY-4.md) | HA pairs: per-node or coordinated apply | Per node at parity; coordination is later. |
