@@ -86,8 +86,9 @@ type Server struct {
 	savedBy string // the peer that sent it, if any
 	pair    *Pairing
 	pairErr error
-	edit    editState     // the whole-file editor's document (R-WEB-32)
-	recheck chan struct{} // Check again (R-WEB-25): an immediate new try of the pairing channel
+	peerUID func(peer, local netip.AddrPort) (int, bool) // R-WEB-74: the owner of a loopback peer's socket; nil reads /proc
+	edit    editState                                    // the whole-file editor's document (R-WEB-32)
+	recheck chan struct{}                                // Check again (R-WEB-25): an immediate new try of the pairing channel
 	// the enforced flow (R-WEB-46)
 	flow          *Flow
 	flowFree      bool   // the gate is open: tests of single routes only (flowFreeDefault)
@@ -221,6 +222,9 @@ func (s *Server) certAndFP() (tls.Certificate, string, error) {
 // Code is the one-time code the admin types in the browser. The CLI prints it once.
 func (s *Server) Code() string { return s.code }
 
+// CodeFree says whether the admin's own account reaches this server without the code (R-WEB-74): workstation mode on a loopback listener.
+func (s *Server) CodeFree() bool { return s.opt.Workstation && s.loopbackListen() }
+
 // Fingerprint is the SHA-256 of the server's certificate, known after Run has started the listener.
 func (s *Server) Fingerprint() string { s.mu.Lock(); defer s.mu.Unlock(); return s.fp }
 
@@ -317,8 +321,12 @@ func (s *Server) halt(err error) {
 
 func (s *Server) touch() { s.mu.Lock(); s.last = time.Now(); s.mu.Unlock() }
 
-// authed reports whether the request carries the session cookie of a correct code.
+// authed reports whether the request carries the session cookie of a correct code, or comes from the admin's own account on a workstation
+// (R-WEB-74).
 func (s *Server) authed(r *http.Request) bool {
+	if s.ownAccount(r) {
+		return true
+	}
 	c, err := r.Cookie("webbs")
 	if err != nil {
 		return false
@@ -449,6 +457,10 @@ func (s *Server) style(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {
+	if s.ownAccount(r) { // R-WEB-74: nothing to type
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	s.render(w, "login", map[string]any{"Failed": false})
 }
 

@@ -314,8 +314,8 @@ func TestWorkstation_RWEB56_SocketModesAndServes(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
-		t.Errorf("without a session: %d %s (the login applies on the socket too, R-WEB-2)", resp.StatusCode, resp.Header.Get("Location"))
+	if resp.StatusCode == http.StatusSeeOther && resp.Header.Get("Location") == "/login" {
+		t.Errorf("the socket (0600, this account only) asked for the code: %d %s (R-WEB-74)", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	closeSock()
 	if _, err := os.Stat(sock); err == nil {

@@ -227,7 +227,7 @@ Every built requirement stays in force unless the table says otherwise; "amend" 
 | Id | Fate | Where it sits in the new flow |
 |---|---|---|
 | R-WEB-1 | keep; amended by R-WEB-56 | the node default; workstation adds a unix socket |
-| R-WEB-2, R-WEB-3 | keep | login code, headers; the code is shown again in the MOTD (R-WEB-59) |
+| R-WEB-2, R-WEB-3 | keep; amended by R-WEB-74 | login code, headers; the code is shown again in the MOTD (R-WEB-59); none for the own account on a workstation |
 | R-WEB-4 to R-WEB-6 | keep | step 1 (R-WEB-47) |
 | R-WEB-7 | keep | the save; refuses on a Terraform box (R-CLI-57) |
 | R-WEB-8 | keep; amended by R-WEB-57 | the node target's install |
@@ -329,3 +329,10 @@ draft, an invalid file, a red box, a refusing check), then this node's unified d
 certificate pinned from `/etc/dmz/api.crt`, `node_writable` so the confirm writes node.yml and dmzd.yml), and the page shows the rollback deadline with
 **Confirm** (`POST /v1/confirm` with the pending id) and **Roll back**. Without the credential (webbs started by hand, a workstation) the page is as before.
 Secrets are still never typed into the page (R-WEB-71); an apply that names an unset one carries the daemon's warning (R-APPLY-63).
+
+**R-WEB-74** (built; TestLocalAuth_RWEB74_OwnAccountNeedsNoCode, TestLocalAuth_RWEB74_PeerUIDReadsTheClientRow, TestWorkstation_RWEB56_SocketModesAndServes;
+owner, 2026-12-14: "webbs in --workstation mode if it's bound only to local host should not require a login code") **No code for the own account on a
+workstation.** In workstation mode (R-WEB-56) with a loopback listener, a request needs no login code (R-WEB-2) when it comes over the unix socket (mode
+0600, this account only) or over loopback TCP with a loopback host name (an address or `localhost`; a rebound outside name is not) from a socket owned by
+the user `dmzd-webbs` runs as (the client's row in `/proc/net/tcp` or `tcp6`). Any other request (another account on the machine, an owner that cannot
+be read, a network listener, a node's webbs) gets the login page and the code as before; the console prints the code for those.

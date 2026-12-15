@@ -55,8 +55,12 @@ func workstation(args []string) (code int) {
 		Ready: func(fp string) {
 			fmt.Printf("dmzd-webbs %s, workstation mode (no node is held here)\n", version.Version)
 			fmt.Printf("  browser: https://%s/  (certificate SHA-256 %s)\n", *listen, fp)
-			fmt.Printf("  socket:  curl --unix-socket %s http://localhost/login   (mode 0600)\n", *sock)
-			fmt.Printf("  login code: %s\n", srv.Code())
+			fmt.Printf("  socket:  curl --unix-socket %s http://localhost/   (mode 0600)\n", *sock)
+			if srv.CodeFree() { // R-WEB-74
+				fmt.Printf("  login:   none for this account; another account on this machine types the code %s\n", srv.Code())
+			} else {
+				fmt.Printf("  login code: %s\n", srv.Code())
+			}
 			fmt.Println("  endings: a Terraform plan, a saved gateway.yml per node; connect to a node from step 1 (it needs `dmzctl probe enable --key FILE` on the node)")
 		},
 	})

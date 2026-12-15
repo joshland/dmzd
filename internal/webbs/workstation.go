@@ -65,7 +65,7 @@ func (s *Server) serveSocket() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	hs := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 10e9, MaxHeaderBytes: 16 << 10}
+	hs := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 10e9, MaxHeaderBytes: 16 << 10, ConnContext: markSocket} // R-WEB-74
 	go func() { _ = hs.Serve(ln) }()
 	return func() {
 		sd, cancel := context.WithTimeout(context.Background(), 2e9)

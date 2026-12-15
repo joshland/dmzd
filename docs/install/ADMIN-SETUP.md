@@ -43,8 +43,9 @@ Both end in the same bootstrap document and the same check.
   It asks for the NICs, addresses, host name and, for a pair, the HA link, then writes the bootstrap pair, `node.yml` (host name, NICs, HA role) and a minimal `dmzd.yml`.
   `dmzctl installer disable` removes the account.
 - **webbs mode with a browser.** On the node, `dmzctl webbs on --listen ADDR[:PORT] [--for DURATION]`, then open `https://ADDR:PORT` from the
-  workstation; the login code is on the console MOTD. `dmzctl webbs status` and `dmzctl webbs off` end it. On a workstation, `dmzd-webbs` runs the
-  same flow without a node (steps: device, import, walk, review).
+  workstation; the login code is on the console MOTD. `dmzctl webbs status` and `dmzctl webbs off` end it. On a workstation, `dmzd-webbs --workstation` runs the
+  same flow without a node (steps: device, import, walk, review); on its default loopback address your own account opens the page without a
+  login code, and another account on the machine still needs the code it prints (R-WEB-74).
 
 ## 3. The bootstrap document
 
