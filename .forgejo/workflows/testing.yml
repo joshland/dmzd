@@ -167,6 +167,30 @@ jobs:
           test -f /usr/share/dmzd-tools/skills/dmzd-gateway/SKILL.md
           test -s /usr/share/bash-completion/completions/dmzctl
 
+  # tools/dmzd-setup-debian.sh from a clean image: the script of this commit, the testing channel, the build just uploaded.
+  debian-setup-script:
+    needs: tools-testing
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:trixie", "ubuntu:24.04"]
+    container:
+      image: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - name: tools/dmzd-setup-debian.sh --testing
+        run: |
+          set -eu
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq && apt-get install -y -qq curl >/dev/null
+          curl -fsS -o /tmp/setup.sh "${{ github.server_url }}/${{ github.repository }}/raw/commit/${{ github.sha }}/tools/dmzd-setup-debian.sh"
+          bash /tmp/setup.sh --testing
+          v=$(dpkg-query -W -f '${Version}' dmzd-tools); echo "installed dmzd-tools $v"
+          case "$v" in *"t${{ github.run_number }}") ;; *) echo "expected the build ${{ github.run_number }}, got $v" >&2; exit 1 ;; esac
+          bash /tmp/setup.sh --testing --package dmzd-witness   # a second run: key and source already in place
+          dmzctl --version && command -v dmzd-witness
+
   # The daemon for Fedora (Q-FED-1: a second supported family; FEDORA-PLAN work item 13): packaging/rpm/dmzd.spec built in fedora:43 itself, because
   # the Kea hook (Zig, R-DNSN-13) links the build machine's glibc. Go and Zig are fetched as in packaging/docker/Dockerfile.fedora (Zig's sha256 checked).
   # Release 0.<run> and no dist tag, the release of this run's dmzd-tools rpm, so `Requires: dmzd-tools = version-release` is met by the tools-testing

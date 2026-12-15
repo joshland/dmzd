@@ -19,6 +19,9 @@ themselves are not signed, so the dnf repository checks the index (`repo_gpgchec
 
 ## Debian and Ubuntu
 
+`tools/dmzd-setup-debian.sh` does the steps below on the box (key fingerprint checked first; `--testing` for this channel, `--package dmzd-witness`
+for a lease witness, `--dry-run` to see them); CI runs it on Debian 13 and Ubuntu 24.04 (`testing.yml`, job `debian-setup-script`). By hand:
+
     sudo apt-get install -y curl ca-certificates gpg
     sudo install -d -m 755 /etc/apt/keyrings
     curl -fsS https://git.ashbyte.com/api/packages/Firewallers/debian/repository.key | sudo gpg --dearmor -o /etc/apt/keyrings/dmzd-testing.gpg
