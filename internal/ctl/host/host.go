@@ -462,6 +462,11 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Failf("%s: %v (%s)", path, err, unreadableHint(path))
 	}
+	if !a.Bool("internal") { // Q-WEB-13 1A: device names to MACs, once, in the foreground
+		if code, ok := bindPlaceholders(c, path, cfg); !ok {
+			return code
+		}
+	}
 	m0, err := model.Resolve(cfg)
 	if err != nil {
 		return c.Failf("%s is not valid yet: %v", path, err)

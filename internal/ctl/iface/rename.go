@@ -46,16 +46,28 @@ func sshNIC(c *cli.Ctx) (string, error) {
 
 // R-CLI-113: `iface rename [ROLE]` gives each role's NIC the configured name now, at runtime, without an apply and without the HA secrets.
 func runRename(c *cli.Ctx, a *cli.Args) int {
-	only := a.Str("role")
-	roles := loadRoles(c, a)
+	var only []string
+	if r := a.Str("role"); r != "" {
+		only = []string{r}
+	}
+	return renameRoles(c, a, loadRoles(c, a), only, a.Bool("dry-run"), a.Bool("yes"))
+}
+
+// renameRoles renames the NICs of the roles named in only (every role when only is empty) to their configured names: `iface rename` and
+// `ifconfig takeover` on a managed box (R-CLI-113, R-CLI-116).
+func renameRoles(c *cli.Ctx, a *cli.Args, roles []role, only []string, dryRun, yes bool) int {
 	nics := systemNICs(c)
 	var steps []renameStep
-	found := only == ""
+	want := map[string]bool{}
+	for _, o := range only {
+		want[o] = true
+	}
+	found := map[string]bool{}
 	for _, r := range roles {
-		if only != "" && r.label != only {
+		if len(only) > 0 && !want[r.label] {
 			continue
 		}
-		found = true
+		found[r.label] = true
 		if r.name == "" || r.mac() == "" {
 			continue
 		}
@@ -78,12 +90,14 @@ func runRename(c *cli.Ctx, a *cli.Args) int {
 		}
 		steps = append(steps, renameStep{r.label, cur.name, r.name, cur.mac})
 	}
-	if !found {
-		var labels []string
-		for _, r := range roles {
-			labels = append(labels, r.label)
+	for _, o := range only {
+		if !found[o] {
+			var labels []string
+			for _, r := range roles {
+				labels = append(labels, r.label)
+			}
+			return c.Failf("no role %q in the configuration (roles with a NIC: %s)", o, orNone(labels))
 		}
-		return c.Failf("no role %q in the configuration (roles with a NIC: %s)", only, orNone(labels))
 	}
 	if len(steps) == 0 {
 		c.Println("nothing to rename")
@@ -105,11 +119,11 @@ func runRename(c *cli.Ctx, a *cli.Args) int {
 		c.Printf("undo: ip link set %s name %s\n", s.to, s.from)
 	}
 	c.Println("Runtime only: the .link files are written by the next apply, and the name holds until then. Each link drops briefly.")
-	if a.Bool("dry-run") {
+	if dryRun {
 		c.Println("--dry-run: nothing changed")
 		return 0
 	}
-	if !a.Bool("yes") {
+	if !yes {
 		c.Printf("Rename now? [y/N] ")
 		line, _ := bufio.NewReader(c.Stdin).ReadString('\n')
 		if l := strings.ToLower(strings.TrimSpace(line)); l != "y" && l != "yes" {

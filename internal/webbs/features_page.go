@@ -179,6 +179,8 @@ func haModes(current string) []modeView {
 type featurePage struct {
 	Zones     []zoneBind // R-WEB-70: the Zones box on the device
 	NICs      []NIC
+	Devices   []devBind // R-WEB-70, Q-WEB-13: the Zones box on the workstation
+	DevNames  []string
 	CanTurnOn bool       // R-WEB-72: the box is grey and the feature has a starting section
 	TurnOnWhy string     // what the starting section holds
 	Modes     []modeView // the HA box only
@@ -210,6 +212,15 @@ func (s *Server) featurePage(f Feature) featurePage {
 	}
 	if f.ID == "zones" && !s.opt.Workstation {
 		p.Zones, p.NICs = zoneBindings(text), s.nicsNow()
+	}
+	if f.ID == "zones" && s.opt.Workstation {
+		var probed []string
+		if n, ok := s.probedNICs(); ok {
+			for _, x := range n {
+				probed = append(probed, x.Name)
+			}
+		}
+		p.Devices, p.DevNames = deviceBindings(text, probed)
 	}
 	if st, ok := starters[f.ID]; ok && p.Box.Colour == Grey {
 		p.CanTurnOn, p.TurnOnWhy = true, st.note
@@ -283,6 +294,12 @@ const featureTmpl = `
 <form method="post" action="/feature/zones/nics"><table><thead><tr><th>Zone</th><th>NIC</th></tr></thead><tbody>
 {{$nics := .NICs}}{{range .Zones}}<tr><td>{{.Name}}</td><td>{{if .Link}}<span class="mut">on the link {{.Link}}</span>{{else}}<select name="nic.{{.Key}}" aria-label="NIC for {{.Name}}"><option value="">{{if .MAC}}(keep){{else}}choose a NIC{{end}}</option>{{$cur := .MAC}}{{range $nics}}<option value="{{.MAC}}"{{if eq .MAC $cur}} selected{{end}}>{{.Name}} · {{.MAC}} · {{if .Carrier}}link{{else}}no link{{end}}</option>{{end}}</select>{{end}}</td></tr>
 {{end}}</tbody></table><p><button type="submit" class="p">Bind</button></p></form>{{end}}
+{{if .Devices}}<h3>Each zone on a device of the node</h3>
+<p class="mut">The device name the node gives each NIC, as <code>ip -br link</code> shows it there. On the node, <code>dmzctl config import</code> or the takeover binds each name to that NIC's MAC: no MAC is typed here.</p>
+<form method="post" action="/feature/zones/devices"><table><thead><tr><th>Zone</th><th>Device on the node</th></tr></thead><tbody>
+{{range .Devices}}<tr><td>{{.Name}}</td><td>{{if .Link}}<span class="mut">on the link {{.Link}}</span>{{else if .MAC}}<span class="mut">bound by MAC</span>{{else}}<input name="dev.{{.Key}}" value="{{if .Device}}{{.Device}}{{else}}{{.Suggest}}{{end}}" list="devnames" size="12" aria-label="device for {{.Name}}">{{if not .Device}} <span class="mut">suggested, not set yet</span>{{end}}{{end}}</td></tr>
+{{end}}</tbody></table><datalist id="devnames">{{range .DevNames}}<option value="{{.}}">{{end}}</datalist>
+<p><button type="submit" class="p">Set the devices</button></p></form>{{end}}
 {{if .Box.Items}}<ul class="fitems">{{range .Box.Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Empty}}<p>There is no draft yet. <a href="/">Start with the device</a>, or <a href="/import">import an OPNsense or pfSense config</a>.</p>
 {{else if .CanTurnOn}}<form method="post" action="/feature/{{.Box.ID}}/on"><p><button type="submit" class="p">Turn on</button> <span class="mut">{{.TurnOnWhy}}</span></p></form>

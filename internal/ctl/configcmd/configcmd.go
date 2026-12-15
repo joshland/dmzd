@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/backup"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
+	"git.ashbyte.com/Firewallers/dmzd/internal/nicbind"
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
@@ -62,12 +63,6 @@ func Spec() *cli.Spec {
 	}
 }
 
-// slot is one place that binds an interface to a NIC: a mapping that holds (or held) `match`.
-type slot struct {
-	Name string
-	M    *config.Map
-}
-
 func asMap(v any) *config.Map { m, _ := v.(*config.Map); return m }
 
 func get(m *config.Map, k string) any {
@@ -80,53 +75,10 @@ func get(m *config.Map, k string) any {
 
 func str(v any) string { s, _ := v.(string); return s }
 
-// slots are the WAN, each LAN zone, the HA interface, each ethernet link and each bond or bridge member that is not on a link: every mapping a NIC is
-// bound to by `match`.
-func slots(doc *config.Map) []slot {
-	var out []slot
-	add := func(name string, m *config.Map) {
-		if m != nil && get(m, "link") == nil {
-			out = append(out, slot{name, m})
-		}
-	}
-	if w := asMap(get(doc, "wan")); w != nil {
-		add(nameOr(w, "wan"), w)
-	}
-	switch l := get(doc, "lan").(type) {
-	case *config.Map:
-		add(nameOr(l, "lan"), l)
-	case []any:
-		for i, e := range l {
-			add(nameOr(asMap(e), "lan"+strconv.Itoa(i)), asMap(e))
-		}
-	}
-	add(nameOr(asMap(get(asMap(get(doc, "ha")), "interface")), "ha"), asMap(get(asMap(get(doc, "ha")), "interface")))
-	links, _ := get(doc, "links").([]any)
-	for i, e := range links {
-		lk := asMap(e)
-		name := nameOr(lk, "link"+strconv.Itoa(i))
-		if str(get(lk, "kind")) == "ethernet" {
-			add(name, lk)
-		}
-		members, _ := get(lk, "members").([]any)
-		for j, me := range members {
-			add(name+"#"+strconv.Itoa(j+1), asMap(me))
-		}
-	}
-	return out
-}
-
-func nameOr(m *config.Map, def string) string {
-	if n := str(get(m, "name")); n != "" {
-		return n
-	}
-	return def
-}
-
 // Portable removes every NIC binding from a document (R-CLI-104): the `match` of each slot. Secret files stay named by path; their values were never in it.
 func Portable(doc *config.Map) *config.Map {
 	out := config.Clone(doc).(*config.Map)
-	for _, s := range slots(out) {
+	for _, s := range nicbind.Slots(out) {
 		s.M.Delete("match")
 	}
 	return out
@@ -170,7 +122,7 @@ func runExport(c *cli.Ctx, a *cli.Args) int {
 	if err := os.WriteFile(out, []byte(text), 0o640); err != nil {
 		return c.Failf("cannot write %s: %s", out, cli.ErrText(err))
 	}
-	fmt.Fprintf(c.Stderr, "exported to %s (%d interface(s) to bind on import)\n", out, len(slots(m)))
+	fmt.Fprintf(c.Stderr, "exported to %s (%d interface(s) to bind on import)\n", out, len(nicbind.Slots(m)))
 	return 0
 }
 
@@ -210,9 +162,33 @@ func runImport(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
+	// Q-WEB-13 1A: a device name typed on the workstation (`match: {name: ens18}`) is bound to that NIC's MAC first, without a prompt
+	var bnics []nicbind.NIC
+	for _, n := range nics {
+		bnics = append(bnics, nicbind.NIC{Name: n.Name, MAC: n.MAC})
+	}
+	for _, s := range nicbind.Slots(doc) { // --zone wins over the document's device name
+		if given[s.Name] != "" && nicbind.Placeholder(s) != "" {
+			s.M.Delete("match")
+		}
+	}
+	bound, err := nicbind.Resolve(doc, bnics)
+	if err != nil {
+		return c.Fail(err)
+	}
+	for _, b := range bound {
+		fmt.Fprintf(c.Stdout, "bound %s\n", b)
+	}
 	var in *bufio.Reader
 	used := map[string]string{}
-	for _, s := range slots(doc) {
+	for _, s := range nicbind.Slots(doc) { // a NIC bound above is not offered twice
+		if m := asMap(get(s.M, "match")); m != nil {
+			if mac := str(get(m, "mac")); mac != "" {
+				used[strings.ToLower(mac)] = s.Name
+			}
+		}
+	}
+	for _, s := range nicbind.Slots(doc) {
 		if get(s.M, "match") != nil {
 			continue // already bound (a document that kept its binding)
 		}

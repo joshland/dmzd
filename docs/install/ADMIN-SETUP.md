@@ -46,6 +46,10 @@ Both end in the same bootstrap document and the same check.
   workstation; the login code is on the console MOTD. `dmzctl webbs status` and `dmzctl webbs off` end it. On a workstation, `dmzd-webbs --workstation` runs the
   same flow without a node (steps: device, import, walk, review); on its default loopback address your own account opens the page without a
   login code, and another account on the machine still needs the code it prints (R-WEB-74).
+  On the workstation the Zones page takes the **device name** of each NIC on the node (`ens18`, suggested; the node's real names once it is
+  connected), for the WAN, every zone and the HA link: no MAC is typed or copied. On the node `dmzctl config import FILE` or
+  `dmzctl host takeover` binds each name to its NIC's MAC. `dmzctl ifconfig` shows the node's devices in one table;
+  `dmzctl ifconfig adopt ens18 lan` moves a role to a device and `dmzctl ifconfig takeover ens18` gives it its role's name (R-CLI-116).
 
 ## 3. The bootstrap document
 

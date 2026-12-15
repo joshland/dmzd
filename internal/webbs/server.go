@@ -342,10 +342,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /login", s.postLogin)
 	mux.HandleFunc("GET /style.css", s.style)
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
-	mux.HandleFunc("GET /feature/{id}", s.guard(s.getFeature))          // R-WEB-67: any feature, at any time
-	mux.HandleFunc("POST /feature/{id}", s.guard(s.postFeature))        // the draft only, never a file
-	mux.HandleFunc("POST /feature/{id}/on", s.guard(s.postFeatureOn))   // R-WEB-72: a starting section
-	mux.HandleFunc("POST /feature/zones/nics", s.guard(s.postZoneNICs)) // R-WEB-70: zones to NICs, the device only
+	mux.HandleFunc("GET /feature/{id}", s.guard(s.getFeature))                // R-WEB-67: any feature, at any time
+	mux.HandleFunc("POST /feature/{id}", s.guard(s.postFeature))              // the draft only, never a file
+	mux.HandleFunc("POST /feature/{id}/on", s.guard(s.postFeatureOn))         // R-WEB-72: a starting section
+	mux.HandleFunc("POST /feature/zones/nics", s.guard(s.postZoneNICs))       // R-WEB-70: zones to NICs, the device only
+	mux.HandleFunc("POST /feature/zones/devices", s.guard(s.postZoneDevices)) // R-WEB-70, Q-WEB-13: device names, the workstation only
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
 	// R-WEB-46: the editor needs the import (step 2), saving from it the review (step 4)

@@ -77,7 +77,8 @@ name (`lan0`); the owner did not ask for a literal name, so no `--name` is built
 
 ## Actions
 
-- [ ] The spec: R-WEB-70 (the placeholder table on the workstation, the WAN included), R-CLI-104 (resolve `match.name`), a new R-CLI for
-  `dmzctl ifconfig`, R-LINK-1 and R-LINK-2 (report-137).
-- [ ] The webbs Zones page, the import and takeover resolution, `dmzctl ifconfig`, with tests; a bed scenario from a workstation document to an
-  automatic takeover.
+- [x] The spec: R-WEB-70 (the device-name table on the workstation, the WAN and the HA interface included), R-CLI-104 (`config import` and
+  `host takeover` resolve `match.name`), R-CLI-109 (a placeholder is replaced), R-CLI-116 (`dmzctl ifconfig`) (2.1.93).
+- [x] The webbs Zones page, the import and takeover resolution (`internal/nicbind`), `dmzctl ifconfig`, with tests (2.1.93).
+- [ ] A bed scenario from a workstation document (device names) to an automatic takeover on the KVM bed.
+- [ ] report-137 for a device name written into node.yml by hand and applied without import or takeover (still `OriginalName=`).

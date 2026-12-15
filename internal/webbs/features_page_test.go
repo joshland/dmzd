@@ -246,3 +246,70 @@ func TestFeatures_RWEB67_TheColumnMarksTheImport(t *testing.T) {
 		t.Error("Let's Encrypt is marked, the import has no acme")
 	}
 }
+
+// TestFeatures_RWEB70_QWEB13_DeviceNamesOnTheWorkstation: on the workstation the Zones box offers a device name for the WAN and each zone, suggested
+// ens18 onward (the connected node's NIC names when one was read, and the HA interface too); Set writes `match: {name: ...}` into the draft, which
+// validates; a name that is no interface name and one device for two zones are refused; the device refuses the route.
+func TestFeatures_RWEB70_QWEB13_DeviceNamesOnTheWorkstation(t *testing.T) {
+	s, err := New(Options{Listen: "127.0.0.1:8444", OutDir: t.TempDir(), StateDir: t.TempDir(), Code: "testcode", SysRoot: t.TempDir(), Workstation: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &flow{t: t, s: s, h: s.routes()}
+	f.login("testcode")
+	doc, err := parseTree(deviceYAML(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zoneEntries(doc.Content[0], func(_ string, n *yaml.Node) {
+		if i, _ := mapGet(n, "match"); i >= 0 {
+			n.Content = append(n.Content[:i], n.Content[i+2:]...)
+		}
+	})
+	if s.edit.YAML, err = yamlText(doc); err != nil {
+		t.Fatal(err)
+	}
+	page := f.do(http.MethodGet, "/feature/zones", nil, nil).Body.String()
+	for _, want := range []string{`name="dev.wan" value="ens18"`, `name="dev.lan" value="ens19"`, "suggested, not set yet", "Device on the node"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the device table lacks %q:\n%s", want, text(page))
+		}
+	}
+	if strings.Contains(page, `name="nic.`) {
+		t.Error("the workstation shows the device's NIC table")
+	}
+	for name, form := range map[string]url.Values{
+		"not a device name": {"dev.wan": {"a/b"}},
+		"one device twice":  {"dev.wan": {"ens18"}, "dev.lan": {"ens18"}},
+	} {
+		if rec := f.do(http.MethodPost, "/feature/zones/devices", form, nil); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", name, rec.Code)
+		}
+	}
+	rec := f.do(http.MethodPost, "/feature/zones/devices", url.Values{"dev.wan": {"ens18"}, "dev.lan": {"ens19"}}, nil)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("set: %d %s", rec.Code, text(rec.Body.String()))
+	}
+	got, _ := deviceBindings(s.edit.YAML, nil)
+	if len(got) != 2 || got[0].Device != "ens18" || got[1].Device != "ens19" {
+		t.Errorf("after set: %+v", got)
+	}
+	for _, e := range Validate([]byte(s.edit.YAML)) {
+		if strings.Contains(e, "match") {
+			t.Errorf("the validator refuses a device name: %s", e)
+		}
+	}
+	if !strings.Contains(f.do(http.MethodGet, "/feature/zones", nil, nil).Body.String(), `name="dev.lan" value="ens19"`) {
+		t.Error("the set name is not shown again")
+	}
+	// a connected node's names come first, and the HA interface is a slot
+	ha := "wan: {name: wan0}\nlan: {name: lan0}\nha: {interface: {name: ha0}}\n"
+	b, names := deviceBindings(ha, []string{"enp1s0", "enp2s0", "enp3s0"})
+	if len(b) != 3 || b[0].Suggest != "enp1s0" || b[1].Suggest != "enp2s0" || b[2].Key != "ha" || b[2].Suggest != "enp3s0" || names[0] != "enp1s0" {
+		t.Errorf("probed suggestions: %+v %v", b, names)
+	}
+	s.opt.Workstation = false
+	if rec := f.do(http.MethodPost, "/feature/zones/devices", url.Values{"dev.wan": {"ens18"}}, nil); rec.Code != http.StatusConflict {
+		t.Errorf("the device takes no device name: %d", rec.Code)
+	}
+}

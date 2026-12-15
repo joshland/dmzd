@@ -195,7 +195,17 @@ func runList(c *cli.Ctx, a *cli.Args) int {
 
 // R-CLI-109: `iface assign ROLE NIC` sets the role's match MAC to the NIC's, read from the system. --mac names the NIC by MAC instead. A NIC another role holds is
 // refused; a name that is no NIC lists the free ones by name. The edit goes through the change cycle (diff, validation, rollback window).
-func runAssign(c *cli.Ctx, a *cli.Args) int {
+func runAssign(c *cli.Ctx, a *cli.Args) int { return assign(c, a, false) }
+
+// assignUsage is the command that puts role on nic, in the form the admin used: `iface assign ROLE NIC` or `ifconfig adopt NIC ROLE` (Q-WEB-13 2A).
+func assignUsage(adopt bool, role, nic string) string {
+	if adopt {
+		return "dmzctl ifconfig adopt " + nic + " " + role
+	}
+	return "dmzctl iface assign " + role + " " + nic
+}
+
+func assign(c *cli.Ctx, a *cli.Args, adopt bool) int {
 	want := a.Str("role")
 	name, given, rc := nicArg(c, a, "assign", want)
 	if rc >= 0 {
@@ -212,19 +222,24 @@ func runAssign(c *cli.Ctx, a *cli.Args) int {
 			}
 		}
 		if target == nil {
-			// R-CLI-109: the role comes first. A NIC name in its place is the common slip: say the right order, with the role that NIC holds.
+			// R-CLI-109: the role comes first (the NIC, for `ifconfig adopt`). A NIC name in its place is the common slip: say the right order, with the
+			// role that NIC holds.
+			order := "the role comes first"
+			if adopt {
+				order = "the NIC comes first"
+			}
 			for _, n := range systemNICs(c) {
 				if n.name != want {
 					continue
 				}
 				for _, r := range roles {
 					if r.mac() == n.mac {
-						return "", cli.Errorf("%q is a NIC, and the role comes first: dmzctl iface assign %s %s (%s holds it already, so that changes nothing)", want, r.label, n.name, r.label)
+						return "", cli.Errorf("%q is a NIC, and %s: %s (%s holds it already, so that changes nothing)", want, order, assignUsage(adopt, r.label, n.name), r.label)
 					}
 				}
-				return "", cli.Errorf("%q is a NIC, and the role comes first: dmzctl iface assign ROLE %s (roles with a NIC: %s)", want, n.name, strings.Join(labels, ", "))
+				return "", cli.Errorf("%q is a NIC, and %s: %s (roles with a NIC: %s)", want, order, assignUsage(adopt, "ROLE", n.name), strings.Join(labels, ", "))
 			}
-			return "", cli.Errorf("no role %q in the configuration (usage: dmzctl iface assign ROLE NIC; roles with a NIC: %s)", want, strings.Join(labels, ", "))
+			return "", cli.Errorf("no role %q in the configuration (usage: %s; roles with a NIC: %s)", want, assignUsage(adopt, "ROLE", "NIC"), strings.Join(labels, ", "))
 		}
 		pick, err := pickNIC(c, roles, name, given)
 		if err != nil {
@@ -239,6 +254,7 @@ func runAssign(c *cli.Ctx, a *cli.Args) int {
 			return "", nil // nothing to change
 		}
 		ctlnet.MapAt(target.holder, "match").Set("mac", pick.mac)
+		ctlnet.MapAt(target.holder, "match").Delete("name") // a device name placeholder is replaced, never kept beside the MAC (Q-WEB-13, report-137)
 		return fmt.Sprintf("%s now on %s (%s)", want, pick.name, pick.mac), nil
 	})
 }

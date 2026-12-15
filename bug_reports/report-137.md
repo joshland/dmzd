@@ -1,6 +1,6 @@
 # report-137: `match: {name}` renders `OriginalName=`, which never matches a predictable NIC name: the NIC is not renamed and its zone stays unconfigured
 
-**Status:** open
+**Status:** partly fixed in 2.1.93: `dmzctl config import` and `dmzctl host takeover` bind a device name to its NIC's MAC before anything is rendered (Q-WEB-13 1A, R-CLI-104; TestImport_QWEB13_DeviceNamesBindWithoutPrompts, TestTakeover_QWEB13_BindsDeviceNamesFirst). Open: a name written into node.yml by hand and applied directly still renders `OriginalName=`
 **Found:** 2026-12-14, while designing NIC placeholders for webbs (Q-WEB-13); not seen in the field (no field or rig config uses `match: {name}`)
 **Area:** links (`.link` and member `.network` files)
 **Requirements:** R-LINK-1, R-LINK-2

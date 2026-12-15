@@ -144,3 +144,76 @@ func TestConfigGroup_RCLI105_OldNamesAreAliases(t *testing.T) {
 		t.Errorf("config backup list: %d %q", rc, e.err)
 	}
 }
+
+// placeholderDoc is the export with device names typed on a workstation (Q-WEB-13 1A): wan0 and lan0 carry `match: {name: ...}`.
+func placeholderDoc(t *testing.T, e *env, wan, lan string) string {
+	t.Helper()
+	exp := filepath.Join(t.TempDir(), "export.yml")
+	if rc := e.ctl(Spec(), "config", "export", exp); rc != 0 {
+		t.Fatalf("export: %d %s", rc, e.err)
+	}
+	b, _ := os.ReadFile(exp)
+	v, err := config.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := v.(*config.Map)
+	for k, name := range map[string]string{"wan": wan, "lan": lan} {
+		if name == "" {
+			continue
+		}
+		m := config.NewMap()
+		m.Set("name", name)
+		asMap(get(doc, k)).Set("match", m)
+	}
+	text, err := cli.Dump(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exp, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return exp
+}
+
+// TestImport_QWEB13_DeviceNamesBindWithoutPrompts: a workstation document that names each interface's device binds them to the NICs' MACs with no
+// prompt and no --zone, and no device name is left in node.yml (report-137); a name that is no NIC and one NIC named twice refuse and write nothing;
+// --zone wins over the document's name.
+func TestImport_QWEB13_DeviceNamesBindWithoutPrompts(t *testing.T) {
+	for _, tc := range []struct {
+		name, wan, lan string
+		args           []string
+		want           string // stderr of a refusal; "" for a success
+	}{
+		{"both named", "enp1s0", "enp2s0", nil, ""},
+		{"a name that is no NIC", "enp1s0", "eth9", nil, `no NIC "eth9"`},
+		{"one NIC twice", "enp1s0", "enp1s0", nil, "already bound to wan0"},
+		{"--zone wins", "enp1s0", "eth9", []string{"--zone", "lan0=enp2s0"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			exp := placeholderDoc(t, e, tc.wan, tc.lan)
+			before, _ := os.ReadFile(filepath.Join(e.root, "etc/dmz", config.NodeFile))
+			rc := e.ctl(Spec(), append([]string{"config", "import", exp, "--no-secrets"}, tc.args...)...)
+			node, _ := os.ReadFile(filepath.Join(e.root, "etc/dmz", config.NodeFile))
+			if tc.want != "" {
+				if rc == 0 || !strings.Contains(e.err.String(), tc.want) {
+					t.Errorf("rc %d, stderr %q, want %q", rc, e.err, tc.want)
+				}
+				if !bytes.Equal(node, before) {
+					t.Error("node.yml changed")
+				}
+				return
+			}
+			if rc != 0 {
+				t.Fatalf("import: %d %s", rc, e.err)
+			}
+			if !strings.Contains(string(node), "52:54:00:00:00:01") || !strings.Contains(string(node), "52:54:00:00:00:02") {
+				t.Errorf("node.yml lacks the MACs:\n%s", node)
+			}
+			if strings.Contains(string(node), "enp1s0") || strings.Contains(string(node), "eth9") {
+				t.Errorf("a device name is left in node.yml:\n%s", node)
+			}
+		})
+	}
+}
