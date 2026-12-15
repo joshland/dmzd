@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-WEB-14](../decision/Q-WEB-14.md) | open | A web interface for home users on a running box: where it runs, login, secrets in the browser, reach, the API it needs | The owner picks an option on each of the five points (recommended: A on all) |
 
 ## Work lists that are not decisions
 
