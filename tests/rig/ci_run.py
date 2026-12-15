@@ -62,6 +62,8 @@ def rig_groups(workflow):
     w = workflow or ""
     if w.startswith("rig-fed-"):
         return {"fed"}  # rig-fedora (dmzd on Fedora): its own nodes and group
+    if w.startswith("rig-deb-"):
+        return {"deb"}  # rig-deb (dmzd on Debian, Q-PKG-9): its own nodes and group
     if w.startswith("rig-sa-"):
         return {"sa"}
     if w == "rig-single-suite.yml":

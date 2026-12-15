@@ -29,6 +29,10 @@ NODES = {
     "fed-1b": ("rig-fedora-1b", "dut", "fedora"),
     "fed-cli": ("rig-fedora-cli", "client", "fedora"),
     "fed-isp": ("rig-fedora-isp", "wan", "fedora"),
+    "deb-a": ("rig-deb-a", "dut", "debian"),   # rig-deb (Debian 13, 2026-12-15, Q-PKG-9): the host name is the runner label
+    "deb-b": ("rig-deb-b", "dut", "debian"),
+    "deb-cli": ("rig-deb-cli", "client", "debian"),
+    "deb-isp": ("rig-deb-isp", "wan", "debian"),
 }
 # NOTE: the Fedora runner labels are rig-fed-1a ... (docs/ci/RIG-NETWORK.md) while the host name in Loki is rig-fedora-1a: runner_label() here gives the Loki name; a Fedora suite must use the real runner label in runs-on.
 FEDORA_HOSTNAMES = {"rig-fed-" + k: "fed-" + k for k in ("1a", "1b", "cli", "isp")}   # the machines' own hostnames are the runner labels rig-fed-*

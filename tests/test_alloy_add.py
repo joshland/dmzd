@@ -53,6 +53,18 @@ class AlloyAdd(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--loki-url", r.stderr)
 
+    def test_rig_deb_nodes_by_either_name(self):
+        # rig-deb (Debian 13, Q-PKG-9): the host name is the label, deb-a ... the short names; the Loki URL is required (the segment is not recorded)
+        url = ("--loki-url", "http://10.77.1.250:3100/loki/api/v1/push")
+        for host, role in (("rig-deb-a", "dut"), ("deb-b", "dut"), ("rig-deb-cli", "client"), ("deb-isp", "wan")):
+            r = block(host, *url)
+            self.assertEqual(r.returncode, 0, f"{host}: {r.stderr}")
+            self.assertEqual(labels(r.stdout), {"rig": "dmz", "topology": "debian", "role": role}, host)
+        self.assertIn('"rig-deb-a"', block("deb-a", *url).stdout)
+        r = block("rig-deb-a")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--loki-url", r.stderr)
+
     def test_a_stranger_is_still_refused(self):
         r = block("hostz-9")
         self.assertNotEqual(r.returncode, 0)
