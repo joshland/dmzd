@@ -147,6 +147,19 @@
         <button id="vpnadd" class="p">Make its keys</button></div>
       <div id="vpnnew"></div>
     </section>
+    <!-- Q-WEB-17, R-API-32, R-API-33: site to site -->
+    <section>
+      <h2>Sites</h2>
+      <p class="mut tight">Other offices and networks joined to this one by a WireGuard or IPsec tunnel. Change a site's networks and which way connections may start; remove a site to cut it off. Policy rules, BGP and certificates are changed with <span class="tag">dmzctl vpn</span>.</p>
+      <div id="ed-sites"></div>
+      <div id="siteremote"></div>
+    </section>
+    <section>
+      <h2>Add a site</h2>
+      <p class="mut tight">The box gives the site its own tunnel. Until you change it, our networks may reach the site and the site may not reach ours.</p>
+      <div id="siteform"></div>
+      <div id="sitenew"></div>
+    </section>
   </div>
 
   <div class="panel" id="tab-node" hidden>

@@ -35,7 +35,7 @@ const (
 
 // homeFixed are the sections a home page may edit (R-API-26): dmzd's own features, and (Q-WEB-16) the System tab's hostname, a node key, and time
 // (R-API-28) with the prompt (R-CFG-65), and the Node tab's WAN and VIPs, node keys an admin may change (R-API-29). A lan entry's dhcp is shared (R-CFG-62).
-var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "prompt", "time", "wan", "ha.vip", "vpn"}
+var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "prompt", "time", "wan", "ha.vip", "vpn", "ipsec"}
 
 var homeLanDHCP = regexp.MustCompile(`^lan\[([A-Za-z0-9_-]+)\]\.dhcp$`)
 

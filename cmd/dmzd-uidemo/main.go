@@ -404,11 +404,11 @@ func demoStatus(doc []byte) *apply.FakeRunner {
 }
 
 // demoTLS marks a secret write as if it came over TLS, so the page's key fields can be tried on the plain-HTTP demo (a box takes a secret only over TLS,
-// R-SEC-43). Only that route: a session cookie made over a TLS request would be Secure, and the browser would not send it back over HTTP. The secret lands
+// R-SEC-43), and so may a new IPsec site's key (R-API-32). Only those routes: a session cookie made over a TLS request would be Secure, and the browser would not send it back over HTTP. The secret lands
 // in the demo's state folder, removed when the demo stops.
 func demoTLS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/v1/secrets/") {
+		if (r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/v1/secrets/")) || (r.Method == "POST" && r.URL.Path == api.VPNSitePath) {
 			r.TLS = &tls.ConnectionState{}
 		}
 		next.ServeHTTP(w, r)

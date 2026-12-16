@@ -373,6 +373,43 @@
         }
       }
     },
+    "/v1/vpn/site": {
+      "post": {
+        "summary": "add a site-to-site tunnel (R-API-32, Q-WEB-17): kind wireguard puts a site into the document as dmzctl vpn site add does (its own tunnel, address and port); kind ipsec puts a pre-shared-key tunnel into ipsec.tunnels and, with psk, stores the key in /etc/dmz/ipsec/NAME.psk first (TLS or the unix socket, scope admin); a new site allows our LANs to it and denies it into them unless to_site and from_site say otherwise; apply the document with POST /v1/apply",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "{document, plan, kind, name, address, key_file, key_stored}"
+          },
+          "400": {
+            "description": "a missing or bad field, a name in use, a short key"
+          },
+          "403": {
+            "description": "a key over plain HTTP, or below the admin scope"
+          },
+          "409": {
+            "description": "the document changed since the page read it"
+          },
+          "422": {
+            "description": "the new document does not validate"
+          }
+        }
+      }
+    },
+    "/v1/vpn/site/{name}": {
+      "get": {
+        "summary": "what the other end of a site must configure (R-API-33): a WireGuard site's wg-quick settings with this tunnel's public key, an IPsec tunnel's mirrored networks, identities and proposals; never a key",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{kind, name, remote}"
+          },
+          "404": {
+            "description": "no site of that name in the saved configuration"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

@@ -241,7 +241,7 @@ const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
   return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
-    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "prompt": "Login prompt", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN" }[id] || id;
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "prompt": "Login prompt", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN", "ipsec": "IPsec sites" }[id] || id;
 };
 function changed() {
   hplanned = null; $("reviewbox").hidden = true;
@@ -448,7 +448,7 @@ function renderHome() {
 // Q-WEB-16, R-API-31: the VPN tab. The tunnels and their peers are the vpn section (an endpoint is edited, a peer removed); a new peer is made by the box.
 function vpnTunnels(v) {
   const out = [];
-  for (const g of Object.keys(v || {})) for (const t of ((v[g] && v[g].tunnels) || [])) if (t && t.name && !t.ipsec) out.push(t);
+  for (const g of Object.keys(v || {})) for (const t of ((v[g] && v[g].tunnels) || [])) if (t && t.name && !t.ipsec && !isSiteTunnel(t)) out.push(t);
   return out;
 }
 function renderVPN() {
@@ -473,6 +473,8 @@ function renderVPN() {
   const saved = vpnTunnels(orig.vpn); // a device is added to a tunnel the box already has
   $("vpntunnel").replaceChildren(...saved.map(t => h("option", { value: t.name }, t.name)));
   $("vpnadd").disabled = readOnly() || !saved.length;
+  renderSites();
+  renderSiteForm();
 }
 
 function qrSvg(q) {
@@ -506,6 +508,190 @@ $("vpnadd").onclick = async () => {
     eff, files, h("div", { class: "row" }, ap, h("span", { class: "mut" }, "The code and the file are not shown again.")));
   showPlan(r.plan, "vpneff", "vpnfiles");
 };
+
+// Q-WEB-17, R-API-32, R-API-33: site-to-site tunnels. A WireGuard site is a peer with remote_prefixes in a tunnel of its own (as `dmzctl vpn site add` makes
+// it); an IPsec site is an entry of ipsec.tunnels. Both are edited here in their sections; a new one is made by the box (POST /v1/vpn/site), which also says
+// what the other end must configure (GET /v1/vpn/site/NAME). A BGP site and a certificate tunnel are shown, not edited: they are dmzctl's.
+const isSitePeer = p => !!p && Array.isArray(p.remote_prefixes) && p.remote_prefixes.length > 0;
+const isSiteTunnel = t => !!t && Array.isArray(t.peers) && t.peers.length > 0 && t.peers.every(isSitePeer);
+
+// dirSelect edits a policy default; a missing one is deny (R-CFG-27).
+function dirSelect(obj, key, label, ro) {
+  const el = h("select", { "aria-label": label }, [["allow", "allowed"], ["deny", "blocked"]].map(([v, l]) => {
+    const o = h("option", { value: v }, l); if ((obj[key] || "deny") === v) o.selected = true; return o;
+  }));
+  el.disabled = readOnly() || ro;
+  el.onchange = () => { obj[key] = el.value; changed(); };
+  return el;
+}
+
+function directions(name, toObj, toKey, fromObj, fromKey, ro) {
+  return h("div", { class: "form" },
+    h("label", {}, h("span", {}, "Our networks to " + name), dirSelect(toObj, toKey, "our networks to " + name, ro)),
+    h("label", {}, h("span", {}, name + " to our networks"), dirSelect(fromObj, fromKey, name + " to our networks", ro)));
+}
+
+function siteCard(name, kind, body, note, remove) {
+  const other = h("button", { class: "sm" }, "Settings for the other end");
+  other.onclick = () => showRemote(name);
+  const rm = h("button", { class: "sm" }, "Remove");
+  rm.disabled = readOnly() || !remove;
+  rm.onclick = () => {
+    if (!confirm("Remove the site " + name + "? Its tunnel goes when the change is applied.")) return;
+    remove(); renderSites(); changed();
+  };
+  return h("div", {}, h("h3", {}, name + " ", h("span", { class: "mut" }, kind)), body,
+    note ? h("p", { class: "mut tight" }, note) : null, h("div", { class: "row" }, other, rm));
+}
+
+function renderSites() {
+  if (!cur.ipsec || typeof cur.ipsec !== "object") cur.ipsec = {};
+  const cards = [];
+  const vpn = cur.vpn || {};
+  for (const g of Object.keys(vpn)) {
+    const ns = vpn[g];
+    for (const t of (ns && Array.isArray(ns.tunnels) ? ns.tunnels : [])) {
+      if (!isSiteTunnel(t)) continue;
+      for (const p of t.peers) {
+        const bgp = p.routing === "bird";
+        const body = h("div", {});
+        formEditor(body, p, [
+          { k: "remote_prefixes", label: "Its networks", type: "list", wide: true, ph: "10.20.0.0/24", fixed: bgp, help: "reached through the tunnel" },
+          { k: "endpoint", label: "Reached at", ph: "none: it connects to us", fixed: bgp, help: "the site's host:port; empty when it connects to this box" },
+          { k: "public_key", label: "Its key", fixed: true },
+        ]);
+        if (!p.policy && (!t.policy || typeof t.policy !== "object")) t.policy = {};
+        const pol = p.policy || t.policy;
+        if (!pol.inbound || typeof pol.inbound !== "object") pol.inbound = {};
+        body.append(directions(p.name, pol.inbound, "default", pol, "default", bgp));
+        const rules = (pol.rules || []).length + (pol.inbound.rules || []).length;
+        const note = bgp ? "Routed with BGP (AS " + p.bgp_asn + "): change it with dmzctl vpn site."
+          : rules ? "It has " + rules + " policy rule" + (rules > 1 ? "s" : "") + " too: see dmzctl vpn policy show " + t.name + "." : "";
+        cards.push(siteCard(p.name, "WireGuard, tunnel " + t.name, body, note, bgp ? null : () => {
+          t.peers.splice(t.peers.indexOf(p), 1);
+          if (!t.peers.length) ns.tunnels.splice(ns.tunnels.indexOf(t), 1);
+        }));
+      }
+    }
+  }
+  const list = Array.isArray(cur.ipsec.tunnels) ? cur.ipsec.tunnels : [];
+  for (const x of list) {
+    if (!x || !x.name) continue;
+    const cert = !(x.auth && x.auth.psk_file);
+    const body = h("div", {});
+    formEditor(body, x, [
+      { k: "peer", label: "Its address", ph: "198.51.100.7 or vpn.example.com", fixed: cert },
+      { k: "peer_networks", label: "Its networks", type: "list", wide: true, ph: "10.20.0.0/24", fixed: cert, help: "reached through the tunnel" },
+      { k: "local_networks", label: "Our networks", type: "list", wide: true, ph: "192.168.10.0/24", fixed: cert, help: "what the site may be reached for" },
+      { k: "initiate", label: "This box starts it", type: "check", dflt: true, fixed: cert },
+    ]);
+    if (!x.inbound || typeof x.inbound !== "object") x.inbound = {};
+    if (!x.outbound || typeof x.outbound !== "object") x.outbound = {};
+    body.append(directions(x.name, x.inbound, "default", x.outbound, "default", cert));
+    const rules = (x.inbound.rules || []).length + (x.outbound.rules || []).length;
+    const note = cert ? "Signed with certificates: change it with dmzctl or the configuration."
+      : (rules ? "It has policy rules too: see the ipsec section of the configuration. " : "") + "Its key is the file " + x.auth.psk_file + ": an administrator replaces it under IPsec keys.";
+    cards.push(siteCard(x.name, "IPsec", body, note, cert ? null : () => { list.splice(list.indexOf(x), 1); }));
+  }
+  $("ed-sites").replaceChildren(...(cards.length ? cards : [h("p", { class: "mut tight" }, "No site yet.")]), h("div", { id: "sitekeys" }));
+  loadSiteKeys();
+}
+
+async function showRemote(name) {
+  let r;
+  try { r = await api("GET", "/v1/vpn/site/" + encodeURIComponent(name)); }
+  catch (e) { show("siteremote", h("p", { class: "bad tight" }, e.status === 404 ? name + " is not saved yet: apply and keep the change first." : e.message)); return; }
+  show("siteremote", h("h3", {}, "What " + name + " must set up"), h("pre", {}, r.remote),
+    h("p", { class: "mut tight" }, r.kind === "ipsec" ? "The key is not shown: the other side must have the same one." : "Put the site's own private key where the file says."));
+}
+
+// The IPsec keys: set or not (GET /v1/secrets, never the content); an administrator replaces one. A new key reaches the tunnel at the next apply.
+async function loadSiteKeys() {
+  const want = new Set(((orig.ipsec && orig.ipsec.tunnels) || []).map(x => x && x.auth && x.auth.psk_file).filter(Boolean));
+  if (!want.size) return;
+  let list;
+  try { list = (await api("GET", "/v1/secrets")).secrets || []; } catch (e) { return; }
+  const rows = list.filter(x => want.has(x.path)).map(x => {
+    const inp = h("input", { type: "password", autocomplete: "off", placeholder: "a new key replaces the old one", "aria-label": "key for " + x.path });
+    const b = h("button", {}, x.set ? "Replace" : "Set");
+    b.disabled = !isAdmin();
+    b.onclick = async () => {
+      const v = inp.value; inp.value = "";
+      if (!v) return;
+      try {
+        await api("PUT", "/v1/secrets/" + encodeURIComponent(x.key), { value: v, force: !!x.set });
+        hsay("The key " + x.path + " is set. The tunnel uses it at the next apply.", "ok"); loadSiteKeys();
+      } catch (e) { hsay(e.message, "bad"); }
+    };
+    return h("tr", {}, h("td", {}, h("span", { class: "tag" }, x.path)), h("td", { class: x.set ? "ok" : "warn" }, x.set ? "set" : "not set"),
+      h("td", {}, isAdmin() ? h("span", { class: "row" }, inp, b) : null));
+  });
+  if (rows.length) show("sitekeys", h("h3", {}, "IPsec keys"), h("table", {}, rows),
+    isAdmin() ? null : h("p", { class: "mut tight" }, "Only an administrator may set a key."));
+}
+
+// A strong key made in the browser: 32 random bytes as base64.
+function newKey() {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b));
+}
+
+function renderSiteForm() {
+  const lab = (t, el, help) => h("label", {}, h("span", {}, t), el, help ? h("small", { class: "mut" }, help) : null);
+  const inp = (ph, wide) => h("input", { type: "text", placeholder: ph || "", autocomplete: "off", class: wide ? "wide" : "" });
+  const kind = h("select", { "aria-label": "kind of tunnel" }, h("option", { value: "wireguard" }, "WireGuard"), h("option", { value: "ipsec" }, isAdmin() ? "IPsec" : "IPsec (an administrator adds it)"));
+  const name = inp("branch"), nets = inp("10.20.0.0/24", true);
+  const pub = inp("the site's WireGuard public key", true), ep = inp("branch.example.net:51820");
+  const peer = inp("198.51.100.7 or vpn.example.com"), locals = inp("all our networks", true);
+  const init = h("input", { type: "checkbox" }); init.checked = true;
+  const key = h("input", { type: "text", autocomplete: "off", placeholder: "paste the other side's key, or make one", class: "wide" });
+  let made = "";
+  const gen = h("button", { class: "sm" }, "Make a key");
+  gen.onclick = () => { made = key.value = newKey(); };
+  key.oninput = () => { made = ""; };
+  const to = { d: "allow" }, from = { d: "deny" };
+  const dirs = h("div", { class: "form" },
+    lab("Our networks to the site", dirSelect(to, "d", "our networks to the site", false)),
+    lab("The site to our networks", dirSelect(from, "d", "the site to our networks", false)));
+  const wg = h("div", { class: "form" }, lab("Its public key", pub, "from the site's WireGuard"), lab("Reached at", ep, "host:port; empty when the site connects to us"));
+  const ip = h("div", { class: "form" }, lab("Its address", peer), lab("Our networks", locals, "empty: all of them"), lab("This box starts it", init),
+    lab("Key", h("span", { class: "row" }, key, gen), "the same on both sides; at least 16 characters"));
+  const pick = () => { wg.hidden = kind.value !== "wireguard"; ip.hidden = !wg.hidden; };
+  kind.onchange = pick; pick();
+  const go = h("button", { class: "p" }, "Review the new site");
+  go.disabled = readOnly();
+  const list = t => t.split(/[\s,]+/).filter(Boolean);
+  go.onclick = async () => {
+    if (dirtyIds().length) { hsay("Apply or discard the other changes first: the site is added to the configuration as it is on the box.", "bad"); return; }
+    if (kind.value === "ipsec" && !isAdmin()) { hsay("Only an administrator adds an IPsec site: it stores a key on the box.", "bad"); return; }
+    const req = { base: home.base, kind: kind.value, name: name.value.trim(), networks: list(nets.value), to_site: to.d, from_site: from.d };
+    if (kind.value === "wireguard") Object.assign(req, { public_key: pub.value.trim(), endpoint: ep.value.trim() });
+    else Object.assign(req, { peer: peer.value.trim(), local_networks: list(locals.value), initiate: init.checked, psk: key.value });
+    let r;
+    try { r = await api("POST", "/v1/vpn/site", req); }
+    catch (e) { show("sitenew", e.body && e.body.errors ? errBox("bad", "Not possible as it is:", e.body.errors) : h("p", { class: "bad tight" }, e.message)); return; }
+    const shown = made; made = ""; key.value = "";
+    const eff = h("div", { id: "siteeff" }), files = h("div", { id: "sitefiles" });
+    const ap = h("button", { class: "d" }, "Apply");
+    ap.disabled = !!r.plan.error;
+    ap.onclick = async () => {
+      try {
+        await api("POST", "/v1/apply", { document: r.document, hash: r.plan.hash, window_minutes: +$("hwin").value, save: true });
+        show("sitenew", h("p", { class: "ok tight" }, r.name + " is added on trial: keep the change above. Below is what the other end must set up."));
+        await refresh();
+        showRemote(r.name);
+      } catch (e) { hsay(e.message, "bad"); }
+    };
+    show("sitenew", h("h3", {}, r.name + (r.address ? " (" + r.address + ")" : "")),
+      r.kind === "ipsec" ? h("p", { class: "mut tight" }, r.key_stored ? "The key is stored on the box as " + r.key_file + "." : "No key given: set " + r.key_file + " below once the site is kept, then apply again.") : null,
+      shown ? [h("p", { class: "warn tight" }, "Give the other side this key now. It is not shown again:"), h("pre", {}, shown)] : null,
+      eff, files, h("div", { class: "row" }, ap));
+    showPlan(r.plan, "siteeff", "sitefiles");
+  };
+  $("siteform").replaceChildren(h("div", { class: "form" }, lab("Kind", kind), lab("Name", name, "letters, digits and hyphens"), lab("Its networks", nets, "what is reached through the tunnel, comma separated")),
+    wg, ip, dirs, h("div", { class: "row" }, go));
+}
 
 async function loadIfaces() {
   let r;
