@@ -560,7 +560,7 @@ R-IPSEC-27	IPSEC	built	A tunnel takes unique: no (the default, strongSwan's own:
 R-IPSEC-28	IPSEC	built	An initiating end never gives up: it retries until the tunnel is ...		1,TestIPsec_RIPSEC28_InitiatorNeverGivesUp	golden+unit	1,internal/render/ipsec.go
 R-LINK-1	LINK	built	A matched entry and a declared ethernet link shall be renamed by ...		1,TestLink_RLINK1_MacMatchExcludesVirtualChildren	unit	1,internal/render/network.go
 R-LINK-2	LINK	built	A member NIC matched in place shall be matched in its member ...		0	unit	1,internal/render/network.go
-R-LINK-3	LINK	built	A declared ethernet link with mtu shall carry MTUBytes=<mtu> as the last ...		0	none	1,internal/render/network.go
+R-LINK-3	LINK	built	A declared ethernet link with mtu shall carry MTUBytes=<mtu> as the last ...	Q-LINK-4	1,TestLink_RLINK3_MTUInNetwork	unit	1,internal/render/network.go
 R-LINK-4	LINK	built	The expected-NIC list (plan key links, used by the rename step and ...		2,TestLink_RLINK4_ExpectedNICList,TestLink_RLINK4_AllMatchedLanZones	unit	2,internal/apply/options.go,internal/ctl/backup/backup.go
 R-LINK-5	LINK	built	Renaming during an apply (option dmz_rename_links, default false; dmzd: an apply option ...		0	unit	1,internal/ctl/host/host.go
 R-LINK-6	LINK	built	Every declared link of kind bond, bridge or vlan shall render 05-dmz-link-<name>.netdev:		0	unit	1,internal/render/network.go

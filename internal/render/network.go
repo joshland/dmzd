@@ -178,6 +178,19 @@ func networkNetdev(l *model.NetLink) string {
 }
 
 // renderNetwork: the systemd-networkd files of the declared links, WAN, LANs and the HA link (R-NET, R-V6, R-HA, R-SW-3).
+// linkMTU is the last line of the [Link] section of the .network that configures the interface name: `MTUBytes=<mtu>` when name is a declared link
+// with an mtu, else "" (R-LINK-3, Q-LINK-4 C). networkd sets it at every reconfigure, so the apply changes the running MTU; the .link (ethernet) or
+// .netdev line acts only when udev or networkd creates the device (report-138). A bond or bridge member's .network does not call it: the member
+// takes the master's MTU.
+func linkMTU(m *model.Model, name string) string {
+	for i := range m.Links {
+		if l := &m.Links[i]; l.Name == name && l.MTU != nil && *l.MTU != 0 {
+			return fmt.Sprintf("MTUBytes=%d\n", *l.MTU)
+		}
+	}
+	return ""
+}
+
 func renderNetwork(m *model.Model, p *plan.Plan) {
 	// R-NET-1, R-NET-2: every networkd file under /etc/systemd/network, in this order
 	p.Own(networkDir + "/*-dmz-*")
@@ -224,7 +237,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 		kids, extra := top.children(l.Name)
 		add("10-dmz-link-"+l.Name+".network",
 			fmt.Sprintf("# dmzd (link %s).\n[Match]\nName=%s\n\n", l.Name, l.Name)+strings.Join(append(net, kids...), "\n")+
-				"\n"+extra+"\n[Link]\nRequiredForOnline=no\n", "")
+				"\n"+extra+"\n[Link]\nRequiredForOnline=no\n"+linkMTU(m, l.Name), "")
 	}
 	for i := range m.Links {
 		l := &m.Links[i]
@@ -269,7 +282,7 @@ func networkSharedWan(m *model.Model, add func(string, string, string)) {
 			text += fmt.Sprintf("\n[Route]\nDestination=%s\nGateway=%s\n", r, sh.UnderlayGateway)
 		}
 	}
-	add("10-dmz-wan.network", text+"\n[Link]\nRequiredForOnline=no\n", "")
+	add("10-dmz-wan.network", text+"\n[Link]\nRequiredForOnline=no\n"+linkMTU(m, sh.Underlay), "")
 	add("10-dmz-wan-shared.network",
 		"# dmzd (shared WAN device, SPEC 9.9): created by the HA scripts on the active node only.\n"+
 			fmt.Sprintf("[Match]\nName=%s\n\n[Link]\nUnmanaged=yes\n", m.Wan.Name), "")
@@ -340,7 +353,7 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 		text += "\n[Route]\nGateway=" + w.Gateway.String() + "\nGatewayOnLink=yes\n"
 		online = "carrier" // routable only while the node holds a WAN VIP: a boot must not wait for it
 	}
-	text += "\n[Link]\nRequiredForOnline=" + online + "\n"
+	text += "\n[Link]\nRequiredForOnline=" + online + "\n" + linkMTU(m, w.Name)
 	add("10-dmz-wan.network", text, "")
 }
 
@@ -455,7 +468,7 @@ func networkLans(m *model.Model, add func(string, string, string), carried func(
 		}
 		add("10-dmz-lan"+suffix+".network",
 			fmt.Sprintf("# dmzd (lan%s).\n[Match]\nName=%s\n\n", suffix, l.Name)+strings.Join(append(net, kids...), "\n")+
-				"\n"+extra+ra+routesOf(m, l.Zone)+"\n[Link]\nRequiredForOnline=no\n", "")
+				"\n"+extra+ra+routesOf(m, l.Zone)+"\n[Link]\nRequiredForOnline=no\n"+linkMTU(m, l.Name), "")
 	}
 }
 
@@ -495,7 +508,7 @@ func networkHaLink(m *model.Model, add func(string, string, string), carried fun
 	}
 	add("10-dmz-ha.network",
 		fmt.Sprintf("# dmzd (ha).\n[Match]\nName=%s\n\n[Network]\nAddress=%s\n", h.Name, networkIface(h.Addr))+fixed+
-			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\n"+gen+"IPv6AcceptRA=no\n"+lldp+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n", "")
+			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\n"+gen+"IPv6AcceptRA=no\n"+lldp+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n"+linkMTU(m, h.Name), "")
 }
 
 // waitOnlineDropin caps systemd-networkd-wait-online for a shared-WAN pair (R-SW-45, Q-NET-6 option D): a dead HA link at boot must not hold Kea,

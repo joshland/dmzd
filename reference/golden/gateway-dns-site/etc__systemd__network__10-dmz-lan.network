@@ -25,3 +25,4 @@ AddressAutonomousConfiguration=yes
 
 [Link]
 RequiredForOnline=no
+MTUBytes=1500

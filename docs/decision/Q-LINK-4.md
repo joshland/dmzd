@@ -1,9 +1,9 @@
 ---
 id: Q-LINK-4
 title: "A declared link's mtu: set it at the apply, or only at the next boot"
-status: open
+status: decided
 raised: 2026-12-15
-decided:
+decided: 2026-12-16
 decider: owner
 blocks: [report-138]
 spec: [docs/spec/network.md R-LINK-3, docs/spec/doctor.md AL-NET-1]
@@ -14,7 +14,7 @@ kind:
 
 # Q-LINK-4: A declared link's mtu: set it at the apply, or only at the next boot
 
-Decision: Not decided.
+Decision: C: a declared link's .network carries [Link] MTUBytes= (set at the apply), and doctor names the apply for a declared link.
 
 ## Question
 
@@ -40,10 +40,15 @@ text then fits the rare case left over.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-16), verbatim: "q-link-4: option c"
+
+The `.network` that configures a declared link with `mtu` (the WAN, a LAN zone, the HA link, or `10-dmz-link-<name>.network`) ends its `[Link]` with
+`MTUBytes=<mtu>`, so networkd sets the MTU at the apply's reconfigure and at every boot; the `.link` (ethernet) and `.netdev` lines stay. A bond or
+bridge member's `.network` has none (it takes the master's MTU). Doctor's AL-NET-1 for a link whose own `mtu` is declared names the apply instead
+of asking for the declaration.
 
 ## Actions
 
-- [ ] R-LINK-3 text, render change and the goldens it changes (GOLDEN-CHANGES.md row), test `TestLink_RLINK3_MTUInNetwork`.
-- [ ] AL-NET-1 text for a declared link whose `.link` is right; report-138 closed.
-- [ ] tests/rig/deb_stage.py and fed_stage.py stop counting the WAN's live MTU defect apart.
+- [x] R-LINK-3 text, render change and the goldens it changes (GOLDEN-CHANGES.md row), test `TestLink_RLINK3_MTUInNetwork` (2.1.98).
+- [x] AL-NET-1 text for a declared link (TestCheckLinkMTUs_RDOC1_DeclaredLinkAboveIsNotAskedToDeclare); report-138 closed (2.1.98).
+- [x] tests/rig/deb_stage.py and fed_stage.py stop counting the WAN's live MTU defect apart (2.1.98).

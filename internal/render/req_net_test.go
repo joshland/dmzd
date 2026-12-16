@@ -198,3 +198,27 @@ func TestHE_RHE5_Report119_UpdateSkippedWithoutItsSecret(t *testing.T) {
 		}
 	}
 }
+
+// R-LINK-3, Q-LINK-4 C. TestLink_RLINK3_MTUInNetwork: the .network that configures a declared link with mtu ends its [Link] with MTUBytes=, so
+// networkd sets the MTU at the apply's reconfigure (the .link or .netdev line acts only when udev or networkd creates the device: report-138); a
+// bond or bridge member's .network has none (the member takes the master's MTU).
+func TestLink_RLINK3_MTUInNetwork(t *testing.T) {
+	p := renderExample(t, "gateway-dns-site")
+	for _, tc := range []struct{ file, want string }{
+		{"10-dmz-lan.network", "[Link]\nRequiredForOnline=no\nMTUBytes=1500\n"},        // the LAN is carried by v20 (mtu 1500)
+		{"10-dmz-link-bond0.network", "[Link]\nRequiredForOnline=no\nMTUBytes=9000\n"}, // a declared bond, neither carried nor a member
+	} {
+		if s := mustFile(t, p, netd+tc.file); !strings.HasSuffix(s, tc.want) {
+			t.Errorf("%s does not end with %q:\n%s", tc.file, tc.want, s)
+		}
+	}
+	for _, f := range []string{"10-dmz-link-eth-a.network", "10-dmz-link-eth-b.network"} {
+		if s, ok := fileText(p, netd+f); ok && strings.Contains(s, "MTUBytes=") {
+			t.Errorf("bond member %s carries MTUBytes=:\n%s", f, s)
+		}
+	}
+	q := renderExample(t, "gateway-bond-bridge")
+	if s := mustFile(t, q, netd+"10-dmz-link-eth-x.network"); strings.Contains(s, "MTUBytes=") {
+		t.Errorf("bridge member eth-x carries MTUBytes=:\n%s", s)
+	}
+}

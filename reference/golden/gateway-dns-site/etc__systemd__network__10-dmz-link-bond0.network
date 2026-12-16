@@ -10,3 +10,4 @@ VLAN=v20
 
 [Link]
 RequiredForOnline=no
+MTUBytes=9000

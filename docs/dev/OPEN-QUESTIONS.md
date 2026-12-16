@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-LINK-5](../decision/Q-LINK-5.md) | open | Keys for a NIC's hardware features (GRO, TSO, checksums, rings): where they live, which names, applied by `.link` or by `dmz-nic-tune` | where (recommended: declared link plus a `performance.offload` default), vocabulary, mechanism (recommended: dmz-nic-tune) |
-| [Q-LINK-4](../decision/Q-LINK-4.md) | open | A declared link's `mtu`: set it at the apply (networkd's `[Link] MTUBytes=`), or only at the next boot (udev, today) | A, B or C (recommended C); report-138 |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-16 | [Q-LINK-4](../decision/Q-LINK-4.md) | A declared link's `mtu`: set it at the apply, or only at the next boot | C: the configuring `.network` carries `[Link] MTUBytes=` (set at the apply), and doctor's AL-NET-1 names the apply for a declared link |
 | 2026-12-15 | [Q-PKG-9](../decision/Q-PKG-9.md) | dmzd on Debian 13 as a third family: releases, DNS, AppArmor, channel, `ha add` | 1A 2A 3A 4A 5A: Debian 13 amd64, dnsdist forward-only for now, AppArmor complain then enforce, `dmzd-testing`, `ha add` by hand |
 | 2026-12-14 | [Q-WEB-13](../decision/Q-WEB-13.md) | NIC placeholders by device name on the workstation, resolved on the node, and `dmzctl ifconfig` | 1A and 2A; ifconfig lists NICs and adopts/takes over specific ones; other paths unchanged |
 | 2026-12-13 | [Q-HA-59](../decision/Q-HA-59.md) | Without an external cache the standby echoes the active node's flows back (report-136): back to the external cache? | A: external cache and the commit again on VIP and shared-WAN pairs; split-ha unchanged |

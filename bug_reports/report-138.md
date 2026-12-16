@@ -1,6 +1,6 @@
 # report-138: a declared ethernet link's `mtu` takes effect only at the next udev pass, and until then doctor's AL-NET-1 tells the admin to declare what is declared
 
-**Status:** open
+**Status:** fixed in 2.1.98 (Q-LINK-4 C: TestLink_RLINK3_MTUInNetwork, TestCheckLinkMTUs_RDOC1_DeclaredLinkAboveIsNotAskedToDeclare)
 **Found:** 2026-12-15, rig-deb-a stage1 (run 1736); the same on rig-fed-1a (run 1104), where the stage tolerated it until a reboot
 **Area:** links (`.link`), the apply, doctor
 **Requirements:** R-LINK-3, AL-NET-1 (docs/spec/doctor.md)

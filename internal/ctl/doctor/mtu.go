@@ -120,6 +120,16 @@ func declaredMTU(m *model.Model, name string, depth int) (int, bool) {
 	return 1500, false
 }
 
+// explicitMTU reports whether name is a declared link with an `mtu` of its own (not one taken from a VLAN's parent or the default).
+func explicitMTU(m *model.Model, name string) bool {
+	for _, l := range m.Links {
+		if l.Name == name {
+			return l.MTU != nil
+		}
+	}
+	return false
+}
+
 // wgOverhead is WireGuard's per-packet cost over its underlay: 60 bytes over IPv4, 80 over IPv6 (outer IP 20/40, UDP 8, WireGuard header 32).
 func wgOverhead(v6 bool) int {
 	if v6 {
@@ -230,8 +240,13 @@ func checkLinkMTUs(m *model.Model, host map[string]kernelLink, nsLinks map[strin
 		}
 		switch {
 		case r.Exact && k.MTU > r.Want:
+			fix := fmt.Sprintf("Set the MTU on the link, or declare it under `links:` (mtu: %d)", r.Want)
+			if explicitMTU(m, name) {
+				// report-138, Q-LINK-4 C: the declaration is there; networkd sets it when it configures the link
+				fix = fmt.Sprintf("The configuration declares mtu %d for %s: `dmzctl apply` sets it (networkd reconfigures the link); a member of a bond or bridge takes its master's MTU, and a link networkd does not configure takes the declared value at the next boot", r.Want, name)
+			}
 			out = append(out, Finding{Check: check, Level: Defect, Alert: "AL-NET-1",
-				Text: fmt.Sprintf("%s %s has MTU %d, above the configured %d%s: packets the path cannot carry are sent and dropped (a TLS handshake hangs). Set the MTU on the link, or declare it under `links:` (mtu: %d)", r.What, name, k.MTU, r.Want, why(r), r.Want)})
+				Text: fmt.Sprintf("%s %s has MTU %d, above the configured %d%s: packets the path cannot carry are sent and dropped (a TLS handshake hangs). %s", r.What, name, k.MTU, r.Want, why(r), fix)})
 		case r.Exact && k.MTU < r.Want:
 			out = append(out, Finding{Check: check, Level: Warn, Alert: "AL-NET-6",
 				Text: fmt.Sprintf("%s %s has MTU %d, below the configured %d%s: it works but fragments or clamps more than it has to", r.What, name, k.MTU, r.Want, why(r))})

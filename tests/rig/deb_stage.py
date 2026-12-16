@@ -374,10 +374,8 @@ def phase_post(_a, phase="post"):
     rc, out = sh(["dmzctl", "doctor"], timeout=300)
     print(out[-3000:], flush=True)
     m = re.search(r"(\d+) defects?", out)
-    # a warning (AL-BOOT-1 of the ifupdown boot) is not a failure; the declared WAN's MTU takes effect at the next boot (report-138), as on rig-fed
-    wan_mtu = len(re.findall(rf"(?m)^\s*DEFECT\s+mtu\.link {WAN}\b", out))
-    n = int(m.group(1)) if m else -1
-    test(phase, "doctor", m is not None and n - wan_mtu == 0, f"{m.group(0) if m else 'no summary line'}; {wan_mtu} of them the WAN's live MTU (report-138)")
+    # a warning (AL-BOOT-1 of the ifupdown boot) is not a failure; the declared WAN's MTU is set by the apply since 2.1.98 (Q-LINK-4 C, report-138)
+    test(phase, "doctor", m is not None and m.group(1) == "0", m.group(0) if m else "no summary line")
     rc, out = sh("getent hosts deb.debian.org")
     test(phase, "dns", rc == 0, out.splitlines()[0] if out else "no answer")
     rc, n = sh("journalctl -k --no-pager -b | grep -c 'profile=\"dmzd\"'")

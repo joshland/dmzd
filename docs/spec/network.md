@@ -35,8 +35,12 @@ Exact layout: golden `etc__systemd__network__10-dmz-wan.link`. The first line is
 `PermanentMACAddress=<mac>` (a bond rewrites its members' MACs, so the current MAC is not stable), or `OriginalName=<name>` for `match: {name}`. A member
 that is a declared link is matched by `Name=<link name>`. A member NIC matched in place gets **no** `.link` file and is never renamed.
 
-**R-LINK-3** (built; golden gateway-bond-bridge) A declared `ethernet` link with `mtu` shall carry `MTUBytes=<mtu>` as the last line of its `.link` `[Link]`
+**R-LINK-3** (built; golden gateway-bond-bridge, gateway-dns-site; TestLink_RLINK3_MTUInNetwork; Q-LINK-4, report-138) A declared `ethernet` link with `mtu` shall carry `MTUBytes=<mtu>` as the last line of its `.link` `[Link]`
 section. Bond, bridge and VLAN put `MTUBytes=` in their `.netdev` (R-LINK-6). Matched interface entries (`wan.match`, `lan.match`, `ha.interface.match`) have no MTU key.
+Those lines act only when udev or networkd creates the device, so the `.network` that configures a declared link with `mtu` (`10-dmz-wan.network` or
+the shared-WAN underlay's, `10-dmz-lan*.network`, `10-dmz-ha.network`, `10-dmz-link-<name>.network`) shall also end its `[Link]` section with
+`MTUBytes=<mtu>`, after `RequiredForOnline=`: networkd sets it at every reconfigure, so the apply changes a running link's MTU (Q-LINK-4 C). A bond
+or bridge member's `.network` has none: the member takes its master's MTU.
 
 **R-LINK-4** (built; TestLink_RLINK4_ExpectedNICList, TestLink_RLINK4_AllMatchedLanZones; report-07) The **expected-NIC list** (plan key `links`,
 used by the rename step and the name check) shall be, in this order, `{name, mac, match_name}` (missing MAC as `""`, missing match name as `""`) for:
