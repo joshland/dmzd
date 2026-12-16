@@ -46,6 +46,7 @@ func IfconfigSpec() *cli.Spec {
 				Args: []*cli.Arg{{Name: "nic", N: cli.Plus, Help: "the devices, as this box names them now"}},
 				Run:  runIfTakeover},
 			tuneSpec(),
+			featuresSpec(),
 		},
 	}
 }

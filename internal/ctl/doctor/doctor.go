@@ -161,6 +161,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkDDNS(env.Root, m)...)
 	out = append(out, checkLLDPWan(m)...)             // R-LINK-14, AL-LINK-1
 	out = append(out, checkLLDPNeighbours(env, m)...) // R-LINK-16, AL-LINK-2, AL-LINK-3
+	out = append(out, checkNICTune(env.Root)...)      // R-NET-16, AL-NET-10
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)

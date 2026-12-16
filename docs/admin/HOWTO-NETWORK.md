@@ -55,7 +55,9 @@ In this example the NIC the VLANs sit on (`trunk0`) is a trunk and has no addres
 **d. A NIC's MTU and hardware features.** A declared ethernet link takes `mtu` and a `nic:` block (`gro`, `gso`, `tso`, `lro`, `rx_checksum`,
 `tx_checksum`, `rx_vlan`, `tx_vlan`, `rx_udp_gro_forwarding`, each true or false, and `ring: {rx, tx}`); `performance.nic` is the default for every
 NIC dmzd tunes. Both are set at the apply and at boot, and a rollback puts the NIC's own values back:
-[../snippets/links-nic.yml](../snippets/links-nic.yml). `ethtool -k <nic>` shows the result; a feature change can reset the link briefly.
+[../snippets/links-nic.yml](../snippets/links-nic.yml). Not every NIC has every feature: `dmzctl ifconfig features <nic>` shows what it can change
+before you write the keys, and a setting it cannot take is reported, not hidden (`dmzctl doctor`, AL-NET-10); the others are still made. A feature
+change can reset the link briefly.
 
 **The rename.** The first apply that names a NIC with another name than it has now stops with `not named as configured yet` (the `.link` rename takes effect at the next
 udev run). Either reboot, or from the **console** apply with the rename switched on (each link drops briefly):
@@ -183,7 +185,7 @@ such key; the closed list above is the whole mechanism. If that is what you need
 |---|---|---|
 | a new LAN on a spare NIC | `lan:` list entry with `match: {mac}` | validate, apply (rename: console + `-e dmz_rename_links=true`) |
 | VLANs on one NIC | `links:` ethernet + vlan, zones with `link:` | validate, apply |
-| a NIC's MTU, offloads or rings | `links:` ethernet with `mtu` and `nic:`, or `performance.nic` | validate, apply; `ethtool -k <nic>` |
+| a NIC's MTU, offloads or rings | `links:` ethernet with `mtu` and `nic:`, or `performance.nic` (`dmzctl ifconfig features` first) | validate, apply; `dmzctl doctor` (AL-NET-10) |
 | zones talking to each other | `firewall.zones` rules, or `between_zones: allow` | read the zone matrix |
 | cut a zone off from the internet | `to_wan: deny` on the zone | validate, apply |
 | a static route | `routes:` (schema 2) | `ip route show` |

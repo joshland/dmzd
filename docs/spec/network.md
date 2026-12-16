@@ -297,7 +297,8 @@ Every command is best effort (`-`): a NIC without the feature or with fewer queu
 Was SPEC 3.2 (performance).
 
 **R-NET-16** (built; [Q-LINK-5](../decision/Q-LINK-5.md); golden gateway-dns-site; TestNicTune_RNET16_Features, TestTune_RNET16_ParsesEthtool,
-TestTune_RNET16_SetsAndRestores, TestTune_RNET16_Settings, TestValidate_RNET16_NICBlock) **NIC hardware features.** A `nic:` block, on a declared
+TestTune_RNET16_SetsAndRestores, TestTune_RNET16_Settings, TestValidate_RNET16_NICBlock, TestTune_RNET16_EveryConfiguredSettingHasAnOutcome,
+TestCheckNICTune_RNET16_RefusalsAreAlerted) **NIC hardware features.** A `nic:` block, on a declared
 `ethernet` link (beside `mtu`) and under `performance` (the default of every device R-NET-10 tunes), takes the fixed list `gro`, `gso`, `tso`, `lro`,
 `rx_checksum`, `tx_checksum`, `rx_vlan`, `tx_vlan`, `rx_udp_gro_forwarding`, each `true` or `false`, and `ring: {rx, tx}`, integers 1-65536; any other
 key, a non-boolean feature or a ring out of range is refused at validation. An absent key is not set by dmzd. The tuned devices are R-NET-10's list,
@@ -310,6 +311,16 @@ the record is met again), then sets each listed feature to its setting or, when 
 likewise; a `[fixed]` or unreported feature is left alone, each change is one `ethtool` call, a refused one is reported and the rest go on, and the
 command exits 0. So a key removed, or an apply rolled back (R-APPLY-53 restores the unit and restarts it), gives the NIC back what it had before dmzd
 touched it (the owner's reason for B). A feature change can reset the link on some drivers, once per change.
+**What a NIC cannot do** (owner, 2026-12-16: "Not all NICs support all fatures ... we should be sure that failure from the attempted setting neither
+causes a software fault nor a silent failre"): every configured setting gets an outcome, and none of them stops the others or the unit.
+Before any change the command reads what the NIC can do: a configured feature the driver has `[fixed]` at the other value, a feature the NIC does
+not report, a ring above the NIC's maximum (`ethtool -g`, `Pre-set maximums`) or a ring on a NIC without settable rings is **refused** with that
+reason and nothing is run for it (a `[fixed]` feature already at the value is **already**); after the changes it reads the NIC again, so a change
+`ethtool` refused is **failed** with its message and one it accepted that the NIC did not keep is **not-applied**; the rest are **applied** or
+**already**. The outcomes go to the unit's output (a line ending `(AL-NET-10)` for each problem) and to `/run/dmz/nic-tune/DEV.json`, which
+`dmzctl doctor` reads: a device with a refused, failed or not-applied setting is the warning AL-NET-10 (`nic.tune DEV`), naming each setting and
+reason. `dmzctl ifconfig features [NIC...]` (no root) shows, for every physical NIC or the ones named, each listed feature's value and whether it
+can be changed, is fixed by the driver or is not on the NIC, and the rings with their maximums.
 
 ## 8. Conflicting network managers
 

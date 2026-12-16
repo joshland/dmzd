@@ -96,6 +96,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ifconfig rename":         cli.RootYes,
 	"ifconfig takeover":       cli.RootYes,
 	"ifconfig tune":           cli.RootYes,
+	"ifconfig features":       cli.RootNone,
 	"ha sync status":          cli.RootYes,
 	"ha sync off":             cli.RootYes,
 	"ha sync on":              cli.RootYes,

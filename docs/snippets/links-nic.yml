@@ -2,7 +2,7 @@
 # The NICs tuned are the WAN and LAN devices, and every declared ethernet link with a nic block of its own; that block wins for its NIC.
 # Each feature is true or false, and a feature left out is not touched. dmz-nic-tune.service sets them at every apply and at boot; an apply that is
 # rolled back, or a key removed, puts back the value the NIC had before dmzd first changed it. On some drivers a feature change resets the link
-# for a few seconds. Features: gro gso tso lro rx_checksum tx_checksum rx_vlan tx_vlan rx_udp_gro_forwarding (on unless false), and ring: {rx, tx}.
+# for a few seconds. `dmzctl ifconfig features <nic>` shows what a NIC can change; a setting it cannot take is reported (doctor, AL-NET-10). Features: gro gso tso lro rx_checksum tx_checksum rx_vlan tx_vlan rx_udp_gro_forwarding (on unless false), and ring: {rx, tx}.
 links:
   - name: trunk0
     kind: ethernet
