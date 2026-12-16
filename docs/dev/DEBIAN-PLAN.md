@@ -94,5 +94,7 @@ no AppArmor denial, an apply with no change, a reboot that comes back managed, a
 
 **rig-deb-a alone**: `.forgejo/workflows/rig-deb-a-stage.yml` (script `tests/rig/deb_stage.py`, phases probe, install, proof, stage1, post; one per dispatch). rig-deb is static ifupdown on `ens18` (inventory run 1730), so the stage keeps the NIC names and arms an external dead-man beside the takeover's. Rehearsed on the bed with a guest set up the same way (install from dmzd-testing, takeover and rollback, takeover and confirm, post).
 
+**rig-deb-a results (2.1.97, 2026-12-16)**: probe 1746, install 1747, proof 1748 (takeover, rollback), stage1 1749 (takeover and confirm passed; the job's log was lost to INV-9), post 1757 (units, masked ifupdown, status, chrony, doctor, DNS), reset 1758 (the rollback after a confirm: report-139's rig proof), probe 1759. Found on the way: report-138 (a declared MTU reaches the NIC at the next boot; Q-LINK-4), report-139 (rollback and allow-hotplug), INV-9.
+
 Open: enforce mode of the dmzd AppArmor profile, `dmz-vector` (no vector package in Debian), the ifupdown takeover on rig-deb
 (DHCP clients that ifupdown started), and the pair.

@@ -1,6 +1,6 @@
 # report-139: the rollback restarts networking.service after ifup@IF, which leaves an allow-hotplug interface down: the node is unreachable
 
-**Status:** fixed in 2.1.97 (TestRollbackScript_RCLI68_RestartsIfupdown, TestLiveRestore_RCLI64_StaticIPv4NextToSLAACIsRestored); rig proof pending (rig-deb-a needs its console first)
+**Status:** fixed in 2.1.97 (TestRollbackScript_RCLI68_RestartsIfupdown, TestLiveRestore_RCLI64_StaticIPv4NextToSLAACIsRestored; rig proof: rig-deb-a run 1758, the reset after a confirm, then probe run 1759 with ifupdown in charge)
 **Found:** 2026-12-16, rig-deb-a reset (run 1742); reproduced on the local bed
 **Area:** takeover rollback (ifupdown hosts)
 **Requirements:** R-CLI-68, R-CLI-64
