@@ -26,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-15 | [Q-TIME-2](../decision/Q-TIME-2.md) | Without time.tz, UTC0 or the box's /etc/localtime | B: the zone /etc/localtime names (else /etc/timezone), UTC0 only when none |
 | 2026-12-15 | [Q-CFG-16](../decision/Q-CFG-16.md) | The hostname as a full name, the system hostname, the prompt | 1A: `hostname:` takes a full name; 2A: dmzd sets the system hostname on Debian, Fedora and Arch; 3: `prompt: short\|full` per node in node.yml |
 | 2026-12-15 | [Q-WEB-16](../decision/Q-WEB-16.md) | The home page's next tabs: VPN, port ranges, DNS names, secrets, System and Node | A web admin role writes secrets and edits the WAN and VIPs (VIPs on both nodes); apply users edit the hostname; `time.tz` from the page; rsc.io/qr for the VPN QR code |
 | 2026-12-15 | [Q-WEB-15](../decision/Q-WEB-15.md) | The home page's landing view: traffic by zone, CPU, memory and storage | A: dmzd samples them itself, about an hour in memory, `GET /v1/overview` (read); the page's default view |
