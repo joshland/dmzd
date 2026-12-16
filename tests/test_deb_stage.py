@@ -26,7 +26,11 @@ class Pure(unittest.TestCase):
         node = "wan:\n  match: {mac: \"aa\"}\n  name: wan0 # the interface ens18 is renamed to this\n  address: 10.77.9.41/24\n" \
                "lan:\n  match: {mac: \"bb\"}\n  name: lan0 # the interface ens19 is renamed to this\n  address: 192.168.1.1/24\n"
         out = D.keep_names(node)
-        self.assertIn("  name: ens18\n", out)
+        doc = yaml.safe_load(out)
+        self.assertNotIn("links", doc)
+        self.assertEqual(yaml.safe_load(D.wan_link(node))["links"], [{"name": "ens18", "kind": "ethernet", "match": {"mac": "aa"}, "mtu": 1500}])
+        self.assertEqual(doc["wan"]["link"], "ens18")
+        self.assertNotIn("match", doc["wan"])
         self.assertIn("  name: ens19\n", out)
         self.assertIn("  address: 192.168.96.1/24\n", out)
         self.assertIn("  address: 10.77.9.41/24\n", out)
@@ -38,6 +42,10 @@ class Pure(unittest.TestCase):
         self.assertEqual(D.keep_zone("zones:\n  lan0:\n    dhcp: {range: \"192.168.1.100 - 192.168.1.199\"}\n").count("192.168.96."), 2)
         self.assertEqual(doc["dns"], {"upstream": {"mode": "forward", "servers": ["9.9.9.9"]}})
         self.assertNotIn("dns:", D.keep_zone("zones:\n  lan0: {}\n"))
+
+    def test_path_failures(self):
+        self.assertEqual(D.path_failures(["stage1.doctor", "stage1.post.address", "stage1.unit.dnsdist", "stage1.reach"]), ["stage1.post.address", "stage1.reach"])
+        self.assertEqual(D.path_failures(["stage1.doctor"]), [])
 
     def test_build_of(self):
         m = "      dmzd | 2.1.95~t1729 | https://x dmzd-testing/main amd64 Packages\n      dmzd | 2.1.95~t1731 | https://x\n      dmzd | 2.1.94~t1727 | https://x\n"

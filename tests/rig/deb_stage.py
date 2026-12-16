@@ -70,9 +70,20 @@ def wan_facts(addr_json, route_json, nic=WAN):
 
 def keep_names(node_yml, wan=WAN, lan=LAN, lan_cidr=LAN_CIDR):
     """adopt's node.yml with the NIC names kept (no rename, so no link drop under the runner) and the stage's LAN address."""
+    # the hypervisor hands the WAN NIC MTU 9100; the rig's rule is 1500 (R-DOC-1; AL-NET-1 in run 1736, as on rig-fed in run 1104): the NIC is declared as a
+    # link with mtu 1500 (in dmzd.yml: wan_link) and the WAN sits on it
+    m = re.search(r'(?m)^wan:\n  match: \{mac: "([^"]+)"\}\n  name: [^\n]*\n', node_yml)
+    if m:
+        node_yml = node_yml[:m.start()] + f'wan:\n  link: {wan}\n' + node_yml[m.end():]
     out = re.sub(r"(?m)^(\s*name:\s*)wan0\b.*$", rf"\g<1>{wan}", node_yml)
     out = re.sub(r"(?m)^(\s*name:\s*)lan0\b.*$", rf"\g<1>{lan}", out)
     return re.sub(r"(?m)^(\s*address:\s*)192\.168\.1\.1/24[ \t]*$", rf"\g<1>{lan_cidr}", out)
+
+
+def wan_link(node_yml, wan=WAN):
+    """The `links:` block of dmzd.yml that declares adopt's WAN NIC (by its MAC) with MTU 1500, or "" when adopt's draft has no WAN match."""
+    m = re.search(r'(?m)^wan:\n  match: \{mac: "([^"]+)"\}', node_yml)
+    return f'links:\n  - {{name: {wan}, kind: ethernet, match: {{mac: "{m.group(1)}"}}, mtu: 1500}}\n' if m else ""
 
 
 def keep_zone(dmzd_yml, lan=LAN, upstream=()):
@@ -95,6 +106,14 @@ def build_of(want, madison):
             if best is None or n > best[0]:
                 best = (n, parts[1])
     return best[1] if best else None
+
+
+PATH_CHECKS = {"takeover", "address", "networkd", "reach", "confirm"}
+
+
+def path_failures(failed):
+    """The failed checks that concern the management path (the dead-man's business): 'stage1.post.address' yes, 'stage1.doctor' no."""
+    return [f for f in failed if f.split(".")[-1] in PATH_CHECKS]
 
 
 def deadman_script(facts, wan=WAN):
@@ -208,9 +227,11 @@ def adopt(facts):
     rc, out = sh(["dmzctl", "host", "adopt", "--write", "--force"])
     if rc != 0:
         return False, out
-    for p, fn in (("/etc/dmz/node.yml", lambda t: keep_names(t)), ("/etc/dmz/dmzd.yml", lambda t: keep_zone(t, upstream=facts.get("nameservers") or ()))):
-        t = open(p).read()
-        open(p, "w").write(fn(t))
+    node = open("/etc/dmz/node.yml").read()
+    link = wan_link(node)
+    open("/etc/dmz/node.yml", "w").write(keep_names(node))
+    zone = keep_zone(open("/etc/dmz/dmzd.yml").read(), upstream=facts.get("nameservers") or ())
+    open("/etc/dmz/dmzd.yml", "w").write(zone.rstrip("\n") + "\n" + link)
     rc, out = sh(["dmzctl", "validate"])
     return rc == 0, out
 
@@ -267,7 +288,10 @@ def phase_stage1(_a):
     print(out, flush=True)
     test("stage1", "confirm", rc == 0, out.splitlines()[-1] if out else "")
     phase_post(None, "stage1")
-    test("stage1", "disarm", disarm_deadman() if not FAILED else None, "dead-man disarmed" if not FAILED else "a check failed: the dead-man stays armed")
+    # the dead-man guards the management path: only a failed reachability check keeps it armed (run 1736: a doctor finding left it armed, and it
+    # fired over a confirmed box that was reachable)
+    bad = path_failures(FAILED)
+    test("stage1", "disarm", disarm_deadman() if not bad else None, "dead-man disarmed" if not bad else f"the management path failed ({' '.join(bad)}): the dead-man stays armed")
 
 
 def phase_post(_a, phase="post"):
@@ -296,7 +320,10 @@ def phase_post(_a, phase="post"):
     rc, out = sh(["dmzctl", "doctor"], timeout=300)
     print(out[-3000:], flush=True)
     m = re.search(r"(\d+) defects?", out)
-    test(phase, "doctor", m is not None and m.group(1) == "0", m.group(0) if m else "no summary line")     # a warning (AL-BOOT-1 of the ifupdown boot) is not a failure
+    # a warning (AL-BOOT-1 of the ifupdown boot) is not a failure; the declared WAN's MTU takes effect at the next boot (report-138), as on rig-fed
+    wan_mtu = len(re.findall(rf"(?m)^\s*DEFECT\s+mtu\.link {WAN}\b", out))
+    n = int(m.group(1)) if m else -1
+    test(phase, "doctor", m is not None and n - wan_mtu == 0, f"{m.group(0) if m else 'no summary line'}; {wan_mtu} of them the WAN's live MTU (report-138)")
     rc, out = sh("getent hosts deb.debian.org")
     test(phase, "dns", rc == 0, out.splitlines()[0] if out else "no answer")
     rc, n = sh("journalctl -k --no-pager -b | grep -c 'profile=\"dmzd\"'")
