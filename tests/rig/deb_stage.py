@@ -332,9 +332,12 @@ def phase_journal(a):
     since = os.environ.get("DEB_SINCE", "-3h")
     units = ["forgejo-runner.service", "dmz-takeover-run.service", "dmz-takeover-rollback.service", "dmz-takeover-rollback.timer", "systemd-networkd.service",
              "networking.service", f"ifup@{WAN}.service", f"{DEADMAN}.service", "dmzd.service"]
-    cmd = ["journalctl", "--no-pager", "-o", "short-iso-precise", "--since", since] + [x for u in units for x in ("-u", u)] + ["-t", "dmzctl", "-t", "deb-stage"]
-    rc, out = sh(cmd, timeout=120)
-    lines = out.splitlines()
+    base = ["journalctl", "--no-pager", "-o", "short-iso-precise", "--since", since]
+    # two reads: journalctl ANDs a -u match with a -t match (run 1753 got one line)
+    rc, out = sh(base + [x for u in units for x in ("-u", u)], timeout=120)
+    rc2, out2 = sh(base + ["-t", "dmzctl", "-t", "deb-stage", "-t", "kernel"], timeout=120)
+    lines = sorted(set(out.splitlines() + out2.splitlines()))
+    rc = rc or rc2
     print(f"--- journal since {since}: {len(lines)} lines (last 400)", flush=True)
     for ln in lines[-400:]:
         print(ln, flush=True)
