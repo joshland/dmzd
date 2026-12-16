@@ -36,6 +36,27 @@ type Family struct {
 	// DnsForwardOnly: the DNS path is dnsdist forwarding to the configured upstream servers and no Knot Resolver (R-DNS-31, Q-FED-3). Set where the
 	// distribution has no Knot Resolver 6; the knot renderer, its package, its unit and its validator are then absent from the plan.
 	DnsForwardOnly bool
+
+	// The values below are empty on Arch and Fedora, whose daemons take the Arch defaults; Debian 13 differs (Q-PKG-9, docs/dev/DEBIAN-PLAN.md).
+
+	// Units maps a unit name of the plan (the Arch name) to this family's; a unit not in the map has the same name.
+	Units map[string]string
+	// SbinDir is where nft, ethtool, conntrack, conntrackd, dhcpcd and nologin are: the rendered files name them by absolute path. Empty: /usr/bin
+	// (Arch and Fedora, where /usr/sbin is a link to /usr/bin). Debian keeps /usr/sbin apart.
+	SbinDir string
+	// KeaGroup owns /etc/kea/kea-dhcp4.conf with root (empty: kea). KeaCheckAs is the user `kea-dhcp4 -t` runs as: Debian's enforcing AppArmor
+	// profile takes dac_override away from root, so root cannot read /etc/kea (_kea:_kea 0750). Empty: the caller (root).
+	KeaGroup, KeaCheckAs string
+	// DnsdistGroup is the group dnsdist runs as, which reads the console key /etc/dmz/dns-console.key (empty: dnsdist; Debian: _dnsdist, local KVM
+	// bed 2026-12-15: the key stayed root-only, dnsdist opened no console and the next reload was refused).
+	DnsdistGroup string
+	// KeaOneControlSocket: the Kea build is 2.x, which takes one "control-socket" map and refuses Kea 3's "control-sockets" list (R-DHCP-3).
+	KeaOneControlSocket bool
+	// ChronyConf is the file chronyd reads (empty: /etc/chrony.conf). BirdMain is BIRD's main file, the one dmzd links (empty: /etc/bird.conf).
+	ChronyConf, BirdMain string
+	// AppArmor: the distribution confines Kea and chronyd with enforcing profiles that each include a local file; dmzd renders the lines its
+	// files need there (R-SEC-50).
+	AppArmor bool
 }
 
 // PackageManager is how a family asks which packages are missing and installs them. Argv builders only: the engine runs them through its runner.
@@ -109,7 +130,78 @@ var Fedora = &Family{
 	DnsForwardOnly:  true, // Fedora 43 and 45 ship Knot Resolver 5.x (kresd@N), not 6: Q-FED-3, decided 2026-12-02
 }
 
-var families = []*Family{Arch, Fedora}
+// Debian is Debian 13 (trixie), amd64 (Q-PKG-9; checked on the bed's Debian 13 cloud image and the rig-deb nodes, 2026-12-15). Ubuntu is not
+// Debian here: its releases carry other versions of the same packages.
+var Debian = &Family{
+	ID: "debian", Name: "Debian GNU/Linux", OSFamily: "Debian",
+	PM: PackageManager{
+		Name:         "apt",
+		QueryLabel:   "dpkg-query",
+		InstallLabel: "apt-get install",
+		// one line per name that is not installed (dpkg-query alone reports a missing name only on stderr)
+		MissingArgv: func(n []string) []string {
+			return append([]string{"sh", "-c", debMissing, "sh"}, n...)
+		},
+		ParseMissing: lines,
+		QueryOK:      func(code int, _ string) bool { return code == 0 },
+		InstallArgv: func(n []string) []string {
+			return append([]string{"sh", "-c", debInstall, "sh"}, n...)
+		},
+		Hint: func(n []string) string { return "apt-get install " + strings.Join(n, " ") },
+	},
+	Packages: map[string][]string{
+		"python-yaml":     {"python3-yaml"},
+		"kea":             {"kea-dhcp4-server"},
+		"conntrack-tools": {"conntrack", "conntrackd"},
+		"bird":            {"bird2"},
+		"dhcpcd":          {"dhcpcd-base"},
+		"strongswan":      {"strongswan-swanctl", "charon-systemd"},
+		"keepalived":      {"keepalived", "iputils-arping", "iputils-ping"}, // the notify and guard scripts use arping and ping (in Arch's base, not Debian's)
+	},
+	KeaControlDir:  "/run/kea",
+	DnsdistConf:    "/etc/dnsdist/dnsdist.conf",
+	StrongswanDir:  "/etc",
+	DnsForwardOnly: true, // Debian 13 ships Knot Resolver 5.7.5: Q-PKG-9 2A, "use 2A only for now"
+	Units: map[string]string{
+		"kea-dhcp4.service": "kea-dhcp4-server.service",
+		"chronyd.service":   "chrony.service", // chronyd.service is only an alias of it
+	},
+	SbinDir:             "/usr/sbin",
+	KeaGroup:            "_kea",
+	DnsdistGroup:        "_dnsdist",
+	KeaCheckAs:          "_kea",
+	KeaOneControlSocket: true, // Kea 2.6.3
+	ChronyConf:          "/etc/chrony/chrony.conf",
+	BirdMain:            "/etc/bird/bird.conf",
+	AppArmor:            true,
+}
+
+// debMissing prints each argument that dpkg does not have installed ("ii"), one per line, and exits 0.
+const debMissing = `for p; do case "$(dpkg-query -W -f='${db:Status-Abbrev}' "$p" 2>/dev/null)" in ii*) ;; *) echo "$p" ;; esac; done`
+
+// debInstall installs its arguments without a question. Debian starts and enables a daemon when its package is installed, which no other family
+// does: policy-rc.d (unless the administrator has one) keeps them from starting, and the units the install enabled are disabled again, so the
+// services step of the apply alone decides what runs (R-APPLY-43). A unit with an alias stays enabled: `disable` also removes the alias link,
+// and when the apply enables it again while it runs, the daemon-reload loses the running unit wherever another unit names the alias (bed,
+// 2026-12-15: chrony.service, alias chronyd.service, named by cloud-init-network.service, was started a second time and failed). Its package
+// (chrony) comes only with a configuration that enables it.
+const debInstall = `set -e
+export DEBIAN_FRONTEND=noninteractive
+b=$(mktemp) a=$(mktemp) own=
+trap 'rm -f "$a" "$b"; [ -z "$own" ] || rm -f /usr/sbin/policy-rc.d' EXIT
+if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh
+exit 101
+' >/usr/sbin/policy-rc.d; chmod 0755 /usr/sbin/policy-rc.d; own=1; fi
+systemctl list-unit-files --state=enabled --no-legend --plain | awk '{print $1}' | sort >"$b"
+apt-get -q update
+apt-get -q -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install "$@"
+systemctl list-unit-files --state=enabled --no-legend --plain | awk '{print $1}' | sort >"$a"
+for u in $(comm -13 "$b" "$a"); do
+  [ "$(systemctl show -P Names "$u" 2>/dev/null)" = "$u" ] || continue
+  systemctl disable "$u" >/dev/null 2>&1 || true
+done`
+
+var families = []*Family{Arch, Fedora, Debian}
 
 func lines(s string) []string {
 	var out []string
@@ -122,7 +214,8 @@ func lines(s string) []string {
 }
 
 // Detect reads the text of an os-release file. Arch is ID=arch or an ID_LIKE that names arch (its derivatives); Fedora is ID=fedora only (the
-// Red Hat clones have other package names and repositories). Nil: not a supported family.
+// Red Hat clones have other package names and repositories); Debian is ID=debian only (Ubuntu and the other derivatives are not: Q-PKG-9 1A).
+// Nil: not a supported family.
 func Detect(osRelease string) *Family {
 	for _, l := range strings.Split(osRelease, "\n") {
 		if v, ok := strings.CutPrefix(l, "ID="); ok {
@@ -211,3 +304,61 @@ func (f *Family) SwanctlDir() string  { return f.StrongswanDir + "/swanctl" }
 func (f *Family) StrongswanD() string { return f.StrongswanDir + "/strongswan.d" }
 
 func (f *Family) KeaSocket() string { return f.KeaControlDir + "/kea4-ctrl-socket" }
+
+// Unit is this family's name of a unit the plan names the Arch way ("kea-dhcp4.service"); a bare name ("kea-dhcp4") maps to a bare name.
+func (f *Family) Unit(u string) string {
+	if v, ok := f.Units[u]; ok {
+		return v
+	}
+	if v, ok := f.Units[u+".service"]; ok {
+		return strings.TrimSuffix(v, ".service")
+	}
+	return u
+}
+
+// Sbin is the absolute path of nft, ethtool, conntrack, conntrackd, dhcpcd or nologin on this family.
+func (f *Family) Sbin(tool string) string {
+	if f.SbinDir == "" {
+		return "/usr/bin/" + tool
+	}
+	return f.SbinDir + "/" + tool
+}
+
+// KeaGroupName is the group of the Kea configuration file.
+func (f *Family) KeaGroupName() string {
+	if f.KeaGroup == "" {
+		return "kea"
+	}
+	return f.KeaGroup
+}
+
+// DnsdistGroupName is DnsdistGroup or dnsdist.
+func (f *Family) DnsdistGroupName() string {
+	if f.DnsdistGroup == "" {
+		return "dnsdist"
+	}
+	return f.DnsdistGroup
+}
+
+// KeaCheck is the validator of the Kea configuration (R-DHCP-1): `kea-dhcp4 -t`, as the family's Kea user where root may not read /etc/kea.
+func (f *Family) KeaCheck() string {
+	if f.KeaCheckAs == "" {
+		return "kea-dhcp4 -t %s"
+	}
+	return "runuser -u " + f.KeaCheckAs + " -- kea-dhcp4 -t %s"
+}
+
+// ChronyFile is the file chronyd reads; BirdMainFile the main file BIRD reads.
+func (f *Family) ChronyFile() string {
+	if f.ChronyConf == "" {
+		return "/etc/chrony.conf"
+	}
+	return f.ChronyConf
+}
+
+func (f *Family) BirdMainFile() string {
+	if f.BirdMain == "" {
+		return "/etc/bird.conf"
+	}
+	return f.BirdMain
+}

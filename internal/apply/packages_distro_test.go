@@ -70,13 +70,13 @@ func TestPackages_RAPPLY43_QueryFailure(t *testing.T) {
 	}
 }
 
-// TestPlatform_RAPPLY3_FedoraPasses: the platform gate takes Fedora and still refuses another family.
+// TestPlatform_RAPPLY3_FedoraPasses: the platform gate takes Fedora and Debian (Q-PKG-9) and still refuses another family.
 func TestPlatform_RAPPLY3_FedoraPasses(t *testing.T) {
-	for family, refused := range map[string]bool{"Archlinux": false, "Fedora": false, "Debian": true, "other": true, "": true} {
+	for family, refused := range map[string]bool{"Archlinux": false, "Fedora": false, "Debian": false, "Ubuntu": true, "other": true, "": true} {
 		e, _, run := newEnv(t, &plan.Plan{}, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = family })
-		run.On(`^(pacman -T|rpm -q) `, Result{})
+		run.On(`^(pacman -T|rpm -q|sh -c for p) `, Result{})
 		_, err := e.Apply(context.Background())
-		if got := err != nil && strings.Contains(err.Error(), "dmz supports Arch Linux and Fedora only"); got != refused {
+		if got := err != nil && strings.Contains(err.Error(), "dmz supports Arch Linux, Fedora and Debian only"); got != refused {
 			t.Errorf("%q: refused %v (%v), want %v", family, got, err, refused)
 		}
 	}
@@ -111,5 +111,40 @@ func TestPackages_RAPPLY64_DaemonInstallsNone(t *testing.T) {
 	}
 	if i := run2.Ran("dnf "); len(i) != 1 || i[0] != "dnf -y install kea-hooks" {
 		t.Errorf("install: %v", i)
+	}
+}
+
+// TestPackages_RAPPLY43_Debian (Q-PKG-9): Debian asks dpkg which names are missing and installs them with apt-get through the script that keeps the
+// new daemons from starting and disables what the install enabled; the plan's names become Debian's.
+func TestPackages_RAPPLY43_Debian(t *testing.T) {
+	p := &plan.Plan{Packages: []string{"kea", "bird"}}
+	e, _, run := newEnv(t, p, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = "Debian" })
+	run.On(`^sh -c for p`, Result{Stdout: "kea-dhcp4-server\nbird2\n"})
+	_, _ = e.Apply(context.Background())
+	q := run.Ran("sh -c for p")
+	if len(q) != 1 || !strings.HasSuffix(q[0], " sh nftables iproute2 python3-yaml kea-dhcp4-server bird2") {
+		t.Fatalf("query %v", q)
+	}
+	in := run.Ran("sh -c set -e")
+	if len(in) != 1 || !strings.HasSuffix(in[0], " sh kea-dhcp4-server bird2") || !strings.Contains(in[0], "policy-rc.d") || !strings.Contains(in[0], "systemctl disable") {
+		t.Fatalf("install %v", in)
+	}
+}
+
+// R-APPLY-36, R-APPLY-3 (local KVM bed 2026-12-15): dnsdist runs as the family's group and reads the console key through it. Debian's group is
+// _dnsdist; with the Arch name the key stayed root-only, dnsdist opened no console and the next reload was refused.
+func TestConsoleKey_RAPPLY36_FamilyGroup(t *testing.T) {
+	for _, tc := range []struct{ family, group string }{{"Archlinux", "dnsdist"}, {"Debian", "_dnsdist"}} {
+		p := &plan.Plan{}
+		p.AddFile("/etc/dmz/dns-overrides.lua", "x", plan.Component("dns"))
+		fsys := NewMemFS()
+		fsys.Groups[tc.group] = true
+		fsys.Put("/etc/dmz/dns-console.key", "k", 0o600)
+		e, _, _ := newEnvOn(t, fsys, p, Extras{DNSEnabled: true}, func(o *Options) { o.OSFamily = tc.family })
+		apply(t, e)
+		fi, err := fsys.Lstat("/etc/dmz/dns-console.key")
+		if err != nil || fi.Group != tc.group || fi.Mode&0o777 != 0o640 {
+			t.Errorf("%s: the key is %s %o, want root:%s 0640 (%v)", tc.family, fi.Group, fi.Mode&0o777, tc.group, err)
+		}
 	}
 }

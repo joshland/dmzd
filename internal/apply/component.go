@@ -119,9 +119,9 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 		}
 	}
 	// 4 console key group
-	if comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check && e.Opt.SetOwner && e.FS.HasGroup("dnsdist") {
+	if g := e.family().DnsdistGroupName(); comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check && e.Opt.SetOwner && e.FS.HasGroup(g) { // R-APPLY-3: the family's group
 		if _, err := e.FS.Lstat("/etc/dmz/dns-console.key"); err == nil {
-			_ = e.FS.Chown("/etc/dmz/dns-console.key", "root", "dnsdist")
+			_ = e.FS.Chown("/etc/dmz/dns-console.key", "root", g)
 			_ = e.FS.Chmod("/etc/dmz/dns-console.key", 0o640)
 		}
 	}
@@ -611,37 +611,38 @@ func (e *Engine) consoleKey(ctx context.Context) error {
 // birdLink is R-APPLY-38.
 func (e *Engine) birdLink() error {
 	b := e.in.Extras.BirdConfigFile
-	if b == "/etc/bird.conf" {
+	main := e.family().BirdMainFile() // R-APPLY-3: /etc/bird.conf; Debian's BIRD reads /etc/bird/bird.conf
+	if b == main {
 		return nil
 	}
 	if _, err := e.FS.Lstat(b); err != nil {
 		return nil
 	}
-	if t, err := e.FS.Readlink("/etc/bird.conf"); err == nil && t == b {
+	if t, err := e.FS.Readlink(main); err == nil && t == b {
 		return nil
 	}
 	if e.Opt.Check {
-		e.report.change("would link /etc/bird.conf to %s", b)
+		e.report.change("would link %s to %s", main, b)
 		return nil
 	}
-	if fi, err := e.FS.Lstat("/etc/bird.conf"); err == nil {
+	if fi, err := e.FS.Lstat(main); err == nil {
 		if !fi.IsLink && !fi.IsDir {
-			if _, err := e.FS.Lstat("/etc/bird.conf.dmz-orig"); notExist(err) {
-				data, _ := e.FS.ReadFile("/etc/bird.conf")
-				if err := e.FS.WriteFile("/etc/bird.conf.dmz-orig", data, fi.Mode); err != nil {
-					return fail("cannot back up /etc/bird.conf: %v", err)
+			if _, err := e.FS.Lstat(main + ".dmz-orig"); notExist(err) {
+				data, _ := e.FS.ReadFile(main)
+				if err := e.FS.WriteFile(main+".dmz-orig", data, fi.Mode); err != nil {
+					return fail("cannot back up %s: %v", main, err)
 				}
 			}
 		}
-		if err := e.FS.Remove("/etc/bird.conf"); err != nil {
-			return fail("cannot replace /etc/bird.conf: %v", err)
+		if err := e.FS.Remove(main); err != nil {
+			return fail("cannot replace %s: %v", main, err)
 		}
 	}
 	// R-BGP-5: /etc/bird.conf points at bird.config_file
-	if err := e.FS.Symlink(b, "/etc/bird.conf"); err != nil {
-		return fail("cannot link /etc/bird.conf: %v", err)
+	if err := e.FS.Symlink(b, main); err != nil {
+		return fail("cannot link %s: %v", main, err)
 	}
-	e.report.change("linked /etc/bird.conf to %s", b)
+	e.report.change("linked %s to %s", main, b)
 	e.notify("reload bird")
 	return nil
 }
@@ -656,11 +657,12 @@ func (e *Engine) birdNativeOff(ctx context.Context) error {
 	if e.in.Extras.BirdConfigFile != "" {
 		return nil
 	}
-	if t, err := e.FS.Readlink("/etc/bird.conf"); err != nil || t != nativeBirdConf {
+	main := e.family().BirdMainFile()
+	if t, err := e.FS.Readlink(main); err != nil || t != nativeBirdConf {
 		return nil
 	}
 	if e.Opt.Check {
-		e.report.change("would stop and disable bird.service and remove the /etc/bird.conf link (routing is no longer used)")
+		e.report.change("would stop and disable bird.service and remove the %s link (routing is no longer used)", main)
 		return nil
 	}
 	if e.live() {
@@ -671,19 +673,19 @@ func (e *Engine) birdNativeOff(ctx context.Context) error {
 		// a unit that had already failed stays "failed" after disable --now: AL-BOOT-4 and `systemctl --failed` would go on naming it (rig-fed-1a, run 1171)
 		e.run(ctx, "systemctl", "reset-failed", "bird.service")
 	}
-	if err := e.FS.Remove("/etc/bird.conf"); err != nil {
-		return fail("cannot remove the /etc/bird.conf link: %v", err)
+	if err := e.FS.Remove(main); err != nil {
+		return fail("cannot remove the %s link: %v", main, err)
 	}
-	if fi, err := e.FS.Lstat("/etc/bird.conf.dmz-orig"); err == nil {
-		data, _ := e.FS.ReadFile("/etc/bird.conf.dmz-orig")
-		if err := e.FS.WriteFile("/etc/bird.conf", data, fi.Mode); err != nil {
-			return fail("cannot restore /etc/bird.conf: %v", err)
+	if fi, err := e.FS.Lstat(main + ".dmz-orig"); err == nil {
+		data, _ := e.FS.ReadFile(main + ".dmz-orig")
+		if err := e.FS.WriteFile(main, data, fi.Mode); err != nil {
+			return fail("cannot restore %s: %v", main, err)
 		}
-		if err := e.FS.Remove("/etc/bird.conf.dmz-orig"); err != nil {
-			return fail("cannot remove /etc/bird.conf.dmz-orig: %v", err)
+		if err := e.FS.Remove(main + ".dmz-orig"); err != nil {
+			return fail("cannot remove %s.dmz-orig: %v", main, err)
 		}
 	}
-	e.report.change("stopped and disabled bird.service, removed the /etc/bird.conf link (routing is no longer used)")
+	e.report.change("stopped and disabled bird.service, removed the %s link (routing is no longer used)", main)
 	return nil
 }
 

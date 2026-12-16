@@ -165,7 +165,7 @@ func TestSuppress_RCLI68_ProtectedListIsNeverTouched(t *testing.T) {
 	e := adopted(t)
 	m := modelOf(t, readDraft(t, e))
 	activeUnits(e, "sshd.service", "dnsdist.service", "dmz-x.service", "dnsmasq.service")
-	hostile := []Competitor{{"sshd.service", "hostile", "dns"}, {"dnsdist.service", "hostile", "dns"}, {"dmz-x.service", "hostile", "dns"}, {"dnsmasq.service", "ok", "dns"}}
+	hostile := []Competitor{{"sshd.service", "hostile", "dns", false}, {"dnsdist.service", "hostile", "dns", false}, {"dmz-x.service", "hostile", "dns", false}, {"dnsmasq.service", "ok", "dns", false}}
 	if got := planned(t, e, m, hostile); len(got) != 1 || got[0] != "dnsmasq.service" {
 		t.Errorf("a hostile table entry must be refused: %v", got)
 	}
@@ -443,5 +443,46 @@ func TestSuppress_RCLI68_ArchNetworkConfigSources(t *testing.T) {
 	}
 	if kept := planned(t, e, m, Competitors, "iwd.service"); contains(kept, "iwd.service") {
 		t.Errorf("--keep exempts a unit: %v", kept)
+	}
+}
+
+// R-CLI-68 (Q-PKG-9): Debian's ifupdown is suppressed at boot without a stop (a stop runs ifdown -a and takes the management address away before
+// networkd has it): networking.service is disabled, never stopped; ifup@.service, the template udev starts, is recorded with it; confirm masks both.
+func TestTakeover_RCLI68_IfupdownDisabledNotStopped(t *testing.T) {
+	e := adopted(t)
+	activeUnits(e, "networking.service")
+	e.run.On(`^systemctl is-enabled ifup@\.service$`, apply.Result{Stdout: "static\n"})
+	ssAt(e, "", ssDnsdist)
+	e.run.Log = nil
+	if rc := e.ctl("takeover", "--window", "5"); rc != 0 {
+		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
+	}
+	if n := len(e.run.Ran("disable --now networking.service")); n != 0 {
+		t.Error("networking.service stopped: ifdown -a would take the addresses away")
+	}
+	if n := len(e.run.Ran("systemctl disable networking.service")); n != 1 {
+		t.Errorf("networking.service disabled %d times, want 1", n)
+	}
+	if len(e.run.Ran("ifup@.service")) != 0 && len(e.run.Ran("disable ifup@.service")) != 0 {
+		t.Error("the template has nothing to disable")
+	}
+	var units []string
+	for _, it := range ReadManifest(newCtx(e)) {
+		units = append(units, it.Unit)
+		if !it.KeepRunning {
+			t.Errorf("%s is not KeepRunning", it.Unit)
+		}
+	}
+	if strings.Join(units, " ") != "networking.service ifup@.service" {
+		t.Errorf("manifest %v", units)
+	}
+	e.run.On(`^systemctl is-active dmz-takeover-rollback.timer`, apply.Result{Stdout: "active\n"})
+	e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "active\n"})
+	e.run.Log = nil
+	if rc := e.ctl("confirm"); rc != 0 {
+		t.Fatalf("confirm rc %d: %s", rc, e.err)
+	}
+	if len(e.run.Ran("systemctl mask networking.service ifup@.service")) != 1 {
+		t.Errorf("confirm does not mask both: %v", e.run.Log)
 	}
 }

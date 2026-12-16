@@ -137,6 +137,9 @@ func Execute(e *Env, ids []string) ([]Result, error) {
 		want[id] = true
 	}
 	m, merr := status.LoadModel(e.ConfigPath)
+	if merr == nil {
+		distro.Attach(m, e.rp) // R-APPLY-3
+	}
 	s := &shared{}
 	var out []Result
 	for _, c := range table {

@@ -135,13 +135,20 @@ func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) 
 		t.Skip("no sh")
 	}
 	for _, tc := range []struct {
-		name        string
-		hadModules  bool   // modules-load.d/dmz.conf existed before: it stays
-		chronyState string // chronyd in units.txt
-		wantChrony  bool   // chronyd disabled by the script
+		name         string
+		hadModules   bool   // modules-load.d/dmz.conf existed before: it stays
+		chronyState  string // chronyd in units.txt
+		wantChrony   bool   // chronyd disabled by the script
+		alsoOff      []string
+		timesyncGone bool // timesyncd was suppressed and is no longer installed
 	}{
-		{"a fresh box: everything of dmzd goes", false, "chronyd.service inactive disabled", true},
-		{"a file and chronyd of the admin stay", true, "chronyd.service active enabled", false},
+		{"a fresh box: everything of dmzd goes", false, "chronyd.service inactive disabled", true, nil, false},
+		{"a file and chronyd of the admin stay", true, "chronyd.service active enabled\nkea-dhcp4.service active enabled", false, nil, false},
+		{"a fresh Debian box: chrony, Kea and dnsdist were not installed", false, "chronyd.service inactive not-found\nchrony.service inactive not-found\n" +
+			"kea-dhcp4-server.service inactive not-found\ndnsdist.service inactive not-found", true,
+			[]string{"systemctl disable --now chrony.service", "systemctl disable --now kea-dhcp4-server.service", "systemctl disable --now dnsdist.service"}, false},
+		{"Debian: the chrony package removed the suppressed timesyncd, chrony stays", false, "chronyd.service inactive not-found\nchrony.service inactive not-found\n" +
+			"kea-dhcp4-server.service inactive not-found", false, []string{"systemctl disable --now kea-dhcp4-server.service", "chrony keeps running"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -154,7 +161,16 @@ func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) 
 			}
 			logf := filepath.Join(dir, "calls.log")
 			for _, cmd := range []string{"systemctl", "sysctl", "logger"} {
-				if err := os.WriteFile(filepath.Join(bin, cmd), []byte("#!/bin/sh\necho \""+cmd+" $*\" >> "+logf+"\nexit 0\n"), 0o755); err != nil {
+				gone := ""
+				if cmd == "systemctl" && tc.timesyncGone {
+					gone = "[ \"$1 $2\" = \"cat systemd-timesyncd.service\" ] && exit 1\n"
+				}
+				if err := os.WriteFile(filepath.Join(bin, cmd), []byte("#!/bin/sh\necho \""+cmd+" $*\" >> "+logf+"\n"+gone+"exit 0\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.timesyncGone {
+				if err := os.WriteFile(filepath.Join(state, "takeover-suppressed.units"), []byte("systemd-timesyncd.service 1 1 0\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -212,6 +228,14 @@ func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) 
 			}
 			if got := strings.Contains(calls, "systemctl disable --now chronyd.service"); got != tc.wantChrony {
 				t.Errorf("chronyd disabled %v, want %v:\n%s", got, tc.wantChrony, calls)
+			}
+			for _, w := range tc.alsoOff {
+				if !strings.Contains(calls, w) {
+					t.Errorf("missing %q:\n%s", w, calls)
+				}
+			}
+			if strings.Contains(calls, "kea-dhcp4.service") && !tc.wantChrony {
+				t.Errorf("a Kea that ran before is stopped:\n%s", calls)
 			}
 			for f, keep := range map[string]bool{"sysctl.d/90-dmz.conf": false, "systemd/system/dmz-nic-tune.service": false, "modules-load.d/dmz.conf": tc.hadModules} {
 				_, err := os.Stat(filepath.Join(etc, f))

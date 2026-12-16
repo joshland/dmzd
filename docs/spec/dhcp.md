@@ -23,10 +23,12 @@ services, so Kea does not answer there` ([cli.md](cli.md) owns the warning list)
 
 ## 2. The configuration file
 
-**R-DHCP-3** (built; goldens; TestRender_RDHCP3_RDNS1_FamilyValues, TestKeaSocket_RDHCP3) With at least one served zone the plan
+**R-DHCP-3** (built; goldens; TestRender_RDHCP3_RDNS1_FamilyValues, TestKeaSocket_RDHCP3, TestRender_RDHCP3_DebianKeaOnlySocketDiffers, TestRender_RAPPLY3_DebianFamily) With at least one served zone the plan
 shall install `/etc/kea/kea-dhcp4.conf`: owner root, group `kea`, mode 0640 (what Arch's tmpfiles rule sets at every boot; anything else is rewritten by the next
 apply and restarts Kea, found by rig C3), component `dhcp`, notify `restart kea`, validate `kea-dhcp4 -t %s` (a syntax check that loads no hooks, opens no sockets and
-does not check interfaces), package `kea`, service `kea-dhcp4.service` enabled and started. The content is JSON, 2-space indent, keys in the order below, a final newline.
+does not check interfaces), package `kea`, service `kea-dhcp4.service` enabled and started. **Debian** (R-APPLY-3, Q-PKG-9; Kea 2.6.3): group `_kea`; validate `runuser -u _kea -- kea-dhcp4 -t %s` (the enforcing
+AppArmor profile takes `dac_override` from root, which then cannot enter `/etc/kea`, `_kea:_kea 0750`); service `kea-dhcp4-server.service`; and the `control-sockets` row below is one
+`control-socket` object with the same two keys (Kea 2.x refuses the list). Nothing else in the file differs: with that change all 23 golden files pass Kea 2.6.3's check. The content is JSON, 2-space indent, keys in the order below, a final newline.
 One object `Dhcp4`:
 
 | Key | Value |

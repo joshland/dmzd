@@ -24,47 +24,53 @@ type Competitor struct {
 	Unit    string
 	Why     string // what it would do
 	Feature string // network, firewall (always), dns, dhcp, time, routing (when the configuration turns it on)
+	// KeepRunning: disabled, never stopped, and masked on confirm. Debian's ifupdown: stopping networking.service runs `ifdown -a`, which takes
+	// the addresses (the management session's too) away before networkd has them; ifup@.service is the template its udev rule starts at boot.
+	KeepRunning bool
 }
 
 // Competitors is the one table of units the takeover stops, disables and (on confirm) masks. NetworkManager has its own steps (R-CLI-52); netctl stays a FIX row (its profiles are instances, stopped with `netctl stop-all`).
 var Competitors = []Competitor{
-	{"connman.service", "it manages the network interfaces", "network"},
-	{"wicd.service", "it manages the network interfaces", "network"},
+	{"connman.service", "it manages the network interfaces", "network", false},
+	// Debian's ifupdown (Q-PKG-9): /etc/network/interfaces at boot, and per interface from udev
+	{"networking.service", "it configures /etc/network/interfaces at boot (ifupdown); disabled, not stopped: a stop runs ifdown -a", "network", true},
+	{"ifup@.service", "udev starts it at boot for each allow-hotplug interface of /etc/network/interfaces (ifupdown); masked on confirm", "network", true},
+	{"wicd.service", "it manages the network interfaces", "network", false},
 	// Arch's own ways of configuring an interface (Q-CLI-21 option 3, owner 2026-12-05: "comprehensively disable other sources of network configuration"):
 	// the DHCP client of a stock install, and the wireless daemons that bring links up and take addresses
-	{"dhcpcd.service", "it takes addresses and routes on the interfaces", "network"},
-	{"iwd.service", "it manages wireless links and can run its own DHCP client", "network"},
-	{"wpa_supplicant.service", "it manages wireless links", "network"},
-	{"firewalld.service", "it manages the firewall rules", "firewall"},
-	{"ufw.service", "it manages the firewall rules", "firewall"},
-	{"iptables.service", "it loads iptables rules next to dmzd's nftables", "firewall"},
-	{"ip6tables.service", "it loads ip6tables rules next to dmzd's nftables", "firewall"},
-	{"shorewall.service", "it manages the firewall rules", "firewall"},
+	{"dhcpcd.service", "it takes addresses and routes on the interfaces", "network", false},
+	{"iwd.service", "it manages wireless links and can run its own DHCP client", "network", false},
+	{"wpa_supplicant.service", "it manages wireless links", "network", false},
+	{"firewalld.service", "it manages the firewall rules", "firewall", false},
+	{"ufw.service", "it manages the firewall rules", "firewall", false},
+	{"iptables.service", "it loads iptables rules next to dmzd's nftables", "firewall", false},
+	{"ip6tables.service", "it loads ip6tables rules next to dmzd's nftables", "firewall", false},
+	{"shorewall.service", "it manages the firewall rules", "firewall", false},
 	// the sockets first: systemd-resolved is socket-activated, so a client (systemd-networkd) would start it again as soon as the service is stopped and its stub would
 	// take port 53 back from dnsdist (rig run 729). Each is stopped and disabled here, masked on confirm, started again by the rollback, like the service.
-	{"systemd-resolved-varlink.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns"},
-	{"systemd-resolved-monitor.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns"},
-	{"systemd-resolved.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns"},
-	{"systemd-resolved.service", "its stub holds port 53 and it owns /etc/resolv.conf (dns is on)", "dns"},
-	{"dnsmasq.service", "it would hold port 53 (dns is on)", "dns"},
-	{"unbound.service", "it would hold port 53 (dns is on)", "dns"},
-	{"named.service", "it would hold port 53 (dns is on)", "dns"},
-	{"bind9.service", "it would hold port 53 (dns is on)", "dns"},
-	{"pdns.service", "it would hold port 53 (dns is on)", "dns"},
-	{"pdns-recursor.service", "it would hold port 53 (dns is on)", "dns"},
-	{"stubby.service", "it would hold port 53 (dns is on)", "dns"},
-	{"dhcpd4.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp"},
-	{"dhcpd.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp"},
-	{"isc-dhcp-server.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp"},
-	{"dnsmasq.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp"},
-	{"systemd-timesyncd.service", "a second NTP client next to chrony (the time service is on)", "time"},
+	{"systemd-resolved-varlink.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns", false},
+	{"systemd-resolved-monitor.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns", false},
+	{"systemd-resolved.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns", false},
+	{"systemd-resolved.service", "its stub holds port 53 and it owns /etc/resolv.conf (dns is on)", "dns", false},
+	{"dnsmasq.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"unbound.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"named.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"bind9.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"pdns.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"pdns-recursor.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"stubby.service", "it would hold port 53 (dns is on)", "dns", false},
+	{"dhcpd4.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp", false},
+	{"dhcpd.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp", false},
+	{"isc-dhcp-server.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp", false},
+	{"dnsmasq.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp", false},
+	{"systemd-timesyncd.service", "a second NTP client next to chrony (the time service is on)", "time", false},
 	// it waits for timesyncd's "synchronised" signal; with timesyncd gone that never comes and the boot never reaches time-sync.target (sshd waits)
-	{"systemd-time-wait-sync.service", "it waits for systemd-timesyncd, which chrony replaces: the boot would never reach time-sync.target (the time service is on)", "time"},
-	{"ntpd.service", "a second NTP daemon next to chrony (the time service is on)", "time"},
-	{"ntp.service", "a second NTP daemon next to chrony (the time service is on)", "time"},
-	{"openntpd.service", "a second NTP daemon next to chrony (the time service is on)", "time"},
-	{"frr.service", "a second routing daemon next to bird (routing is on)", "routing"},
-	{"quagga.service", "a second routing daemon next to bird (routing is on)", "routing"},
+	{"systemd-time-wait-sync.service", "it waits for systemd-timesyncd, which chrony replaces: the boot would never reach time-sync.target (the time service is on)", "time", false},
+	{"ntpd.service", "a second NTP daemon next to chrony (the time service is on)", "time", false},
+	{"ntp.service", "a second NTP daemon next to chrony (the time service is on)", "time", false},
+	{"openntpd.service", "a second NTP daemon next to chrony (the time service is on)", "time", false},
+	{"frr.service", "a second routing daemon next to bird (routing is on)", "routing", false},
+	{"quagga.service", "a second routing daemon next to bird (routing is on)", "routing", false},
 }
 
 // protectedUnits and protectedProcs are what the takeover never touches (R-CLI-68): ssh and the management session, dmzd's own units and every service the plan
@@ -112,8 +118,10 @@ type Item struct {
 	WasActive  bool   `json:"was_active"`
 	WasEnabled bool   `json:"was_enabled"`
 	WasMasked  bool   `json:"was_masked"`
-	When       string `json:"when"`
-	Reason     string `json:"reason"`
+	// KeepRunning: disabled, not stopped (Competitor.KeepRunning)
+	KeepRunning bool   `json:"keep_running,omitempty"`
+	When        string `json:"when"`
+	Reason      string `json:"reason"`
 }
 
 // SuppressPlan decides what to suppress (read-only: systemctl cat/is-active/is-enabled, ss, ps through the runner). refuse says what cannot be suppressed.
@@ -136,10 +144,14 @@ func SuppressPlan(c *cli.Ctx, m *model.Model, table []Competitor, keep []string)
 		}
 		en := unit(c, "is-enabled", t.Unit)
 		active := unit(c, "is-active", t.Unit) == "active"
-		if en == "masked" || (!active && en != "enabled") {
+		inUse := active || en == "enabled"
+		if t.Unit == "ifup@.service" { // a template udev starts: in use where ifupdown is (networking.service recorded above)
+			inUse = seenItem(items, "networking.service")
+		}
+		if en == "masked" || !inUse {
 			continue // already suppressed, or not in use: no noise
 		}
-		items = append(items, Item{Unit: t.Unit, WasActive: active, WasEnabled: en == "enabled", When: now, Reason: t.Why})
+		items = append(items, Item{Unit: t.Unit, WasActive: active, WasEnabled: en == "enabled", When: now, Reason: t.Why, KeepRunning: t.KeepRunning})
 	}
 	// every other owner of a port dmzd needs
 	self := []int{1, os.Getpid(), os.Getppid()}
@@ -219,6 +231,15 @@ const restoreSuppressed = `if [ -s /var/lib/dmz/takeover-suppressed.units ]; the
 fi
 `
 
+func seenItem(items []Item, u string) bool {
+	for _, it := range items {
+		if it.Unit == u {
+			return true
+		}
+	}
+	return false
+}
+
 func b01(b bool) string {
 	if b {
 		return "1"
@@ -284,6 +305,13 @@ func stepSuppress(c *cli.Ctx, path string, keep []string, failed *string) bool {
 		}
 		if it.Unit == "systemd-resolved.service" && it.WasActive { // keep the box resolving until dnsdist answers (the apply does the same, R-APPLY-39)
 			c.ExecRaw(10*time.Second, apply.Cmd{Shell: `if [ -L /etc/resolv.conf ] && [ -s /run/systemd/resolve/resolv.conf ]; then cp /run/systemd/resolve/resolv.conf /etc/resolv.conf.dmz-new && mv -f /etc/resolv.conf.dmz-new /etc/resolv.conf; fi`})
+		}
+		if it.KeepRunning { // disabled only (a template or a static unit has nothing to disable); masked on confirm
+			if it.WasEnabled {
+				c.ExecRaw(60*time.Second, applyCmd("systemctl", "disable", it.Unit))
+			}
+			c.Printf("suppressed %s at boot: %s\n", it.Unit, it.Reason)
+			continue
 		}
 		if r := c.ExecRaw(60*time.Second, applyCmd("systemctl", "disable", "--now", it.Unit)); r.Err != nil {
 			fmt.Fprintf(c.Stderr, "stopping %s failed: %v\n", it.Unit, r.Err)

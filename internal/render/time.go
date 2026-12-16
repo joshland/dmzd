@@ -15,7 +15,6 @@ import (
 // The time service (Q-TIME-1, docs/spec/time.md R-TIME-1 to R-TIME-12): chrony syncs the host and serves NTP to the served LAN zones.
 // Schema 2 only (R-TIME-1); a schema 1 document renders nothing here.
 const (
-	chronyConf       = "/etc/chrony.conf"
 	chronyUnit       = "chronyd.service"
 	chronyDropIn     = "/etc/systemd/system/chronyd.service.d/dmz-time.conf"
 	timeDir          = "/etc/dmz/time"
@@ -163,15 +162,18 @@ func renderTime(m *model.Model, p *plan.Plan) {
 	if m.Time == nil { // schema 1: no time configuration (R-TIME-1, a gap kept on purpose)
 		return
 	}
-	p.Own(timeDir+"/*", "/usr/lib/dmz/time/*", chronyDropIn)
+	p.Own(timeDir+"/*", "/usr/lib/dmz/time/*", dropin(m, chronyDropIn))
 	p.AddPackage("chrony")
-	p.AddFile(chronyConf, chronyBuild(m), plan.Component("time"), plan.Notify("restart chrony"))
+	p.AddFile(fam(m).ChronyFile(), chronyBuild(m), plan.Component("time"), plan.Notify("restart chrony")) // R-TIME-3: Debian reads /etc/chrony/chrony.conf
 	if timeShared(m) {
 		line := "server " + m.Ha.VipLan.Addr.String() + " iburst prefer\n" // the follower's one source is the LAN VIP: it is always the active node (R-TIME-11)
 		p.AddFile(timeActive, chronyHeader+"# the active node: the configured list\n"+timeSourceLines(m.Time.Servers), plan.Component("time"), plan.Notify("restart chrony"))
 		p.AddFile(timeFollower, chronyHeader+"# the standby: the active node, through the LAN VIP\n"+line, plan.Component("time"), plan.Notify("restart chrony"))
 		p.AddFile(timeRoleScript, timeRoleSh(), plan.Component("time"), plan.Mode(0o755))
-		p.AddFile(chronyDropIn, timeDropIn, plan.Component("time"), plan.Notify("daemon-reload", "restart chrony"))
+		p.AddFile(dropin(m, chronyDropIn), timeDropIn, plan.Component("time"), plan.Notify("daemon-reload", "restart chrony"))
 	}
-	p.AddService(chronyUnit, "time", true, "started")
+	if fam(m).AppArmor { // R-SEC-50
+		p.AddFile(apparmorChrony, apparmorChronyText(), plan.Component("time"), plan.Mode(0o644), plan.Notify("reload apparmor", "restart chrony"))
+	}
+	p.AddService(unit(m, chronyUnit), "time", true, "started")
 }

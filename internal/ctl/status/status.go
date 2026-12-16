@@ -120,7 +120,7 @@ func ConfiguredUnits(m *model.Model) []Unit {
 		return units
 	}
 	if len(m.DhcpLans()) > 0 {
-		units = append(units, Unit{"dhcp", "kea-dhcp4.service"})
+		units = append(units, Unit{"dhcp", distro.Of(m.Distro).Unit("kea-dhcp4.service")}) // R-APPLY-3: kea-dhcp4-server.service on Debian
 	}
 	for _, l := range m.Lans {
 		if l.Dns.Enabled {
@@ -132,7 +132,7 @@ func ConfiguredUnits(m *model.Model) []Unit {
 		}
 	}
 	if m.Time != nil { // R-TIME-3: schema 2 documents run chrony
-		units = append(units, Unit{"time", "chronyd.service"})
+		units = append(units, Unit{"time", distro.Of(m.Distro).Unit("chronyd.service")})
 	}
 	if m.Ha != nil {
 		ka := "keepalived.service"
@@ -447,6 +447,9 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 
 func run(c *cli.Ctx, a *cli.Args) int {
 	m, err := LoadModel(c.ConfigPath(a))
+	if err == nil {
+		distro.Attach(m, c.RP) // R-APPLY-3: the units are the family's (Debian: kea-dhcp4-server.service, no Knot)
+	}
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
 		c.Printf("! config problem: %s\n", first)

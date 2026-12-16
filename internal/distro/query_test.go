@@ -21,6 +21,8 @@ func TestQueryOK_RAPPLY43(t *testing.T) {
 		{"rpm one missing", Fedora, 1, "", true},
 		{"rpm five missing", Fedora, 5, "\n", true},
 		{"rpm database broken", Fedora, 1, "error: cannot open Packages database in /var/lib/rpm", false},
+		{"dpkg script lists the missing and exits 0", Debian, 0, "", true},
+		{"dpkg script broke", Debian, 2, "sh: syntax error", false},
 	} {
 		if got := tc.f.PM.QueryOK(tc.code, tc.stderr); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)

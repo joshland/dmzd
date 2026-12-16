@@ -15,10 +15,19 @@ import (
 
 // handlerOrder is the table of R-APPLY-29: a flush runs each notified handler once, in this order, not in notification order.
 var handlerOrder = []string{
-	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
+	"daemon-reload", "reload apparmor", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
 	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart strongswan", "reload swanctl", "restart chrony", "update ddns", "restart vector",
 }
+
+// apparmorReload loads again each distribution profile whose local file dmzd writes (R-SEC-50). Nothing where AppArmor is off or not installed.
+const apparmorReload = `command -v apparmor_parser >/dev/null 2>&1 || exit 0
+aa-enabled -q 2>/dev/null || exit 0
+for p in usr.sbin.kea-dhcp4 usr.sbin.chronyd; do
+  [ -e /etc/apparmor.d/local/$p ] && [ -e /etc/apparmor.d/$p ] || continue
+  apparmor_parser -r -W /etc/apparmor.d/$p || exit 1
+done
+`
 
 // dnsdistDiagnostics is what is printed when dnsdist does not start (R-APPLY-29 row 8, R-APPLY-32).
 const dnsdistDiagnostics = `systemctl status --no-pager -l dnsdist.service | tail -20
@@ -83,6 +92,12 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"restart journald@dmz-dns": {"systemctl", "restart", "systemd-journald@dmz-dns.service"},
 		"restart chrony":           {"systemctl", "restart", "chronyd.service"}, // R-TIME-14
 	}
+	if name == "reload apparmor" { // R-SEC-50: the profiles whose local file dmzd writes, before the daemons they confine restart
+		if r := e.sh(ctx, apparmorReload); !r.OK() {
+			return fail("handler %q failed: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
+		}
+		return nil
+	}
 	// R-LOG-16: shipping only adds. A Vector that does not start is said, never an apply's failure: the firewall is applied and the logs stay on the box
 	if name == "restart vector" {
 		if r := e.run(ctx, "systemctl", "restart", "vector.service"); !r.OK() {
@@ -91,6 +106,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		return nil
 	}
 	if argv, ok := simple[name]; ok {
+		argv = e.familyUnits(argv) // R-APPLY-3: the family's names of the units (Debian: kea-dhcp4-server.service, chrony.service)
 		if r := e.run(ctx, argv...); !r.OK() {
 			return fail("handler %q failed: %s: %s", name, strings.Join(argv, " "), strings.TrimSpace(r.Stderr+r.Stdout))
 		}
@@ -116,8 +132,8 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		// BIRD's main configuration is the operator's (R-RTG-1): dmzd installs the files it includes, and a first apply on a node whose BIRD has no main config yet must not fail
 		// because BIRD cannot start (rig run 469, phase H on a node where nothing had written /etc/bird.conf).
 		if r := e.run(ctx, "systemctl", "is-active", "--quiet", "bird.service"); !r.OK() {
-			if _, err := e.FS.Stat("/etc/bird.conf"); err != nil {
-				e.say("bird: no main configuration (/etc/bird.conf) yet, so BIRD is neither started nor reloaded: copy /etc/bird/dmz-example.conf to /etc/bird/bird.conf (it includes the dmzd files), put it at /etc/bird.conf and start bird.service")
+			if main := e.family().BirdMainFile(); func() bool { _, err := e.FS.Stat(main); return err != nil }() {
+				e.say("bird: no main configuration (%s) yet, so BIRD is neither started nor reloaded: copy /etc/bird/dmz-example.conf to %s (it includes the dmzd files) and start bird.service", main, main)
 				return nil
 			}
 		}
@@ -153,8 +169,8 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 			return nil
 		}
 		e.say("dhcpcd-wan: this node holds the shared WAN: dhcpcd restarts with the new pinned servers (wan.dhcp_servers); the WAN is interrupted until the lease is confirmed")
-		e.run(ctx, paths.DhcpcdBin, "-f", paths.DhcpcdConf, "-x", w) // stop without a release, as a standby pivot does; nothing to stop is fine
-		if r := e.run(ctx, paths.DhcpcdBin, "-f", paths.DhcpcdConf, "-b", w); !r.OK() {
+		e.run(ctx, e.family().Sbin("dhcpcd"), "-f", paths.DhcpcdConf, "-x", w) // stop without a release, as a standby pivot does; nothing to stop is fine
+		if r := e.run(ctx, e.family().Sbin("dhcpcd"), "-f", paths.DhcpcdConf, "-b", w); !r.OK() {
 			return fail("handler %q failed: dhcpcd -b %s: %s", name, w, strings.TrimSpace(r.Stderr+r.Stdout))
 		}
 	case "reload vpn namespaces":
@@ -263,4 +279,17 @@ func (e *Engine) updateDDNS(ctx context.Context) {
 	case len(lines) == 0:
 		e.say("ddns: no name sent (each is unchanged, or this node is not the HA master; dmzctl ddns status)")
 	}
+}
+
+// familyUnits maps the unit names in a command to the family's (R-APPLY-3).
+func (e *Engine) familyUnits(argv []string) []string {
+	f := e.family()
+	if len(f.Units) == 0 {
+		return argv
+	}
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		out[i] = f.Unit(a)
+	}
+	return out
 }

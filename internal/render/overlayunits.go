@@ -39,7 +39,7 @@ func keaOverlayDropinText(o *model.LinkOverlay) string {
 
 func conntrackdDropinText(m *model.Model) string {
 	// R-HA-35: the role step after every start; "-" so it never fails the start, "+" so it runs outside any sandbox the packaged unit may have (report-71)
-	exec := "ExecStart=\nExecStart=/usr/bin/conntrackd -C " + ctConf + "\nExecStartPost=-+" + ctRole + "\n"
+	exec := "ExecStart=\nExecStart=" + sbin(m, "conntrackd") + " -C " + ctConf + "\nExecStartPost=-+" + ctRole + "\n"
 	if o := m.Ha.Overlay; o.Active() {
 		u, s := overlayBoundUnitLines(o)
 		return "# dmzd: conntrackd binds the inner address of " + o.Iface + " (R-SW-43).\n[Unit]\n" + strings.Join(u, "\n") + "\n\n[Service]\n" + exec + strings.Join(s, "\n") + "\n"
@@ -51,8 +51,8 @@ func conntrackdDropinText(m *model.Model) string {
 // goldens carry, does not list it), so an apply that no longer renders it removes a leftover: a leftover drop-in waits 60 s for an address that wgha0 no
 // longer has and fails Kea's start (report-14, rig run 325).
 func keaOverlayDropinFile(m *model.Model, p *plan.Plan) {
-	p.OwnQuiet(keaOverlayDropin)
+	p.OwnQuiet(dropin(m, keaOverlayDropin))
 	if m.Ha != nil && m.Ha.Overlay.Active() {
-		p.AddFile(keaOverlayDropin, keaOverlayDropinText(m.Ha.Overlay), plan.Component("dhcp"), plan.Notify("daemon-reload"))
+		p.AddFile(dropin(m, keaOverlayDropin), keaOverlayDropinText(m.Ha.Overlay), plan.Component("dhcp"), plan.Notify("daemon-reload"))
 	}
 }

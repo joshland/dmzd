@@ -1471,22 +1471,22 @@ func buildHold(m *model.Model) string {
 
 func renderFirewall(m *model.Model, p *plan.Plan) {
 	p.AddPackage("nftables")
-	p.AddFile(paths.NftHold, buildHold(m), plan.Component("hold"), plan.Mode(0o644), plan.Validate("/usr/bin/nft -c -f %s"))
+	p.AddFile(paths.NftHold, buildHold(m), plan.Component("hold"), plan.Mode(0o644), plan.Validate(sbin(m, "nft")+" -c -f %s"))
 	// R-FW-7: the drop-in resets ExecStart= and loads the hold, then the main ruleset
 	p.AddFile(fwHoldUnit,
 		"# dmzd: the hold ruleset first, then the real one. A real ruleset that fails to load fails the\n"+
 			"# unit (systemctl --failed) and leaves the hold in force.\n"+
 			"[Service]\n"+
 			"ExecStart=\n"+
-			"ExecStart=/usr/bin/nft -f "+paths.NftHold+"\n"+
-			"ExecStart=/bin/sh -c 'test ! -e "+paths.NftFile+" || exec /usr/bin/nft -f "+paths.NftFile+"'\n",
+			"ExecStart="+sbin(m, "nft")+" -f "+paths.NftHold+"\n"+
+			"ExecStart=/bin/sh -c 'test ! -e "+paths.NftFile+" || exec "+sbin(m, "nft")+" -f "+paths.NftFile+"'\n",
 		plan.Component("hold"), plan.Mode(0o644), plan.Notify("daemon-reload"))
 	p.AddService("nftables.service", "hold", true, "")
 	p.Own(paths.NftHold, fwHoldUnit)
 	p.AddFile(paths.NftFile, buildFirewall(m), plan.Component("firewall"), plan.Mode(0o644), plan.Notify("reload nftables"),
-		plan.Validate("/usr/bin/nft -c -f %s"))
+		plan.Validate(sbin(m, "nft")+" -c -f %s"))
 	p.AddFile(paths.NftConf,
-		"#!/usr/bin/nft -f\n# dmzd: loads only its own table.\n"+`include "`+paths.NftFile+`"`+"\n",
+		"#!"+sbin(m, "nft")+" -f\n# dmzd: loads only its own table.\n"+`include "`+paths.NftFile+`"`+"\n",
 		plan.Component("firewall"), plan.Mode(0o644), plan.Notify("reload nftables"))
 	// a oneshot loader: enable it for boot, never ask for "started", or every apply reports a change
 	p.AddService("nftables.service", "firewall", true, "")

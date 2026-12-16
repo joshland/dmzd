@@ -153,6 +153,7 @@ func contains(l []string, s string) bool {
 // Handlers are the handler names a file may notify, and the command each stands for (R-APPLY-6).
 var Handlers = map[string]string{
 	"daemon-reload":            "systemctl daemon-reload",
+	"reload apparmor":          "apparmor_parser -r -W /etc/apparmor.d/usr.sbin.kea-dhcp4 /etc/apparmor.d/usr.sbin.chronyd   (Debian: the profiles whose local file dmzd writes, R-SEC-50)",
 	"reload sysctl":            "sysctl -e -p /etc/sysctl.d/90-dmz.conf",
 	"reload networkd":          "networkctl reload",
 	"reload nftables":          "systemctl reload nftables",

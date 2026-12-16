@@ -308,7 +308,7 @@ func kaNotifyScript(m *model.Model) string {
 # Records the VRRP state for ` + "`dmzctl ha status`" + `, drives conntrackd (as in the
 # conntrack-tools primary-backup.sh example) and gates BIRD announcements.
 STATE="${1:-}"
-CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
+CT="` + sbin(m, "conntrackd") + ` -C /etc/conntrackd/conntrackd.conf"
 ` + haLogFn + `
 # R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
 # milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.

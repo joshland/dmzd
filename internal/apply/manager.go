@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"io"
 	"path"
 	"sort"
@@ -31,7 +32,7 @@ const (
 const StateDir = "/var/lib/dmz/apply"
 
 // outsideFiles are files the apply writes that are not in the plan (Q-APPLY-2): resolv.conf, the resolved drop-in, the bird.conf link.
-var outsideFiles = []string{"/etc/resolv.conf", "/etc/systemd/resolved.conf.d/dmz-nostub.conf", "/etc/bird.conf"}
+var outsideFiles = []string{"/etc/resolv.conf", "/etc/systemd/resolved.conf.d/dmz-nostub.conf", "/etc/bird.conf", "/etc/bird/bird.conf"} // the second: BIRD's main file on Debian (R-APPLY-3)
 
 // extraUnits are units the apply touches that may not be in the plan's service list.
 var extraUnits = []string{"systemd-networkd.service", "nftables.service", "dmz-ha-guard.service", "systemd-resolved.service"}
@@ -571,6 +572,7 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 	// one the box had installed and stopped (Fedora's keepalived with its sample keepalived.conf, run 1515): the restart starts what was not
 	// running and fails on the restored sample; restoreUnit puts it back stopped.
 	for h, unit := range rollbackHandlerUnits {
+		unit = m.family().Unit(unit) // R-APPLY-3
 		if idle[unit] {
 			delete(notify, h)
 		}
@@ -791,4 +793,12 @@ func (m *Manager) configDocument() ([]byte, error) {
 		return config.Merge(nb, sb)
 	}
 	return m.FS.ReadFile("/etc/dmz/" + config.LegacyFile)
+}
+
+// family is the distribution family of the rollback, as the engine's (R-APPLY-3).
+func (m *Manager) family() *distro.Family {
+	if f := distro.ByOSFamily(m.Opt.OSFamily); f != nil {
+		return f
+	}
+	return distro.Arch
 }

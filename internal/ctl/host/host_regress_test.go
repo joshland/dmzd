@@ -170,7 +170,9 @@ func TestCheck_RCLI52_RequiredAndIgnored(t *testing.T) {
 		{"nft needs root (not checked)", func(e *env) {
 			e.run.On(`^nft list tables`, apply.Result{Code: 1, Stderr: "Operation not permitted (you must be root)"})
 		}, "info", "nftables kernel"},
-		{"not Arch", func(e *env) { _ = os.WriteFile(filepath.Join(e.root, "etc/os-release"), []byte("ID=debian\n"), 0o644) }, "FIX", "operating system"},
+		{"not a supported family", func(e *env) {
+			_ = os.WriteFile(filepath.Join(e.root, "etc/os-release"), []byte("ID=ubuntu\nID_LIKE=debian\n"), 0o644)
+		}, "FIX", "operating system"},
 		{"networkd off", func(e *env) {
 			e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "inactive\n", Code: 3})
 		}, "info", "systemd-networkd"},

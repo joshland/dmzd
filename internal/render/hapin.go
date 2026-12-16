@@ -21,11 +21,11 @@ import (
 // haPinBase is what notify.sh runs on every pair: its own lines (the state file, the role history, the step times) and conntrackd's client.
 // "?/var/run/conntrackd.ctl": conntrackd -C connects to its control socket, a path through the /var/run link (V27: a BACKUP notify's
 // conntrackd waited in the lookup on the hung disk).
-var haPinBase = []string{kaNotify, "/usr/bin/conntrackd", paths.ConntrackdConf, "?/var/run/conntrackd.ctl", "awk", "cat", "date", "mkdir", "mv", "tail"}
+var haPinBase = []string{kaNotify, paths.ConntrackdConf, "?/var/run/conntrackd.ctl", "awk", "cat", "date", "mkdir", "mv", "tail"}
 
 // haPinList is the list for a pair whose guard runs (vipGuarded, or a shared WAN); the split guard is not pinned yet (R-SPLIT-11 gap).
 func haPinList(m *model.Model) []string {
-	l := slices.Clone(haPinBase)
+	l := append(slices.Clone(haPinBase), sbin(m, "conntrackd"))
 	add := func(s ...string) { l = append(l, s...) }
 	if len(m.LanNatNets()) > 0 { // R-NAT-9: the MASTER step's heal; dmzctl starts conntrack and ip by name with the script's PATH
 		add("/usr/bin/dmzctl", "?"+paths.JournalMarker, "conntrack", "ip", "head") // every dmzctl looks for the journal marker (V27: nat-heal waited there)
@@ -46,7 +46,7 @@ func haPinList(m *model.Model) []string {
 		add(paths.ShapingScript, "ip", "tc", "systemctl", "cat")
 	}
 	if m.Ha.Shared != nil { // 11.6: the WAN pivot, the DHCP client it starts with its hook, keepalived's WAN check
-		add(kaWanSh, sharedwanCheck, sharedwanHook, paths.DhcpcdConf, paths.DhcpcdBin, "/usr/bin/arping", "/usr/bin/conntrack", "/usr/bin/ping",
+		add(kaWanSh, sharedwanCheck, sharedwanHook, paths.DhcpcdConf, sbin(m, "dhcpcd"), "/usr/bin/arping", sbin(m, "conntrack"), "/usr/bin/ping",
 			"ip", "sed", "head", "sysctl", "sleep", "tr", "ping", "pkill", "flock", "rm", "cp", "setsid", "resolvectl")
 		if m.Time != nil { // R-TIME-11: the pivot sets the time sources by role (in the background)
 			add(timeRoleScript, "chronyc", "chmod")

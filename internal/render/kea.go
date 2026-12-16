@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"strings"
 
-	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -219,7 +218,7 @@ func keaBuild(m *model.Model) jobj {
 			{"service-sockets-max-retries", keaSocketRetries(m)},
 			{"service-sockets-retry-wait-time", 5000},
 		}},
-		{"control-sockets", []any{jobj{{"socket-type", "unix"}, {"socket-name", distro.Of(m.Distro).KeaSocket()}}}},
+		keaControlSockets(m),
 		{"lease-database", jobj{{"type", "memfile"}, {"persist", true}, {"name", keaLeases}, {"lfc-interval", 3600}}},
 		{"valid-lifetime", leaseTime},
 		{"authoritative", true},
@@ -236,23 +235,26 @@ func renderKea(m *model.Model, p *plan.Plan) {
 	keaOverlayDropinFile(m, p) // R-SW-43, report-13
 	if len(m.DhcpLans()) == 0 {
 		p.Own(keaConf)
-		p.AddService("kea-dhcp4.service", "dhcp", false, "stopped")
+		p.AddService(unit(m, "kea-dhcp4.service"), "dhcp", false, "stopped")
 		return
 	}
 	p.AddPackage("kea")
 	p.Own(keaConf)
 	// root:kea 0640 is what the package's tmpfiles rule sets on every boot (a root:root file would be rewritten after each boot)
 	held := keaHeldUnpaired(m)
-	opts := []plan.FileOption{plan.Component("dhcp"), plan.Owner("root", "kea"), plan.Mode(0o640), plan.Validate("kea-dhcp4 -t %s")}
+	opts := []plan.FileOption{plan.Component("dhcp"), plan.Owner("root", fam(m).KeaGroupName()), plan.Mode(0o640), plan.Validate(fam(m).KeaCheck())}
 	if !held { // a restart would start the held server for a moment
 		opts = append(opts, plan.Notify("restart kea"))
 	}
 	p.AddFile(keaConf, jsonIndent(keaBuild(m))+"\n", opts...)
+	if fam(m).AppArmor { // R-SEC-50
+		p.AddFile(apparmorKea, apparmorKeaText(), plan.Component("dhcp"), plan.Mode(0o644), plan.Notify("reload apparmor", "restart kea"))
+	}
 	if held { // R-SW-43, Q-HA-28 (Z): no listener on the standby until the pair is paired; the primary serves alone
-		p.AddService("kea-dhcp4.service", "dhcp", true, "stopped")
+		p.AddService(unit(m, "kea-dhcp4.service"), "dhcp", true, "stopped")
 		return
 	}
-	p.AddService("kea-dhcp4.service", "dhcp", true, "started")
+	p.AddService(unit(m, "kea-dhcp4.service"), "dhcp", true, "started")
 }
 
 // keaHeldUnpaired is true for the standby of a pair that is not paired yet, on a host (Overlay.Consulted): its Kea is configured but not running, so a new
@@ -307,4 +309,14 @@ func keaSocketRetries(m *model.Model) int64 {
 		return 4294967295
 	}
 	return 20
+}
+
+// keaControlSockets is the control socket entry of R-DHCP-3: Kea 3's "control-sockets" list, or the one "control-socket" map of a Kea 2.x build
+// (Debian 13's 2.6.3 refuses the list as an unexpected keyword).
+func keaControlSockets(m *model.Model) jkv {
+	s := jobj{{"socket-type", "unix"}, {"socket-name", fam(m).KeaSocket()}}
+	if fam(m).KeaOneControlSocket {
+		return jkv{"control-socket", s}
+	}
+	return jkv{"control-sockets", []any{s}}
 }

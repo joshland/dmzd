@@ -234,9 +234,9 @@ func sysctlNicTune(m *model.Model, p *plan.Plan) {
 	q := m.Performance.Queues
 	for _, d := range devs {
 		if q != nil && *q != 0 {
-			cmds = append(cmds, fmt.Sprintf("-/usr/bin/ethtool -L %s combined %d", d, *q))
+			cmds = append(cmds, fmt.Sprintf("-%s -L %s combined %d", sbin(m, "ethtool"), d, *q))
 		}
-		cmds = append(cmds, fmt.Sprintf("-/usr/bin/ethtool -K %s rx-udp-gro-forwarding on", d))
+		cmds = append(cmds, fmt.Sprintf("-%s -K %s rx-udp-gro-forwarding on", sbin(m, "ethtool"), d))
 		units = append(units, "sys-subsystem-net-devices-"+d+".device")
 	}
 	u := []string{"# dmzd.", "[Unit]",

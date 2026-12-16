@@ -26,8 +26,9 @@ case DNS names; a malformed entry is a validation error (`time.servers[<i>]: ...
 the source lines (or, in a shared-WAN pair, `sourcedir /run/dmz/chrony-sources.d`, R-TIME-11), `driftfile /var/lib/chrony/drift`, `ntsdumpdir /var/lib/chrony` (only when a source uses
 NTS), `makestep 1.0 3`, `rtcsync`, `local stratum 10 orphan` (R-TIME-4), then `allow <network>` per served zone network (R-TIME-5) or `port 0`. The plan owns
 `/etc/dmz/time/*`, `/usr/lib/dmz/time/*` and the chronyd drop-in so that a node that leaves a shared WAN loses them. There is no validate command: a chrony config check was not available
-where this was written (`chronyd -p` is the candidate; see section 5). The unit is `chronyd.service` (Arch, Fedora; an alias on Debian) and the file is `/etc/chrony.conf` (Arch, Fedora;
-Debian reads `/etc/chrony/chrony.conf`): the platform check ([apply.md](apply.md) R-APPLY-3) names the supported systems.
+where this was written (`chronyd -p` is the candidate; see section 5). The unit is `chronyd.service` and the file is `/etc/chrony.conf` on Arch and Fedora; on Debian (R-APPLY-3, Q-PKG-9) the unit is `chrony.service` (`chronyd.service` is
+only its alias), the drop-in is under `chrony.service.d/`, and the file is `/etc/chrony/chrony.conf` (`chronyd -p` reads only that one); Debian's chronyd profile reads the sources
+directory through R-SEC-50 (TestRender_RAPPLY3_DebianFamily).
 
 **R-TIME-4** (built; TestTime_RTIME2_RTIME3_ServersAndFile) The node shall keep the LAN consistent when it has no source: `local stratum 10 orphan`. A node that cannot reach any upstream serves its
 own clock at stratum 10, the clients keep one time among them, and the standby of a pair that cannot reach the active node does the same; chrony prefers any real source as soon as one is

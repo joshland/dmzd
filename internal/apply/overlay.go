@@ -93,7 +93,7 @@ func (e *Engine) overlayAddressStep(ctx context.Context, o *model.LinkOverlay) {
 		overlaySleep(time.Second)
 	}
 	if up && e.overlayDropped {
-		e.run(ctx, "systemctl", "try-restart", "kea-dhcp4.service", "conntrackd.service")
+		e.run(ctx, "systemctl", "try-restart", e.family().Unit("kea-dhcp4.service"), "conntrackd.service")
 		e.report.change("try-restart of kea-dhcp4 and conntrackd after the recreated link %s", o.Iface)
 	}
 }

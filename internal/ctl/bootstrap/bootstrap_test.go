@@ -400,7 +400,7 @@ func TestBootstrap_QCLI12_RefusesUnsafeOrContradictoryStates(t *testing.T) {
 		{"peer is this node", func(n *node) {
 			n.put("etc/dmz/gateway.yml", strings.Replace(example(t, "gateway-ha-vpn"), "peer: 192.168.255.2", "peer: 192.168.255.1", 1), 0o640)
 		}, nil, ""},
-		{"not Arch", func(n *node) { n.put("etc/os-release", "ID=debian\n", 0o644) }, nil, "Arch Linux and Fedora only"},
+		{"not a supported family", func(n *node) { n.put("etc/os-release", "ID=ubuntu\nID_LIKE=debian\n", 0o644) }, nil, "Arch Linux, Fedora and Debian only"},
 		{"no ssh host key", func(n *node) { _ = os.Remove(filepath.Join(n.root, "etc/ssh/ssh_host_ed25519_key.pub")) }, []string{"--no-takeover"}, "ssh-keygen -A"},
 	}
 	for _, tc := range tests {
