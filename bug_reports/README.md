@@ -124,3 +124,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-136](report-136.md) | Without conntrackd's external cache the standby echoes the active node's flows back; about 0.7 % of new connections lose their NAT entry | fixed in 2.1.91 (rig-1 run 1696: 0 of 240008 failed; failover suite run 1697) |
 | [report-137](report-137.md) | `match: {name}` renders `OriginalName=`, which never matches a predictable NIC name (`ens18`, `enp1s0`) | partly fixed in 2.1.93 (import and takeover bind names to MACs); a hand-written name applied directly is open |
 | [report-138](report-138.md) | A restore point in a folder the user cannot read loops forever, so a non-root in-process apply hangs | fixed in 2.1.94 |
+| [report-139](report-139.md) | The keepalived starvation test's case B fails intermittently in a full `make check` | open |
