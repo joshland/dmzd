@@ -11,7 +11,7 @@
 2.5.0 (Q-CFG-16) renders the whole of `/etc/hosts`: localhost and the box's name. Any other line of the present file is gone. On rig-sa-a and rig-sa-b the runners then resolved the CI server's
 name to a public address that is not the server, and restarted without end. The suites' rollback restored networkd's files and resolv.conf, not `/etc/hosts`, so the nodes stayed lost.
 
-The old file was not seen: that it held an entry for the CI server is inferred from the address the runners used before and after the apply, and the owner confirmed that the nodes need one.
+Confirmed on the rig: the owner put the entry back on both nodes at 22:36:51Z, and both runners, which had failed at every start for two hours, connected at 22:36:54Z.
 
 ## Expected
 
