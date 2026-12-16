@@ -23,6 +23,7 @@ const (
 	dropinDir     = "/etc/systemd/system/nftables.service.d"
 	nftablesConf  = "/etc/nftables.conf"
 	beforeUnits   = "units.txt"
+	beforeIfup    = "ifupdown.units" // the ifupdown units active before (networking.service, ifup@IF.service): restarted by the rollback
 	beforeRuleset = "nft-ruleset.txt"
 	beforeDropins = "nftables-dropins.txt"
 	beforeConf    = "nftables.conf"
@@ -89,6 +90,11 @@ func saveBefore(c *cli.Ctx) error {
 	}
 	if err := put(beforeUnits, units.String()); err != nil {
 		return err
+	}
+	if ifup := ifupdownActive(c); len(ifup) > 0 {
+		if err := put(beforeIfup, strings.Join(ifup, "\n")+"\n"); err != nil {
+			return err
+		}
 	}
 	var drop []string
 	if es, err := os.ReadDir(c.RP(dropinDir)); err == nil {
