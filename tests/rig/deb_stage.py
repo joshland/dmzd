@@ -11,6 +11,7 @@ PHASE
     install   dmzd and dmzd-features from the dmzd-testing registry (tools/dmzd-setup-debian.sh --testing), the version must be this checkout's.
     proof     adopt (the NIC names kept: the runner's connection never sees a link drop), arm the external dead-man, `dmzctl host takeover`, check the node
               (address, gateway, the forge), then `dmzctl host rollback` and check that ifupdown has the node back as `probe` saw it. Nothing is kept.
+    journal   read-only: the journal of the last hours (DEB_SINCE, default -3h) about the takeover, the network and the runner, and the state now
     reset     back to ifupdown after a confirmed takeover (unmask, the takeover's rollback script, networkd off): rig use only
     stage1    the same takeover, checked, then `dmzctl host confirm`; status, doctor, the services. The dead-man is disarmed at the end.
     post      after stage1 (or a reboot): the node is managed by networkd with the same address, ifupdown masked, dmzd's services up.
@@ -325,6 +326,25 @@ def phase_reset(_a):
     test("reset", "disarm", disarm_deadman() if not bad else None, "dead-man disarmed" if not bad else "the management path failed: the dead-man stays armed")
 
 
+def phase_journal(a):
+    """Read-only: the journal of the last hours about the takeover, the network and the runner, and the state now (rig-deb-a sends no journal to
+    Loki, so the job log is where it is read)."""
+    since = os.environ.get("DEB_SINCE", "-3h")
+    units = ["forgejo-runner.service", "dmz-takeover-run.service", "dmz-takeover-rollback.service", "dmz-takeover-rollback.timer", "systemd-networkd.service",
+             "networking.service", f"ifup@{WAN}.service", f"{DEADMAN}.service", "dmzd.service"]
+    cmd = ["journalctl", "--no-pager", "-o", "short-iso-precise", "--since", since] + [x for u in units for x in ("-u", u)] + ["-t", "dmzctl", "-t", "deb-stage"]
+    rc, out = sh(cmd, timeout=120)
+    lines = out.splitlines()
+    print(f"--- journal since {since}: {len(lines)} lines (last 400)", flush=True)
+    for ln in lines[-400:]:
+        print(ln, flush=True)
+    for c in (["dmzctl", "host", "status"], ["networkctl", "--no-pager"], ["ip", "-br", "addr"], ["ip", "route"], ["cat", "/etc/resolv.conf"],
+              ["systemctl", "--no-pager", "list-timers", "--all", "dmz-*", "deb-*"], ["cat", "/var/lib/dmz/takeover-before/ifupdown.units"]):
+        print(f"--- {' '.join(c)}", flush=True)
+        print(sh(c, timeout=60)[1], flush=True)
+    test("journal", "read", rc == 0, f"{len(lines)} journal lines")
+
+
 def phase_post(_a, phase="post"):
     facts = recorded() or {}
     f = facts_now()
@@ -364,12 +384,12 @@ def phase_post(_a, phase="post"):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("phase", choices=["probe", "install", "proof", "stage1", "post", "reset"])
+    ap.add_argument("phase", choices=["probe", "install", "proof", "stage1", "post", "reset", "journal"])
     ap.add_argument("--src", default=os.getcwd())
     a = ap.parse_args()
     if os.geteuid() != 0:
         raise SystemExit("deb_stage.py runs as root on the node")
-    {"probe": phase_probe, "install": phase_install, "proof": phase_proof, "stage1": phase_stage1, "post": phase_post, "reset": phase_reset}[a.phase](a)
+    {"probe": phase_probe, "install": phase_install, "proof": phase_proof, "stage1": phase_stage1, "post": phase_post, "reset": phase_reset, "journal": phase_journal}[a.phase](a)
     print(f"deb_stage {a.phase}: {'FAILED ' + ' '.join(FAILED) if FAILED else 'ok'}", flush=True)
     sys.exit(1 if FAILED else 0)
 

@@ -5,6 +5,7 @@
 #   proof    `dmzctl host takeover` with the NIC names kept, checked, then `dmzctl host rollback`, checked: ifupdown has the node back (nothing kept)
 #   stage1   the same takeover, checked, confirmed; status, doctor, services
 #   post     the node as stage1 left it (after a reboot too)
+#   journal  read-only: the last hours of the journal about the takeover, the network and the runner, and the state now
 #   reset    back to ifupdown after a confirmed takeover (the dead-man's script, run now), so stage1 can run again
 # rig-deb-a's management address is its WAN NIC (ens18, static ifupdown). Beside the takeover's own dead-man, the script arms an external one (a transient
 # systemd timer, 20 min) that puts ifupdown and the recorded address back. Only deb-a runs; deb-b, deb-cli and deb-isp are never touched.
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: "probe | install | proof | stage1 | post | reset"
+        description: "probe | install | proof | stage1 | post | reset | journal"
         default: "probe"
 
 concurrency:
