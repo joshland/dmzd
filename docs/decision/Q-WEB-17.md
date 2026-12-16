@@ -45,4 +45,4 @@ As the answers above. In plain words:
 
 ## Actions
 
-- [ ] Spec and build: the Sites part of the VPN tab (R-API-32, R-API-33).
+- [x] Spec and build: the Sites part of the VPN tab (R-API-32, R-API-33; on `ui-dev`, a2d6c9aa; not yet brought up against a real remote peer).
