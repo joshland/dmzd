@@ -166,7 +166,9 @@ func build(s *Service) (http.Handler, []string) {
 		case err != nil:
 			fail(w, err)
 		default:
-			reply(w, 200, map[string]any{"document": doc, "plan": cp})
+			// Q-WEB-16: the apply of a document that changes node.yml must say so (node_writable), and only the keys checked above can be among them
+			nk, _ := NodeChanges(docOnDisk(s.configPath()), []byte(doc))
+			reply(w, 200, map[string]any{"document": doc, "plan": cp, "node_writable": len(nk) > 0, "node_keys": nk})
 		}
 	})
 	mux.HandleFunc("POST /v1/apply", func(w http.ResponseWriter, r *http.Request) {
@@ -486,8 +488,9 @@ func build(s *Service) (http.Handler, []string) {
 	captureRoute(mux, s, reply, body) // R-AI-13
 	secretRoutes(mux, s, reply)       // Q-SEC-4
 	observeRoutes(mux, s, reply, body)
-	nodeRoutes(mux, s)            // R-API-15
-	overviewRoutes(mux, s, reply) // R-API-27
+	nodeRoutes(mux, s)                // R-API-15
+	overviewRoutes(mux, s, reply)     // R-API-27
+	systemRoutes(mux, s, reply, fail) // R-API-28
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

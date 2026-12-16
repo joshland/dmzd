@@ -229,6 +229,7 @@ function prune(v) {
 }
 function outValue(id) {
   let v = prune(cur[id]);
+  if (id === "time" && v && v.servers) v.servers = v.servers.map(x => Object.keys(x).length === 1 && x.host ? x.host : x); // a plain name stays a plain name
   if (id === "ddns" && v && ddnsList && v.enabled !== false) v = v.names; // keep the document's own form
   return v === undefined ? null : v;
 }
@@ -239,7 +240,7 @@ const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
   return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
-    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS" }[id] || id;
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "time": "Date and time" }[id] || id;
 };
 function changed() {
   hplanned = null; $("reviewbox").hidden = true;
@@ -395,8 +396,36 @@ function renderHome() {
     { k: "ttl", label: "TTL", type: "int", ph: "300" },
   ], { add: "Add a name", empty: "None." });
 
+  // Q-WEB-16, R-API-28: the System tab. The hostname is a node key (node.yml): the review says so and the apply carries node_writable.
+  formEditor($("ed-hostname"), cur, [{ k: "hostname", label: "Host name", ph: "homefw", help: "lowercase letters, digits and hyphens; the box's own name" }]);
+  formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", ph: "UTC", list: "tzlist", wide: true,
+    help: "a zone such as Europe/Berlin (every program on the box gets it); empty: UTC" }]);
+  if (!$("tzlist")) {
+    const dl = h("datalist", { id: "tzlist" });
+    for (const z of (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [])) dl.append(h("option", { value: z }));
+    document.body.append(dl);
+  }
+  listEditor($("ed-timeservers"), cur.time, "servers", [
+    { k: "host", label: "Server", ph: "pool.ntp.org", wide: true },
+    { k: "pool", label: "A pool", type: "check" },
+    { k: "nts", label: "NTS", type: "check", help: "authenticated time (the server must offer it)" },
+  ], { add: "Add a server", empty: "None: the default servers." });
+
   renderOverview();
   loadKeys();
+  loadSystem();
+}
+
+async function loadSystem() {
+  let v;
+  try { v = await api("GET", "/v1/system"); } catch (e) { show("sysclock", h("span", { class: "bad" }, e.message)); return; }
+  let when = new Date(v.now).toUTCString(), zone = "UTC";
+  try { when = new Date(v.now).toLocaleString(undefined, { timeZone: v.tz, dateStyle: "full", timeStyle: "medium" }); zone = v.tz; } catch (e) {} // a POSIX rule is not a zone the browser knows
+  const c = v.clock;
+  show("sysclock", h("p", { class: "tight" }, "The box's time: ", h("b", {}, when), " (", h("span", { class: "tag" }, zone), ")"),
+    h("p", { class: "tight " + (c.error ? "warn" : c.synchronised ? "ok" : "bad") },
+      c.error ? c.error : c.synchronised ? "Synchronised to " + c.source + " (stratum " + c.stratum + ", " + Math.abs(c.offset_seconds * 1000).toFixed(1) + " ms off)"
+        : "Not synchronised: no time server answers. Check the servers below and the internet connection."));
 }
 
 // Q-WEB-16, R-SEC-50: the provider keys the DynDNS names use. Their presence comes from GET /v1/secrets (never the content); a web user of role admin may
@@ -526,6 +555,9 @@ async function loadHome() {
   ddnsList = Array.isArray(cur.ddns);
   if (ddnsList) cur.ddns = { names: cur.ddns };
   if (!cur.ddns || typeof cur.ddns !== "object") cur.ddns = {};
+  if (!cur.time || typeof cur.time !== "object") cur.time = {};
+  if (Array.isArray(cur.time.servers)) cur.time.servers = cur.time.servers.map(x => typeof x === "string" ? { host: x } : x);
+  orig.time = orig.time && Array.isArray(orig.time.servers) ? { ...orig.time, servers: orig.time.servers.slice() } : orig.time;
   hplanned = null; $("reviewbox").hidden = true;
   renderHome(); changed();
 }
@@ -541,7 +573,7 @@ $("review").onclick = async () => {
     showPlan(r.plan, "heffects", "hfiles");
     $("reviewbox").hidden = false;
     $("happly").disabled = !!r.plan.error;
-    if (!r.plan.error) hplanned = { document: r.document, hash: r.plan.hash };
+    if (!r.plan.error) hplanned = { document: r.document, hash: r.plan.hash, node: !!r.node_writable };
     hsay("This is what would change. Nothing has changed on the box yet.", "mut");
   } catch (e) {
     if (e.body && e.body.errors) show("homemsg", errBox("bad", "Not possible as it is:", e.body.errors));
@@ -553,7 +585,7 @@ $("review").onclick = async () => {
 $("happly").onclick = async () => {
   if (!hplanned) return;
   try {
-    const r = await api("POST", "/v1/apply", { document: hplanned.document, hash: hplanned.hash, window_minutes: +$("hwin").value, save: true });
+    const r = await api("POST", "/v1/apply", { document: hplanned.document, hash: hplanned.hash, window_minutes: +$("hwin").value, save: true, node_writable: hplanned.node });
     hplanned = null; $("reviewbox").hidden = true; $("changes").hidden = true;
     hsay("");
     await refresh();

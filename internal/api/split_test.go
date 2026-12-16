@@ -87,20 +87,26 @@ func TestConfirm_RCFG60_SavesTheSharedPartAndNeverTheNodeFile(t *testing.T) {
 }
 
 // TestApply_RCFG60_NodeWritableOnlyFromRootOnTheBox (Q-CFG-14): an apply that asks for node.yml to be rewritten (`dmzctl addr`) has it written at the
-// confirm when it comes from root on the box; a rollback leaves node.yml as it was; a call through the SSH proxy (scope header) or the network is refused.
+// confirm when it comes from root on the box; a rollback leaves node.yml as it was; from the network (or the SSH proxy) only the keys of Q-WEB-16 with
+// their scope: the hostname with apply; any other node key is refused.
 func TestApply_RCFG60_NodeWritableOnlyFromRootOnTheBox(t *testing.T) {
 	local := context.WithValue(context.Background(), localRootKey{}, true)
-	change := func(d string) string { return strings.Replace(d, "hostname: fw-a", "hostname: fw-z", 1) }
+	host := func(d string) string { return strings.Replace(d, "hostname: fw-a", "hostname: fw-z", 1) }
+	lanAddr := func(d string) string { return strings.Replace(d, "address: 10.10.0.1/24", "address: 10.10.0.9/24", 1) }
+	scope := func(sc string) context.Context { return context.WithValue(context.Background(), scopeKey{}, sc) }
 	tests := []struct {
 		name       string
 		ctx        context.Context
+		change     func(string) string
 		rollback   bool
 		wantRefuse bool
 		wantNode   bool
 	}{
-		{"root on the box, confirmed", local, false, false, true},
-		{"root on the box, rolled back", local, true, false, false},
-		{"not root on the box", context.Background(), false, true, false},
+		{"root on the box, confirmed", local, host, false, false, true},
+		{"root on the box, rolled back", local, host, true, false, false},
+		{"a LAN address from the network: root on the box only", scope("admin"), lanAddr, false, true, false},
+		{"the hostname by a web user of role apply (Q-WEB-16)", scope("apply"), host, false, false, true},
+		{"the hostname by a read user", scope("read"), host, false, true, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,7 +116,7 @@ func TestApply_RCFG60_NodeWritableOnlyFromRootOnTheBox(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p, _, err := s.Apply(tc.ctx, ApplyRequest{Document: change(string(merged)), Save: true, WindowMinutes: 1, NodeWritable: true})
+			p, _, err := s.Apply(tc.ctx, ApplyRequest{Document: tc.change(string(merged)), Save: true, WindowMinutes: 1, NodeWritable: true})
 			var nw *NodeWriteError
 			if tc.wantRefuse {
 				if !errors.As(err, &nw) {

@@ -33,8 +33,9 @@ const (
 	HomePlanPath = "/v1/home/plan"
 )
 
-// homeFixed are the sections a home page may edit (R-API-26): dmzd's own features, no interface or node key. A lan entry's dhcp is shared (R-CFG-62).
-var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns"}
+// homeFixed are the sections a home page may edit (R-API-26): dmzd's own features, and (Q-WEB-16, R-API-28) the System tab's hostname, a node key, and
+// time. A lan entry's dhcp is shared (R-CFG-62).
+var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "time"}
 
 var homeLanDHCP = regexp.MustCompile(`^lan\[([A-Za-z0-9_-]+)\]\.dhcp$`)
 
@@ -224,6 +225,9 @@ func (s *Service) HomePlan(ctx context.Context, req HomePlanRequest) (string, *a
 		return "", nil, &InvalidError{errs}
 	}
 	if err := s.checkProtected(ScopeOf(ctx), doc); err != nil { // R-SEC-39: said at the review, not only at the apply
+		return "", nil, err
+	}
+	if err := s.checkNodeKeys(ctx, doc); err != nil { // Q-WEB-16: a node key the user may not change is refused at the review too
 		return "", nil, err
 	}
 	cp, err := s.Plan(ctx, doc)

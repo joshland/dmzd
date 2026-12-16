@@ -62,6 +62,9 @@ type Service struct {
 	// NodeExporter is the node exporter dmzd passes through (R-API-15); empty: NodeExporterURL.
 	NodeExporter string
 
+	// StatusRunner runs the read-only commands of the status routes (GET /v1/system: chronyc); nil: the observer's runner, else the host.
+	StatusRunner apply.Runner
+
 	// Overview is the landing view's short history (R-API-27); nil: GET /v1/overview answers 503.
 	Overview *overview.History
 
@@ -169,8 +172,10 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 	if err := s.checkProtected(ScopeOf(ctx), doc); err != nil { // R-SEC-39
 		return nil, nil, err
 	}
-	if r.NodeWritable && !LocalRoot(ctx) { // R-CFG-60: only root on the box may have node.yml rewritten
-		return nil, nil, &NodeWriteError{}
+	if r.NodeWritable { // R-CFG-60: root on the box may have node.yml rewritten; from the network only the keys of Q-WEB-16, each with its scope
+		if err := s.checkNodeKeys(ctx, doc); err != nil {
+			return nil, nil, err
+		}
 	}
 	var expected *apply.ChangePlan
 	if r.Hash != "" {

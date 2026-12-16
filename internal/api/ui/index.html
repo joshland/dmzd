@@ -33,6 +33,7 @@
     <button data-tab="devices">Devices</button>
     <button data-tab="names">DNS names</button>
     <button data-tab="ddns">Dynamic DNS</button>
+    <button data-tab="system">System</button>
     <button data-tab="advanced">Advanced</button>
   </nav>
   <section id="pendingbar" class="bar warnbar" hidden>
@@ -125,6 +126,22 @@
       <h2>Provider keys</h2>
       <p class="mut tight">A key is written to the box and never shown again. An administrator sets it here or with <span class="tag">dmzctl secret set FILE</span>.</p>
       <div id="ddnskeys" class="mut">…</div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-system" hidden>
+    <!-- Q-WEB-16, R-API-28: the box's name and time -->
+    <section>
+      <h2>Name</h2>
+      <div id="ed-hostname"></div>
+    </section>
+    <section>
+      <h2>Date and time</h2>
+      <div id="sysclock" class="mut">…</div>
+      <div id="ed-tz"></div>
+      <h3>Time servers</h3>
+      <p class="mut tight">Where the box sets its clock from. With none listed it uses a public pool and time.cloudflare.com. The box serves the time to its networks.</p>
+      <div id="ed-timeservers"></div>
     </section>
   </div>
 

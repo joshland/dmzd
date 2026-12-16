@@ -331,6 +331,17 @@
         }
       }
     },
+    "/v1/system": {
+      "get": {
+        "summary": "the System tab's read (R-API-28): hostname, the box's clock (UTC), the TZ it gives its programs (time.tz, R-TIME-17) and chrony's view of the clock",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{hostname, now, tz, clock: {synchronised, source, stratum, offset_seconds, error}}"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

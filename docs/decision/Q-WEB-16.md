@@ -14,7 +14,7 @@ kind:
 
 # Q-WEB-16: The home page's next tabs
 
-Decision: A web admin role writes secrets and edits WAN and VIPs (VIPs on both nodes); apply users edit hostname; time.timezone; rsc.io/qr for the VPN.
+Decision: A web admin role writes secrets and edits WAN and VIPs (VIPs on both nodes); apply users edit hostname; time.tz from the page; rsc.io/qr for VPN.
 
 ## Question
 
@@ -38,7 +38,7 @@ Asked in the session as choices, each with a recommendation; the owner's picks:
 1. Who may type a secret into the page: **a new web admin role** (not the recommendation, which was apply users for the page's own keys; CLI only was the third).
 2. The QR code: **rsc.io/qr** (recommended), a dependency with its reason in DEPS.md.
 3. The hostname from the page: **yes, apply users**.
-4. Time: **the time zone and the servers** (recommended): show the box's time and whether it is synchronised, edit `time.servers`, a new key `time.timezone` that dmzd applies; no setting the clock by hand.
+4. Time: **the time zone and the servers** (recommended): show the box's time and whether it is synchronised, edit `time.servers`, a new key `time.timezone` that dmzd applies; no setting the clock by hand. Correction after the answer: the time zone already exists as `time.tz` (R-TIME-17, Q-HA-55: every program gets `TZ`, `/etc/localtime` is left alone, by the owner's earlier word), so the System tab edits `time.tz` and no new key is made.
 5. Who edits the WAN and the VIPs: **web admin only** (recommended); apply users see the Node dialog read-only.
 6. A VIP edit on a pair: **both nodes at once** (recommended): planned on this node and on the peer over the peer API, applied under one rollback window, refused when the peer cannot be reached.
 
@@ -48,14 +48,14 @@ As the answers above. In plain words:
 
 - A third web role, `admin` (R-SEC-50 amended): its session has scope `admin`, so it may write secrets (`PUT /v1/secrets`, write-only, never echoed) and edit node keys. `dmzctl web user add NAME --role admin`.
 - The page: port forwards take a range; the tab Local names becomes DNS names; the Dynamic DNS tab offers the key to an admin user.
-- A System tab: hostname (apply users and up; the API may write node.yml for this key), `time.servers`, `time.timezone` (new), the box's time and its sync state.
+- A System tab: hostname (apply users and up; the API may write node.yml for this key), `time.servers`, `time.tz` (R-TIME-17), the box's time and its sync state.
 - A Node tab: this node's interfaces (name, MAC, state, addresses, zone) read-only for everyone; the WAN section and the VIPs editable by admin users; a VIP edit on a pair goes to both nodes.
 - A VPN tab: WireGuard remote-access peers; a new phone's keys made by the box, shown once as a .conf file and a QR code (rsc.io/qr), never stored in the page.
 
 ## Actions
 
-- [ ] Port ranges and the DNS names tab.
-- [ ] R-SEC-50 amended: the admin web role; secrets from the page.
-- [ ] Spec and build: the System tab, `time.timezone`.
+- [x] Port ranges and the DNS names tab (d5f2ccc5).
+- [x] R-SEC-50 amended: the admin web role; secrets from the page (43dbf5fa).
+- [x] Spec and build: the System tab, `time.tz` (R-API-28).
 - [ ] Spec and build: the Node tab, interfaces, WAN and VIPs, both nodes of a pair.
 - [ ] Spec and build: the VPN tab, DEPS.md for rsc.io/qr.

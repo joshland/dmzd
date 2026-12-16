@@ -82,6 +82,7 @@ func main() {
 		NamesSocket:   filepath.Join(state, "names.sock"), // nothing listens: no lease names
 		NodeExporter:  "http://127.0.0.1:1/",              // nothing listens: no node metrics
 		CaptureRunner: &apply.FakeRunner{},                // never tcpdump on this host
+		StatusRunner:  demoStatus(),                       // chrony's answer on the pretend box (R-API-28)
 	}
 	if !*fresh {
 		// the seed is root on the pretend box, as dmzctl on the socket; the browser is not (below)
@@ -155,6 +156,7 @@ func newManager(nics []nic) (*apply.Manager, *apply.MemFS, *apply.FakeRunner) {
 	})
 	run.On(`^nft list table inet dmz`, apply.Result{Code: 1})
 	run.On(`^ip -d -j link show`, apply.Result{Stdout: "[]"})
+	run.On(`^dnsdist -C /etc/dmz/dns-client\.lua -c -e dmzReload\(\)`, apply.Result{Stdout: "reloaded\n"}) // as the running dnsdist answers (R-APPLY-30)
 	links, _ := json.Marshal(nics)
 	run.On(`^ip -j link show`, apply.Result{Stdout: string(links)})
 	opt := apply.DefaultOptions()
@@ -340,6 +342,13 @@ func serial(next http.Handler) http.Handler {
 
 // noStore sets the headers of the daemon's own /ui/ route: the same CSP, so the demo refuses what the box refuses; no-store also makes an
 // edit show on the next reload.
+// demoStatus answers the status routes' commands as a synchronised box would.
+func demoStatus() *apply.FakeRunner {
+	r := &apply.FakeRunner{}
+	r.On(`^chronyc -c tracking`, apply.Result{Stdout: "A29FC87B,time.cloudflare.com,3,1765800000.1,-0.000214,0.000031,0.0002,-1.2,0.001,0.02,0.012,0.002,64.4,Normal\n"})
+	return r
+}
+
 // demoTLS marks a secret write as if it came over TLS, so the page's key fields can be tried on the plain-HTTP demo (a box takes a secret only over TLS,
 // R-SEC-43). Only that route: a session cookie made over a TLS request would be Secure, and the browser would not send it back over HTTP. The secret lands
 // in the demo's state folder, removed when the demo stops.

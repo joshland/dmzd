@@ -25,9 +25,14 @@ func (e *ScopeError) Error() string {
 }
 
 // NodeWriteError is an apply that asked for node.yml to be rewritten from anywhere but root on the box (R-CFG-60).
-type NodeWriteError struct{}
+type NodeWriteError struct {
+	Keys []string // the node keys the caller may not change (Q-WEB-16); empty: any
+}
 
 func (e *NodeWriteError) Error() string {
+	if len(e.Keys) > 0 {
+		return "this user may not change " + strings.Join(e.Keys, ", ") + " (node.yml): the hostname needs the apply role, the WAN and the VIPs an administrator, every other node key root on the box"
+	}
 	return "node_writable is accepted only from root on the box (the unix socket): node.yml holds this node's own keys"
 }
 
