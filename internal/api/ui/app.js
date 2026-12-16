@@ -241,7 +241,7 @@ const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
   return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
-    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN" }[id] || id;
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "prompt": "Login prompt", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN" }[id] || id;
 };
 function changed() {
   hplanned = null; $("reviewbox").hidden = true;
@@ -398,7 +398,11 @@ function renderHome() {
   ], { add: "Add a name", empty: "None." });
 
   // Q-WEB-16, R-API-28: the System tab. The hostname is a node key (node.yml): the review says so and the apply carries node_writable.
-  formEditor($("ed-hostname"), cur, [{ k: "hostname", label: "Host name", ph: "homefw", help: "lowercase letters, digits and hyphens; the box's own name" }]);
+  formEditor($("ed-hostname"), cur, [
+    { k: "hostname", label: "Host name", ph: "gw1.example.net", wide: true, help: "one name (homefw) or a full name (gw1.example.net): lowercase letters, digits, hyphens and dots" },
+    { k: "prompt", label: "Login prompt shows", type: "select", opts: [["", "the short name (the default)"], ["full", "the full name"]],
+      help: "what a shell on the box shows; this box only" },
+  ]);
   // the zones the browser knows; a value the document has that is not among them (a POSIX rule) is kept as one more choice by fieldInput
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone").filter(z => z !== "UTC") : [];
   formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", type: "select", opts: [["", "UTC (the default)"], ...zones.map(z => [z, z.replaceAll("_", " ")])],

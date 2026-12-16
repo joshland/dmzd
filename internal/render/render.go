@@ -27,6 +27,7 @@ var order = []struct {
 	components []string
 }{
 	{"sysctl", []string{"network"}},
+	{"hostname", []string{"network"}},
 	{"network", []string{"network"}},
 	{"tunnel6", []string{"network"}},
 	{"ddns", []string{"network"}},

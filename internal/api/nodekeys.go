@@ -10,10 +10,10 @@ import (
 )
 
 // Q-WEB-16: the page may change a few of the node's own keys (node.yml, R-CFG-58) through the ordinary plan, apply and confirm, each with the scope it
-// needs: the hostname apply, the WAN and the VIPs admin. Any other node key stays root on the box only (R-CFG-60).
+// needs: the hostname and the prompt apply, the WAN and the VIPs admin. Any other node key stays root on the box only (R-CFG-60).
 func nodeKeyScope(key string) string {
 	switch key {
-	case "hostname":
+	case "hostname", "prompt": // the prompt key: R-CFG-65, Q-CFG-16
 		return "apply"
 	case "wan", "ha.vip":
 		return "admin"

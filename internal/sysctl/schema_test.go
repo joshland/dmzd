@@ -39,6 +39,8 @@ func schemaV2() []byte {
 				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true), "monitor": WanMonitorSchemaFragment(), "network": SplitNetworkSchemaFragment(),
 					"suppress_garp": map[string]any{"type": "boolean", "default": false, "description": "R-NET-15, Q-NET-10: do not announce the static WAN addresses with gratuitous ARP (dmzd announces each one an apply adds, and all of them when the WAN's carrier comes up)."}}},
 			"time": TimeSchemaFragment(),
+			"prompt": map[string]any{"type": "string", "enum": []string{"short", "full"}, "default": "short",
+				"description": "R-CFG-65, Q-CFG-16: what the login shell prompt shows of the hostname (node.yml): short, the distribution's prompt (its first label), or full (the whole name)."},
 			"sync": SyncSchemaFragment(),
 			"lan":  lan,
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",

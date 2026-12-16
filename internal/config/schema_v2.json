@@ -758,6 +758,15 @@
       },
       "type": "object"
     },
+    "prompt": {
+      "default": "short",
+      "description": "R-CFG-65, Q-CFG-16: what the login shell prompt shows of the hostname (node.yml): short, the distribution's prompt (its first label), or full (the whole name).",
+      "enum": [
+        "short",
+        "full"
+      ],
+      "type": "string"
+    },
     "sync": {
       "additionalProperties": false,
       "description": "The HA sync block (R-HA-57, Q-HA-56); schema_version 2 only. `block` names the categories this node neither sends to nor takes from its HA peer: a top-level section of dmzd.yml, `tokens`, `keys`, `zones`, or `all` alone. `reason` is required with a block. The section itself is never copied to the peer; a block on either node wins, and one that stands longer than 7 days raises AL-HA-32 (info).",

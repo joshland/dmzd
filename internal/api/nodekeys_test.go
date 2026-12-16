@@ -25,6 +25,8 @@ func TestNodeChanges_RAPI28_KeysAndTheirScope(t *testing.T) {
 	}{
 		{"nothing", "", "", nil, ""},
 		{"the hostname", "hostname: ", "hostname: x", []string{"hostname"}, "apply"},
+		{"a full hostname", "hostname: fw-a", "hostname: gw1.example.net", []string{"hostname"}, "apply"},
+		{"the prompt (R-CFG-65)", "hostname: ", "prompt: full\nhostname: ", []string{"prompt"}, "apply"},
 		{"the WAN gateway", "gateway: 203.0.113.1", "gateway: 203.0.113.6", []string{"wan"}, "admin"},
 		{"the VRRP id is not ha.vip", "vrid: 10", "vrid: 11", []string{"ha.vrid"}, ""},
 		{"a LAN address", "address: 10.20.0.2/24", "address: 10.20.0.4/24", []string{"lan"}, ""},

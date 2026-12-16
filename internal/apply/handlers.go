@@ -4,7 +4,9 @@ package apply
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -15,7 +17,7 @@ import (
 
 // handlerOrder is the table of R-APPLY-29: a flush runs each notified handler once, in this order, not in notification order.
 var handlerOrder = []string{
-	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
+	"daemon-reload", "set hostname", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
 	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart strongswan", "reload swanctl", "restart chrony", "update ddns", "restart vector",
 }
@@ -104,6 +106,18 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		return nil
 	}
 	switch name {
+	case "set hostname": // R-CFG-64: systemd-hostnamed sets the static and the kernel's name; the daemon cannot (ProtectHostname)
+		b, err := e.FS.ReadFile("/etc/hostname")
+		if errors.Is(err, fs.ErrNotExist) || (err == nil && strings.TrimSpace(string(b)) == "") { // a rollback to a box that had none: the name stays
+			e.say("set hostname: no /etc/hostname, the running name is left as it is")
+			return nil
+		}
+		if err != nil {
+			return fail("handler %q failed: %v", name, err)
+		}
+		if r := e.run(ctx, "hostnamectl", "set-hostname", strings.TrimSpace(string(b))); !r.OK() {
+			return fail("handler %q failed: hostnamectl set-hostname: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
+		}
 	case "update ddns":
 		e.updateDDNS(ctx)
 	// R-DNS-18: the dnsdist handler, with the diagnostics on failure
