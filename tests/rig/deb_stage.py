@@ -129,11 +129,15 @@ systemctl unmask networking.service ifup@.service 2>/dev/null
 systemctl enable networking.service 2>/dev/null
 [ -f /usr/lib/dmz/takeover-rollback.sh ] && sh /usr/lib/dmz/takeover-rollback.sh
 systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
-systemctl restart ifup@{wan}.service 2>/dev/null || ifup {wan}
-if ! ip -4 addr show {wan} | grep -q 'inet {a.split('/')[0]}/'; then
-  ip addr add {a} dev {wan}
-  {route.strip()}
+ip link set dev {wan} up
+# the rollback script restarts ifup@{wan} itself (R-CLI-68); a second restart here would take the address and route down again (bed 2026-12-16)
+if ! systemctl is-active -q ifup@{wan}.service; then
+  ip addr flush dev {wan} scope global
+  systemctl restart ifup@{wan}.service 2>/dev/null || ifup {wan}
+  sleep 3
 fi
+ip -4 addr show {wan} | grep -q 'inet {a.split('/')[0]}/' || ip addr add {a} dev {wan}
+{('ip -4 route show default | grep -q . || ' + route.strip()) if route else ''}
 exit 0
 """
 

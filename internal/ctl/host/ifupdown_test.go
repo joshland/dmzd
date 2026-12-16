@@ -60,7 +60,9 @@ func TestRollbackScript_RCLI68_RestartsIfupdown(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	for _, units := range []string{"networking.service\nifup@ens3.service\n", ""} {
+	// the record in either order (the takeover writes ifup@IF first, as on the bed): networking.service is restarted first all the same
+	// and a record of networking.service alone (the unit of an allow-hotplug ens3 had failed before the takeover): ifquery names ens3 all the same
+	for _, units := range []string{"networking.service\nifup@ens3.service\n", "ifup@ens3.service\nnetworking.service\n", "networking.service\n", ""} {
 		dir := t.TempDir()
 		bin, logf := filepath.Join(dir, "bin"), filepath.Join(dir, "calls.log")
 		before := filepath.Join(dir, "state/takeover-before")
@@ -69,8 +71,11 @@ func TestRollbackScript_RCLI68_RestartsIfupdown(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for _, cmd := range []string{"systemctl", "logger", "timeout"} {
+		for _, cmd := range []string{"systemctl", "logger", "timeout", "ip", "ifquery"} {
 			body := "echo \"" + cmd + " $*\" >> " + logf + "\n"
+			if cmd == "ifquery" {
+				body += "[ \"$2\" = --allow=hotplug ] && echo ens3\n"
+			}
 			if cmd == "timeout" {
 				body += "shift; exec \"$@\"\n"
 			}
@@ -84,7 +89,7 @@ func TestRollbackScript_RCLI68_RestartsIfupdown(t *testing.T) {
 			}
 		}
 		cmd := exec.Command(sh, "-c", strings.ReplaceAll(restoreIfupdown, "/var/lib/dmz/", filepath.Join(dir, "state")+"/"))
-		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "DMZ_TEST=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("script: %v\n%s", err, out)
 		}
@@ -93,6 +98,15 @@ func TestRollbackScript_RCLI68_RestartsIfupdown(t *testing.T) {
 		i, j := strings.Index(calls, "systemctl restart networking.service"), strings.Index(calls, "systemctl restart ifup@ens3.service")
 		if units != "" && (i < 0 || j < i) {
 			t.Errorf("not restarted in order:\n%s", calls)
+		}
+		if strings.Count(calls, "\nsystemctl restart networking.service\n") > 1 || strings.Count(calls, "\nsystemctl restart ifup@ens3.service\n") > 1 {
+			t.Errorf("a unit restarted twice:\n%s", calls)
+		}
+		if f := strings.Index(calls, "ip addr flush dev ens3 scope global"); units != "" && (f < 0 || f > i) {
+			t.Errorf("ens3's global addresses not flushed before networking.service (an address already there fails ifup):\n%s", calls)
+		}
+		if w := strings.Index(calls, "systemctl show -P SubState ifup@ens3.service"); units != "" && w < j {
+			t.Errorf("no wait for ifup@ens3 to end (the live restore would add the address first):\n%s", calls)
 		}
 		if units == "" && strings.Contains(calls, "restart") {
 			t.Errorf("restarted without a record:\n%s", calls)

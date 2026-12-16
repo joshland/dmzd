@@ -50,11 +50,27 @@ func stopIfupdownClients(c *cli.Ctx) {
 	}
 }
 
-// restoreIfupdown is the second half, in the rollback script.
-const restoreIfupdown = `if [ -s /var/lib/dmz/takeover-before/ifupdown.units ]; then
-  while read -r U; do
-    [ -n "$U" ] && timeout 90 systemctl restart "$U" 2>/dev/null
-  done < /var/lib/dmz/takeover-before/ifupdown.units
+// restoreIfupdown is the second half, in the rollback script. networking.service comes first, whatever the order of the record: its stop runs ifdown
+// on every interface that is up and its start raises only the `auto` ones, so restarted after an ifup@IF it leaves an allow-hotplug IF down (bed and
+// rig-deb-a, 2026-12-16: the WAN DOWN, the node unreachable). Each ifup@IF then starts from an interface without global addresses: ifup refuses an
+// address that is already there ("Address already assigned"), and the takeover's own address on IF is that address; the flush comes before
+// networking.service, whose start can raise IF itself. ifup@IF is not a oneshot: the script waits for its ifup to end before the live restore
+// (R-CLI-64), which would otherwise add the address first (bed, 2026-12-16). The interfaces are the recorded ifup@IF units and every interface
+// ifupdown's own configuration raises (`ifquery --list`, allow-hotplug and auto): a unit that had failed before the takeover is not in the record,
+// and its interface is ifupdown's all the same (bed: a record of networking.service alone after an earlier failed rollback).
+const restoreIfupdown = `F=/var/lib/dmz/takeover-before/ifupdown.units
+if [ -s "$F" ]; then
+  HP=$( { grep -x 'ifup@.*\.service' "$F" | sed 's/^ifup@//; s/\.service$//'; ifquery --list --allow=hotplug 2>/dev/null; } | grep -vx lo | sort -u)
+  AU=$(ifquery --list --allow=auto 2>/dev/null | grep -vx lo)
+  for IF in $HP $AU; do
+    ip addr flush dev "$IF" scope global 2>/dev/null; ip link set dev "$IF" up 2>/dev/null
+  done
+  grep -qx networking.service "$F" && timeout 90 systemctl restart networking.service 2>/dev/null
+  for IF in $HP; do
+    [ -e "/sys/class/net/$IF" ] || [ -n "$DMZ_TEST" ] || continue
+    timeout 90 systemctl restart "ifup@$IF.service" 2>/dev/null
+    i=0; while [ "$(systemctl show -P SubState "ifup@$IF.service" 2>/dev/null)" = running ] && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done
+  done
   logger -t dmzctl "host takeover: ifupdown configures its interfaces again (the units that ran before were restarted)"
 fi
 `
