@@ -26,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-15 | [Q-WEB-15](../decision/Q-WEB-15.md) | The home page's landing view: traffic by zone, CPU, memory and storage | A: dmzd samples them itself, about an hour in memory, `GET /v1/overview` (read); the page's default view |
 | 2026-12-14 | [Q-WEB-14](../decision/Q-WEB-14.md) | A web interface for home users on a running box | Grow `/ui/` on the API; web-only users with sessions; the box generates WireGuard keys, typed secrets write-only; LAN by default, a WAN listener only with an IP or CIDR allow-list; leases and WAN state in the API |
 | 2026-12-14 | [Q-WEB-13](../decision/Q-WEB-13.md) | NIC placeholders by device name on the workstation, resolved on the node, and `dmzctl ifconfig` | 1A and 2A; ifconfig lists NICs and adopts/takes over specific ones; other paths unchanged |
 | 2026-12-13 | [Q-HA-59](../decision/Q-HA-59.md) | Without an external cache the standby echoes the active node's flows back (report-136): back to the external cache? | A: external cache and the commit again on VIP and shared-WAN pairs; split-ha unchanged |
