@@ -14,7 +14,7 @@ kind:
 
 # Q-PKG-9: dmzd on Debian 13: a third supported family, and its DNS, AppArmor and channel
 
-Decision: Not decided.
+Decision: 1A (Debian 13), 3A (AppArmor complain then enforce), 4A (dmzd-testing), 5A (ha add by hand); DNS (2) still open.
 
 ## Question
 
@@ -40,7 +40,14 @@ so dmzd on Debian is a third family in `internal/distro`, as Fedora became one u
 1. **Which releases.** (A) Debian 13 (trixie), amd64; Ubuntu later. (B) Debian 13 and 12. (C) Debian 13 and Ubuntu 24.04 together.
 2. **DNS.** Debian 13 ships Knot Resolver 5.7, not 6 (`check-deps.sh` in run 1717: `knot-resolver6 MISSING`). (A) dnsdist forwarding to the
    upstream servers, no Knot Resolver, as on Fedora (`DnsForwardOnly`, Q-FED-3). (B) Knot Resolver 6 from CZ.NIC's own apt repository: full DNS,
-   but a third-party source on the firewall.
+   but a third-party source on the firewall. (C) Knot Resolver 5.7 from Debian itself (added 2026-12-15 on the owner's question "can Knot 5.7 be
+   used in the same way"): the same role (loopback backend on 127.0.0.1@5301 behind dnsdist, R-DNS-20) from Debian's own package, written in 5.x's
+   Lua: `net.listen('127.0.0.1', 5301)`, the health name through the `hints` module, `policy.FORWARD` for forward mode, `trust_anchors.remove('.')`
+   for `dnssec: off`, `log_level('notice')`. The difference is the tooling around it: a second renderer (`/etc/knot-resolver/kresd.conf`, its own
+   goldens) chosen by the family as R-DNS-31 chooses forward-only; the unit is `kresd@1.service`, not `knot-resolver.service`; there is no
+   `kresctl`, so no `kresctl validate` step before the restart (a bad file is caught only when kresd fails to start), and `dmzctl dns stats` and
+   `dns flush` go through kresd's control socket (`stats.list()`, `cache.clear()`) instead. Full DNSSEC-validating recursion as on Arch, one trust
+   path (Debian), more code to keep: two Knot renderers until Debian ships 6.
 3. **AppArmor** (owner, earlier: "We will start supportin apt/deb and we want to comply with apparmor"). (A) a `dmzd-apparmor` profile for the
    daemon, shipped in complain mode, enforce once a single node and a pair pass with it, as SELinux went on Fedora (R-SEC-49). (B) unconfined at
    first, the profile later. (C) enforce from the start.
@@ -56,7 +63,9 @@ was. 2B only if full DNS on Debian matters more than one trust path.
 
 ## Decision
 
-Not decided.
+Partly decided (owner, 2026-12-15): "q-pkg-9: 1A; 2 - can Knot 5.7 be used in the same way; 3a; 4a; 5a"
+
+1A, 3A, 4A and 5A are decided. Question 2 is open: option C was added to answer the owner's question.
 
 ## Actions
 
