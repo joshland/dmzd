@@ -18,13 +18,13 @@ uidemo:
 # The web UI alone, for fast cycles on the ui branch: build the demo into bin/, and check only the web pieces
 # (the page and its tabs, the login, web users, the demo, the examples it serves). It skips the daemon regression tests:
 # `make check` stays the gate before a commit and before a merge to master.
-UI_PKGS = ./internal/webauth/ ./internal/ctl/webuser/ ./cmd/dmzd-uidemo/ ./examples/
+UI_PKGS = ./internal/overview/ ./internal/webauth/ ./internal/ctl/webuser/ ./cmd/dmzd-uidemo/ ./examples/
 UI_API_TESTS = 'TestUI|TestSession_|TestHome_'
 ui:
 	go build -o bin/dmzd-uidemo ./cmd/dmzd-uidemo
 
 ui-check: ui
-	@out="$$(gofmt -l internal/api internal/webauth internal/ctl/webuser cmd/dmzd-uidemo)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out="$$(gofmt -l internal/api internal/overview internal/webauth internal/ctl/webuser cmd/dmzd-uidemo)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	go vet ./internal/api/ $(UI_PKGS)
 	go tool staticcheck ./internal/api/ $(UI_PKGS)
 	python3 tools/specgate.py

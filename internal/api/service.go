@@ -27,6 +27,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
+	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 )
 
@@ -60,6 +61,9 @@ type Service struct {
 
 	// NodeExporter is the node exporter dmzd passes through (R-API-15); empty: NodeExporterURL.
 	NodeExporter string
+
+	// Overview is the landing view's short history (R-API-27); nil: GET /v1/overview answers 503.
+	Overview *overview.History
 
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics  *metrics.Source

@@ -44,5 +44,5 @@ The page's default view is an overview: each zone's receive and transmit rate, C
 
 ## Actions
 
-- [ ] Spec: R-API-27 in api.md.
-- [ ] Build on the `ui-dev` branch, with made-up samples in dmzd-uidemo for the owner's review.
+- [x] Spec: R-API-27 in api.md.
+- [x] Build on the `ui-dev` branch, with made-up samples in dmzd-uidemo for the owner's review.

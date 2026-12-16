@@ -55,8 +55,19 @@
   <p id="readonly" class="mut tight" hidden></p>
 
   <div class="panel" id="tab-overview">
+    <!-- R-API-27: the landing view, from GET /v1/overview -->
     <section>
-      <h2>This box</h2>
+      <h2>Traffic by network</h2>
+      <div id="ovzones" class="cards"><span class="mut">…</span></div>
+    </section>
+    <section>
+      <h2>CPU, memory and storage</h2>
+      <div id="ovhost" class="cards"></div>
+      <div id="ovdisks"></div>
+      <p class="mut tight">The last hour, sampled by the box every 10 seconds and not kept across a restart. Prometheus and Grafana keep the long history.</p>
+    </section>
+    <section>
+      <h2>Networks</h2>
       <div id="ovnets"></div>
       <p class="mut tight">With nothing waiting above, the box runs the configuration it has saved.</p>
     </section>

@@ -317,6 +317,20 @@
         }
       }
     },
+    "/v1/overview": {
+      "get": {
+        "summary": "the web page's landing view (R-API-27): each zone's rx and tx bytes per second, CPU percent, memory used, the conntrack entries over the last hour (one value per interval, null where unknown), and each filesystem's size and use; 503 when the daemon does not sample",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{interval_seconds, times, zones: [{zone, iface, rx_bytes_per_second, tx_bytes_per_second}], cpu_percent, memory_total_bytes, memory_used_bytes, disks: [{path, size_bytes, used_bytes, avail_bytes}], conntrack_max, conntrack_entries}"
+          },
+          "503": {
+            "description": "the daemon does not sample the overview"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

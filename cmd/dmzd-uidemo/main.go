@@ -4,7 +4,8 @@
 // A development tool: not packaged (packaging/arch/PKGBUILD names the programs it ships), needs no root, and changes nothing on the host. The box is
 // one of examples/ (its node.yml and dmzd.yml, merged); every command the API would run goes to a fake runner and every file it writes to memory, so
 // validate, plan, apply, confirm and roll back behave as on a box and leave no trace. The page is read from disk at each request, so an edit to
-// internal/api/ui shows on a reload.
+// internal/api/ui shows on a reload. The overview's traffic, CPU, memory and storage (R-API-27) are made up: an hour of them at the start, then a sample
+// every 10 seconds.
 //
 // What an apply did is read back under /demo/: GET /demo/files (every file in the pretend box, with its size), GET /demo/file?path=P (one file's
 // content), GET /demo/commands?since=N (the commands the box would have run, from the Nth on), GET /demo/audit (the API's audit log: logins, applies).
@@ -39,6 +40,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"gopkg.in/yaml.v3"
 )
@@ -110,6 +112,15 @@ func main() {
 	// Stopped by a signal, the server returns and the deferred removal of the state folder runs (log.Fatal would skip it).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// R-API-27: the landing view's numbers come from a pretend /proc and /sys under the state folder, read by the daemon's own reader
+	svc.Overview = &overview.History{Every: overview.DefaultEvery}
+	fh, err := newFakeHost(filepath.Join(state, "host"), doc)
+	if err == nil {
+		err = fh.run(ctx, svc)
+	}
+	if err != nil {
+		log.Printf("dmzd-uidemo: no overview: %v", err)
+	}
 	srv := &http.Server{Handler: logged(serial(h))}
 	go func() { <-ctx.Done(); _ = srv.Close() }()
 	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {

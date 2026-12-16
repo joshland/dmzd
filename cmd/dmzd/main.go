@@ -38,6 +38,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
 	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
@@ -216,6 +217,8 @@ func cmdServe(args []string, stderr *os.File) int {
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
+	svc.Overview = &overview.History{Every: overview.DefaultEvery} // R-API-27: the web page's landing view, in memory only
+	go svc.WatchOverview(ctx, &overview.Reader{}, overview.DefaultEvery)
 	// R-NET-15 (Q-NET-10): the static WAN addresses are announced with gratuitous ARP when the WAN's carrier comes up (a cutover moves the cable) and at the start
 	go garp.Watch(ctx, svc.WanAnnounceTarget, func(dev string) bool { return garp.Carrier(os.Getenv("DMZ_ROOT"), dev) },
 		func(ctx context.Context, t garp.Target) {

@@ -486,7 +486,8 @@ func build(s *Service) (http.Handler, []string) {
 	captureRoute(mux, s, reply, body) // R-AI-13
 	secretRoutes(mux, s, reply)       // Q-SEC-4
 	observeRoutes(mux, s, reply, body)
-	nodeRoutes(mux, s) // R-API-15
+	nodeRoutes(mux, s)            // R-API-15
+	overviewRoutes(mux, s, reply) // R-API-27
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

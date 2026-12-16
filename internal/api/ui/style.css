@@ -47,3 +47,14 @@
   .form label { display:grid; grid-template-columns:14rem 1fr; gap:.5rem; align-items:center; }
   .form label small { grid-column:2; }
   .form input[type=checkbox] { width:auto; min-width:0; justify-self:start; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(16rem,1fr)); gap:.75rem; }
+  .card { border:1px solid var(--line); border-radius:6px; padding:.55rem .7rem; display:grid; gap:.3rem; }
+  .card .head { display:flex; align-items:baseline; gap:.5rem; flex-wrap:wrap; }
+  .card .big { font-size:1.15rem; font-weight:600; font-variant-numeric:tabular-nums; }
+  .card .small, .small { font-size:.85rem; }
+  svg.spark { width:100%; height:3.5rem; display:block; background:var(--bg); border-radius:4px; }
+  svg.spark polyline { fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+  svg.spark .in { stroke:var(--acc); } svg.spark .out { stroke:var(--ok); }
+  .lin { color:var(--acc); } .lout { color:var(--ok); }
+  meter { width:100%; height:.9rem; }
+  table.disks td { vertical-align:middle; } table.disks td.m { width:40%; }

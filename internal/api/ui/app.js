@@ -37,7 +37,7 @@ function showApp(s) {
   if (s) { csrf = s.csrf; role = s.role; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
   else { role = ""; $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
   showTab(location.hash.slice(1));
-  refresh(); loadAlerts(); loadHome();
+  refresh(); loadAlerts(); loadHome(); loadOverview();
 }
 $("loginform").onsubmit = async ev => {
   ev.preventDefault();
@@ -409,6 +409,82 @@ function renderOverview() {
     h("p", { class: "tight" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
 }
 
+// ---- R-API-27: the landing view. GET /v1/overview is the last hour the box sampled itself; the charts are SVG made with DOM calls (R-API-7).
+const SVG = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs) { const e = document.createElementNS(SVG, tag); for (const k of Object.keys(attrs || {})) e.setAttribute(k, attrs[k]); return e; }
+function fmtRate(b) {
+  const bits = b * 8;
+  return bits >= 1e9 ? (bits / 1e9).toFixed(2) + " Gbit/s" : bits >= 1e6 ? (bits / 1e6).toFixed(1) + " Mbit/s" : bits >= 1e3 ? Math.round(bits / 1e3) + " kbit/s" : Math.round(bits) + " bit/s";
+}
+function fmtBytes(b) {
+  const u = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return (i ? b.toFixed(1) : String(Math.round(b))) + " " + u[i];
+}
+const lastOf = s => { for (let i = s.length - 1; i >= 0; i--) if (s[i] !== null) return s[i]; return null; };
+const peakOf = s => Math.max(0, ...s.filter(v => v !== null));
+// spark draws series [{data, cls}] on one scale (max, or the highest value); a null leaves a gap.
+function spark(series, max, label) {
+  const W = 300, H = 60;
+  const n = Math.max(0, ...series.map(s => s.data.length));
+  const top = max || Math.max(1e-9, ...series.map(s => peakOf(s.data)));
+  const g = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "spark", role: "img", "aria-label": label });
+  for (const s of series) {
+    let pts = [];
+    const flush = () => { if (pts.length > 1) g.append(svgEl("polyline", { points: pts.join(" "), class: s.cls })); pts = []; };
+    s.data.forEach((v, i) => {
+      if (v === null) { flush(); return; }
+      const x = n > 1 ? i * W / (n - 1) : 0, y = H - 1 - Math.min(v / top, 1) * (H - 2);
+      pts.push(x.toFixed(1) + "," + y.toFixed(1));
+    });
+    flush();
+  }
+  return g;
+}
+function card(title, value, chart, ...foot) {
+  return h("div", { class: "card" }, h("div", { class: "head" }, h("b", {}, title), h("span", { class: "sp" }), value), chart, foot.length ? h("div", { class: "small mut" }, foot) : null);
+}
+function meter(used, size) {
+  const m = h("meter", { min: "0", max: String(size || 1), low: String(0.7 * (size || 1)), high: String(0.9 * (size || 1)), optimum: "0" });
+  m.value = used;
+  return m;
+}
+
+async function loadOverview() {
+  let v;
+  try { v = await api("GET", "/v1/overview"); }
+  catch (e) {
+    show("ovzones", h("span", { class: e.status === 503 ? "mut" : "bad" }, e.status === 503 ? "This box does not sample traffic and load." : e.message));
+    show("ovhost"); show("ovdisks");
+    return;
+  }
+  if (!v.times.length) { show("ovzones", h("span", { class: "mut" }, "The first numbers come in a few seconds after the box starts.")); }
+  else show("ovzones", v.zones.map(z => {
+    // R-API-27: rx is what the network sends to the box. Into the home is the WAN's rx and a home network's tx, drawn in one colour.
+    const wan = z.zone === "wan";
+    const into = wan ? z.rx_bytes_per_second : z.tx_bytes_per_second, outof = wan ? z.tx_bytes_per_second : z.rx_bytes_per_second;
+    const li = lastOf(into), lo = lastOf(outof);
+    return card(wan ? "Internet" : z.zone,
+      h("span", { class: "small" }, h("span", { class: "lin" }, "↓ " + (li === null ? "–" : fmtRate(li))), "  ", h("span", { class: "lout" }, "↑ " + (lo === null ? "–" : fmtRate(lo)))),
+      spark([{ data: into, cls: "in" }, { data: outof, cls: "out" }], 0, z.zone + " traffic, the last hour"),
+      h("span", { class: "tag" }, z.iface), " ", wan ? "↓ download, ↑ upload" : "↓ to its devices, ↑ from them",
+      "; peak " + fmtRate(Math.max(peakOf(into), peakOf(outof))));
+  }));
+  const cpu = lastOf(v.cpu_percent), mem = lastOf(v.memory_used_bytes), ct = lastOf(v.conntrack_entries);
+  show("ovhost",
+    card("CPU", h("span", { class: "big" }, cpu === null ? "–" : Math.round(cpu) + " %"), spark([{ data: v.cpu_percent, cls: "in" }], 100, "CPU use, the last hour"),
+      "peak " + Math.round(peakOf(v.cpu_percent)) + " % in the last hour"),
+    card("Memory", h("span", { class: "big" }, mem === null ? "–" : fmtBytes(mem)), spark([{ data: v.memory_used_bytes, cls: "in" }], v.memory_total_bytes, "memory used, the last hour"),
+      meter(mem || 0, v.memory_total_bytes), "used of " + fmtBytes(v.memory_total_bytes)),
+    v.conntrack_max ? card("Connections", h("span", { class: "big" }, ct === null ? "–" : Math.round(ct).toLocaleString()), spark([{ data: v.conntrack_entries, cls: "in" }], 0, "tracked connections, the last hour"),
+      "tracked now, of at most " + v.conntrack_max.toLocaleString()) : null);
+  show("ovdisks", v.disks.length ? h("table", { class: "disks" }, h("tr", {}, ["Storage", "", "Used", "Free"].map(t => h("th", {}, t))),
+    v.disks.map(d => h("tr", {}, h("td", {}, h("span", { class: "tag" }, d.path)), h("td", { class: "m" }, meter(d.used_bytes, d.size_bytes)),
+      h("td", { class: d.used_bytes > 0.9 * d.size_bytes ? "bad" : "" }, fmtBytes(d.used_bytes) + " of " + fmtBytes(d.size_bytes) + " (" + Math.round(100 * d.used_bytes / (d.size_bytes || 1)) + " %)"),
+      h("td", {}, fmtBytes(d.avail_bytes))))) : null);
+}
+
 async function loadHome() {
   try {
     home = await api("GET", "/v1/home");
@@ -458,3 +534,4 @@ $("happly").onclick = async () => {
 
 start();
 setInterval(() => { if (!$("app").hidden) { loadAlerts(); refresh(); } }, 15000);
+setInterval(() => { if (!$("app").hidden && !$("tab-overview").hidden) loadOverview(); }, 10000);
