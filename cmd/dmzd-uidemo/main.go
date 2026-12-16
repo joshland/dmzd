@@ -59,6 +59,10 @@ func main() {
 	zone := flag.String("zone", distro.LocalZone(func(p string) string { return p }), "the zone the pretend box's /etc/localtime names, the TZ without time.tz (Q-TIME-2); default this machine's, \"\" for none")
 	fresh := flag.Bool("fresh", false, "start from an empty box; by default the example is applied and confirmed first, so a run shows only its own changes")
 	flag.Parse()
+	if why := refuseOnABox(os.Geteuid(), "/"); why != "" { // R-SEC-53: a development tool with a known password never runs on a firewall
+		fmt.Fprintln(os.Stderr, "dmzd-uidemo: "+why)
+		os.Exit(1)
+	}
 
 	doc, err := loadExample(filepath.Join(*examples, *example))
 	if err != nil {
@@ -432,4 +436,24 @@ func logged(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// refuseOnABox is R-SEC-53: the demo serves a known password over plain HTTP, so it refuses to start as root or where dmzd lives or runs (its
+// configuration or runtime folder, or a process named dmzd), and says why. root is "/" except in tests.
+func refuseOnABox(euid int, root string) string {
+	if euid == 0 {
+		return "refusing to run as root: this is a development tool with a known password; run it as an ordinary user on a workstation"
+	}
+	for _, p := range []string{"/etc/dmz", "/run/dmz"} {
+		if _, err := os.Stat(filepath.Join(root, p)); err == nil {
+			return "refusing to run where dmzd is installed (" + p + " exists): this is a development tool with a known password, never for a firewall"
+		}
+	}
+	comms, _ := filepath.Glob(filepath.Join(root, "proc", "[0-9]*", "comm"))
+	for _, c := range comms {
+		if b, err := os.ReadFile(c); err == nil && strings.TrimSpace(string(b)) == "dmzd" {
+			return "refusing to run beside a running dmzd: this is a development tool with a known password, never for a firewall"
+		}
+	}
+	return ""
 }
