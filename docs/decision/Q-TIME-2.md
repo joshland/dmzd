@@ -40,4 +40,4 @@ B. R-TIME-17's default becomes the box's own zone: `/etc/localtime` when it is a
 
 ## Actions
 
-- [ ] Spec R-TIME-17 and build it (on `ui-dev`), with a test that a box whose /etc/localtime names a zone renders it.
+- [x] Spec R-TIME-17 and build it (on `ui-dev`, 70204aab), with a test that a box whose /etc/localtime names a zone renders it (TestLocalZone_RTIME17_LinkTimezoneFileOrNone).
