@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-PKG-9](../decision/Q-PKG-9.md) | open | dmzd on Debian 13 as a third family: releases, DNS (no Knot Resolver 6), AppArmor, channel, `ha add` | 1A 3A 4A 5A decided 2026-12-15; DNS open: 2A forward-only, 2B CZ.NIC's Knot 6, 2C Debian's Knot 5.7 (Lua renderer) |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-15 | [Q-PKG-9](../decision/Q-PKG-9.md) | dmzd on Debian 13 as a third family: releases, DNS, AppArmor, channel, `ha add` | 1A 2A 3A 4A 5A: Debian 13 amd64, dnsdist forward-only for now, AppArmor complain then enforce, `dmzd-testing`, `ha add` by hand |
 | 2026-12-14 | [Q-WEB-13](../decision/Q-WEB-13.md) | NIC placeholders by device name on the workstation, resolved on the node, and `dmzctl ifconfig` | 1A and 2A; ifconfig lists NICs and adopts/takes over specific ones; other paths unchanged |
 | 2026-12-13 | [Q-HA-59](../decision/Q-HA-59.md) | Without an external cache the standby echoes the active node's flows back (report-136): back to the external cache? | A: external cache and the commit again on VIP and shared-WAN pairs; split-ha unchanged |
 | 2026-12-12 | [Q-NET-10](../decision/Q-NET-10.md) | Announce static WAN addresses with gratuitous ARP when an apply adds them? | A, plus `wan.suppress_garp` to switch it off (R-NET-15) |

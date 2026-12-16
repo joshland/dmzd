@@ -1,9 +1,9 @@
 ---
 id: Q-PKG-9
 title: "dmzd on Debian 13: a third supported family, and its DNS, AppArmor and channel"
-status: open
+status: decided
 raised: 2026-12-15
-decided:
+decided: 2026-12-15
 decider: owner
 blocks: []
 spec: [docs/spec/apply.md, docs/install/INSTALL-OTHER.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-PKG-9: dmzd on Debian 13: a third supported family, and its DNS, AppArmor and channel
 
-Decision: 1A (Debian 13), 3A (AppArmor complain then enforce), 4A (dmzd-testing), 5A (ha add by hand); DNS (2) still open.
+Decision: Debian 13 amd64; dnsdist forward-only for now; AppArmor profile complain then enforce; daemon debs in dmzd-testing; ha add by hand.
 
 ## Question
 
@@ -63,9 +63,13 @@ was. 2B only if full DNS on Debian matters more than one trust path.
 
 ## Decision
 
-Partly decided (owner, 2026-12-15): "q-pkg-9: 1A; 2 - can Knot 5.7 be used in the same way; 3a; 4a; 5a"
+Decided (owner, 2026-12-15), in two answers:
 
-1A, 3A, 4A and 5A are decided. Question 2 is open: option C was added to answer the owner's question.
+- "q-pkg-9: 1A; 2 - can Knot 5.7 be used in the same way; 3a; 4a; 5a"
+- On question 2, after option C was added: "use 2A only for now."
+
+1A Debian 13 amd64; 2A dnsdist forward-only, no Knot Resolver, as on Fedora ("for now": 2B or 2C stays a later decision); 3A a `dmzd-apparmor`
+profile in complain mode, enforced once a single node and a pair pass; 4A the daemon `.deb`s in `dmzd-testing`; 5A `ha add` by hand on Debian.
 
 ## Actions
 
