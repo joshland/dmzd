@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-LINK-5](../decision/Q-LINK-5.md) | open | Keys for a NIC's hardware features (GRO, TSO, checksums, rings): where they live, which names, applied by `.link` or by `dmz-nic-tune` | where (recommended: declared link plus a `performance.offload` default), vocabulary, mechanism (recommended: dmz-nic-tune) |
 | [Q-LINK-4](../decision/Q-LINK-4.md) | open | A declared link's `mtu`: set it at the apply (networkd's `[Link] MTUBytes=`), or only at the next boot (udev, today) | A, B or C (recommended C); report-138 |
 
 ## Work lists that are not decisions
