@@ -11,6 +11,7 @@ PHASE
     install   dmzd and dmzd-features from the dmzd-testing registry (tools/dmzd-setup-debian.sh --testing), the version must be this checkout's.
     proof     adopt (the NIC names kept: the runner's connection never sees a link drop), arm the external dead-man, `dmzctl host takeover`, check the node
               (address, gateway, the forge), then `dmzctl host rollback` and check that ifupdown has the node back as `probe` saw it. Nothing is kept.
+    reset     back to ifupdown after a confirmed takeover (unmask, the takeover's rollback script, networkd off): rig use only
     stage1    the same takeover, checked, then `dmzctl host confirm`; status, doctor, the services. The dead-man is disarmed at the end.
     post      after stage1 (or a reboot): the node is managed by networkd with the same address, ifupdown masked, dmzd's services up.
 
@@ -123,9 +124,11 @@ def deadman_script(facts, wan=WAN):
     return f"""#!/bin/sh
 # deb-stage dead-man (tests/rig/deb_stage.py): the node back to ifupdown on its own
 logger -t deb-stage "dead-man fired: restoring ifupdown on {wan}"
-[ -x /usr/lib/dmz/takeover-rollback.sh ] || [ -f /usr/lib/dmz/takeover-rollback.sh ] && sh /usr/lib/dmz/takeover-rollback.sh
+# unmasked first: a confirm masks them, and the rollback script's ifupdown restart needs them (run 1736: networkd stayed beside ifupdown)
 systemctl unmask networking.service ifup@.service 2>/dev/null
 systemctl enable networking.service 2>/dev/null
+[ -f /usr/lib/dmz/takeover-rollback.sh ] && sh /usr/lib/dmz/takeover-rollback.sh
+systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
 systemctl restart ifup@{wan}.service 2>/dev/null || ifup {wan}
 if ! ip -4 addr show {wan} | grep -q 'inet {a.split('/')[0]}/'; then
   ip addr add {a} dev {wan}
@@ -201,8 +204,9 @@ def phase_probe(_a):
     test("probe", "dns", bool(nameservers()), f"nameservers {nameservers()}")
     rc, v = sh(["dmzctl", "--version"])
     test("probe", "dmzd", None, v if rc == 0 else "dmzd not installed")
-    if f and ifup == "active":
-        json.dump({**f, "nameservers": nameservers()}, open(FACTS, "w"))
+    if f and ifup == "active" and nd != "active":
+        old = recorded() or {}
+        json.dump({**f, "nameservers": nameservers() or old.get("nameservers", [])}, open(FACTS, "w"))
 
 
 def phase_install(a):
@@ -294,6 +298,29 @@ def phase_stage1(_a):
     test("stage1", "disarm", disarm_deadman() if not bad else None, "dead-man disarmed" if not bad else f"the management path failed ({' '.join(bad)}): the dead-man stays armed")
 
 
+def phase_reset(_a):
+    """A node back to ifupdown after a confirmed takeover (or a dead-man that left networkd beside ifupdown): rig use only."""
+    facts = recorded()
+    if not facts:
+        test("reset", "facts", False, "no probe facts")
+        return
+    test("reset", "deadman", arm_deadman(facts), f"{DEADMAN}.timer armed, 20 min")
+    rc, out = sh(["sh", DEADMAN_SH], timeout=600)       # the dead-man's own script, now
+    print(out, flush=True)
+    time.sleep(5)
+    f = facts_now()
+    test("reset", "address", f is not None and f["address"] == facts["address"] and f["gateway"] == facts["gateway"], f"{WAN}: {f}")
+    ifup, nd = unit_state(f"ifup@{WAN}.service")[0], unit_state("systemd-networkd.service")[0]
+    test("reset", "ifupdown", ifup == "active" and nd != "active", f"ifup@{WAN} {ifup}, systemd-networkd {nd}")
+    gw, forge = reachable(f)
+    test("reset", "reach", gw and forge, f"gateway {gw}, forge {forge}")
+    test("reset", "dns", bool(nameservers()), f"nameservers {nameservers()}")
+    if f and ifup == "active" and nd != "active" and nameservers():
+        json.dump({**f, "nameservers": nameservers()}, open(FACTS, "w"))     # the facts of the node as ifupdown has it again
+    bad = path_failures(FAILED)
+    test("reset", "disarm", disarm_deadman() if not bad else None, "dead-man disarmed" if not bad else "the management path failed: the dead-man stays armed")
+
+
 def phase_post(_a, phase="post"):
     facts = recorded() or {}
     f = facts_now()
@@ -333,12 +360,12 @@ def phase_post(_a, phase="post"):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("phase", choices=["probe", "install", "proof", "stage1", "post"])
+    ap.add_argument("phase", choices=["probe", "install", "proof", "stage1", "post", "reset"])
     ap.add_argument("--src", default=os.getcwd())
     a = ap.parse_args()
     if os.geteuid() != 0:
         raise SystemExit("deb_stage.py runs as root on the node")
-    {"probe": phase_probe, "install": phase_install, "proof": phase_proof, "stage1": phase_stage1, "post": phase_post}[a.phase](a)
+    {"probe": phase_probe, "install": phase_install, "proof": phase_proof, "stage1": phase_stage1, "post": phase_post, "reset": phase_reset}[a.phase](a)
     print(f"deb_stage {a.phase}: {'FAILED ' + ' '.join(FAILED) if FAILED else 'ok'}", flush=True)
     sys.exit(1 if FAILED else 0)
 
