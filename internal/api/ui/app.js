@@ -403,10 +403,7 @@ function renderHome() {
     { k: "prompt", label: "Login prompt shows", type: "select", opts: [["", "the short name (the default)"], ["full", "the full name"]],
       help: "what a shell on the box shows; this box only" },
   ]);
-  // the zones the browser knows; a value the document has that is not among them (a POSIX rule) is kept as one more choice by fieldInput
-  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone").filter(z => z !== "UTC") : [];
-  formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", type: "select", opts: [["", "UTC (the default)"], ...zones.map(z => [z, z.replaceAll("_", " ")])],
-    help: "every program on the box gets it" }]);
+  renderTZ();
   listEditor($("ed-timeservers"), cur.time, "servers", [
     { k: "host", label: "Server", ph: "pool.ntp.org", wide: true },
     { k: "pool", label: "A pool", type: "check" },
@@ -519,12 +516,25 @@ async function loadIfaces() {
       h("td", { class: st[i.state] || "mut" }, i.state), h("td", {}, i.addresses.join(", ")), h("td", { class: "mut" }, i.mac || "")))));
 }
 
+// Q-TIME-2: without time.tz the box uses the zone its /etc/localtime names (GET /v1/system); the dropdown's empty choice says which, so it opens on
+// it with nothing to apply. The zones are the ones the browser knows; a value the document has that is not among them (a POSIX rule) is kept as one
+// more choice by fieldInput.
+let localZone = "";
+function renderTZ() {
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone").filter(z => z !== "UTC") : [];
+  const none = localZone ? "The box's zone, " + localZone.replaceAll("_", " ") + " (its /etc/localtime)" : "UTC (the default)";
+  formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", type: "select", opts: [["", none], ...zones.map(z => [z, z.replaceAll("_", " ")])],
+    help: "every program on the box gets it" }]);
+}
+
 async function loadSystem() {
   let v;
   try { v = await api("GET", "/v1/system"); } catch (e) { show("sysclock", h("span", { class: "bad" }, e.message)); return; }
   let when = new Date(v.now).toUTCString(), zone = "UTC";
   try { when = new Date(v.now).toLocaleString(undefined, { timeZone: v.tz, dateStyle: "full", timeStyle: "medium" }); zone = v.tz; } catch (e) {} // a POSIX rule is not a zone the browser knows
   const c = v.clock;
+  localZone = v.local_zone || "";
+  renderTZ();
   show("sysclock", h("p", { class: "tight" }, "The box's time: ", h("b", {}, when), " (", h("span", { class: "tag" }, zone), ")"),
     h("p", { class: "tight " + (c.error ? "warn" : c.synchronised ? "ok" : "bad") },
       c.error ? c.error : c.synchronised ? "Synchronised to " + c.source + " (stratum " + c.stratum + ", " + Math.abs(c.offset_seconds * 1000).toFixed(1) + " ms off)"

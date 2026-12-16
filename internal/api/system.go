@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // SystemPath is the System tab's read (R-API-28, Q-WEB-16): the box's clock, the TZ it gives its programs and whether chrony is synchronised.
@@ -20,7 +22,9 @@ type SystemView struct {
 	Hostname string    `json:"hostname"`
 	Now      time.Time `json:"now"` // the box's clock, UTC
 	TZ       string    `json:"tz"`  // time.tz or its default (R-TIME-17)
-	Clock    ClockView `json:"clock"`
+	// LocalZone is the zone the box's /etc/localtime names: the TZ when time.tz is not set (Q-TIME-2); "" for none
+	LocalZone string    `json:"local_zone,omitempty"`
+	Clock     ClockView `json:"clock"`
 }
 
 // ClockView is chrony's view of the clock, from `chronyc -c tracking`; Error says why it is not known.
@@ -67,7 +71,8 @@ func (s *Service) System(ctx context.Context) (*SystemView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &SystemView{Hostname: m.Hostname, Now: time.Now().UTC(), TZ: m.TZ()}
+	distro.Attach(m, func(p string) string { return paths.RP(s.Root, p) }) // the box's own zone (Q-TIME-2)
+	v := &SystemView{Hostname: m.Hostname, Now: time.Now().UTC(), TZ: m.TZ(), LocalZone: m.LocalZone}
 	if m.Time == nil {
 		v.Clock = ClockView{Error: "the time service is a schema 2 feature (R-TIME-1)"}
 		return v, nil

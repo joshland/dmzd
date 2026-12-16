@@ -7,7 +7,9 @@ package distro
 
 import (
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
@@ -202,6 +204,33 @@ func Attach(m *model.Model, rp func(string) string) {
 	if f := FromRoot(rp); f != nil {
 		m.Distro = f.ID
 	}
+	m.LocalZone = LocalZone(rp)
+}
+
+var zoneName = regexp.MustCompile(`^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$`)
+
+// LocalZone is the zone the box's clock is set to (R-TIME-17, Q-TIME-2; owner, 2026-12-15: "dmzd uses it"): the name after "zoneinfo/" in the
+// target of the /etc/localtime link, else the first line of Debian's /etc/timezone; "" when neither names a zone Go's time package loads. dmzd
+// never writes /etc/localtime.
+func LocalZone(rp func(string) string) string {
+	var name string
+	if t, err := os.Readlink(rp("/etc/localtime")); err == nil {
+		if _, after, ok := strings.Cut(t, "zoneinfo/"); ok {
+			name = after
+		}
+	}
+	if name == "" {
+		if b, err := os.ReadFile(rp("/etc/timezone")); err == nil {
+			name, _, _ = strings.Cut(strings.TrimSpace(string(b)), "\n")
+		}
+	}
+	if !zoneName.MatchString(name) || name == "Local" {
+		return ""
+	}
+	if _, err := time.LoadLocation(name); err != nil {
+		return ""
+	}
+	return name
 }
 
 // KeaSocket is the path of Kea's control socket in the configuration this family's Kea accepts (it is the same socket as paths.KeaSocket: /var/run is a

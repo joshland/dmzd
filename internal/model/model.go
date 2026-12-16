@@ -372,6 +372,9 @@ func (m *Model) TZ() string {
 	if m.Time != nil && m.Time.TZ != "" {
 		return m.Time.TZ
 	}
+	if m.LocalZone != "" { // Q-TIME-2: the box's own zone
+		return m.LocalZone
+	}
 	return DefaultTZ
 }
 
@@ -784,6 +787,7 @@ type LokiShip struct {
 }
 
 type Model struct {
+	LocalZone     string       `json:"-"`                // host state: the zone /etc/localtime names, the TZ without time.tz (R-TIME-17, Q-TIME-2); "" for none
 	Distro        string       `json:"-"`                // host state, not config (R-APPLY-3): the ID of the internal/distro family; "" is Arch
 	Hostname      string       `json:"hostname"`         // one label or a full name (R-VAL-20, Q-CFG-16)
 	Prompt        string       `json:"prompt,omitempty"` // "full": the login prompt shows the full name (R-CFG-65); "" or "short": the distribution's

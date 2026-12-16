@@ -4,6 +4,7 @@ package api
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
@@ -34,9 +35,20 @@ func TestClock_RAPI28_TrackingLine(t *testing.T) {
 // R-API-28: GET /v1/system (scope read) gives the hostname, the TZ in effect and the clock; a schema 1 box says why it has no clock reading.
 func TestSystem_RAPI28_HostnameTZAndClock(t *testing.T) {
 	s, cfg := newService(t)
+	s.Root = t.TempDir() // not this machine's /etc/localtime
 	h := Handler(s)
-	if code, out := call(t, h, "GET", SystemPath, ""); code != 200 || out["hostname"] != "fw-a" || out["tz"] != "UTC0" || out["clock"].(map[string]any)["error"] == nil {
+	if code, out := call(t, h, "GET", SystemPath, ""); code != 200 || out["hostname"] != "fw-a" || out["tz"] != "UTC0" || out["local_zone"] != nil || out["clock"].(map[string]any)["error"] == nil {
 		t.Errorf("schema 1: %d %v", code, out)
+	}
+	// Q-TIME-2: a box whose /etc/localtime names a zone uses it without time.tz, and says so
+	if err := os.MkdirAll(filepath.Join(s.Root, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/share/zoneinfo/Europe/Berlin", filepath.Join(s.Root, "etc/localtime")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := call(t, h, "GET", SystemPath, ""); code != 200 || out["tz"] != "Europe/Berlin" || out["local_zone"] != "Europe/Berlin" {
+		t.Errorf("the box's zone: %d %v", code, out)
 	}
 	node, _ := os.ReadFile("../../examples/home/node.yml")
 	shared, _ := os.ReadFile("../../examples/home/dmzd.yml")
