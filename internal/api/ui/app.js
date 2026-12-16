@@ -238,7 +238,7 @@ function dirtyIds() { return Object.keys(cur).filter(id => !same(outValue(id), p
 const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
-  return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "Local names",
+  return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
     "dns.upstream": "Name lookups", "ddns": "Dynamic DNS" }[id] || id;
 };
 function changed() {
@@ -332,9 +332,9 @@ function renderHome() {
   fw.replaceChildren(devicesList(), h("div", {}));
   listEditor(fw.lastChild, cur, "firewall.port_forwards", [
     { k: "proto", label: "Protocol", type: "select", opts: ["tcp", "udp"] },
-    { k: "port", label: "Internet port", type: "int", ph: "443" },
+    { k: "port", label: "Internet port", type: "int", ph: "443 or 6881-6889", help: "one port, or a range: first-last" },
     { k: "to", label: "To device", ph: "192.168.10.20", list: "devices", help: "the device's address at home" },
-    { k: "to_port", label: "Device port", type: "int", ph: "same" },
+    { k: "to_port", label: "Device port", type: "int", ph: "same", help: "the port on the device; for a range, its first port (the range keeps its length)" },
     { k: "wan_ip", label: "Only on address", ph: "any", help: "only this internet address of the box" },
   ], { blank: { proto: "tcp" }, add: "Add a port forward", empty: "No port is open to the internet." });
 

@@ -31,7 +31,7 @@
     <button data-tab="forwards">Port forwards</button>
     <button data-tab="between">Between networks</button>
     <button data-tab="devices">Devices</button>
-    <button data-tab="names">Local names</button>
+    <button data-tab="names">DNS names</button>
     <button data-tab="ddns">Dynamic DNS</button>
     <button data-tab="advanced">Advanced</button>
   </nav>
@@ -81,7 +81,7 @@
   <div class="panel" id="tab-forwards" hidden>
     <section>
       <h2>Port forwards</h2>
-      <p class="mut tight">Open a port on the internet side to a device at home: a game console, a server. Remove the line to close it again.</p>
+      <p class="mut tight">Open a port on the internet side to a device at home: a game console, a server. A range (6881-6889) opens every port in it. Remove the line to close it again.</p>
       <div id="ed-forwards"></div>
     </section>
   </div>
@@ -100,8 +100,8 @@
 
   <div class="panel" id="tab-names" hidden>
     <section>
-      <h2>Local names</h2>
-      <p class="mut tight">Names the box answers itself, for every network or only some.</p>
+      <h2>DNS names</h2>
+      <p class="mut tight">Names the box answers itself (nas.home.arpa), for every network or only some.</p>
       <div id="ed-hosts"></div>
     </section>
     <section>
