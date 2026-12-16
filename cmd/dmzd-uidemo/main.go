@@ -41,6 +41,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"gopkg.in/yaml.v3"
@@ -55,6 +56,7 @@ func main() {
 	user := flag.String("user", "demo", "the demo's web user")
 	role := flag.String("role", "admin", "its role: admin, apply or read (R-SEC-50)")
 	password := flag.String("password", "demo-password", "its password (at least 10 characters)")
+	zone := flag.String("zone", distro.LocalZone(func(p string) string { return p }), "the zone the pretend box's /etc/localtime names, the TZ without time.tz (Q-TIME-2); default this machine's, \"\" for none")
 	fresh := flag.Bool("fresh", false, "start from an empty box; by default the example is applied and confirmed first, so a run shows only its own changes")
 	flag.Parse()
 
@@ -67,6 +69,14 @@ func main() {
 		log.Fatal(err)
 	}
 	defer os.RemoveAll(state)
+	if *zone != "" { // the pretend box's clock zone (R-TIME-17, Q-TIME-2)
+		if err := os.MkdirAll(filepath.Join(state, "etc"), 0o755); err != nil {
+			log.Fatal(err)
+		}
+		if err := os.Symlink("/usr/share/zoneinfo/"+*zone, filepath.Join(state, "etc", "localtime")); err != nil {
+			log.Fatal(err)
+		}
+	}
 	cfg := filepath.Join(state, "gateway.yml")
 	if err := os.WriteFile(cfg, doc, 0o600); err != nil {
 		log.Fatal(err)
