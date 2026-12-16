@@ -88,14 +88,38 @@ async function refresh() {
   } catch (e) { $("pendingbar").hidden = false; show("pending", h("span", { class: "bad" }, e.message)); }
 }
 
-$("load").onclick = async () => { try { $("doc").value = await api("GET", "/v1/config", undefined, true); say("Loaded.", "ok"); } catch (e) { say(e.message, "bad"); } };
+// Q-WEB-18, R-API-34: the Advanced tab edits dmzd.yml as the file is (on a box with one file, that file), with this node's node.yml beside it, read only.
+// The box joins the text with node.yml for validate, plan and apply. The text fills itself when the page loads and after a change is kept or undone,
+// unless it was edited here; Load from the box always replaces it.
+let docEdited = false, docSplit = false;
+$("doc").addEventListener("input", () => { docEdited = true; });
+async function loadFiles(force) {
+  if (docEdited && !force) return;
+  let f;
+  try { f = await api("GET", "/v1/config/files"); } catch (e) { say(e.message, "bad"); return; }
+  docSplit = !!f.split;
+  $("docname").textContent = f.shared_path || "";
+  if ($("doc").value !== f.shared) $("doc").value = f.shared;
+  docEdited = false;
+  $("nodebox").hidden = !f.split;
+  $("nodename").textContent = f.node_path || "";
+  $("nodedoc").textContent = f.node || "";
+}
+// fullDoc is the document the text stands for: joined with node.yml on the box, or the text itself on a box with one file.
+async function fullDoc() {
+  const t = $("doc").value;
+  return docSplit ? (await api("POST", "/v1/config/join", t)).document : t;
+}
+const docErr = (e, what) => { if (e.body && e.body.errors) { say("", "bad"); show("msg", errBox("bad", what, e.body.errors)); } else say(e.message, "bad"); };
+
+$("load").onclick = async () => { await loadFiles(true); say("Loaded.", "ok"); };
 
 $("validate").onclick = async () => {
   try {
-    const r = await api("POST", "/v1/validate", $("doc").value);
+    const r = await api("POST", "/v1/validate", await fullDoc());
     if (r.valid) say("The document is valid.", "ok");
     else { say("", "bad"); show("msg", errBox("bad", `${r.errors.length} error(s):`, r.errors)); }
-  } catch (e) { say(e.message, "bad"); }
+  } catch (e) { docErr(e, "The document is invalid:"); }
 };
 
 function diffNodes(d) {
@@ -120,7 +144,8 @@ function showPlan(cp, effId, filesId) {
 $("plan").onclick = async () => {
   planned = null; $("apply").disabled = true;
   try {
-    const cp = await api("POST", "/v1/plan", $("doc").value);
+    const doc = await fullDoc();
+    const cp = await api("POST", "/v1/plan", doc);
     $("planbox").hidden = false;
     $("hash").textContent = cp.hash.slice(0, 12);
     showPlan(cp, "effects", "files");
@@ -131,7 +156,7 @@ $("plan").onclick = async () => {
     for (const p of cp.packages || []) row(p, "install");
     for (const r of cp.removed || []) row(r, "remove stale file");
     show("svcs", rows.length ? [h("h3", {}, "Services and others"), h("table", {}, rows)] : null);
-    if (!cp.error) { planned = { hash: cp.hash, document: $("doc").value }; $("apply").disabled = false; }
+    if (!cp.error) { planned = { hash: cp.hash, document: doc }; $("apply").disabled = false; }
     say("Planned. Nothing has changed on the box.", "mut");
   } catch (e) {
     $("planbox").hidden = true;
@@ -145,7 +170,7 @@ $("apply").onclick = async () => {
   try {
     const r = await api("POST", "/v1/apply", { document: planned.document, hash: planned.hash, window_minutes: +$("win").value, save: $("save2").checked });
     say("Applied. Confirm before " + new Date(r.pending.deadline).toLocaleTimeString() + " or it rolls back.", "warn");
-    planned = null; $("apply").disabled = true; refresh();
+    planned = null; $("apply").disabled = true; docEdited = false; refresh();
   } catch (e) { say(e.status === 409 ? "The box changed since the plan, or another apply waits: " + e.message + " (plan again)" : e.message, "bad"); }
 };
 
@@ -842,6 +867,7 @@ async function loadOverview() {
 }
 
 async function loadHome() {
+  loadFiles();
   try {
     home = await api("GET", "/v1/home");
   } catch (e) {

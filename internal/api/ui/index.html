@@ -199,8 +199,10 @@
   <div class="panel" id="tab-advanced" hidden>
     <section>
       <h2>Configuration</h2>
-      <p class="mut tight">The whole document, for an operator. The tabs change it one section at a time.</p>
-      <textarea id="doc" spellcheck="false" placeholder="gateway.yml"></textarea>
+      <!-- Q-WEB-18, R-API-34: dmzd.yml as the file is; node.yml beside it, read only -->
+      <p class="mut tight">The shared configuration, <span id="docname" class="tag">dmzd.yml</span>, as the file is, for an operator. The tabs change it one section at a time. This node's own keys (name, WAN, networks, pair) are in node.yml, below.</p>
+      <textarea id="doc" spellcheck="false" placeholder="dmzd.yml"></textarea>
+      <details id="nodebox" hidden><summary>This node's own file, <span id="nodename" class="tag">node.yml</span>: read only here. The System and Node tabs change its keys, or dmzctl on the box.</summary><pre id="nodedoc"></pre></details>
       <div class="row">
         <button id="load">Load from the box</button>
         <button id="validate">Validate</button>

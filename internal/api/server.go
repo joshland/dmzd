@@ -500,13 +500,14 @@ func build(s *Service) (http.Handler, []string) {
 	captureRoute(mux, s, reply, body) // R-AI-13
 	secretRoutes(mux, s, reply)       // Q-SEC-4
 	observeRoutes(mux, s, reply, body)
-	nodeRoutes(mux, s)                       // R-API-15
-	overviewRoutes(mux, s, reply)            // R-API-27
-	systemRoutes(mux, s, reply, fail)        // R-API-28
-	interfaceRoutes(mux, s, reply)           // R-API-29
-	peerVIPRoutes(mux, s, reply, body, fail) // R-API-30
-	vpnRoutes(mux, s, reply, body, fail)     // R-API-31
-	vpnSiteRoutes(mux, s, reply, body, fail) // R-API-32, R-API-33
+	nodeRoutes(mux, s)                          // R-API-15
+	overviewRoutes(mux, s, reply)               // R-API-27
+	systemRoutes(mux, s, reply, fail)           // R-API-28
+	interfaceRoutes(mux, s, reply)              // R-API-29
+	peerVIPRoutes(mux, s, reply, body, fail)    // R-API-30
+	vpnRoutes(mux, s, reply, body, fail)        // R-API-31
+	vpnSiteRoutes(mux, s, reply, body, fail)    // R-API-32, R-API-33
+	configFileRoutes(mux, s, reply, body, fail) // R-API-34
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

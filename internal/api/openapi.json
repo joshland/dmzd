@@ -410,6 +410,34 @@
         }
       }
     },
+    "/v1/config/files": {
+      "get": {
+        "summary": "the configuration's files as they are on disk, for the Advanced tab (R-API-34): dmzd.yml and node.yml with their paths, or the one file of a box without node.yml",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{split, shared, shared_path, node, node_path}"
+          },
+          "404": {
+            "description": "no configuration file"
+          }
+        }
+      }
+    },
+    "/v1/config/join": {
+      "post": {
+        "summary": "the document a dmzd.yml text stands for: the text (request body, YAML) joined with this node's node.yml on disk (R-API-34, R-CFG-59); on a box with one file, the text; changes nothing",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{document}"
+          },
+          "422": {
+            "description": "the text cannot be joined: a node key in it, a bad schema_version, not a mapping"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

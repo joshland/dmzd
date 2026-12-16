@@ -64,7 +64,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	doc, err := loadExample(filepath.Join(*examples, *example))
+	doc, node, shared, err := loadExample(filepath.Join(*examples, *example))
 	if err != nil {
 		log.Fatalf("dmzd-uidemo: %v", err)
 	}
@@ -81,8 +81,12 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	cfg := filepath.Join(state, "gateway.yml")
-	if err := os.WriteFile(cfg, doc, 0o600); err != nil {
+	// the two files of a box (R-CFG-58), as the example has them: the page's Advanced tab shows dmzd.yml and node.yml (R-API-34)
+	cfg := filepath.Join(state, config.MainFile)
+	if err := os.WriteFile(filepath.Join(state, config.NodeFile), node, 0o600); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, shared, 0o600); err != nil {
 		log.Fatal(err)
 	}
 
@@ -147,18 +151,20 @@ func main() {
 }
 
 // loadExample merges the example's node file and dmzd.yml into one document, as the daemon reads the two-file layout.
-func loadExample(dir string) ([]byte, error) {
-	shared, err := os.ReadFile(filepath.Join(dir, "dmzd.yml"))
+// loadExample reads an example's node.yml (or node-a.yml) and dmzd.yml, and their merged document.
+func loadExample(dir string) (doc, node, shared []byte, err error) {
+	shared, err = os.ReadFile(filepath.Join(dir, "dmzd.yml"))
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	for _, n := range []string{"node.yml", "node-a.yml"} {
-		node, err := os.ReadFile(filepath.Join(dir, n))
+		node, err = os.ReadFile(filepath.Join(dir, n))
 		if err == nil {
-			return config.Merge(node, shared)
+			doc, err = config.Merge(node, shared)
+			return doc, node, shared, err
 		}
 	}
-	return nil, fmt.Errorf("%s: no node.yml or node-a.yml", dir)
+	return nil, nil, nil, fmt.Errorf("%s: no node.yml or node-a.yml", dir)
 }
 
 // newManager is an apply manager whose commands are answered by a fake and whose files live in memory (the API tests' service, server_test.go).
