@@ -22,6 +22,9 @@ The guest: 2 GB, 2 vCPUs, `eth0` is the WAN (qemu user networking, DHCP 10.0.2.1
 LAN (a socket hub with nothing else on it). The serial console is logged to `$DMZVM_DIR/<name>.console`. Images, sockets and logs live in `$DMZVM_DIR`
 (default `~/.local/dmzvm`), never in the repository. Needs an Arch host with `/dev/kvm` usable by the user, `curl`, `bsdtar`, Go and Python 3.
 
+`DMZVM_HUB_OFFSET=1000` moves every hub's port, so a run does not share its LAN with guests that are still up (a second DHCP server on hub 12345
+fails V5's lease checks: 2026-12-16, guest `deb6`).
+
 V5 boots a second guest on the LAN hub as a client (DHCP lease, the box as its resolver, NAT to the internet). What it does not cover: real NIC drivers
 and link carrier, a browser session against webbs (it is fetched from inside the guest), the rig's runner and
 log shipper, HA. The rig and the field unit remain the proof of those; this bed is where a takeover change is tried first.

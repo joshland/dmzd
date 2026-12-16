@@ -2556,6 +2556,10 @@ def v24_links(p, a, b, c, i):
 
 def main(argv):
     global KEEP
+    unknown = [a for a in argv[1:] if a.startswith("-") and a != "--keep"]
+    if unknown:  # --help and a misspelt option start nothing: without names every scenario runs, for hours, over the guests of the same names
+        print(__doc__)
+        return 0 if unknown[0] in ("-h", "--help") else 2
     keep = KEEP = "--keep" in argv
     names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22", "V23", "V24", "V25"]
     if not os.path.exists(os.path.join(vm.HERE, os.environ.get("DMZVM_BASE", "base.qcow2"))):
