@@ -33,6 +33,7 @@
     <button data-tab="devices">Devices</button>
     <button data-tab="names">DNS names</button>
     <button data-tab="ddns">Dynamic DNS</button>
+    <button data-tab="vpn">VPN</button>
     <button data-tab="node">Node</button>
     <button data-tab="system">System</button>
     <button data-tab="advanced">Advanced</button>
@@ -128,6 +129,23 @@
       <h2>Provider keys</h2>
       <p class="mut tight">A key is written to the box and never shown again. An administrator sets it here or with <span class="tag">dmzctl secret set FILE</span>.</p>
       <div id="ddnskeys" class="mut">…</div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-vpn" hidden>
+    <!-- Q-WEB-16, R-API-31: WireGuard remote access -->
+    <section>
+      <h2>Remote access (WireGuard)</h2>
+      <p class="mut tight">Phones and laptops that reach home from anywhere. Remove a line to shut a device out.</p>
+      <div id="ed-vpn"></div>
+    </section>
+    <section>
+      <h2>Add a phone or laptop</h2>
+      <p class="mut tight">The box makes the device's keys. Scan the code with the WireGuard app, or save the file: it is shown once and kept nowhere. It works when the change is applied and kept.</p>
+      <div class="row"><label class="mut">Tunnel <select id="vpntunnel"></select></label>
+        <label class="mut">Name <input id="vpnname" placeholder="kim-phone" autocomplete="off"></label>
+        <button id="vpnadd" class="p">Make its keys</button></div>
+      <div id="vpnnew"></div>
     </section>
   </div>
 

@@ -35,7 +35,7 @@ const (
 
 // homeFixed are the sections a home page may edit (R-API-26): dmzd's own features, and (Q-WEB-16) the System tab's hostname, a node key, and time
 // (R-API-28), and the Node tab's WAN and VIPs, node keys an admin may change (R-API-29). A lan entry's dhcp is shared (R-CFG-62).
-var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "time", "wan", "ha.vip"}
+var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "time", "wan", "ha.vip", "vpn"}
 
 var homeLanDHCP = regexp.MustCompile(`^lan\[([A-Za-z0-9_-]+)\]\.dhcp$`)
 
@@ -266,16 +266,37 @@ func HomeSplice(doc []byte, sections map[string]json.RawMessage) ([]byte, error)
 			return nil, &HomeRequestError{fmt.Sprintf("%s: %v", id, err)}
 		}
 	}
+	return encodeDoc(&d)
+}
+
+func encodeDoc(d *yaml.Node) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(&d); err != nil {
+	if err := enc.Encode(d); err != nil {
 		return nil, err
 	}
 	if err := enc.Close(); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// spliceDoc puts one value at a path of steps (a key, or a list entry "[name]"), keeping every other line and comment: the home sections' splice for a
+// path the server chose itself (R-API-31).
+func spliceDoc(doc []byte, steps []string, raw json.RawMessage) ([]byte, error) {
+	var d yaml.Node
+	if err := yaml.Unmarshal(doc, &d); err != nil || d.Kind != yaml.DocumentNode || len(d.Content) != 1 {
+		return nil, &InvalidError{[]string{"config must be a YAML mapping"}}
+	}
+	nv, err := jsonToNode(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := spliceAt(d.Content[0], steps, nv); err != nil {
+		return nil, err
+	}
+	return encodeDoc(&d)
 }
 
 func isEmpty(n *yaml.Node) bool {

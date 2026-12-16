@@ -505,6 +505,7 @@ func build(s *Service) (http.Handler, []string) {
 	systemRoutes(mux, s, reply, fail)        // R-API-28
 	interfaceRoutes(mux, s, reply)           // R-API-29
 	peerVIPRoutes(mux, s, reply, body, fail) // R-API-30
+	vpnRoutes(mux, s, reply, body, fail)     // R-API-31
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

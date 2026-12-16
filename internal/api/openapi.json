@@ -356,6 +356,23 @@
         }
       }
     },
+    "/v1/vpn/client": {
+      "post": {
+        "summary": "add a phone or laptop to a WireGuard remote-access tunnel (R-API-31): the box makes the key pair and the next address, puts the peer (public key only) into the document and plans it; the answer carries the client's wg-quick file with its private key and the file as a QR code (rows of modules), never stored; apply the document with POST /v1/apply",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "{document, plan, tunnel, name, address, conf, qr: {size, rows}}"
+          },
+          "400": {
+            "description": "no such tunnel, a name in use, a tunnel without an endpoint"
+          },
+          "409": {
+            "description": "the document changed since the page read it"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

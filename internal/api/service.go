@@ -65,6 +65,9 @@ type Service struct {
 	// StatusRunner runs the read-only commands of the status routes (GET /v1/system: chronyc); nil: the observer's runner, else the host.
 	StatusRunner apply.Runner
 
+	// ReadBoxFile reads a file of the box by its path there (a tunnel's public key, R-API-31); nil: the file under Root. The demo reads its memory.
+	ReadBoxFile func(path string) ([]byte, error)
+
 	// Overview is the landing view's short history (R-API-27); nil: GET /v1/overview answers 503.
 	Overview *overview.History
 

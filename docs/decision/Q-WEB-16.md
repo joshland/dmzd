@@ -58,4 +58,4 @@ As the answers above. In plain words:
 - [x] R-SEC-50 amended: the admin web role; secrets from the page (43dbf5fa).
 - [x] Spec and build: the System tab, `time.tz` (R-API-28).
 - [x] Spec and build: the Node tab, interfaces, WAN and VIPs, both nodes of a pair (R-API-29, R-API-30; not yet run on a rig pair).
-- [ ] Spec and build: the VPN tab, DEPS.md for rsc.io/qr.
+- [x] Spec and build: the VPN tab, DEPS.md for rsc.io/qr (R-API-31).

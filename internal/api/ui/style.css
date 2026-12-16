@@ -58,3 +58,6 @@
   .lin { color:var(--acc); } .lout { color:var(--ok); }
   meter { width:100%; height:.9rem; }
   table.disks td { vertical-align:middle; } table.disks td.m { width:40%; }
+  svg.qr { width:16rem; height:16rem; display:block; background:#fff; border-radius:4px; }
+  svg.qr path { fill:#000; }
+  #vpnname, #vpntunnel { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; font:inherit; }

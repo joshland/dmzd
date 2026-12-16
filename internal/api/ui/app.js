@@ -241,7 +241,7 @@ const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
   return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
-    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses" }[id] || id;
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN" }[id] || id;
 };
 function changed() {
   hplanned = null; $("reviewbox").hidden = true;
@@ -296,9 +296,9 @@ function listEditor(host, holder, key, fields, opts) {
       h("td", { class: "acts" },
         opts.ordered ? [btn("↑", "move up", () => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }, i === 0), btn("↓", "move down", () => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; }, i === l.length - 1)] : null,
         btn("Remove", "remove this line", () => { l.splice(i, 1); }))));
-    const add = h("button", {}, opts.add || "Add");
-    add.disabled = ro || (opts.admin && !isAdmin());
-    add.onclick = () => { if (!Array.isArray(holder[key])) holder[key] = []; holder[key].push(clone(opts.blank || {})); render(); changed(); };
+    const add = opts.noAdd ? null : h("button", {}, opts.add || "Add");
+    if (add) add.disabled = ro || (opts.admin && !isAdmin());
+    if (add) add.onclick = () => { if (!Array.isArray(holder[key])) holder[key] = []; holder[key].push(clone(opts.blank || {})); render(); changed(); };
     host.replaceChildren(
       l.length ? h("table", { class: "ed" }, h("tr", {}, fields.map(f => h("th", { title: f.help || "" }, f.label)), h("th", {})), rows)
         : h("p", { class: "mut tight" }, opts.empty || "None."),
@@ -437,11 +437,74 @@ function renderHome() {
     }
   }
 
+  renderVPN();
   renderOverview();
   loadKeys();
   loadSystem();
   loadIfaces();
 }
+
+// Q-WEB-16, R-API-31: the VPN tab. The tunnels and their peers are the vpn section (an endpoint is edited, a peer removed); a new peer is made by the box.
+function vpnTunnels(v) {
+  const out = [];
+  for (const g of Object.keys(v || {})) for (const t of ((v[g] && v[g].tunnels) || [])) if (t && t.name && !t.ipsec) out.push(t);
+  return out;
+}
+function renderVPN() {
+  if (!cur.vpn || typeof cur.vpn !== "object") cur.vpn = {};
+  const ts = vpnTunnels(cur.vpn);
+  const host = $("ed-vpn");
+  host.replaceChildren();
+  if (!ts.length) host.append(h("p", { class: "mut tight" }, "No WireGuard tunnel is set up. An administrator adds one with dmzctl vpn."));
+  for (const t of ts) {
+    const form = h("div", {}), peers = h("div", {});
+    host.append(h("h3", {}, "Tunnel " + t.name + " ", h("span", { class: "mut" }, t.address || "")), form, peers);
+    formEditor(form, t, [
+      { k: "endpoint", label: "Reached at", ph: "home.example.net:51820", wide: true, help: "the name (your Dynamic DNS name) and port devices connect to" },
+      { k: "listen_port", label: "Port", type: "int", ph: "51820" },
+    ]);
+    listEditor(peers, t, "peers", [
+      { k: "name", label: "Device", fixed: true },
+      { k: "ip", label: "Address", fixed: true },
+      { k: "public_key", label: "Key", fixed: true },
+    ], { noAdd: true, empty: "No device yet." });
+  }
+  const saved = vpnTunnels(orig.vpn); // a device is added to a tunnel the box already has
+  $("vpntunnel").replaceChildren(...saved.map(t => h("option", { value: t.name }, t.name)));
+  $("vpnadd").disabled = readOnly() || !saved.length;
+}
+
+function qrSvg(q) {
+  const g = svgEl("svg", { viewBox: `-4 -4 ${q.size + 8} ${q.size + 8}`, class: "qr", role: "img", "aria-label": "WireGuard configuration as a QR code" });
+  let d = "";
+  q.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === "1") d += `M${x} ${y}h1v1h-1z`; });
+  g.append(svgEl("path", { d }));
+  return g;
+}
+
+$("vpnadd").onclick = async () => {
+  if (dirtyIds().length) { hsay("Apply or discard the other changes first: the new device is added to the configuration as it is on the box.", "bad"); return; }
+  const name = $("vpnname").value.trim();
+  if (!name) { hsay("Give the device a name.", "bad"); return; }
+  let r;
+  try { r = await api("POST", "/v1/vpn/client", { base: home.base, tunnel: $("vpntunnel").value, name }); }
+  catch (e) { show("vpnnew", e.body && e.body.errors ? errBox("bad", "Not possible as it is:", e.body.errors) : h("p", { class: "bad tight" }, e.message)); return; }
+  $("vpnname").value = "";
+  const dl = h("a", { href: URL.createObjectURL(new Blob([r.conf], { type: "text/plain" })), download: r.name + ".conf" }, "Save " + r.name + ".conf");
+  const eff = h("div", { id: "vpneff" }), files = h("div", { id: "vpnfiles" });
+  const ap = h("button", { class: "d" }, "Apply");
+  ap.disabled = !!r.plan.error;
+  ap.onclick = async () => {
+    try {
+      await api("POST", "/v1/apply", { document: r.document, hash: r.plan.hash, window_minutes: +$("hwin").value, save: true });
+      show("vpnnew", h("p", { class: "ok tight" }, r.name + " is added on trial: keep the change above, then connect with the app."));
+      await refresh();
+    } catch (e) { hsay(e.message, "bad"); }
+  };
+  show("vpnnew", h("h3", {}, r.name + " (" + r.address + ") on " + r.tunnel), h("div", { class: "row" }, qrSvg(r.qr), h("pre", {}, r.conf)), h("div", { class: "row" }, dl),
+    eff, files, h("div", { class: "row" }, ap, h("span", { class: "mut" }, "The code and the file are not shown again.")));
+  showPlan(r.plan, "vpneff", "vpnfiles");
+};
 
 async function loadIfaces() {
   let r;
