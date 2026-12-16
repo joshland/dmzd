@@ -139,6 +139,9 @@
           "default": 1500,
           "minimum": 68,
           "maximum": 9216
+        },
+        "nic": {
+          "$ref": "#/$defs/nic"
         }
       },
       "required": [
@@ -1339,6 +1342,9 @@
           "description": "NIC combined queue pairs (absent: leave alone)",
           "minimum": 1,
           "maximum": 64
+        },
+        "nic": {
+          "$ref": "#/$defs/nic"
         }
       },
       "additionalProperties": false
@@ -2176,6 +2182,66 @@
             "flash"
           ],
           "description": "storage profile"
+        }
+      },
+      "additionalProperties": false
+    },
+    "nic": {
+      "type": "object",
+      "description": "NIC hardware features (Q-LINK-5, R-NET-16): absent keys are not set by dmzd",
+      "properties": {
+        "gro": {
+          "type": "boolean",
+          "description": "generic receive offload"
+        },
+        "gso": {
+          "type": "boolean",
+          "description": "generic segmentation offload"
+        },
+        "tso": {
+          "type": "boolean",
+          "description": "TCP segmentation offload"
+        },
+        "lro": {
+          "type": "boolean",
+          "description": "large receive offload"
+        },
+        "rx_checksum": {
+          "type": "boolean",
+          "description": "receive checksum offload"
+        },
+        "tx_checksum": {
+          "type": "boolean",
+          "description": "transmit checksum offload"
+        },
+        "rx_vlan": {
+          "type": "boolean",
+          "description": "receive VLAN offload"
+        },
+        "tx_vlan": {
+          "type": "boolean",
+          "description": "transmit VLAN offload"
+        },
+        "rx_udp_gro_forwarding": {
+          "type": "boolean",
+          "description": "UDP GRO forwarding (dmzd sets it on unless false)"
+        },
+        "ring": {
+          "type": "object",
+          "description": "ring sizes",
+          "properties": {
+            "rx": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65536
+            },
+            "tx": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65536
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

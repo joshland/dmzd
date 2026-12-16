@@ -45,6 +45,7 @@ func IfconfigSpec() *cli.Spec {
 					{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Help: "do not ask for confirmation"}},
 				Args: []*cli.Arg{{Name: "nic", N: cli.Plus, Help: "the devices, as this box names them now"}},
 				Run:  runIfTakeover},
+			tuneSpec(),
 		},
 	}
 }

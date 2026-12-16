@@ -132,6 +132,8 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"secondary: [203.0.113.3/29, 203.0.113.5/29]", "10.11.0.1/24"}},
 		{"logging-vector-loki.yml R-LOG-13 R-LOG-15", "gateway-ipsec.yml", []snippetPart{{"logging-vector-loki.yml", false, []string{"logging"}}},
 			[]string{"credentials_file: /etc/dmz/loki.cred", "buffer_mb: 512"}},
+		{"links-nic.yml R-NET-16 R-LINK-3", "gateway-ipsec.yml", []snippetPart{{"links-nic.yml", false, []string{"links", "performance"}}},
+			[]string{"mtu: 9000", "lro: false", "ring: {rx: 4096, tx: 4096}"}},
 		{"metrics-api.yml R-API-8 R-API-14", "gateway-ipsec.yml", []snippetPart{{"metrics-api.yml", false, []string{"api", "firewall"}}},
 			[]string{"listen: 10.10.0.1:8443", "icmp, api]"}},
 	}

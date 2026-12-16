@@ -92,3 +92,4 @@ Every rendered file carries the single word `dmzd` where the inherited goldens s
 | Q-HA-48 answer 2 (R-SPLIT-5) | A split-ha node preempts by default: a returning owner takes its slice back after a 300 s hold-down (`ha.preempt` defaults to true in split mode; `ha-guard.json` says `"preempt": true`). |
 | report-134 (R-LINK-1) | Every `.link` that matches a NIC by MAC also has `Type=!vlan bridge bond`. |
 | Q-LINK-4 C, report-138 (R-LINK-3) | The `.network` that configures a declared link with `mtu` ends its `[Link]` with `MTUBytes=<mtu>` (networkd sets it at the apply); bond and bridge members excepted. |
+| Q-LINK-5 (R-NET-10, R-NET-16) | `dmz-nic-tune.service` runs `dmzctl ifconfig tune <d> <settings>` per device instead of `ethtool -K <d> rx-udp-gro-forwarding on`: `nic:` keys set NIC features and rings, the NIC's own values come back when a key goes or an apply is rolled back. |

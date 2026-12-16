@@ -63,6 +63,7 @@ These are `reference/examples/` (the owner's golden inputs; not edited here), ea
 | [gateway-standalone.yml](../../reference/examples/gateway-standalone.yml) | 1 (to be rewritten, Q-CFG-11) |
 | [gateway-vlan.yml](../../reference/examples/gateway-vlan.yml) | 1 (to be rewritten, Q-CFG-11) |
 | [gateway-vpn-policy.yml](../../reference/examples/gateway-vpn-policy.yml) | 1 (to be rewritten, Q-CFG-11) |
+| [links-nic.yml](links-nic.yml) | dmzd.yml part | A NIC's MTU and hardware features (GRO, TSO, LRO, checksums, VLAN offload, rings), per NIC and as a default; set at the apply, restored on rollback (R-LINK-3, R-NET-16) |
 | [links-vlan.yml](links-vlan.yml) | dmzd.yml part | VLANs: one trunk NIC by MAC and a `kind: vlan` link per tag; a WAN on a VLAN (R-LINK-1, R-LINK-2) |
 | [node-vlan-zones.yml](node-vlan-zones.yml) | node.yml part | Two LAN zones on those VLANs, each named by `link:`; how to add a VLAN later (R-CFG-58, R-LINK-2) |
 | [node-secondary-addresses.yml](node-secondary-addresses.yml) | node.yml part | Extra node addresses: `wan.secondary`, and `lan.secondary` as an alias or a second network on the zone; `ha.vip.secondary` for addresses that move (R-CFG-58) |

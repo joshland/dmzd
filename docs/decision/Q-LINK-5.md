@@ -61,5 +61,5 @@ Owner (2026-12-16), verbatim: "q-ink-5: 1a and 1c; 2: fixed list; 3: b (this giv
 
 ## Actions
 
-- [ ] Spec: the keys (cfg/validation), R-NET-10 lines, R-LINK-3 if the MTU moves; schema; goldens through the harness (GOLDEN-CHANGES.md row).
-- [ ] Tests that name the requirement; `ethtool -k` check on the bed and the rig.
+- [x] Spec: R-NET-16 (keys, validation, the helper), R-NET-10 lines; schema; goldens through the harness (GOLDEN-CHANGES.md row) (2.1.99). The MTU stays in networkd (Q-LINK-4 C).
+- [x] Tests that name the requirement (2.1.99). - [ ] `ethtool -k` check on the rig.

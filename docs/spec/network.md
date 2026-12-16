@@ -287,14 +287,29 @@ takes effect at boot) shall contain `# dmzd.` and one module per line: `nf_connt
 `/etc/systemd/system/dmz-nic-tune.service` (mode 0644, component `network`, notify `daemon-reload` and `restart dmz-nic-tune`, owned, enabled and started; package
 `ethtool`) shall be a oneshot over the device list *D* = [the WAN interface name, or the underlay with `ha.wan.shared` (the shared device does not exist at boot)]
 followed by every LAN zone's interface name in file order (the HA interface is not tuned):
-- `[Unit]`: `Description=dmz NIC tuning (queues, UDP GRO forwarding)`, `Before=network.target`, `After=` and `Wants=` each listing
+- `[Unit]`: `Description=dmz NIC tuning (queues, features, rings)`, `Before=network.target`, `After=` and `Wants=` each listing
   `sys-subsystem-net-devices-<d>.device` for every `d` in *D*, space-separated.
 - `[Service]`: `Type=oneshot`, `RemainAfterExit=yes`, `NoNewPrivileges=yes`, `ProtectHome=yes`, `RestrictSUIDSGID=yes`, `LockPersonality=yes` (SR-027), then per
   device in order: `ExecStart=-/usr/bin/ethtool -L <d> combined <performance.queues>` when `performance.queues` is set, then
-  `ExecStart=-/usr/bin/ethtool -K <d> rx-udp-gro-forwarding on`.
+  `ExecStart=-/usr/bin/dmzctl ifconfig tune <d> <settings>` (R-NET-16; without a `nic:` block the settings are `rx-udp-gro-forwarding=on`).
 - `[Install]` `WantedBy=multi-user.target`.
 Every command is best effort (`-`): a NIC without the feature or with fewer queues keeps working untuned. Exact bytes: golden gateway-standalone; the `-L` lines: no golden.
 Was SPEC 3.2 (performance).
+
+**R-NET-16** (built; [Q-LINK-5](../decision/Q-LINK-5.md); golden gateway-dns-site; TestNicTune_RNET16_Features, TestTune_RNET16_ParsesEthtool,
+TestTune_RNET16_SetsAndRestores, TestTune_RNET16_Settings, TestValidate_RNET16_NICBlock) **NIC hardware features.** A `nic:` block, on a declared
+`ethernet` link (beside `mtu`) and under `performance` (the default of every device R-NET-10 tunes), takes the fixed list `gro`, `gso`, `tso`, `lro`,
+`rx_checksum`, `tx_checksum`, `rx_vlan`, `tx_vlan`, `rx_udp_gro_forwarding`, each `true` or `false`, and `ring: {rx, tx}`, integers 1-65536; any other
+key, a non-boolean feature or a ring out of range is refused at validation. An absent key is not set by dmzd. The tuned devices are R-NET-10's list,
+then every declared `ethernet` link with its own block that is not in it (a bond member, a spare port), in declaration order. Each device's settings
+are `performance.nic` with the link's own block on top: the features in the list's order as `<ethtool -K name>=on|off` (`gro`, `gso`, `tso`, `lro`,
+`rx`, `tx`, `rxvlan`, `txvlan`, `rx-udp-gro-forwarding`; `rx-udp-gro-forwarding=on` unless set `false`, as dmzd always did), then `ring-rx=N`,
+`ring-tx=N`. `dmzctl ifconfig tune DEV SETTING...` (root) records the device's own values (`ethtool -k`, `ethtool -g`: the listed features, which
+are `[fixed]`, and the current rings) in `/var/lib/dmz/nic-defaults/DEV.json` the first time it meets the device (a device whose MAC differs from
+the record is met again), then sets each listed feature to its setting or, when no setting names it, back to the recorded value, and each ring
+likewise; a `[fixed]` or unreported feature is left alone, each change is one `ethtool` call, a refused one is reported and the rest go on, and the
+command exits 0. So a key removed, or an apply rolled back (R-APPLY-53 restores the unit and restarts it), gives the NIC back what it had before dmzd
+touched it (the owner's reason for B). A feature change can reset the link on some drivers, once per change.
 
 ## 8. Conflicting network managers
 

@@ -45,7 +45,7 @@ var keySets = map[string][]string{
 	// R-CFG-23: monitor
 	"monitor": {"nflog_group", "detail", "nflog_rate"},
 	// R-CFG-24: performance
-	"performance": {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
+	"performance": {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues", "nic"},
 	// R-CFG-20: bird
 	"bird": {"router_id", "config_file", "local_asn"},
 	// R-CFG-21: firewall
@@ -783,6 +783,9 @@ func (r *run) checkMonitorPerf() {
 	}
 	if q := get(perf, "queues"); q != nil && !intIn(q, 1, 64) {
 		r.err("performance.queues", "must be an integer 1-64 (NIC queue pairs)")
+	}
+	if has(perf, "nic") {
+		r.checkNIC("performance.nic", get(perf, "nic"))
 	}
 	if b, ok := get(perf, "flowtable").(bool); ok && b && r.haOn {
 		r.err("performance.flowtable", "cannot be combined with ha (offloaded flows are not kept in sync by conntrackd)")

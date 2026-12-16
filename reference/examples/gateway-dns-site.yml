@@ -4,11 +4,13 @@
 #   forward zones sent through a WireGuard tunnel (via), with an explicit source address and with the default one (the LAN address);
 # - a bond in mode active-backup with a primary member (PrimarySlave=yes), mtu on the bond and the VLAN (.netdev MTUBytes=) and on the
 #   member NICs (.link MTUBytes=);
+# - NIC features (Q-LINK-5): performance.nic turns LRO off on every tuned device, the bond members also turn TSO off and eth-a sets its rings
+#   (dmz-nic-tune.service: one `dmzctl ifconfig tune` line per device, the members added to the WAN and LAN devices);
 # - wan.ipv6 tunnel with local_ipv4 auto on a static WAN: the tunnel's Local= is the WAN address (no broker update needed).
 hostname: fw-a
 links:
-  - {name: eth-a, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:10"}, mtu: 9000}
-  - {name: eth-b, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:11"}, mtu: 9000}
+  - {name: eth-a, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:10"}, mtu: 9000, nic: {tso: false, ring: {rx: 4096, tx: 4096}}}
+  - {name: eth-b, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:11"}, mtu: 9000, nic: {tso: false}}
   - {name: bond0, kind: bond, mode: active-backup, miimon: 100, primary: eth-a, members: [eth-a, eth-b], mtu: 9000}
   - {name: v20, kind: vlan, parent: bond0, id: 20, mtu: 1500}
 wan:
@@ -63,3 +65,5 @@ vpn:
             public_key: "JE7BxWWB723mjOzIrBm8vhqunnnvb63k1fwTkW4mvb8="
             endpoint: hq.example.net:51821
             remote_prefixes: [192.168.60.0/24]
+performance:
+  nic: {lro: false}

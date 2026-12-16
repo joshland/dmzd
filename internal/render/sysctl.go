@@ -4,9 +4,11 @@ package render
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/nicfeat"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
@@ -220,7 +222,8 @@ func sysctlSection(m *model.Model, lines []string) []string {
 	return lines
 }
 
-// sysctlNicTune is the oneshot unit with multiqueue and UDP GRO forwarding on the forwarding NICs; every ethtool call is best effort.
+// sysctlNicTune is the oneshot unit with multiqueue and the NIC features and rings of the forwarding NICs (R-NET-10, R-NET-16); every call is best
+// effort.
 func sysctlNicTune(m *model.Model, p *plan.Plan) {
 	first := m.Wan.Name
 	if m.Ha != nil && m.Ha.Shared != nil {
@@ -230,17 +233,29 @@ func sysctlNicTune(m *model.Model, p *plan.Plan) {
 	for _, l := range m.Lans {
 		devs = append(devs, l.Name)
 	}
+	// R-NET-16: a declared ethernet link with its own nic block is tuned too (a bond member, a spare port), after the WAN and LAN devices
+	own := map[string]*model.NIC{}
+	for i := range m.Links {
+		l := &m.Links[i]
+		if l.Kind != "ethernet" || l.NIC == nil {
+			continue
+		}
+		own[l.Name] = l.NIC
+		if !slices.Contains(devs, l.Name) {
+			devs = append(devs, l.Name)
+		}
+	}
 	var cmds, units []string
 	q := m.Performance.Queues
 	for _, d := range devs {
 		if q != nil && *q != 0 {
 			cmds = append(cmds, fmt.Sprintf("-%s -L %s combined %d", sbin(m, "ethtool"), d, *q))
 		}
-		cmds = append(cmds, fmt.Sprintf("-%s -K %s rx-udp-gro-forwarding on", sbin(m, "ethtool"), d))
+		cmds = append(cmds, "-/usr/bin/dmzctl ifconfig tune "+d+nicSettings(m.Performance.NIC.Merge(own[d])))
 		units = append(units, "sys-subsystem-net-devices-"+d+".device")
 	}
 	u := []string{"# dmzd.", "[Unit]",
-		"Description=dmz NIC tuning (queues, UDP GRO forwarding)",
+		"Description=dmz NIC tuning (queues, features, rings)",
 		"Before=network.target",
 		"After=" + unitEsc(strings.Join(units, " ")),
 		"Wants=" + unitEsc(strings.Join(units, " ")),
@@ -256,4 +271,26 @@ func sysctlNicTune(m *model.Model, p *plan.Plan) {
 	p.AddPackage("ethtool")
 	p.AddService("dmz-nic-tune.service", "network", true, "started")
 	p.Own("/etc/systemd/system/dmz-nic-tune.service")
+}
+
+// nicSettings is the SETTING arguments of `dmzctl ifconfig tune` for one device's effective nic block: the fixed list's features in order
+// (rx-udp-gro-forwarding on unless set off, as dmzd always did), then the rings.
+func nicSettings(n model.NIC) string {
+	var b strings.Builder
+	for _, f := range nicfeat.List {
+		v, ok := n.Set[f.Key]
+		if !ok && f.Key == "rx_udp_gro_forwarding" {
+			v, ok = true, true
+		}
+		if ok {
+			b.WriteString(" " + f.Short + "=" + map[bool]string{true: "on", false: "off"}[v])
+		}
+	}
+	if n.RingRX != nil {
+		fmt.Fprintf(&b, " ring-rx=%d", *n.RingRX)
+	}
+	if n.RingTX != nil {
+		fmt.Fprintf(&b, " ring-tx=%d", *n.RingTX)
+	}
+	return b.String()
 }

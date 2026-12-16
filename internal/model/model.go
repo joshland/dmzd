@@ -102,6 +102,7 @@ type NetLink struct {
 	VlanFiltering bool     `json:"vlan_filtering"`
 	Parent        *string  `json:"parent"`
 	Vid           *int64   `json:"vid"`
+	NIC           *NIC     `json:"nic,omitempty"` // Q-LINK-5: ethernet only
 }
 
 type Reservation struct {
@@ -513,6 +514,7 @@ type Performance struct {
 	TunnelCounters bool   `json:"tunnel_counters,omitempty"` // per tunnel and direction, named counters on the forward path (accounting, dmz_nft_counter_*): dmzd only, default off
 	ConntrackMax   *int64 `json:"conntrack_max"`
 	Queues         *int64 `json:"queues"`
+	NIC            *NIC   `json:"nic,omitempty"` // Q-LINK-5: the default of every tuned device
 }
 
 type PortForward struct {

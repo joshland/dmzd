@@ -475,7 +475,7 @@ address is used).
 `{link: <string>}`; VLAN `vid` = `id`.
 
 **R-CFG-43** (built) Monitor and performance values: `nflog_group` 1, `monitor_detail` false, `nflog_rate` 100 (an explicit `0` or null renders no
-`limit rate`); `flowtable` false, `rule_counters` true, `conntrack_max` 262144, `queues` none.
+`limit rate`); `flowtable` false, `rule_counters` true, `conntrack_max` 262144, `queues` none, `nic` none (R-NET-16).
 
 **R-CFG-44** (built) The DHCP zones (`dhcp_lans`) are the zones with `dhcp.enabled` and `dhcp` in their effective
 service list (`to_local` if set, else `firewall.lan_to_local` with its default).
