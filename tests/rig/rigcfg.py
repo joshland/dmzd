@@ -437,6 +437,9 @@ def bgp(node, macs, permitted=BGP_PERMITTED, default_originate=True, neighbor_as
                                              "redistribute": ["connected"], **({"default_originate": True} if default_originate else {})}]},
                       "filters": [{"name": "bgp-in", "rules": rules}]}
     cfg["lan"]["remote_networks"] = list(BGP_PERMITTED)   # R-NAT-7: the far networks reach the WAN through the BGP default (the field shape)
+    if scale:   # run 1777: the zone's remote_networks bound what the neighbor may announce (R-RTG-16), and 1000 prefixes is the default limit (R-RTG-13)
+        cfg["lan"]["remote_networks"].append("10.224.0.0/12")
+        cfg["routing"]["bgp"]["neighbors"][0]["max_prefixes"] = 3000
     return cfg
 
 
