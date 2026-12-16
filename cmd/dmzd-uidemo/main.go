@@ -82,7 +82,7 @@ func main() {
 		NamesSocket:   filepath.Join(state, "names.sock"), // nothing listens: no lease names
 		NodeExporter:  "http://127.0.0.1:1/",              // nothing listens: no node metrics
 		CaptureRunner: &apply.FakeRunner{},                // never tcpdump on this host
-		StatusRunner:  demoStatus(),                       // chrony's answer on the pretend box (R-API-28)
+		StatusRunner:  demoStatus(doc),                    // chrony and ip addr on the pretend box (R-API-28, R-API-29)
 	}
 	if !*fresh {
 		// the seed is root on the pretend box, as dmzctl on the socket; the browser is not (below)
@@ -342,9 +342,52 @@ func serial(next http.Handler) http.Handler {
 
 // noStore sets the headers of the daemon's own /ui/ route: the same CSP, so the demo refuses what the box refuses; no-store also makes an
 // edit show on the next reload.
-// demoStatus answers the status routes' commands as a synchronised box would.
-func demoStatus() *apply.FakeRunner {
+// demoStatus answers the status routes' commands as the pretend box would: chrony synchronised, and `ip -j addr show` with the example's NICs, each with
+// the address the document gives it (a WAN on DHCP gets a documentation address), plus one spare port.
+func demoStatus(doc []byte) *apply.FakeRunner {
 	r := &apply.FakeRunner{}
+	addrs := map[string]string{}
+	var d struct {
+		Wan struct {
+			Name    string `yaml:"name"`
+			Address string `yaml:"address"`
+		} `yaml:"wan"`
+		Lan []struct {
+			Name    string `yaml:"name"`
+			Address string `yaml:"address"`
+		} `yaml:"lan"`
+	}
+	_ = yaml.Unmarshal(doc, &d)
+	addrs[d.Wan.Name] = d.Wan.Address
+	if d.Wan.Address == "dhcp" {
+		addrs[d.Wan.Name] = "198.51.100.23/24"
+	}
+	for _, l := range d.Lan {
+		addrs[l.Name] = l.Address
+	}
+	type ai struct {
+		Local     string `json:"local"`
+		Prefixlen int    `json:"prefixlen"`
+	}
+	type link struct {
+		Name     string `json:"ifname"`
+		MAC      string `json:"address"`
+		State    string `json:"operstate"`
+		MTU      int    `json:"mtu"`
+		AddrInfo []ai   `json:"addr_info"`
+	}
+	links := []link{{Name: "lo", State: "UNKNOWN", MTU: 65536, AddrInfo: []ai{{"127.0.0.1", 8}}}}
+	for _, n := range nicsOf(doc) {
+		l := link{Name: n.Name, MAC: n.MAC, State: "UP", MTU: 1500, AddrInfo: []ai{}}
+		if a, p, ok := strings.Cut(addrs[n.Name], "/"); ok {
+			bits, _ := strconv.Atoi(p)
+			l.AddrInfo = append(l.AddrInfo, ai{a, bits})
+		}
+		links = append(links, l)
+	}
+	links = append(links, link{Name: "enp5s0", MAC: "aa:bb:cc:dd:ee:99", State: "DOWN", MTU: 1500, AddrInfo: []ai{}})
+	b, _ := json.Marshal(links)
+	r.On(`^ip -j addr show$`, apply.Result{Stdout: string(b)})
 	r.On(`^chronyc -c tracking`, apply.Result{Stdout: "A29FC87B,time.cloudflare.com,3,1765800000.1,-0.000214,0.000031,0.0002,-1.2,0.001,0.02,0.012,0.002,64.4,Normal\n"})
 	return r
 }

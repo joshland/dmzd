@@ -216,6 +216,7 @@ $("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b
 const hsay = (t, cls) => show("homemsg", t ? h("p", { class: "tight " + (cls || "") }, t) : null);
 const clone = v => v === null || v === undefined ? v : JSON.parse(JSON.stringify(v));
 const readOnly = () => role === "read" || !!(home && home.managed) || pendingNow;
+const isAdmin = () => role === "admin" || role === ""; // a web admin, or an API token (its own scope decides)
 
 // prune drops empty values, so an untouched blank row or field is not a change, and an emptied list removes its key.
 function prune(v) {
@@ -240,7 +241,7 @@ const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
   return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
-    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "time": "Date and time" }[id] || id;
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses" }[id] || id;
 };
 function changed() {
   hplanned = null; $("reviewbox").hidden = true;
@@ -266,7 +267,7 @@ function fieldInput(f, obj) {
     el.value = v === undefined || v === null ? "" : Array.isArray(v) ? v.join(", ") : String(v);
     if (f.list) el.setAttribute("list", f.list);
   }
-  el.disabled = readOnly() || !!f.fixed;
+  el.disabled = readOnly() || !!f.fixed || (!!f.admin && !isAdmin());
   if (f.label) el.setAttribute("aria-label", f.label);
   const read = () => {
     if (f.type === "check") return el.checked;
@@ -290,13 +291,13 @@ function listEditor(host, holder, key, fields, opts) {
   const render = () => {
     const l = Array.isArray(holder[key]) ? holder[key] : [];
     const ro = readOnly();
-    const btn = (t, title, fn, dis) => { const b = h("button", { class: "sm", title }, t); b.disabled = ro || dis; b.onclick = () => { fn(); render(); changed(); }; return b; };
+    const btn = (t, title, fn, dis) => { const b = h("button", { class: "sm", title }, t); b.disabled = ro || dis || (opts.admin && !isAdmin()); b.onclick = () => { fn(); render(); changed(); }; return b; };
     const rows = l.map((item, i) => h("tr", {}, fields.map(f => h("td", {}, fieldInput(f, item))),
       h("td", { class: "acts" },
         opts.ordered ? [btn("↑", "move up", () => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }, i === 0), btn("↓", "move down", () => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; }, i === l.length - 1)] : null,
         btn("Remove", "remove this line", () => { l.splice(i, 1); }))));
     const add = h("button", {}, opts.add || "Add");
-    add.disabled = ro;
+    add.disabled = ro || (opts.admin && !isAdmin());
     add.onclick = () => { if (!Array.isArray(holder[key])) holder[key] = []; holder[key].push(clone(opts.blank || {})); render(); changed(); };
     host.replaceChildren(
       l.length ? h("table", { class: "ed" }, h("tr", {}, fields.map(f => h("th", { title: f.help || "" }, f.label)), h("th", {})), rows)
@@ -398,22 +399,57 @@ function renderHome() {
 
   // Q-WEB-16, R-API-28: the System tab. The hostname is a node key (node.yml): the review says so and the apply carries node_writable.
   formEditor($("ed-hostname"), cur, [{ k: "hostname", label: "Host name", ph: "homefw", help: "lowercase letters, digits and hyphens; the box's own name" }]);
-  formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", ph: "UTC", list: "tzlist", wide: true,
-    help: "a zone such as Europe/Berlin (every program on the box gets it); empty: UTC" }]);
-  if (!$("tzlist")) {
-    const dl = h("datalist", { id: "tzlist" });
-    for (const z of (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [])) dl.append(h("option", { value: z }));
-    document.body.append(dl);
-  }
+  // the zones the browser knows; a value the document has that is not among them (a POSIX rule) is kept as one more choice by fieldInput
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone").filter(z => z !== "UTC") : [];
+  formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", type: "select", opts: [["", "UTC (the default)"], ...zones.map(z => [z, z.replaceAll("_", " ")])],
+    help: "every program on the box gets it" }]);
   listEditor($("ed-timeservers"), cur.time, "servers", [
     { k: "host", label: "Server", ph: "pool.ntp.org", wide: true },
     { k: "pool", label: "A pool", type: "check" },
     { k: "nts", label: "NTS", type: "check", help: "authenticated time (the server must offer it)" },
   ], { add: "Add a server", empty: "None: the default servers." });
 
+  // Q-WEB-16, R-API-29: the Node tab. The WAN and the VIPs are node keys only an administrator may change; the device name and match stay as they are.
+  if (!cur.wan || typeof cur.wan !== "object") cur.wan = {};
+  const w = cur.wan;
+  formEditor($("ed-wan"), w, [
+    { k: "name", label: "Interface", fixed: true, help: "the port, as matched by its MAC address" },
+    { k: "address", label: "Address", ph: "dhcp or 203.0.113.2/29", admin: true, help: "dhcp: from the provider; or a fixed address with its prefix" },
+    { k: "gateway", label: "Gateway", ph: "203.0.113.1", admin: true, help: "with a fixed address: the provider's router" },
+    { k: "dns", label: "DNS servers", type: "list", ph: "9.9.9.9, 149.112.112.112", wide: true, admin: true, help: "for the box itself" },
+    { k: "secondary", label: "More addresses", type: "list", ph: "none", wide: true, admin: true, help: "extra fixed addresses on the WAN" },
+  ]);
+  $("vipbox").hidden = home.sections["ha.vip"] === null || home.sections["ha.vip"] === undefined;
+  if (!$("vipbox").hidden) {
+    if (!cur["ha.vip"] || typeof cur["ha.vip"] !== "object") cur["ha.vip"] = {};
+    const v = cur["ha.vip"];
+    const vf = h("div", {}), zf = h("div", {});
+    $("ed-vip").replaceChildren(vf, home.networks.length > 1 ? [h("h3", {}, "The other networks"), zf] : null);
+    formEditor(vf, v, [
+      { k: "wan", label: "WAN", ph: "203.0.113.3/29", admin: true, help: "the address the world sees" },
+      { k: "lan", label: "First network", ph: "192.168.10.1/24", admin: true, help: "the gateway of " + (home.networks[0] ? home.networks[0].name : "the first network") },
+      { k: "lan6", label: "First network, IPv6", ph: "none", admin: true },
+      { k: "secondary", label: "More", type: "list", ph: "none", wide: true, admin: true },
+    ]);
+    if (home.networks.length > 1) {
+      if (!v.zones || typeof v.zones !== "object") v.zones = {};
+      formEditor(zf, v.zones, home.networks.slice(1).map(n => ({ k: n.name, label: n.name, type: "list", ph: "192.168.20.1/24", admin: true })));
+    }
+  }
+
   renderOverview();
   loadKeys();
   loadSystem();
+  loadIfaces();
+}
+
+async function loadIfaces() {
+  let r;
+  try { r = await api("GET", "/v1/interfaces"); } catch (e) { show("ifaces", h("span", { class: "bad" }, e.message)); return; }
+  const st = { up: "ok", down: "bad" };
+  show("ifaces", h("table", {}, h("tr", {}, ["Interface", "Used as", "State", "Addresses", "MAC"].map(t => h("th", {}, t))),
+    r.interfaces.map(i => h("tr", {}, h("td", {}, h("span", { class: "tag" }, i.name)), h("td", {}, i.role || h("span", { class: "mut" }, "not used")),
+      h("td", { class: st[i.state] || "mut" }, i.state), h("td", {}, i.addresses.join(", ")), h("td", { class: "mut" }, i.mac || "")))));
 }
 
 async function loadSystem() {
@@ -573,7 +609,10 @@ $("review").onclick = async () => {
     showPlan(r.plan, "heffects", "hfiles");
     $("reviewbox").hidden = false;
     $("happly").disabled = !!r.plan.error;
-    if (!r.plan.error) hplanned = { document: r.document, hash: r.plan.hash, node: !!r.node_writable };
+    if (!r.plan.error) hplanned = { document: r.document, hash: r.plan.hash, node: !!r.node_writable, peer: !!r.peer_vip };
+    // R-API-30: a VIP change is planned on the other node of the pair too, and applied there right after this one
+    const pe = r.peer_plan ? (r.peer_plan.effects || []) : [];
+    show("hpeer", r.peer_plan ? [h("h3", {}, "On the other node of the pair"), pe.length ? h("ul", {}, pe.map(e => h("li", {}, e))) : h("p", { class: "ok" }, "Nothing to change.")] : null);
     hsay("This is what would change. Nothing has changed on the box yet.", "mut");
   } catch (e) {
     if (e.body && e.body.errors) show("homemsg", errBox("bad", "Not possible as it is:", e.body.errors));
@@ -585,7 +624,7 @@ $("review").onclick = async () => {
 $("happly").onclick = async () => {
   if (!hplanned) return;
   try {
-    const r = await api("POST", "/v1/apply", { document: hplanned.document, hash: hplanned.hash, window_minutes: +$("hwin").value, save: true, node_writable: hplanned.node });
+    const r = await api("POST", "/v1/apply", { document: hplanned.document, hash: hplanned.hash, window_minutes: +$("hwin").value, save: true, node_writable: hplanned.node, peer_vip: hplanned.peer });
     hplanned = null; $("reviewbox").hidden = true; $("changes").hidden = true;
     hsay("");
     await refresh();

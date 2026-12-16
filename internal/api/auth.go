@@ -341,6 +341,8 @@ func needScope(method, path string) string {
 		return CaptureScope
 	case path == "/v1/keys/notify":
 		return "admin"
+	case path == PeerVIPPlanPath || path == PeerVIPApplyPath: // R-API-30: only the pair node asks
+		return PeerScope
 	case path == "/v1/keys/tunnels" || path == "/v1/keys/tokens" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: peer scope only (Q-SEC-2), over the pinned overlay (Q-HA-8)
 		return PeerScope
 	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer

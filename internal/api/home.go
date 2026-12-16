@@ -33,9 +33,9 @@ const (
 	HomePlanPath = "/v1/home/plan"
 )
 
-// homeFixed are the sections a home page may edit (R-API-26): dmzd's own features, and (Q-WEB-16, R-API-28) the System tab's hostname, a node key, and
-// time. A lan entry's dhcp is shared (R-CFG-62).
-var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "time"}
+// homeFixed are the sections a home page may edit (R-API-26): dmzd's own features, and (Q-WEB-16) the System tab's hostname, a node key, and time
+// (R-API-28), and the Node tab's WAN and VIPs, node keys an admin may change (R-API-29). A lan entry's dhcp is shared (R-CFG-62).
+var homeFixed = []string{"firewall.port_forwards", "firewall.zones", "dns.overrides", "dns.upstream", "ddns", "hostname", "time", "wan", "ha.vip"}
 
 var homeLanDHCP = regexp.MustCompile(`^lan\[([A-Za-z0-9_-]+)\]\.dhcp$`)
 

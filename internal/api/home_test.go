@@ -113,11 +113,11 @@ func TestHome_RAPI26_SectionsEditedInPlace(t *testing.T) {
 		t.Fatalf("no plan: %v", out)
 	}
 
-	// refused: a stale base, a section that is not offered, an invalid value, a protected key below admin
+	// refused: a stale base, a section that is not offered (the WAN is offered since R-API-29), an invalid value, a protected key below admin
 	if code, _ := plan("0000", `{"firewall.port_forwards":null}`); code != 409 {
 		t.Errorf("stale base: %d", code)
 	}
-	for _, id := range []string{"wan", "lan[home].address", "firewall.lan_to_local", "lan[nosuch].dhcp"} {
+	for _, id := range []string{"ha.vrid", "lan[home].address", "firewall.lan_to_local", "lan[nosuch].dhcp"} {
 		if code, out := plan(v.Base, `{"`+id+`":{}}`); code != 400 {
 			t.Errorf("%s: %d %v", id, code, out)
 		}

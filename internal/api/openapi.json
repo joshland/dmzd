@@ -342,6 +342,20 @@
         }
       }
     },
+    "/v1/interfaces": {
+      "get": {
+        "summary": "the Node tab's read (R-API-29): every interface of the node but the loopback, from ip -j addr show, with what the document makes of it (WAN, network NAME, HA link)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{interfaces: [{name, mac, state, mtu, addresses, role}]}"
+          },
+          "502": {
+            "description": "ip addr show failed"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

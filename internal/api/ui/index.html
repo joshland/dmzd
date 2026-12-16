@@ -33,6 +33,7 @@
     <button data-tab="devices">Devices</button>
     <button data-tab="names">DNS names</button>
     <button data-tab="ddns">Dynamic DNS</button>
+    <button data-tab="node">Node</button>
     <button data-tab="system">System</button>
     <button data-tab="advanced">Advanced</button>
   </nav>
@@ -46,6 +47,7 @@
     <div id="reviewbox" hidden>
       <div id="heffects"></div>
       <div id="hfiles"></div>
+      <div id="hpeer"></div>
       <div class="row">
         <label class="mut">undo by itself after <input id="hwin" type="number" min="1" max="60" value="5" class="narrow"> min unless kept</label>
         <button id="happly" class="d">Apply</button>
@@ -126,6 +128,24 @@
       <h2>Provider keys</h2>
       <p class="mut tight">A key is written to the box and never shown again. An administrator sets it here or with <span class="tag">dmzctl secret set FILE</span>.</p>
       <div id="ddnskeys" class="mut">…</div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-node" hidden>
+    <!-- Q-WEB-16, R-API-29: this node's own settings (node.yml) -->
+    <section>
+      <h2>Interfaces</h2>
+      <div id="ifaces" class="mut">…</div>
+    </section>
+    <section>
+      <h2>Internet side (WAN)</h2>
+      <p class="mut tight">A change here can cut this page off. If it does, the box undoes it by itself when the trial time runs out. Only an administrator may change it.</p>
+      <div id="ed-wan"></div>
+    </section>
+    <section id="vipbox" hidden>
+      <h2>Shared addresses (VIPs)</h2>
+      <p class="mut tight">The addresses the two firewalls of the pair share; the active one holds them. A change is made on both nodes at once. Only an administrator may change them.</p>
+      <div id="ed-vip"></div>
     </section>
   </div>
 

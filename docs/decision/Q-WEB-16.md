@@ -57,5 +57,5 @@ As the answers above. In plain words:
 - [x] Port ranges and the DNS names tab (d5f2ccc5).
 - [x] R-SEC-50 amended: the admin web role; secrets from the page (43dbf5fa).
 - [x] Spec and build: the System tab, `time.tz` (R-API-28).
-- [ ] Spec and build: the Node tab, interfaces, WAN and VIPs, both nodes of a pair.
+- [x] Spec and build: the Node tab, interfaces, WAN and VIPs, both nodes of a pair (R-API-29, R-API-30; not yet run on a rig pair).
 - [ ] Spec and build: the VPN tab, DEPS.md for rsc.io/qr.

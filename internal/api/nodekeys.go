@@ -103,6 +103,9 @@ func (s *Service) checkNodeKeys(ctx context.Context, doc []byte) error {
 	}
 	var bad []string
 	for _, k := range keys {
+		if k == "ha.vip" && ScopeOf(ctx) == PeerScope { // R-API-30: the peer applies the VIPs a page changed on its pair node
+			continue
+		}
 		if need := nodeKeyScope(k); need == "" || !allows(ScopeOf(ctx), need) {
 			bad = append(bad, k)
 		}
