@@ -118,9 +118,13 @@
   <div class="panel" id="tab-ddns" hidden>
     <section>
       <h2>Dynamic DNS</h2>
-      <p class="mut tight">Keep a name pointed at the home's internet address when the provider changes it. The provider's key is set by an administrator
-        (<span class="tag">dmzctl secret set FILE</span>); this page cannot set or change the key file.</p>
+      <p class="mut tight">Keep a name pointed at the home's internet address when the provider changes it. Each name needs the provider's key (an API token or password) in a key file.</p>
       <div id="ed-ddns"></div>
+    </section>
+    <section>
+      <h2>Provider keys</h2>
+      <p class="mut tight">A key is written to the box and never shown again. An administrator sets it here or with <span class="tag">dmzctl secret set FILE</span>.</p>
+      <div id="ddnskeys" class="mut">…</div>
     </section>
   </div>
 

@@ -19,6 +19,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -51,7 +52,8 @@ func main() {
 	example := flag.String("example", "home", "folder under --examples holding node.yml (or node-a.yml) and dmzd.yml")
 	examples := flag.String("examples", "examples", "the examples folder")
 	uiDir := flag.String("ui", "internal/api/ui", "the page's files, read at each request")
-	user := flag.String("user", "demo", "the demo's web user (role apply)")
+	user := flag.String("user", "demo", "the demo's web user")
+	role := flag.String("role", "admin", "its role: admin, apply or read (R-SEC-50)")
 	password := flag.String("password", "demo-password", "its password (at least 10 characters)")
 	fresh := flag.Bool("fresh", false, "start from an empty box; by default the example is applied and confirmed first, so a run shows only its own changes")
 	flag.Parse()
@@ -92,11 +94,11 @@ func main() {
 	h.Handle("/ui/", noStore(http.StripPrefix("/ui/", http.FileServer(http.Dir(*uiDir)))))
 	// the browser gets what a network listener serves (R-API-25): a web session or a bearer token, the audit log, no root-only route
 	web := webauth.New(filepath.Join(state, "web-users.json"))
-	if err := web.Users.Add(*user, "apply", *password, time.Now()); err != nil {
+	if err := web.Users.Add(*user, *role, *password, time.Now()); err != nil {
 		log.Fatalf("dmzd-uidemo: the demo user: %v", err)
 	}
 	audit := &api.Audit{Path: filepath.Join(state, "audit.log")}
-	h.Handle("/", api.NetworkHandler(&api.Tokens{Path: svc.TokensPath}, web, audit, api.Handler(svc)))
+	h.Handle("/", demoTLS(api.NetworkHandler(&api.Tokens{Path: svc.TokensPath}, web, audit, api.Handler(svc))))
 	h.HandleFunc("GET /demo/audit", func(w http.ResponseWriter, _ *http.Request) {
 		b, _ := os.ReadFile(audit.Path)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -108,7 +110,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("dmzd-uidemo: example %s, page from %s\n  open http://%s/ui/ and log in as %s (password %s)\n", *example, *uiDir, ln.Addr(), *user, *password)
+	fmt.Printf("dmzd-uidemo: example %s, page from %s\n  open http://%s/ui/ and log in as %s (password %s, role %s)\n", *example, *uiDir, ln.Addr(), *user, *password, *role)
 	// Stopped by a signal, the server returns and the deferred removal of the state folder runs (log.Fatal would skip it).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -338,6 +340,18 @@ func serial(next http.Handler) http.Handler {
 
 // noStore sets the headers of the daemon's own /ui/ route: the same CSP, so the demo refuses what the box refuses; no-store also makes an
 // edit show on the next reload.
+// demoTLS marks a secret write as if it came over TLS, so the page's key fields can be tried on the plain-HTTP demo (a box takes a secret only over TLS,
+// R-SEC-43). Only that route: a session cookie made over a TLS request would be Secure, and the browser would not send it back over HTTP. The secret lands
+// in the demo's state folder, removed when the demo stops.
+func demoTLS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/v1/secrets/") {
+			r.TLS = &tls.ConnectionState{}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

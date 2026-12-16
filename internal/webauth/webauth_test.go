@@ -59,11 +59,11 @@ func TestStore_RSEC50_HashNotPassword(t *testing.T) {
 	}
 }
 
-// R-SEC-50: a web user's role is apply or read, never admin; a short password and a bad name are refused; a name is added once.
+// R-SEC-50: a web user's role is read, apply or admin (Q-WEB-16), never another scope; a short password and a bad name are refused; a name is added once.
 func TestStore_RSEC50_Rules(t *testing.T) {
 	a, _ := newAuth(t)
 	for _, c := range []struct{ name, role, pw, want string }{
-		{"sam", "admin", "long enough pw", "role"},
+		{"sam", "capture", "long enough pw", "role"},
 		{"sam", "peer", "long enough pw", "role"},
 		{"sam", "read", "short", "at least 10"},
 		{"Sam", "read", "long enough pw", "user name"},
@@ -74,6 +74,9 @@ func TestStore_RSEC50_Rules(t *testing.T) {
 		}
 	}
 	if err := a.Users.Add("sam", "read", "long enough pw", t0); err != nil {
+		t.Error(err)
+	}
+	if err := a.Users.Add("kim", "admin", "long enough pw", t0); err != nil { // Q-WEB-16
 		t.Error(err)
 	}
 }

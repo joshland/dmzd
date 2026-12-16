@@ -55,8 +55,8 @@ func TestWebUser_RSEC50_AddPasswdRemoveList(t *testing.T) {
 	if code, _, e := run("add", "alex"); code == 0 || !strings.Contains(e, "exists") {
 		t.Errorf("a second add: %d %q", code, e)
 	}
-	if code, _, _ := run("add", "sam", "--role", "admin"); code == 0 {
-		t.Error("role admin accepted")
+	if code, _, _ := run("add", "sam", "--role", "peer"); code == 0 {
+		t.Error("role peer accepted")
 	}
 	typed = "short"
 	if code, _, e := run("add", "sam"); code == 0 || !strings.Contains(e, "at least 10") {

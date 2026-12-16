@@ -391,11 +391,39 @@ function renderHome() {
     { k: "provider", label: "Provider", type: "select", opts: () => ["", ...(home.ddns_providers || [])] },
     { k: "name", label: "Name", ph: "home.example.net", wide: true },
     { k: "zone", label: "Zone", ph: "looked up" },
-    { k: "secret_file", label: "Key file", ph: "/etc/dmz/ddns/…", help: "set by an administrator" },
+    { k: "secret_file", label: "Key file", ph: "/etc/dmz/ddns/…", help: "where the key is kept; set the key below" },
     { k: "ttl", label: "TTL", type: "int", ph: "300" },
   ], { add: "Add a name", empty: "None." });
 
   renderOverview();
+  loadKeys();
+}
+
+// Q-WEB-16, R-SEC-50: the provider keys the DynDNS names use. Their presence comes from GET /v1/secrets (never the content); a web user of role admin may
+// write one with PUT /v1/secrets/KEY. The value goes from a password field to the request and the field is cleared: the page never keeps or shows it.
+async function loadKeys() {
+  const want = new Set(((orig.ddns && (Array.isArray(orig.ddns) ? orig.ddns : orig.ddns.names)) || []).map(n => n && n.secret_file).filter(Boolean));
+  if (!want.size) { show("ddnskeys", h("span", { class: "mut" }, "No name uses a key yet.")); return; }
+  let list;
+  try { list = (await api("GET", "/v1/secrets")).secrets || []; }
+  catch (e) { show("ddnskeys", h("span", { class: "mut" }, e.status === 403 ? "Your user may not see which keys are set." : e.message)); return; }
+  const rows = list.filter(x => want.has(x.path)).map(x => {
+    let set = null;
+    if (role === "admin" || role === "") {
+      const inp = h("input", { type: "password", autocomplete: "off", placeholder: x.set ? "a new key replaces the old one" : "the provider's key", "aria-label": "key for " + x.path });
+      const b = h("button", {}, x.set ? "Replace" : "Set");
+      b.onclick = async () => {
+        const v = inp.value; inp.value = "";
+        if (!v) return;
+        try { await api("PUT", "/v1/secrets/" + encodeURIComponent(x.key), { value: v, force: !!x.set }); hsay("The key for " + x.path + " is set.", "ok"); loadKeys(); }
+        catch (e) { hsay(e.message, "bad"); }
+      };
+      set = h("span", { class: "row" }, inp, b);
+    }
+    return h("tr", {}, h("td", {}, h("span", { class: "tag" }, x.path)), h("td", { class: x.set ? "ok" : "warn" }, x.set ? "set" : "not set"), h("td", {}, set));
+  });
+  show("ddnskeys", rows.length ? h("table", {}, rows) : h("span", { class: "mut" }, "Apply the names first: the box asks for the keys the saved configuration uses."),
+    role === "admin" || role === "" ? null : h("p", { class: "mut tight" }, "Only an administrator may set a key."));
 }
 
 function renderOverview() {

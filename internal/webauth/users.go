@@ -35,8 +35,8 @@ var workFactor = Iterations
 // MinPassword is the shortest password accepted (R-SEC-50).
 const MinPassword = 10
 
-// Roles are the scopes a web user may have (R-SEC-50): never admin.
-var Roles = []string{"read", "apply"}
+// Roles are the scopes a web user may have (R-SEC-50): read, apply, or admin (Q-WEB-16: secrets and the node's own keys from the page).
+var Roles = []string{"read", "apply", "admin"}
 
 var nameRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
 

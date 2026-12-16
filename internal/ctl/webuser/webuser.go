@@ -25,7 +25,7 @@ func Spec() *cli.Spec {
 			"  dmzctl web user add NAME [--role apply|read]\n  dmzctl web user passwd NAME\n  dmzctl web user remove NAME\n  dmzctl web user list [--json]\n",
 		Subs: []*cli.Spec{{Name: "user", Help: "add, change, remove and list web users", Subs: []*cli.Spec{
 			{Name: "add", Help: "make a web user (the password is asked on the terminal)", Args: name,
-				Flags: []*cli.Flag{{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Default: "apply", Choices: webauth.Roles, Help: "apply (the default) or read"}},
+				Flags: []*cli.Flag{{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Default: "apply", Choices: webauth.Roles, Help: "apply (the default), read, or admin (also secrets, the WAN and the VIPs)"}},
 				Run:   runAdd},
 			{Name: "passwd", Help: "set a web user's password (their sessions end)", Args: name, Run: runPasswd},
 			{Name: "remove", Help: "remove a web user (their sessions end)", Args: name, Run: runRemove},
