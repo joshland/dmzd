@@ -92,5 +92,7 @@ beyond sections 1 to 3, each fixed in 2.1.94:
 Bed result: adopt, takeover with `--rename-links`, confirm, a LAN client's lease from Kea, DNS through dnsdist (forward-only, R-DNS-31), chrony serving,
 no AppArmor denial, an apply with no change, a reboot that comes back managed, and a rollback that brings netplan, resolved and DHCP back.
 
-Open: the dmzd AppArmor profile (complain), the daemon `.deb`s and their CI, `dmz-vector` (no vector package in Debian), the ifupdown takeover on rig-deb
+**rig-deb-a alone**: `.forgejo/workflows/rig-deb-a-stage.yml` (script `tests/rig/deb_stage.py`, phases probe, install, proof, stage1, post; one per dispatch). rig-deb is static ifupdown on `ens18` (inventory run 1730), so the stage keeps the NIC names and arms an external dead-man beside the takeover's. Rehearsed on the bed with a guest set up the same way (install from dmzd-testing, takeover and rollback, takeover and confirm, post).
+
+Open: enforce mode of the dmzd AppArmor profile, `dmz-vector` (no vector package in Debian), the ifupdown takeover on rig-deb
 (DHCP clients that ifupdown started), and the pair.

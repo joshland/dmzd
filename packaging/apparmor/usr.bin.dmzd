@@ -79,10 +79,14 @@ profile dmzd /usr/bin/dmzd flags=(complain, attach_disconnected) {
   /usr/share/iproute2/** r,
   # the package query of the apply (R-APPLY-43) and chronyc's client socket
   /var/lib/dpkg/** r,
+  # dmzctl doctor's checks through the daemon: the journal, the machine id
+  /etc/machine-id r,
+  /{run,var}/log/journal/ r,
+  /{run,var}/log/journal/** r,
   /run/chrony/chronyc.*.sock rw,
 
   # the tools it runs: they inherit this profile
-  /usr/{bin,sbin}/{nft,ip,ss,ethtool,sysctl,conntrack,wg,systemctl,networkctl,journalctl,systemd-run,udevadm,logger,runuser,nsenter} ix,
+  /usr/{bin,sbin}/{nft,ip,ss,ethtool,sysctl,conntrack,wg,systemctl,networkctl,journalctl,systemd-run,systemd-detect-virt,udevadm,logger,runuser,nsenter} ix,
   /usr/{bin,sbin}/{kea-dhcp4,dnsdist,chronyc,bird,birdc,keepalived,conntrackd,swanctl,dhcpcd,ping,arping,apparmor_parser,aa-enabled} ix,
   /usr/{bin,sbin}/{sh,dash,bash,cat,cp,mv,rm,ln,mkdir,chmod,chown,grep,sed,comm,sort,test,true,sleep,openssl,dpkg-query} ix,
 
