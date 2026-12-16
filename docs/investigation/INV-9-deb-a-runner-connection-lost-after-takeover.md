@@ -21,6 +21,10 @@ dies on the retry.
 Not shown yet: the bed run of 2026-12-16 (an idle HTTPS connection held across a takeover on deb6) kept its connection, but there conntrack had been
 tracking with loose pickup off since the connection's SYN; it is not the rig's sequence.
 
+## Run 1762: the same sequence, no stall
+
+After the reset (run 1758, the rollback after a confirm: dmzd's tables gone while the runner's connection went on) and a probe, stage1 ran again (run 1762): takeover, confirm and every check passed and the log reached the forge; the journal (run 1763) has no runner warning after the takeover. The hypothesis above is weakened, not ruled out (the connection may have carried traffic in the adoption window this time). One difference: before run 1749 the owner corrected the NIC's MTU (9100 at the hypervisor) and brought the interface up; the runner's connection of run 1749 may have been opened while the path MTU was still wrong.
+
 ## Next
 
 On the bed, from a node with no dmzd tables and loose pickup on: open a connection, takeover, rollback, keep traffic on it, takeover again; read
