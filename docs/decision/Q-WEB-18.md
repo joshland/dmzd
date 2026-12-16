@@ -40,5 +40,5 @@ As the answers above. A build tag that leaves dmzd-uidemo out of `go build ./...
 
 ## Actions
 
-- [ ] R-SEC-53: the program lists test and the demo's refusal.
-- [ ] Spec and build: the Advanced tab opens on dmzd.yml.
+- [x] R-SEC-53: the program lists test and the demo's refusal (on `ui-dev`, 7a9956ec).
+- [x] Spec and build: the Advanced tab opens on dmzd.yml (R-API-34; on `ui-dev`, 9f410123). A save drops each file's heading comment: report-140.
