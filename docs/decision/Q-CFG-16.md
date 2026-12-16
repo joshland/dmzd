@@ -14,7 +14,7 @@ kind:
 
 # Q-CFG-16: The hostname as a fully qualified name, the system hostname, and the shell prompt
 
-Decision: Not decided.
+Decision: dmzd manages the system hostname on Debian, Fedora and Arch (point 2); the form of the full name and the prompt key are open.
 
 ## Question
 
@@ -44,8 +44,11 @@ How is a node's fully qualified name written, does dmzd set it on the system, an
 
 ## Decision
 
-Not decided.
+Point 2, owner (2026-12-15), verbatim: "We should cause dmzd to manage the hostname - on debian, fedora, and arch"
+
+Point 2 is A: dmzd sets the system hostname on Debian, Fedora and Arch (on all three the static name is `/etc/hostname`, set through systemd's `hostnamectl`; `/etc/hosts` maps the full name). Points 1 and 3 are not decided.
 
 ## Actions
 
+- [ ] Spec and build: dmzd sets the system hostname (`/etc/hostname`, `hostnamectl`, `/etc/hosts`) on Debian, Fedora and Arch; checked on each.
 - [ ] Spec: R-VAL-20 (a full name), the system hostname and the prompt requirement; goldens with their test and GOLDEN-CHANGES.md row.

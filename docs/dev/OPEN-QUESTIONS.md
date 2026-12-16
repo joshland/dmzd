@@ -11,7 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-16](../decision/Q-CFG-16.md) | open | The hostname as a full name (`gw1.example.net`), whether dmzd sets the system hostname, and a prompt that shows the full name | the owner: options 1 (one key or hostname + domain), 2 (set the system hostname), 3 (prompt key) |
+| [Q-CFG-16](../decision/Q-CFG-16.md) | open | The hostname as a full name (`gw1.example.net`), whether dmzd sets the system hostname, and a prompt that shows the full name | point 2 decided (dmzd sets the system hostname); the owner: options 1 (one key or hostname + domain) and 3 (prompt key) |
 
 ## Work lists that are not decisions
 
