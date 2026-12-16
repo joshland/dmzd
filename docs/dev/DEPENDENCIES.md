@@ -38,7 +38,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 |---|---|---|---|---|---|---|
 | openssl (the dnsdist console key) | `openssl` | `openssl` | `openssl` | `openssl` | `openssl` |  |
 | dnsdist (the DNS front) | `dnsdist` | `dnsdist` | `dnsdist` | `dnsdist` | `dnsdist?` | EPEL on CentOS |
-| Knot Resolver 6 (the resolver; kresctl) | `knot-resolver` | `knot-resolver6?` | `knot-resolver6?` | - | `knot-resolver?` | needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and has no Knot Resolver in the dmzd path: dnsdist forwards to the upstream servers (R-DNS-31, Q-FED-3), so no Fedora package is required |
+| Knot Resolver 6 (the resolver; kresctl) | `knot-resolver` | - | `knot-resolver6?` | - | `knot-resolver?` | needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and has no Knot Resolver in the dmzd path: dnsdist forwards to the upstream servers (R-DNS-31, Q-FED-3), so no Fedora package is required; Debian 13: none, dnsdist forwards (Q-PKG-9 2A, R-DNS-31) |
 
 ## High availability (`ha.enabled`)
 
@@ -60,13 +60,13 @@ One WAN MAC and one DHCP address for the pair.
 
 | Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
 |---|---|---|---|---|---|---|
-| dhcpcd (the shared WAN address) | `dhcpcd` | `dhcpcd-base?` | `dhcpcd-base?` | `dhcpcd` | `dhcpcd?` | EPEL on CentOS |
+| dhcpcd (the shared WAN address) | `dhcpcd` | `dhcpcd-base` | `dhcpcd-base?` | `dhcpcd` | `dhcpcd?` | EPEL on CentOS |
 
 ## Routing (`wan.mode: bird`, `lan.mode: bird`, a peer with `routing: bird`)
 
 | Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
 |---|---|---|---|---|---|---|
-| bird (BGP, OSPF; bird -p) | `bird` | `bird2?` | `bird2?` | `bird` | `bird?` | EPEL on CentOS; Fedora's bird is BIRD 3 (3.x), Debian's bird2 is BIRD 2: the rendered bird.conf is validated with `bird -p` |
+| bird (BGP, OSPF; bird -p) | `bird` | `bird2` | `bird2?` | `bird` | `bird?` | EPEL on CentOS; Fedora's bird is BIRD 3 (3.x), Debian's bird2 is BIRD 2: the rendered bird.conf is validated with `bird -p` |
 
 ## VPN
 

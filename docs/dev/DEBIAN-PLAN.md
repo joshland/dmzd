@@ -67,3 +67,30 @@ enforcing profiles; dnsdist, keepalived, conntrackd, radvd, bird and dhcpcd have
 5. The AppArmor local lines (section 3, 1); then the dmzd profile in complain mode.
 6. The daemon `.deb`s in `dmzd-testing`, built in `debian:trixie`; `debian-testing` and `debian-install` CI; INSTALL-OTHER.md.
 7. A single node on the local bed (Debian 13 image), then rig-deb-a alone, then the pair.
+
+## 5. State (2026-12-15, 2.1.94)
+
+Items 1 to 5 (the dmzd profile aside) are built; item 7 has passed on the local bed for a single node. What the bed (Debian 13 cloud image, `tests/vm`) found
+beyond sections 1 to 3, each fixed in 2.1.94:
+
+- **`/usr/sbin` is not `/usr/bin`.** `nft`, `ethtool`, `conntrack`, `conntrackd`, `dhcpcd`, `ip` and `keepalived` are in `/usr/sbin`; every rendered absolute path
+  goes through the family (`Family.Sbin`), so Arch's goldens are unchanged.
+- **Kea 2.6 refuses `control-sockets`** (the list): Debian gets the single `control-socket` map. The check runs as `_kea` (`runuser`), because the AppArmor
+  profile takes root's `dac_override` away and `/etc/kea` is `_kea:_kea 0750`.
+- **An alias must stay enabled.** The apt step disabled what apt enabled; `systemctl disable chrony` also removes the alias `chronyd.service`, and the apply's
+  enable and daemon-reload while chrony ran then made systemd start it a second time (cloud-init-network.service names the alias), which failed. A unit with
+  an alias is left enabled.
+- **Netplan names the NICs back.** Netplan's generator writes `/run/udev/rules.d/99-netplan-*.rules` (`NAME=`) after dmzd's .link file, and cloud-init writes
+  the YAML at every boot: after a reboot the WAN kept its old name and netplan's DHCP. The takeover moves the YAML aside and turns cloud-init's network stage
+  off; the rollback puts both back (R-CLI-68).
+- **ifupdown** (`networking.service`, rig-deb) is disabled, never stopped: its stop runs `ifdown -a` (R-CLI-68).
+- **Installing chrony removes systemd-timesyncd.** A rollback keeps chrony in that case (no time client otherwise) and stops Kea and dnsdist when they were not
+  there before (R-CLI-52).
+- **The ctl commands read the family**: `dmzctl status` listed `kea-dhcp4.service` and `knot-resolver.service` until the status, selftest and ctlnet loaders
+  attached it.
+
+Bed result: adopt, takeover with `--rename-links`, confirm, a LAN client's lease from Kea, DNS through dnsdist (forward-only, R-DNS-31), chrony serving,
+no AppArmor denial, an apply with no change, a reboot that comes back managed, and a rollback that brings netplan, resolved and DHCP back.
+
+Open: the dmzd AppArmor profile (complain), the daemon `.deb`s and their CI, `dmz-vector` (no vector package in Debian), the ifupdown takeover on rig-deb
+(DHCP clients that ifupdown started), and the pair.
