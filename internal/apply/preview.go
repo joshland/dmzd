@@ -207,6 +207,16 @@ func effects(c *ChangePlan, p *plan.Plan) []string {
 	for _, d := range c.Drops {
 		add("virtual link " + d.Name + " is deleted and created again (" + d.Why + "): traffic over it is interrupted")
 	}
+	if has("set hostname") { // R-CFG-64
+		name := ""
+		if f := p.File("/etc/hostname"); f != nil {
+			name = strings.TrimSpace(f.Content)
+		}
+		add("the box's name becomes " + name + ": a new login shows it")
+	}
+	if touched("/etc/profile.d/20-prompt.sh") { // R-CFG-65
+		add("the login prompt's name changes at the next login")
+	}
 	if has("reload networkd") {
 		add("systemd-networkd reloads: addresses, routes or links may change, and sessions over them may be cut")
 	}

@@ -463,9 +463,19 @@ func TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon(t *testing.T) {
 	want, _ := os.ReadFile(cfg)
 
 	d := startFakeDaemon(t)
+	scratch := "" // a DMZ_ROOT for the in-process cases below
 	run := func(args ...string) (int, string, string, *apply.FakeRunner) {
 		cx, out, errb, r := testCtx()
 		cx.Socket = d.sock
+		if scratch != "" {
+			env := cx.Env
+			cx.Env = func(k string) string {
+				if k == "DMZ_ROOT" {
+					return scratch
+				}
+				return env(k)
+			}
+		}
 		code := Execute(cx, Root("dmzctl"), append([]string{"-c", cfg}, args...))
 		return code, out.String(), errb.String(), r
 	}
@@ -484,9 +494,11 @@ func TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon(t *testing.T) {
 	}
 	// in-process: --check, --tags, -e, a scratch root
 	n := len(d.applies)
+	scratch = t.TempDir() // report-140: the in-process apply takes its restore point here, never in this host's /var/lib/dmz
 	for _, args := range [][]string{{"apply", "--check"}, {"apply", "--tags", "dns"}, {"apply", "-e", "dmz_validate=false", "--check"}} {
 		run(args...)
 	}
+	scratch = ""
 	if len(d.applies) != n {
 		t.Errorf("an option that selects the in-process engine went to the daemon: %d sends", len(d.applies)-n)
 	}

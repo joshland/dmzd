@@ -16,7 +16,7 @@ import (
 var keySets = map[string][]string{
 	"ipsec": {"tunnels"},
 	// R-CFG-6: the top-level keys
-	"": {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec", "sync"},
+	"": {"hostname", "prompt", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp", "ipsec", "sync"},
 	// R-CFG-9: wan
 	"wan": {"match", "link", "name", "mode", "address", "network", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp", "monitor", "suppress_garp"},
 	// R-CFG-13: a LAN entry
@@ -272,8 +272,15 @@ func (r *run) validate() []string {
 	cfg = r.section("", cfg)
 	r.cfg = cfg
 
-	if h := get(cfg, "hostname"); h == nil || !matchStr(reHostname, h) {
+	if h := get(cfg, "hostname"); h == nil || !matchStr(reFullHostname, h) || len(pystr(h)) > 63 { // R-VAL-20: one label or a full name (Q-CFG-16)
 		r.err("hostname", "required, lowercase letters/digits/hyphens")
+	}
+	if has(cfg, "prompt") { // R-CFG-65
+		if !r.v2() {
+			r.err("prompt", "needs schema_version: 2 (R-CFG-65)")
+		} else if p, _ := get(cfg, "prompt").(string); p != "short" && p != "full" {
+			r.err("prompt", "must be 'short' or 'full'")
+		}
 	}
 	r.wan = r.section("wan", get(cfg, "wan"))
 	r.lan = r.section("lan", get(cfg, "lan"))

@@ -93,8 +93,12 @@ func Take(root, reason string, now time.Time, o Options) (*Point, error) {
 	name := now.UTC().Format("20060102T150405Z") + "-" + slug(reason)
 	final := filepath.Join(base, name)
 	for i := 2; ; i++ {
-		if _, err := os.Lstat(final); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Lstat(final)
+		if errors.Is(err, os.ErrNotExist) {
 			break
+		}
+		if err != nil { // report-140: only an existing name tries the next one; any other error (a folder this user cannot read) fails the point
+			return nil, err
 		}
 		final = filepath.Join(base, fmt.Sprintf("%s-%d", name, i))
 	}

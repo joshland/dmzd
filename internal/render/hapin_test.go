@@ -489,6 +489,14 @@ func TestTime_RTIME17_TZForEveryServiceAndLogin(t *testing.T) {
 	if got, _ := fileText(Render(m), tzEnvironment); got != "TZ=America/Los_Angeles\n" {
 		t.Errorf("time.tz not used: %q", got)
 	}
+	// Q-TIME-2: without time.tz, the zone the box's /etc/localtime names (host state, as distro.Attach sets it); time.tz still wins above
+	m.Time, m.LocalZone = nil, "Europe/Berlin"
+	p := Render(m)
+	for file, want := range map[string]string{tzEnvironment: "TZ=Europe/Berlin\n", tzProfile: "# /etc/profile.d/10-tz.sh\nexport TZ=Europe/Berlin\n"} {
+		if got, _ := fileText(p, file); got != want {
+			t.Errorf("the box's zone: %s = %q, want %q", file, got, want)
+		}
+	}
 }
 
 // R-HA-58. TestHAPin_RHA58_GoZoneDirectoriesAreGos: the zone directories haPinTZ names for Go are the ones this Go's time package searches

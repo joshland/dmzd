@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # dmzd_t: the confined domain of the dmzd daemon (Q-FED-8, R-SEC-49). Built from AVC evidence on rig-fed-1a, never from unreviewed audit2allow -M
 # output. dmzctl is the admin's tool and stays in the admin's domain; package installs and the host takeover are dmzctl's (R-APPLY-64).
-policy_module(dmzd, 1.5.3)
+policy_module(dmzd, 1.5.4)
 
 ########################################
 # Declarations
@@ -325,3 +325,11 @@ require {
 allow dmzd_t root_t:dir mounton;
 allow dmzd_t sysfs_t:dir mounton;
 allow dmzd_t sysfs_t:filesystem { mount unmount };
+
+########################################
+# R-CFG-64 (module 1.5.4, Q-CFG-16): the handler `set hostname` runs hostnamectl, which asks systemd-hostnamed over the system bus (dmzd.service
+# runs with ProtectHostname, so dmzd cannot set the name itself). Not yet run on rig-fed: a denial there is the next round.
+optional_policy(`
+	dbus_system_bus_client(dmzd_t)
+	systemd_dbus_chat_hostnamed(dmzd_t)
+')

@@ -317,6 +317,127 @@
         }
       }
     },
+    "/v1/overview": {
+      "get": {
+        "summary": "the web page's landing view (R-API-27): each zone's rx and tx bytes per second, CPU percent, memory used, the conntrack entries over the last hour (one value per interval, null where unknown), and each filesystem's size and use; 503 when the daemon does not sample",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{interval_seconds, times, zones: [{zone, iface, rx_bytes_per_second, tx_bytes_per_second}], cpu_percent, memory_total_bytes, memory_used_bytes, disks: [{path, size_bytes, used_bytes, avail_bytes}], conntrack_max, conntrack_entries}"
+          },
+          "503": {
+            "description": "the daemon does not sample the overview"
+          }
+        }
+      }
+    },
+    "/v1/system": {
+      "get": {
+        "summary": "the System tab's read (R-API-28): hostname, the box's clock (UTC), the TZ it gives its programs (time.tz, R-TIME-17) and chrony's view of the clock",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{hostname, now, tz, clock: {synchronised, source, stratum, offset_seconds, error}}"
+          }
+        }
+      }
+    },
+    "/v1/interfaces": {
+      "get": {
+        "summary": "the Node tab's read (R-API-29): every interface of the node but the loopback, from ip -j addr show, with what the document makes of it (WAN, network NAME, HA link)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{interfaces: [{name, mac, state, mtu, addresses, role}]}"
+          },
+          "502": {
+            "description": "ip addr show failed"
+          }
+        }
+      }
+    },
+    "/v1/vpn/client": {
+      "post": {
+        "summary": "add a phone or laptop to a WireGuard remote-access tunnel (R-API-31): the box makes the key pair and the next address, puts the peer (public key only) into the document and plans it; the answer carries the client's wg-quick file with its private key and the file as a QR code (rows of modules), never stored; apply the document with POST /v1/apply",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "{document, plan, tunnel, name, address, conf, qr: {size, rows}}"
+          },
+          "400": {
+            "description": "no such tunnel, a name in use, a tunnel without an endpoint"
+          },
+          "409": {
+            "description": "the document changed since the page read it"
+          }
+        }
+      }
+    },
+    "/v1/vpn/site": {
+      "post": {
+        "summary": "add a site-to-site tunnel (R-API-32, Q-WEB-17): kind wireguard puts a site into the document as dmzctl vpn site add does (its own tunnel, address and port); kind ipsec puts a pre-shared-key tunnel into ipsec.tunnels and, with psk, stores the key in /etc/dmz/ipsec/NAME.psk first (TLS or the unix socket, scope admin); a new site allows our LANs to it and denies it into them unless to_site and from_site say otherwise; apply the document with POST /v1/apply",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "{document, plan, kind, name, address, key_file, key_stored}"
+          },
+          "400": {
+            "description": "a missing or bad field, a name in use, a short key"
+          },
+          "403": {
+            "description": "a key over plain HTTP, or below the admin scope"
+          },
+          "409": {
+            "description": "the document changed since the page read it"
+          },
+          "422": {
+            "description": "the new document does not validate"
+          }
+        }
+      }
+    },
+    "/v1/vpn/site/{name}": {
+      "get": {
+        "summary": "what the other end of a site must configure (R-API-33): a WireGuard site's wg-quick settings with this tunnel's public key, an IPsec tunnel's mirrored networks, identities and proposals; never a key",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{kind, name, remote}"
+          },
+          "404": {
+            "description": "no site of that name in the saved configuration"
+          }
+        }
+      }
+    },
+    "/v1/config/files": {
+      "get": {
+        "summary": "the configuration's files as they are on disk, for the Advanced tab (R-API-34): dmzd.yml and node.yml with their paths, or the one file of a box without node.yml",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{split, shared, shared_path, node, node_path}"
+          },
+          "404": {
+            "description": "no configuration file"
+          }
+        }
+      }
+    },
+    "/v1/config/join": {
+      "post": {
+        "summary": "the document a dmzd.yml text stands for: the text (request body, YAML) joined with this node's node.yml on disk (R-API-34, R-CFG-59); on a box with one file, the text; changes nothing",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{document}"
+          },
+          "422": {
+            "description": "the text cannot be joined: a node key in it, a bad schema_version, not a mapping"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

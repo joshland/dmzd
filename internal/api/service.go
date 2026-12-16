@@ -27,6 +27,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
+	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 )
 
@@ -61,6 +62,15 @@ type Service struct {
 	// NodeExporter is the node exporter dmzd passes through (R-API-15); empty: NodeExporterURL.
 	NodeExporter string
 
+	// StatusRunner runs the read-only commands of the status routes (GET /v1/system: chronyc); nil: the observer's runner, else the host.
+	StatusRunner apply.Runner
+
+	// ReadBoxFile reads a file of the box by its path there (a tunnel's public key, R-API-31); nil: the file under Root. The demo reads its memory.
+	ReadBoxFile func(path string) ([]byte, error)
+
+	// Overview is the landing view's short history (R-API-27); nil: GET /v1/overview answers 503.
+	Overview *overview.History
+
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics  *metrics.Source
 	Alerts   *alerts.Engine
@@ -84,6 +94,8 @@ type Service struct {
 	pending []byte // the document of the apply that waits for its confirm: written to ConfigPath at the confirm
 	// pendingNode: that save may rewrite node.yml (R-CFG-60, Q-CFG-14); a rollback drops it with the document
 	pendingNode bool
+	// peerPending is the peer's pending apply of a VIP change made here (R-API-30): confirmed before this node's confirm, rolled back with its rollback
+	peerPending string
 }
 
 // InvalidError is a document that does not validate.
@@ -154,6 +166,8 @@ type ApplyRequest struct {
 	ManagedBy     string `json:"managed_by"`     // "terraform": a successful apply marks the box Terraform-managed (R-CLI-57); other clients omit it
 	// NodeWritable: the save at the confirm may rewrite node.yml (R-CFG-60, Q-CFG-14: `dmzctl addr`). Honoured only from root on the box (LocalRoot).
 	NodeWritable bool `json:"node_writable"`
+	// PeerVIP: the document changes ha.vip and the peer applies the same VIPs right after this node, under the same window (R-API-30, Q-WEB-16)
+	PeerVIP bool `json:"peer_vip"`
 }
 
 // Apply applies a document under the confirm protocol.
@@ -165,8 +179,15 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 	if err := s.checkProtected(ScopeOf(ctx), doc); err != nil { // R-SEC-39
 		return nil, nil, err
 	}
-	if r.NodeWritable && !LocalRoot(ctx) { // R-CFG-60: only root on the box may have node.yml rewritten
-		return nil, nil, &NodeWriteError{}
+	if r.NodeWritable { // R-CFG-60: root on the box may have node.yml rewritten; from the network only the keys of Q-WEB-16, each with its scope
+		if err := s.checkNodeKeys(ctx, doc); err != nil {
+			return nil, nil, err
+		}
+	}
+	// R-API-30: from the network a VIP change goes to both nodes; root on the box and the peer itself change only their own node
+	peerVIP := !LocalRoot(ctx) && ScopeOf(ctx) != PeerScope && s.changesVIP(doc)
+	if peerVIP && !r.PeerVIP {
+		return nil, nil, &PeerVIPError{"a change of the VIPs is made on both nodes of the pair: review it on the page (peer_vip)"}
 	}
 	var expected *apply.ChangePlan
 	if r.Hash != "" {
@@ -175,6 +196,12 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 	p, rep, err := s.Mgr.Apply(ctx, in, digest, expected, time.Duration(r.WindowMinutes)*time.Minute)
 	if err != nil {
 		return nil, rep, err
+	}
+	if peerVIP {
+		if err := s.peerVIPApply(ctx, doc, r.WindowMinutes); err != nil {
+			_ = s.Mgr.Rollback(ctx, "the peer could not apply the same VIPs")
+			return nil, rep, &PeerVIPError{"the peer could not apply the same VIPs, so this node was rolled back: " + err.Error()}
+		}
 	}
 	if r.ManagedBy == managed.Terraform { // R-CLI-57: the first successful Terraform apply marks the box (an existing marker stays); best effort, the next apply retries
 		_ = managed.Write(s.Root, time.Now())
@@ -190,6 +217,9 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 
 // Confirm keeps the applied configuration and, when the apply asked for it, writes the document to disk.
 func (s *Service) Confirm(ctx context.Context, id string) error {
+	if err := s.confirmPeer(ctx); err != nil { // R-API-30: the peer's VIPs first
+		return err
+	}
 	if err := s.Mgr.Confirm(ctx, id); err != nil {
 		return err
 	}
@@ -224,6 +254,7 @@ func (s *Service) Rollback(ctx context.Context, reason string) error {
 	s.mu.Lock()
 	s.pending, s.pendingNode = nil, false
 	s.mu.Unlock()
+	s.rollbackPeer(ctx) // R-API-30
 	return s.Mgr.Rollback(ctx, reason)
 }
 

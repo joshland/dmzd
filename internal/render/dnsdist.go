@@ -200,7 +200,8 @@ func dnsdistHosts(m *model.Model) *dnsNames {
 		if l.Domain == nil || *l.Domain == "" {
 			continue
 		}
-		names.set(&dnsName{name: m.Hostname + "." + *l.Domain + ".", a: []string{l.ServiceIP().String()}, aaaa: []string{}, only: []string{}})
+		// the box by its short name: the LAN has its own domain (R-VAL-20, Q-CFG-16)
+		names.set(&dnsName{name: m.ShortHostname() + "." + *l.Domain + ".", a: []string{l.ServiceIP().String()}, aaaa: []string{}, only: []string{}})
 		for _, r := range l.Dhcp.Reservations {
 			if r.Hostname != nil && *r.Hostname != "" {
 				names.set(&dnsName{name: *r.Hostname + "." + *l.Domain + ".", a: []string{r.IP.String()}, aaaa: []string{}, only: []string{}})

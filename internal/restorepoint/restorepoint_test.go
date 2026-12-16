@@ -73,6 +73,33 @@ func TestTake_RCLI55_ContentsAndManifest(t *testing.T) {
 	}
 }
 
+// R-CLI-55, report-140: a restore folder this user cannot read (root's 0700 folder, dmzctl run without root) fails the point; it never
+// loops looking for a free name.
+func TestTake_RCLI55_UnreadableFolderFailsInsteadOfLooping(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a 0000 folder")
+	}
+	root := box(t)
+	base := paths.RP(root, Dir)
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(base, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(base, 0o700) })
+	done := make(chan error, 1)
+	go func() { _, err := Take(root, "apply", t0, Options{}); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a point was taken in a folder this user cannot read")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Take did not return: it loops on an error that is not 'does not exist'")
+	}
+}
+
 // R-CLI-55: secret files are never copied; their names are listed.
 func TestTake_RCLI55_SecretsAreNeverCopied(t *testing.T) {
 	root := box(t)

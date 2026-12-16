@@ -18,6 +18,7 @@ var impactRank = map[string]int{ImpactNone: 0, ImpactControlPlane: 1, ImpactFlow
 var handlerImpact = map[string]string{
 	"daemon-reload":            ImpactNone,
 	"reload apparmor":          ImpactNone, // R-SEC-50: the profile is replaced; the confined daemon keeps running
+	"set hostname":             ImpactNone, // R-CFG-64: the name of the box, no packet
 	"update ddns":              ImpactNone, // R-DNS-30: an HTTPS request to the DNS provider; nothing on the box changes
 	"reload sysctl":            ImpactFlows,
 	"reload networkd":          ImpactFlows,

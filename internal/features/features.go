@@ -121,6 +121,7 @@ var table = []feature{
 // Excluded lists the model's top-level fields no feature reads, with the reason (a test checks every field is in Keys or here).
 var Excluded = map[string]string{
 	"hostname":        "identity, not a feature",
+	"prompt":          "how the login prompt shows the hostname (R-CFG-65), not a feature",
 	"links":           "NIC plumbing every gateway has",
 	"v2":              "the schema marker; the features it enables are listed on their own",
 	"ddns_off":        "the switch of ddns (Q-DNS-13), read by the ddns feature through DDNSOn",

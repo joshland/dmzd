@@ -6,6 +6,7 @@ All of them are `schema_version: 2`, the standard. `schema_version: 1` is the le
 | You want | Node file(s) | Shared `dmzd.yml` | With an HE IPv6 tunnel |
 |---|---|---|---|
 | one firewall | [standalone/node.yml](standalone/node.yml) | [standalone/dmzd.yml](standalone/dmzd.yml) | [node-he.yml](standalone/node-he.yml) with [dmzd-he.yml](standalone/dmzd-he.yml) |
+| a home firewall: the ISP's DHCP, home, guest and IoT networks kept apart, reservations, port forwards, local names, DynDNS, WireGuard for phones | [home/node.yml](home/node.yml) | [home/dmzd.yml](home/dmzd.yml) | |
 | two firewalls sharing a WAN address and a LAN gateway (VRRP) | [vip-ha/node-a.yml](vip-ha/node-a.yml), [node-b.yml](vip-ha/node-b.yml) | [vip-ha/dmzd.yml](vip-ha/dmzd.yml) | [node-a-he.yml](vip-ha/node-a-he.yml), [node-b-he.yml](vip-ha/node-b-he.yml) |
 | two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml), [node-b.yml](shared-ha/node-b.yml) | [shared-ha/dmzd.yml](shared-ha/dmzd.yml) | [node-a-he.yml](shared-ha/node-a-he.yml), [node-b-he.yml](shared-ha/node-b-he.yml) |
 | two firewalls that both carry traffic, each its own slice of VIPs (provisional, R-SPLIT, Q-HA-48) | [split-ha/node-a.yml](split-ha/node-a.yml), [node-b.yml](split-ha/node-b.yml) | [split-ha/dmzd.yml](split-ha/dmzd.yml) | none |

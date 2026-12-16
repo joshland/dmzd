@@ -94,6 +94,7 @@ func build(s *Service) (http.Handler, []string) {
 		var sb *SyncBlockedError
 		var sc *ScopeError
 		var nw *NodeWriteError
+		var pv *PeerVIPError
 		var skew *pairing.SkewError
 		switch {
 		case errors.As(err, &skew):
@@ -102,6 +103,8 @@ func build(s *Service) (http.Handler, []string) {
 			reply(w, http.StatusForbidden, map[string]any{"error": err.Error(), "scope": sc.Scope, "needs": "admin", "keys": sc.Keys})
 		case errors.As(err, &nw):
 			reply(w, http.StatusForbidden, map[string]any{"error": err.Error()})
+		case errors.As(err, &pv):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "peer_vip": true})
 		case errors.As(err, &ie):
 			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
 		case errors.As(err, &off):
@@ -139,6 +142,46 @@ func build(s *Service) (http.Handler, []string) {
 			return
 		}
 		reply(w, 200, cp)
+	})
+	mux.HandleFunc("GET "+HomePath, func(w http.ResponseWriter, r *http.Request) { // R-API-26
+		v, err := s.Home()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, 200, v)
+	})
+	mux.HandleFunc("POST "+HomePlanPath, func(w http.ResponseWriter, r *http.Request) { // R-API-26
+		var req HomePlanRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+			return
+		}
+		doc, cp, err := s.HomePlan(r.Context(), req)
+		var hc *HomeConflictError
+		var hr *HomeRequestError
+		switch {
+		case errors.As(err, &hc):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "stale": true})
+		case errors.As(err, &hr):
+			reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		case err != nil:
+			fail(w, err)
+		default:
+			// Q-WEB-16: the apply of a document that changes node.yml must say so (node_writable), and only the keys checked above can be among them
+			nk, _ := NodeChanges(docOnDisk(s.configPath()), []byte(doc))
+			out := map[string]any{"document": doc, "plan": cp, "node_writable": len(nk) > 0, "node_keys": nk}
+			if s.changesVIP([]byte(doc)) { // R-API-30: the peer plans the same VIPs, or the change is refused here
+				pcp, err := s.peerVIPPlan(r.Context(), []byte(doc))
+				if err != nil {
+					fail(w, err)
+					return
+				}
+				out["peer_plan"], out["peer_vip"] = pcp, true
+			}
+			reply(w, 200, out)
+		}
 	})
 	mux.HandleFunc("POST /v1/apply", func(w http.ResponseWriter, r *http.Request) {
 		var req ApplyRequest
@@ -457,7 +500,14 @@ func build(s *Service) (http.Handler, []string) {
 	captureRoute(mux, s, reply, body) // R-AI-13
 	secretRoutes(mux, s, reply)       // Q-SEC-4
 	observeRoutes(mux, s, reply, body)
-	nodeRoutes(mux, s) // R-API-15
+	nodeRoutes(mux, s)                          // R-API-15
+	overviewRoutes(mux, s, reply)               // R-API-27
+	systemRoutes(mux, s, reply, fail)           // R-API-28
+	interfaceRoutes(mux, s, reply)              // R-API-29
+	peerVIPRoutes(mux, s, reply, body, fail)    // R-API-30
+	vpnRoutes(mux, s, reply, body, fail)        // R-API-31
+	vpnSiteRoutes(mux, s, reply, body, fail)    // R-API-32, R-API-33
+	configFileRoutes(mux, s, reply, body, fail) // R-API-34
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

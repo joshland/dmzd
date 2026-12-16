@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/shaping"
@@ -365,9 +366,15 @@ type TimeConf struct {
 const DefaultTZ = "UTC0"
 
 // TZ is the system's TZ (R-TIME-17): time.tz, or DefaultTZ (schema 1 too, where there is no time section).
+// ShortHostname is the hostname's first label: the name where one label is needed, the box's name on each LAN (R-VAL-20, Q-CFG-16).
+func (m *Model) ShortHostname() string { s, _, _ := strings.Cut(m.Hostname, "."); return s }
+
 func (m *Model) TZ() string {
 	if m.Time != nil && m.Time.TZ != "" {
 		return m.Time.TZ
+	}
+	if m.LocalZone != "" { // Q-TIME-2: the box's own zone
+		return m.LocalZone
 	}
 	return DefaultTZ
 }
@@ -782,8 +789,10 @@ type LokiShip struct {
 }
 
 type Model struct {
-	Distro        string       `json:"-"` // host state, not config (R-APPLY-3): the ID of the internal/distro family; "" is Arch
-	Hostname      string       `json:"hostname"`
+	LocalZone     string       `json:"-"`                // host state: the zone /etc/localtime names, the TZ without time.tz (R-TIME-17, Q-TIME-2); "" for none
+	Distro        string       `json:"-"`                // host state, not config (R-APPLY-3): the ID of the internal/distro family; "" is Arch
+	Hostname      string       `json:"hostname"`         // one label or a full name (R-VAL-20, Q-CFG-16)
+	Prompt        string       `json:"prompt,omitempty"` // "full": the login prompt shows the full name (R-CFG-65); "" or "short": the distribution's
 	Wan           *Wan         `json:"wan"`
 	Lans          []*Lan       `json:"lans"` // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
 	Ha            *Ha          `json:"ha"`

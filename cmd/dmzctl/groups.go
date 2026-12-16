@@ -46,4 +46,5 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/unmanage"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/vpn"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/webbs"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/webuser"
 )

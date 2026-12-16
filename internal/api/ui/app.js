@@ -2,20 +2,63 @@
 const $ = id => document.getElementById(id);
 let planned = null;   // {hash, document} the Apply button may use
 const tokKey = "dmzd.token";
+let csrf = "";        // R-SEC-53: the session's CSRF token, sent on every request that changes something
+let role = "";        // the session's role (apply or read); "" with an API token
+let pendingNow = false;
 $("tok").value = sessionStorage.getItem(tokKey) || "";
-$("save").onclick = () => { sessionStorage.setItem(tokKey, $("tok").value.trim()); refresh(); };
+$("save").onclick = () => { sessionStorage.setItem(tokKey, $("tok").value.trim()); start(); };
 
 async function api(method, path, body, raw) {
   const h = {};
   const t = sessionStorage.getItem(tokKey);
   if (t) h.Authorization = "Bearer " + t;
+  else if (csrf && method !== "GET") h["X-Dmz-CSRF"] = csrf;
   let data = body;
   if (body !== undefined && typeof body !== "string") { data = JSON.stringify(body); h["Content-Type"] = "application/json"; }
-  const r = await fetch(path, { method, headers: h, body: data });
+  const r = await fetch(path, { method, headers: h, body: data, credentials: "same-origin" });
   const text = await r.text();
   let j = null; try { j = JSON.parse(text); } catch (e) {}
+  if (r.status === 401 && !t && path !== "/v1/session") showLogin("Your session has ended: log in again.");
   if (!r.ok) { const err = new Error((j && j.error) || text || r.status); err.status = r.status; err.body = j; throw err; }
   return raw ? text : j;
+}
+
+// R-API-25: the login. Without a session (and without a token) only the login form is shown.
+function showLogin(msg) {
+  csrf = "";
+  $("app").hidden = true; $("logout").hidden = true; $("who").textContent = "";
+  $("login").hidden = false;
+  $("loginmsg").className = "tight " + (msg ? "bad" : "");
+  $("loginmsg").textContent = msg || "";
+  $("user").focus();
+}
+function showApp(s) {
+  $("login").hidden = true; $("app").hidden = false;
+  if (s) { csrf = s.csrf; role = s.role; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
+  else { role = ""; $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
+  showTab(location.hash.slice(1));
+  refresh(); loadAlerts(); loadHome(); loadOverview();
+}
+$("loginform").onsubmit = async ev => {
+  ev.preventDefault();
+  $("dologin").disabled = true;
+  try {
+    const s = await api("POST", "/v1/session", { user: $("user").value.trim(), password: $("pass").value });
+    $("pass").value = "";
+    showApp(s);
+  } catch (e) {
+    $("pass").value = "";
+    showLogin(e.status === 429 ? "Too many failed logins: wait a few minutes and try again." : e.message);
+  } finally { $("dologin").disabled = false; }
+};
+$("logout").onclick = async () => { try { await api("DELETE", "/v1/session"); } catch (e) {} showLogin("Logged out."); $("loginmsg").className = "tight mut"; };
+async function start() {
+  if (sessionStorage.getItem(tokKey)) { showApp(null); return; }
+  try { showApp(await api("GET", "/v1/session")); }
+  catch (e) {
+    if (e.status === 404) showApp(null); // a listener without web users (the unix socket): the token or nothing
+    else showLogin("");
+  }
 }
 const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
 
@@ -36,20 +79,47 @@ async function refresh() {
     const v = await api("GET", "/v1/status");
     $("ver").textContent = "v" + v.version;
     const p = v.pending;
-    show("pending", p ? [h("b", { class: "warn" }, "An apply waits for its confirm"), ` (id ${p.id}). It rolls back at `, h("b", {}, new Date(p.deadline).toLocaleTimeString()), " unless you confirm."] : "None.");
+    $("pendingbar").hidden = !p;
+    show("pending", p ? [h("b", {}, "A change is running on trial."), " Check that everything still works, then keep it. Without that it is undone by itself at ",
+      h("b", {}, new Date(p.deadline).toLocaleTimeString()), "."] : null);
     $("confirm").disabled = $("rollback").disabled = !p;
     $("confirm").dataset.id = p ? p.id : "";
-  } catch (e) { show("pending", h("span", { class: "bad" }, e.message)); }
+    if (!!p !== pendingNow) { pendingNow = !!p; if (!p) loadHome(); else renderHome(); }
+  } catch (e) { $("pendingbar").hidden = false; show("pending", h("span", { class: "bad" }, e.message)); }
 }
 
-$("load").onclick = async () => { try { $("doc").value = await api("GET", "/v1/config", undefined, true); say("Loaded.", "ok"); } catch (e) { say(e.message, "bad"); } };
+// Q-WEB-18, R-API-34: the Advanced tab edits dmzd.yml as the file is (on a box with one file, that file), with this node's node.yml beside it, read only.
+// The box joins the text with node.yml for validate, plan and apply. The text fills itself when the page loads and after a change is kept or undone,
+// unless it was edited here; Load from the box always replaces it.
+let docEdited = false, docSplit = false;
+$("doc").addEventListener("input", () => { docEdited = true; });
+async function loadFiles(force) {
+  if (docEdited && !force) return;
+  let f;
+  try { f = await api("GET", "/v1/config/files"); } catch (e) { say(e.message, "bad"); return; }
+  docSplit = !!f.split;
+  $("docname").textContent = f.shared_path || "";
+  if ($("doc").value !== f.shared) $("doc").value = f.shared;
+  docEdited = false;
+  $("nodebox").hidden = !f.split;
+  $("nodename").textContent = f.node_path || "";
+  $("nodedoc").textContent = f.node || "";
+}
+// fullDoc is the document the text stands for: joined with node.yml on the box, or the text itself on a box with one file.
+async function fullDoc() {
+  const t = $("doc").value;
+  return docSplit ? (await api("POST", "/v1/config/join", t)).document : t;
+}
+const docErr = (e, what) => { if (e.body && e.body.errors) { say("", "bad"); show("msg", errBox("bad", what, e.body.errors)); } else say(e.message, "bad"); };
+
+$("load").onclick = async () => { await loadFiles(true); say("Loaded.", "ok"); };
 
 $("validate").onclick = async () => {
   try {
-    const r = await api("POST", "/v1/validate", $("doc").value);
+    const r = await api("POST", "/v1/validate", await fullDoc());
     if (r.valid) say("The document is valid.", "ok");
     else { say("", "bad"); show("msg", errBox("bad", `${r.errors.length} error(s):`, r.errors)); }
-  } catch (e) { say(e.message, "bad"); }
+  } catch (e) { docErr(e, "The document is invalid:"); }
 };
 
 function diffNodes(d) {
@@ -61,19 +131,24 @@ function diffNodes(d) {
   return out;
 }
 
+function showPlan(cp, effId, filesId) {
+  const eff = cp.effects || [];
+  show(effId, cp.error ? h("p", { class: "bad" }, "The apply would fail: " + cp.error) : null,
+    eff.length ? h("ul", {}, eff.map(e => h("li", {}, e))) : (cp.error ? null : h("p", { class: "ok" }, "Nothing to change.")));
+  const files = cp.files || [];
+  show(filesId, files.length ? [h("h3", {}, "Files"), files.map(f =>
+    h("details", {}, h("summary", {}, h("span", { class: "tag" }, f.action), " " + f.path + (f.secret ? " (secret)" : "")),
+      h("pre", {}, f.diff ? diffNodes(f.diff) : "no diff shown")))] : null);
+}
+
 $("plan").onclick = async () => {
   planned = null; $("apply").disabled = true;
   try {
-    const cp = await api("POST", "/v1/plan", $("doc").value);
+    const doc = await fullDoc();
+    const cp = await api("POST", "/v1/plan", doc);
     $("planbox").hidden = false;
     $("hash").textContent = cp.hash.slice(0, 12);
-    const eff = cp.effects || [];
-    show("effects", cp.error ? h("p", { class: "bad" }, "The apply would fail: " + cp.error) : null,
-      eff.length ? h("ul", {}, eff.map(e => h("li", {}, e))) : (cp.error ? null : h("p", { class: "ok" }, "Nothing to change.")));
-    const files = cp.files || [];
-    show("files", files.length ? [h("h3", {}, "Files"), files.map(f =>
-      h("details", {}, h("summary", {}, h("span", { class: "tag" }, f.action), " " + f.path + (f.secret ? " (secret)" : "")),
-        h("pre", {}, f.diff ? diffNodes(f.diff) : "no diff shown")))] : null);
+    showPlan(cp, "effects", "files");
     const rows = [];
     const row = (a, b) => rows.push(h("tr", {}, h("td", {}, a), h("td", {}, b)));
     for (const s of cp.services || []) row(s.name, s.action);
@@ -81,7 +156,7 @@ $("plan").onclick = async () => {
     for (const p of cp.packages || []) row(p, "install");
     for (const r of cp.removed || []) row(r, "remove stale file");
     show("svcs", rows.length ? [h("h3", {}, "Services and others"), h("table", {}, rows)] : null);
-    if (!cp.error) { planned = { hash: cp.hash, document: $("doc").value }; $("apply").disabled = false; }
+    if (!cp.error) { planned = { hash: cp.hash, document: doc }; $("apply").disabled = false; }
     say("Planned. Nothing has changed on the box.", "mut");
   } catch (e) {
     $("planbox").hidden = true;
@@ -95,12 +170,12 @@ $("apply").onclick = async () => {
   try {
     const r = await api("POST", "/v1/apply", { document: planned.document, hash: planned.hash, window_minutes: +$("win").value, save: $("save2").checked });
     say("Applied. Confirm before " + new Date(r.pending.deadline).toLocaleTimeString() + " or it rolls back.", "warn");
-    planned = null; $("apply").disabled = true; refresh();
+    planned = null; $("apply").disabled = true; docEdited = false; refresh();
   } catch (e) { say(e.status === 409 ? "The box changed since the plan, or another apply waits: " + e.message + " (plan again)" : e.message, "bad"); }
 };
 
-$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); } };
-$("rollback").onclick = async () => { if (!confirm("Roll back to the state before the apply?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); } };
+$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); hsay("Kept and saved.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
+$("rollback").onclick = async () => { if (!confirm("Undo the change and go back to how the box was before?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); hsay("Undone.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
 $("refresh").onclick = refresh;
 
 const sync = t => { $("sync").hidden = false; $("sync").textContent = t; };
@@ -146,6 +221,705 @@ $("doctor-run").onclick = async () => {
   } catch (e) { show("doctor", h("span", { class: "bad" }, e.message)); }
 };
 
-refresh();
-loadAlerts();
-setInterval(loadAlerts, 15000);
+// ---- R-API-26: the home tabs. Each tab edits sections of GET /v1/home; Review plans them with POST /v1/home/plan; Apply and Keep are /v1/apply and
+// /v1/confirm, as for any client. Every value is put in an input's value or a text node, never parsed as markup (R-API-7).
+let home = null;      // the reply of GET /v1/home
+let orig = {};        // section id -> the value as read
+let cur = {};         // section id -> the value being edited
+let ddnsList = false; // the document has the list form of ddns
+let hplanned = null;  // {document, hash} the Apply button applies
+
+const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.tab);
+function showTab(t) {
+  if (!TABS.includes(t)) t = "overview";
+  for (const x of TABS) $("tab-" + x).hidden = x !== t;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+}
+$("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
+
+const hsay = (t, cls) => show("homemsg", t ? h("p", { class: "tight " + (cls || "") }, t) : null);
+const clone = v => v === null || v === undefined ? v : JSON.parse(JSON.stringify(v));
+const readOnly = () => role === "read" || !!(home && home.managed) || pendingNow;
+const isAdmin = () => role === "admin" || role === ""; // a web admin, or an API token (its own scope decides)
+
+// prune drops empty values, so an untouched blank row or field is not a change, and an emptied list removes its key.
+function prune(v) {
+  if (Array.isArray(v)) { const l = v.map(prune).filter(x => x !== undefined); return l.length ? l : undefined; }
+  if (v && typeof v === "object") {
+    const o = {};
+    for (const k of Object.keys(v)) { const x = prune(v[k]); if (x !== undefined) o[k] = x; }
+    return Object.keys(o).length ? o : undefined;
+  }
+  return v === "" || v === null || v === undefined ? undefined : v;
+}
+function outValue(id) {
+  let v = prune(cur[id]);
+  if (id === "time" && v && v.servers) v.servers = v.servers.map(x => Object.keys(x).length === 1 && x.host ? x.host : x); // a plain name stays a plain name
+  if (id === "ddns" && v && ddnsList && v.enabled !== false) v = v.names; // keep the document's own form
+  return v === undefined ? null : v;
+}
+const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+function dirtyIds() { return Object.keys(cur).filter(id => !same(outValue(id), prune(orig[id]) ?? null)); }
+
+const sectionName = id => {
+  const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
+  if (m) return "Devices (" + m[1] + ")";
+  return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
+    "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "prompt": "Login prompt", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN", "ipsec": "IPsec sites" }[id] || id;
+};
+function changed() {
+  hplanned = null; $("reviewbox").hidden = true;
+  const d = dirtyIds();
+  $("changes").hidden = !d.length;
+  $("dirtylist").textContent = d.map(sectionName).join(", ");
+  if (d.length) hsay(""); // an edit clears the last result; a reload keeps "Kept and saved"
+}
+
+// One input for one key of obj. f: {k, label, type: text|int|list|select|check, opts, ph, list, wide}
+function fieldInput(f, obj) {
+  const v = obj[f.k];
+  let el;
+  if (f.type === "select") {
+    const opts = (typeof f.opts === "function" ? f.opts() : f.opts).map(o => Array.isArray(o) ? o : [o, o]);
+    if (v !== undefined && v !== null && !opts.some(o => o[0] === String(v))) opts.push([String(v), String(v)]);
+    el = h("select", {}, opts.map(([val, lab]) => { const o = h("option", { value: val }, lab); if (String(v ?? "") === val) o.selected = true; return o; }));
+  } else if (f.type === "check") {
+    el = h("input", { type: "checkbox" });
+    el.checked = v === undefined ? !!f.dflt : v === true;
+  } else {
+    el = h("input", { type: "text", placeholder: f.ph || "", class: f.wide ? "wide" : f.type === "int" ? "num" : "" });
+    el.value = v === undefined || v === null ? "" : Array.isArray(v) ? v.join(", ") : String(v);
+    if (f.list) el.setAttribute("list", f.list);
+  }
+  el.disabled = readOnly() || !!f.fixed || (!!f.admin && !isAdmin());
+  if (f.label) el.setAttribute("aria-label", f.label);
+  const read = () => {
+    if (f.type === "check") return el.checked;
+    const t = el.value.trim();
+    if (f.type === "int") return /^\d+$/.test(t) ? Number(t) : t; // not a number: sent as typed, and the validator says what is wrong
+    if (f.type === "list") return t ? t.split(/[\s,]+/).filter(Boolean) : undefined;
+    if (f.type === "addr") { const l = t.split(/[\s,]+/).filter(Boolean); return l.length > 1 ? l : (l[0] || undefined); }
+    return t || undefined;
+  };
+  el.addEventListener(f.type === "check" || f.type === "select" ? "change" : "input", () => {
+    const x = read();
+    if (x === undefined) delete obj[f.k]; else obj[f.k] = x;
+    changed();
+  });
+  return el;
+}
+
+// A table of entries: one row each, Add, Remove, and up and down where the order matters.
+function listEditor(host, holder, key, fields, opts) {
+  opts = opts || {};
+  const render = () => {
+    const l = Array.isArray(holder[key]) ? holder[key] : [];
+    const ro = readOnly();
+    const btn = (t, title, fn, dis) => { const b = h("button", { class: "sm", title }, t); b.disabled = ro || dis || (opts.admin && !isAdmin()); b.onclick = () => { fn(); render(); changed(); }; return b; };
+    const rows = l.map((item, i) => h("tr", {}, fields.map(f => h("td", {}, fieldInput(f, item))),
+      h("td", { class: "acts" },
+        opts.ordered ? [btn("↑", "move up", () => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }, i === 0), btn("↓", "move down", () => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; }, i === l.length - 1)] : null,
+        btn("Remove", "remove this line", () => { l.splice(i, 1); }))));
+    const add = opts.noAdd ? null : h("button", {}, opts.add || "Add");
+    if (add) add.disabled = ro || (opts.admin && !isAdmin());
+    if (add) add.onclick = () => { if (!Array.isArray(holder[key])) holder[key] = []; holder[key].push(clone(opts.blank || {})); render(); changed(); };
+    host.replaceChildren(
+      l.length ? h("table", { class: "ed" }, h("tr", {}, fields.map(f => h("th", { title: f.help || "" }, f.label)), h("th", {})), rows)
+        : h("p", { class: "mut tight" }, opts.empty || "None."),
+      h("div", { class: "row" }, add));
+  };
+  render();
+}
+
+// Labelled fields of one mapping.
+function formEditor(host, obj, fields) {
+  host.replaceChildren(h("div", { class: "form" }, fields.map(f => h("label", {}, h("span", {}, f.label), fieldInput(f, obj),
+    f.help ? h("small", { class: "mut" }, f.help) : null))));
+}
+
+const netNames = () => (home ? home.networks : []).map(n => n.name);
+function devicesList() {
+  // the reserved devices, offered where an address is asked for
+  const dl = h("datalist", { id: "devices" });
+  for (const n of netNames()) for (const r of ((cur["lan[" + n + "].dhcp"] || {}).reservations || []))
+    if (r && r.ip) dl.append(h("option", { value: r.ip }, (r.hostname || "") + " (" + n + ")"));
+  return dl;
+}
+
+function renderHome() {
+  if (!home) return;
+  $("readonly").hidden = !readOnly();
+  $("readonly").textContent = home.managed ? home.managed
+    : role === "read" ? "Your user may look but not change anything."
+    : pendingNow ? "Keep or undo the change on trial before making another." : "";
+  $("review").disabled = readOnly();
+
+  const fw = $("ed-forwards");
+  fw.replaceChildren(devicesList(), h("div", {}));
+  listEditor(fw.lastChild, cur, "firewall.port_forwards", [
+    { k: "proto", label: "Protocol", type: "select", opts: ["tcp", "udp"] },
+    { k: "port", label: "Internet port", type: "int", ph: "443 or 6881-6889", help: "one port, or a range: first-last" },
+    { k: "to", label: "To device", ph: "192.168.10.20", list: "devices", help: "the device's address at home" },
+    { k: "to_port", label: "Device port", type: "int", ph: "same", help: "the port on the device; for a range, its first port (the range keeps its length)" },
+    { k: "wan_ip", label: "Only on address", ph: "any", help: "only this internet address of the box" },
+  ], { blank: { proto: "tcp" }, add: "Add a port forward", empty: "No port is open to the internet." });
+
+  listEditor($("ed-between"), cur, "firewall.zones", [
+    { k: "from", label: "From", type: "select", opts: () => ["", ...netNames()] },
+    { k: "to", label: "To", type: "select", opts: () => ["", ...netNames()] },
+    { k: "action", label: "Then", type: "select", opts: [["allow", "allow"], ["deny", "block"]] },
+  ], { ordered: true, blank: { action: "allow" }, add: "Add a rule", empty: "No rule: every network is kept apart from the others." });
+
+  const dev = $("ed-devices");
+  dev.replaceChildren();
+  for (const n of home.networks) {
+    const id = "lan[" + n.name + "].dhcp";
+    if (!cur[id] || typeof cur[id] !== "object") cur[id] = {};
+    const form = h("div", {}), res = h("div", {});
+    dev.append(h("section", {}, h("h2", {}, "Network " + n.name + " ", h("span", { class: "mut" }, n.address || "")), form, h("h3", {}, "Devices with a fixed address"), res));
+    formEditor(form, cur[id], [
+      { k: "enabled", label: "Hand out addresses (DHCP)", type: "check" },
+      { k: "range", label: "Addresses handed out", ph: "first - last", wide: true },
+      { k: "lease_time", label: "Lease time (seconds)", type: "int", ph: "default" },
+    ]);
+    listEditor(res, cur[id], "reservations", [
+      { k: "hostname", label: "Name", ph: "printer" },
+      { k: "mac", label: "MAC address", ph: "aa:bb:cc:dd:ee:ff" },
+      { k: "ip", label: "Address", ph: "outside the handed-out range" },
+    ], { add: "Add a device", empty: "None." });
+  }
+
+  if (!cur["dns.overrides"] || typeof cur["dns.overrides"] !== "object") cur["dns.overrides"] = {};
+  listEditor($("ed-hosts"), cur["dns.overrides"], "hosts", [
+    { k: "name", label: "Name", ph: "nas.home.arpa", wide: true },
+    { k: "address", label: "Address", type: "addr", ph: "192.168.10.20", list: "devices" },
+    { k: "only", label: "Only for networks", type: "list", ph: "all" },
+  ], { add: "Add a name", empty: "None." });
+  listEditor($("ed-zones"), cur["dns.overrides"], "zones", [
+    { k: "zone", label: "Name", ph: "ads.example.com", wide: true },
+    { k: "action", label: "Block with", type: "select", opts: [["", "(forward it)"], ["nxdomain", "no such name"], ["refuse", "refused"], ["address", "this address"]] },
+    { k: "address", label: "Address", ph: "with: this address" },
+    { k: "forward", label: "Or forward to", type: "list", ph: "server addresses" },
+    { k: "only", label: "Only for networks", type: "list", ph: "all" },
+  ], { blank: { action: "nxdomain" }, add: "Add a name", empty: "None." });
+  if (!cur["dns.upstream"] || typeof cur["dns.upstream"] !== "object") cur["dns.upstream"] = {};
+  formEditor($("ed-upstream"), cur["dns.upstream"], [
+    { k: "mode", label: "Look names up", type: "select", opts: [["", "(default: from the root servers)"], ["recurse", "from the root servers"], ["forward", "through these servers"]] },
+    { k: "servers", label: "Servers", type: "list", ph: "9.9.9.9, 149.112.112.112", wide: true },
+    { k: "dnssec", label: "DNSSEC", type: "select", opts: [["", "(default: validate)"], ["validate", "validate"], ["off", "off"]] },
+  ]);
+
+  const dd = $("ed-ddns");
+  const form = h("div", {}), names = h("div", {});
+  dd.replaceChildren(form, names);
+  formEditor(form, cur.ddns, [{ k: "enabled", label: "Keep the names up to date", type: "check", dflt: true }]);
+  listEditor(names, cur.ddns, "names", [
+    { k: "provider", label: "Provider", type: "select", opts: () => ["", ...(home.ddns_providers || [])] },
+    { k: "name", label: "Name", ph: "home.example.net", wide: true },
+    { k: "zone", label: "Zone", ph: "looked up" },
+    { k: "secret_file", label: "Key file", ph: "/etc/dmz/ddns/…", help: "where the key is kept; set the key below" },
+    { k: "ttl", label: "TTL", type: "int", ph: "300" },
+  ], { add: "Add a name", empty: "None." });
+
+  // Q-WEB-16, R-API-28: the System tab. The hostname is a node key (node.yml): the review says so and the apply carries node_writable.
+  formEditor($("ed-hostname"), cur, [
+    { k: "hostname", label: "Host name", ph: "gw1.example.net", wide: true, help: "one name (homefw) or a full name (gw1.example.net): lowercase letters, digits, hyphens and dots" },
+    { k: "prompt", label: "Login prompt shows", type: "select", opts: [["", "the short name (the default)"], ["full", "the full name"]],
+      help: "what a shell on the box shows; this box only" },
+  ]);
+  renderTZ();
+  listEditor($("ed-timeservers"), cur.time, "servers", [
+    { k: "host", label: "Server", ph: "pool.ntp.org", wide: true },
+    { k: "pool", label: "A pool", type: "check" },
+    { k: "nts", label: "NTS", type: "check", help: "authenticated time (the server must offer it)" },
+  ], { add: "Add a server", empty: "None: the default servers." });
+
+  // Q-WEB-16, R-API-29: the Node tab. The WAN and the VIPs are node keys only an administrator may change; the device name and match stay as they are.
+  if (!cur.wan || typeof cur.wan !== "object") cur.wan = {};
+  const w = cur.wan;
+  formEditor($("ed-wan"), w, [
+    { k: "name", label: "Interface", fixed: true, help: "the port, as matched by its MAC address" },
+    { k: "address", label: "Address", ph: "dhcp or 203.0.113.2/29", admin: true, help: "dhcp: from the provider; or a fixed address with its prefix" },
+    { k: "gateway", label: "Gateway", ph: "203.0.113.1", admin: true, help: "with a fixed address: the provider's router" },
+    { k: "dns", label: "DNS servers", type: "list", ph: "9.9.9.9, 149.112.112.112", wide: true, admin: true, help: "for the box itself" },
+    { k: "secondary", label: "More addresses", type: "list", ph: "none", wide: true, admin: true, help: "extra fixed addresses on the WAN" },
+  ]);
+  $("vipbox").hidden = home.sections["ha.vip"] === null || home.sections["ha.vip"] === undefined;
+  if (!$("vipbox").hidden) {
+    if (!cur["ha.vip"] || typeof cur["ha.vip"] !== "object") cur["ha.vip"] = {};
+    const v = cur["ha.vip"];
+    const vf = h("div", {}), zf = h("div", {});
+    $("ed-vip").replaceChildren(vf, home.networks.length > 1 ? [h("h3", {}, "The other networks"), zf] : null);
+    formEditor(vf, v, [
+      { k: "wan", label: "WAN", ph: "203.0.113.3/29", admin: true, help: "the address the world sees" },
+      { k: "lan", label: "First network", ph: "192.168.10.1/24", admin: true, help: "the gateway of " + (home.networks[0] ? home.networks[0].name : "the first network") },
+      { k: "lan6", label: "First network, IPv6", ph: "none", admin: true },
+      { k: "secondary", label: "More", type: "list", ph: "none", wide: true, admin: true },
+    ]);
+    if (home.networks.length > 1) {
+      if (!v.zones || typeof v.zones !== "object") v.zones = {};
+      formEditor(zf, v.zones, home.networks.slice(1).map(n => ({ k: n.name, label: n.name, type: "list", ph: "192.168.20.1/24", admin: true })));
+    }
+  }
+
+  renderVPN();
+  renderOverview();
+  loadKeys();
+  loadSystem();
+  loadIfaces();
+}
+
+// Q-WEB-16, R-API-31: the VPN tab. The tunnels and their peers are the vpn section (an endpoint is edited, a peer removed); a new peer is made by the box.
+function vpnTunnels(v) {
+  const out = [];
+  for (const g of Object.keys(v || {})) for (const t of ((v[g] && v[g].tunnels) || [])) if (t && t.name && !t.ipsec && !isSiteTunnel(t)) out.push(t);
+  return out;
+}
+function renderVPN() {
+  if (!cur.vpn || typeof cur.vpn !== "object") cur.vpn = {};
+  const ts = vpnTunnels(cur.vpn);
+  const host = $("ed-vpn");
+  host.replaceChildren();
+  if (!ts.length) host.append(h("p", { class: "mut tight" }, "No WireGuard tunnel is set up. An administrator adds one with dmzctl vpn."));
+  for (const t of ts) {
+    const form = h("div", {}), peers = h("div", {});
+    host.append(h("h3", {}, "Tunnel " + t.name + " ", h("span", { class: "mut" }, t.address || "")), form, peers);
+    formEditor(form, t, [
+      { k: "endpoint", label: "Reached at", ph: "home.example.net:51820", wide: true, help: "the name (your Dynamic DNS name) and port devices connect to" },
+      { k: "listen_port", label: "Port", type: "int", ph: "51820" },
+    ]);
+    listEditor(peers, t, "peers", [
+      { k: "name", label: "Device", fixed: true },
+      { k: "ip", label: "Address", fixed: true },
+      { k: "public_key", label: "Key", fixed: true },
+    ], { noAdd: true, empty: "No device yet." });
+  }
+  const saved = vpnTunnels(orig.vpn); // a device is added to a tunnel the box already has
+  $("vpntunnel").replaceChildren(...saved.map(t => h("option", { value: t.name }, t.name)));
+  $("vpnadd").disabled = readOnly() || !saved.length;
+  renderSites();
+  renderSiteForm();
+}
+
+function qrSvg(q) {
+  const g = svgEl("svg", { viewBox: `-4 -4 ${q.size + 8} ${q.size + 8}`, class: "qr", role: "img", "aria-label": "WireGuard configuration as a QR code" });
+  let d = "";
+  q.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === "1") d += `M${x} ${y}h1v1h-1z`; });
+  g.append(svgEl("path", { d }));
+  return g;
+}
+
+$("vpnadd").onclick = async () => {
+  if (dirtyIds().length) { hsay("Apply or discard the other changes first: the new device is added to the configuration as it is on the box.", "bad"); return; }
+  const name = $("vpnname").value.trim();
+  if (!name) { hsay("Give the device a name.", "bad"); return; }
+  let r;
+  try { r = await api("POST", "/v1/vpn/client", { base: home.base, tunnel: $("vpntunnel").value, name }); }
+  catch (e) { show("vpnnew", e.body && e.body.errors ? errBox("bad", "Not possible as it is:", e.body.errors) : h("p", { class: "bad tight" }, e.message)); return; }
+  $("vpnname").value = "";
+  const dl = h("a", { href: URL.createObjectURL(new Blob([r.conf], { type: "text/plain" })), download: r.name + ".conf" }, "Save " + r.name + ".conf");
+  const eff = h("div", { id: "vpneff" }), files = h("div", { id: "vpnfiles" });
+  const ap = h("button", { class: "d" }, "Apply");
+  ap.disabled = !!r.plan.error;
+  ap.onclick = async () => {
+    try {
+      await api("POST", "/v1/apply", { document: r.document, hash: r.plan.hash, window_minutes: +$("hwin").value, save: true });
+      show("vpnnew", h("p", { class: "ok tight" }, r.name + " is added on trial: keep the change above, then connect with the app."));
+      await refresh();
+    } catch (e) { hsay(e.message, "bad"); }
+  };
+  show("vpnnew", h("h3", {}, r.name + " (" + r.address + ") on " + r.tunnel), h("div", { class: "row" }, qrSvg(r.qr), h("pre", {}, r.conf)), h("div", { class: "row" }, dl),
+    eff, files, h("div", { class: "row" }, ap, h("span", { class: "mut" }, "The code and the file are not shown again.")));
+  showPlan(r.plan, "vpneff", "vpnfiles");
+};
+
+// Q-WEB-17, R-API-32, R-API-33: site-to-site tunnels. A WireGuard site is a peer with remote_prefixes in a tunnel of its own (as `dmzctl vpn site add` makes
+// it); an IPsec site is an entry of ipsec.tunnels. Both are edited here in their sections; a new one is made by the box (POST /v1/vpn/site), which also says
+// what the other end must configure (GET /v1/vpn/site/NAME). A BGP site and a certificate tunnel are shown, not edited: they are dmzctl's.
+const isSitePeer = p => !!p && Array.isArray(p.remote_prefixes) && p.remote_prefixes.length > 0;
+const isSiteTunnel = t => !!t && Array.isArray(t.peers) && t.peers.length > 0 && t.peers.every(isSitePeer);
+
+// dirSelect edits a policy default; a missing one is deny (R-CFG-27).
+function dirSelect(obj, key, label, ro) {
+  const el = h("select", { "aria-label": label }, [["allow", "allowed"], ["deny", "blocked"]].map(([v, l]) => {
+    const o = h("option", { value: v }, l); if ((obj[key] || "deny") === v) o.selected = true; return o;
+  }));
+  el.disabled = readOnly() || ro;
+  el.onchange = () => { obj[key] = el.value; changed(); };
+  return el;
+}
+
+function directions(name, toObj, toKey, fromObj, fromKey, ro) {
+  return h("div", { class: "form" },
+    h("label", {}, h("span", {}, "Our networks to " + name), dirSelect(toObj, toKey, "our networks to " + name, ro)),
+    h("label", {}, h("span", {}, name + " to our networks"), dirSelect(fromObj, fromKey, name + " to our networks", ro)));
+}
+
+function siteCard(name, kind, body, note, remove) {
+  const other = h("button", { class: "sm" }, "Settings for the other end");
+  other.onclick = () => showRemote(name);
+  const rm = h("button", { class: "sm" }, "Remove");
+  rm.disabled = readOnly() || !remove;
+  rm.onclick = () => {
+    if (!confirm("Remove the site " + name + "? Its tunnel goes when the change is applied.")) return;
+    remove(); renderSites(); changed();
+  };
+  return h("div", {}, h("h3", {}, name + " ", h("span", { class: "mut" }, kind)), body,
+    note ? h("p", { class: "mut tight" }, note) : null, h("div", { class: "row" }, other, rm));
+}
+
+function renderSites() {
+  if (!cur.ipsec || typeof cur.ipsec !== "object") cur.ipsec = {};
+  const cards = [];
+  const vpn = cur.vpn || {};
+  for (const g of Object.keys(vpn)) {
+    const ns = vpn[g];
+    for (const t of (ns && Array.isArray(ns.tunnels) ? ns.tunnels : [])) {
+      if (!isSiteTunnel(t)) continue;
+      for (const p of t.peers) {
+        const bgp = p.routing === "bird";
+        const body = h("div", {});
+        formEditor(body, p, [
+          { k: "remote_prefixes", label: "Its networks", type: "list", wide: true, ph: "10.20.0.0/24", fixed: bgp, help: "reached through the tunnel" },
+          { k: "endpoint", label: "Reached at", ph: "none: it connects to us", fixed: bgp, help: "the site's host:port; empty when it connects to this box" },
+          { k: "public_key", label: "Its key", fixed: true },
+        ]);
+        if (!p.policy && (!t.policy || typeof t.policy !== "object")) t.policy = {};
+        const pol = p.policy || t.policy;
+        if (!pol.inbound || typeof pol.inbound !== "object") pol.inbound = {};
+        body.append(directions(p.name, pol.inbound, "default", pol, "default", bgp));
+        const rules = (pol.rules || []).length + (pol.inbound.rules || []).length;
+        const note = bgp ? "Routed with BGP (AS " + p.bgp_asn + "): change it with dmzctl vpn site."
+          : rules ? "It has " + rules + " policy rule" + (rules > 1 ? "s" : "") + " too: see dmzctl vpn policy show " + t.name + "." : "";
+        cards.push(siteCard(p.name, "WireGuard, tunnel " + t.name, body, note, bgp ? null : () => {
+          t.peers.splice(t.peers.indexOf(p), 1);
+          if (!t.peers.length) ns.tunnels.splice(ns.tunnels.indexOf(t), 1);
+        }));
+      }
+    }
+  }
+  const list = Array.isArray(cur.ipsec.tunnels) ? cur.ipsec.tunnels : [];
+  for (const x of list) {
+    if (!x || !x.name) continue;
+    const cert = !(x.auth && x.auth.psk_file);
+    const body = h("div", {});
+    formEditor(body, x, [
+      { k: "peer", label: "Its address", ph: "198.51.100.7 or vpn.example.com", fixed: cert },
+      { k: "peer_networks", label: "Its networks", type: "list", wide: true, ph: "10.20.0.0/24", fixed: cert, help: "reached through the tunnel" },
+      { k: "local_networks", label: "Our networks", type: "list", wide: true, ph: "192.168.10.0/24", fixed: cert, help: "what the site may be reached for" },
+      { k: "initiate", label: "This box starts it", type: "check", dflt: true, fixed: cert },
+    ]);
+    if (!x.inbound || typeof x.inbound !== "object") x.inbound = {};
+    if (!x.outbound || typeof x.outbound !== "object") x.outbound = {};
+    body.append(directions(x.name, x.inbound, "default", x.outbound, "default", cert));
+    const rules = (x.inbound.rules || []).length + (x.outbound.rules || []).length;
+    const note = cert ? "Signed with certificates: change it with dmzctl or the configuration."
+      : (rules ? "It has policy rules too: see the ipsec section of the configuration. " : "") + "Its key is the file " + x.auth.psk_file + ": an administrator replaces it under IPsec keys.";
+    cards.push(siteCard(x.name, "IPsec", body, note, cert ? null : () => { list.splice(list.indexOf(x), 1); }));
+  }
+  $("ed-sites").replaceChildren(...(cards.length ? cards : [h("p", { class: "mut tight" }, "No site yet.")]), h("div", { id: "sitekeys" }));
+  loadSiteKeys();
+}
+
+async function showRemote(name) {
+  let r;
+  try { r = await api("GET", "/v1/vpn/site/" + encodeURIComponent(name)); }
+  catch (e) { show("siteremote", h("p", { class: "bad tight" }, e.status === 404 ? name + " is not saved yet: apply and keep the change first." : e.message)); return; }
+  show("siteremote", h("h3", {}, "What " + name + " must set up"), h("pre", {}, r.remote),
+    h("p", { class: "mut tight" }, r.kind === "ipsec" ? "The key is not shown: the other side must have the same one." : "Put the site's own private key where the file says."));
+}
+
+// The IPsec keys: set or not (GET /v1/secrets, never the content); an administrator replaces one. A new key reaches the tunnel at the next apply.
+async function loadSiteKeys() {
+  const want = new Set(((orig.ipsec && orig.ipsec.tunnels) || []).map(x => x && x.auth && x.auth.psk_file).filter(Boolean));
+  if (!want.size) return;
+  let list;
+  try { list = (await api("GET", "/v1/secrets")).secrets || []; } catch (e) { return; }
+  const rows = list.filter(x => want.has(x.path)).map(x => {
+    const inp = h("input", { type: "password", autocomplete: "off", placeholder: "a new key replaces the old one", "aria-label": "key for " + x.path });
+    const b = h("button", {}, x.set ? "Replace" : "Set");
+    b.disabled = !isAdmin();
+    b.onclick = async () => {
+      const v = inp.value; inp.value = "";
+      if (!v) return;
+      try {
+        await api("PUT", "/v1/secrets/" + encodeURIComponent(x.key), { value: v, force: !!x.set });
+        hsay("The key " + x.path + " is set. The tunnel uses it at the next apply.", "ok"); loadSiteKeys();
+      } catch (e) { hsay(e.message, "bad"); }
+    };
+    return h("tr", {}, h("td", {}, h("span", { class: "tag" }, x.path)), h("td", { class: x.set ? "ok" : "warn" }, x.set ? "set" : "not set"),
+      h("td", {}, isAdmin() ? h("span", { class: "row" }, inp, b) : null));
+  });
+  if (rows.length) show("sitekeys", h("h3", {}, "IPsec keys"), h("table", {}, rows),
+    isAdmin() ? null : h("p", { class: "mut tight" }, "Only an administrator may set a key."));
+}
+
+// A strong key made in the browser: 32 random bytes as base64.
+function newKey() {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b));
+}
+
+function renderSiteForm() {
+  const lab = (t, el, help) => h("label", {}, h("span", {}, t), el, help ? h("small", { class: "mut" }, help) : null);
+  const inp = (ph, wide) => h("input", { type: "text", placeholder: ph || "", autocomplete: "off", class: wide ? "wide" : "" });
+  const kind = h("select", { "aria-label": "kind of tunnel" }, h("option", { value: "wireguard" }, "WireGuard"), h("option", { value: "ipsec" }, isAdmin() ? "IPsec" : "IPsec (an administrator adds it)"));
+  const name = inp("branch"), nets = inp("10.20.0.0/24", true);
+  const pub = inp("the site's WireGuard public key", true), ep = inp("branch.example.net:51820");
+  const peer = inp("198.51.100.7 or vpn.example.com"), locals = inp("all our networks", true);
+  const init = h("input", { type: "checkbox" }); init.checked = true;
+  const key = h("input", { type: "text", autocomplete: "off", placeholder: "paste the other side's key, or make one", class: "wide" });
+  let made = "";
+  const gen = h("button", { class: "sm" }, "Make a key");
+  gen.onclick = () => { made = key.value = newKey(); };
+  key.oninput = () => { made = ""; };
+  const to = { d: "allow" }, from = { d: "deny" };
+  const dirs = h("div", { class: "form" },
+    lab("Our networks to the site", dirSelect(to, "d", "our networks to the site", false)),
+    lab("The site to our networks", dirSelect(from, "d", "the site to our networks", false)));
+  const wg = h("div", { class: "form" }, lab("Its public key", pub, "from the site's WireGuard"), lab("Reached at", ep, "host:port; empty when the site connects to us"));
+  const ip = h("div", { class: "form" }, lab("Its address", peer), lab("Our networks", locals, "empty: all of them"), lab("This box starts it", init),
+    lab("Key", h("span", { class: "row" }, key, gen), "the same on both sides; at least 16 characters"));
+  const pick = () => { wg.hidden = kind.value !== "wireguard"; ip.hidden = !wg.hidden; };
+  kind.onchange = pick; pick();
+  const go = h("button", { class: "p" }, "Review the new site");
+  go.disabled = readOnly();
+  const list = t => t.split(/[\s,]+/).filter(Boolean);
+  go.onclick = async () => {
+    if (dirtyIds().length) { hsay("Apply or discard the other changes first: the site is added to the configuration as it is on the box.", "bad"); return; }
+    if (kind.value === "ipsec" && !isAdmin()) { hsay("Only an administrator adds an IPsec site: it stores a key on the box.", "bad"); return; }
+    const req = { base: home.base, kind: kind.value, name: name.value.trim(), networks: list(nets.value), to_site: to.d, from_site: from.d };
+    if (kind.value === "wireguard") Object.assign(req, { public_key: pub.value.trim(), endpoint: ep.value.trim() });
+    else Object.assign(req, { peer: peer.value.trim(), local_networks: list(locals.value), initiate: init.checked, psk: key.value });
+    let r;
+    try { r = await api("POST", "/v1/vpn/site", req); }
+    catch (e) { show("sitenew", e.body && e.body.errors ? errBox("bad", "Not possible as it is:", e.body.errors) : h("p", { class: "bad tight" }, e.message)); return; }
+    const shown = made; made = ""; key.value = "";
+    const eff = h("div", { id: "siteeff" }), files = h("div", { id: "sitefiles" });
+    const ap = h("button", { class: "d" }, "Apply");
+    ap.disabled = !!r.plan.error;
+    ap.onclick = async () => {
+      try {
+        await api("POST", "/v1/apply", { document: r.document, hash: r.plan.hash, window_minutes: +$("hwin").value, save: true });
+        show("sitenew", h("p", { class: "ok tight" }, r.name + " is added on trial: keep the change above. Below is what the other end must set up."));
+        await refresh();
+        showRemote(r.name);
+      } catch (e) { hsay(e.message, "bad"); }
+    };
+    show("sitenew", h("h3", {}, r.name + (r.address ? " (" + r.address + ")" : "")),
+      r.kind === "ipsec" ? h("p", { class: "mut tight" }, r.key_stored ? "The key is stored on the box as " + r.key_file + "." : "No key given: set " + r.key_file + " below once the site is kept, then apply again.") : null,
+      shown ? [h("p", { class: "warn tight" }, "Give the other side this key now. It is not shown again:"), h("pre", {}, shown)] : null,
+      eff, files, h("div", { class: "row" }, ap));
+    showPlan(r.plan, "siteeff", "sitefiles");
+  };
+  $("siteform").replaceChildren(h("div", { class: "form" }, lab("Kind", kind), lab("Name", name, "letters, digits and hyphens"), lab("Its networks", nets, "what is reached through the tunnel, comma separated")),
+    wg, ip, dirs, h("div", { class: "row" }, go));
+}
+
+async function loadIfaces() {
+  let r;
+  try { r = await api("GET", "/v1/interfaces"); } catch (e) { show("ifaces", h("span", { class: "bad" }, e.message)); return; }
+  const st = { up: "ok", down: "bad" };
+  show("ifaces", h("table", {}, h("tr", {}, ["Interface", "Used as", "State", "Addresses", "MAC"].map(t => h("th", {}, t))),
+    r.interfaces.map(i => h("tr", {}, h("td", {}, h("span", { class: "tag" }, i.name)), h("td", {}, i.role || h("span", { class: "mut" }, "not used")),
+      h("td", { class: st[i.state] || "mut" }, i.state), h("td", {}, i.addresses.join(", ")), h("td", { class: "mut" }, i.mac || "")))));
+}
+
+// Q-TIME-2: without time.tz the box uses the zone its /etc/localtime names (GET /v1/system); the dropdown's empty choice says which, so it opens on
+// it with nothing to apply. The zones are the ones the browser knows; a value the document has that is not among them (a POSIX rule) is kept as one
+// more choice by fieldInput.
+let localZone = "";
+function renderTZ() {
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone").filter(z => z !== "UTC") : [];
+  const none = localZone ? "The box's zone, " + localZone.replaceAll("_", " ") + " (its /etc/localtime)" : "UTC (the default)";
+  formEditor($("ed-tz"), cur.time, [{ k: "tz", label: "Time zone", type: "select", opts: [["", none], ...zones.map(z => [z, z.replaceAll("_", " ")])],
+    help: "every program on the box gets it" }]);
+}
+
+async function loadSystem() {
+  let v;
+  try { v = await api("GET", "/v1/system"); } catch (e) { show("sysclock", h("span", { class: "bad" }, e.message)); return; }
+  let when = new Date(v.now).toUTCString(), zone = "UTC";
+  try { when = new Date(v.now).toLocaleString(undefined, { timeZone: v.tz, dateStyle: "full", timeStyle: "medium" }); zone = v.tz; } catch (e) {} // a POSIX rule is not a zone the browser knows
+  const c = v.clock;
+  localZone = v.local_zone || "";
+  renderTZ();
+  show("sysclock", h("p", { class: "tight" }, "The box's time: ", h("b", {}, when), " (", h("span", { class: "tag" }, zone), ")"),
+    h("p", { class: "tight " + (c.error ? "warn" : c.synchronised ? "ok" : "bad") },
+      c.error ? c.error : c.synchronised ? "Synchronised to " + c.source + " (stratum " + c.stratum + ", " + Math.abs(c.offset_seconds * 1000).toFixed(1) + " ms off)"
+        : "Not synchronised: no time server answers. Check the servers below and the internet connection."));
+}
+
+// Q-WEB-16, R-SEC-52: the provider keys the DynDNS names use. Their presence comes from GET /v1/secrets (never the content); a web user of role admin may
+// write one with PUT /v1/secrets/KEY. The value goes from a password field to the request and the field is cleared: the page never keeps or shows it.
+async function loadKeys() {
+  const want = new Set(((orig.ddns && (Array.isArray(orig.ddns) ? orig.ddns : orig.ddns.names)) || []).map(n => n && n.secret_file).filter(Boolean));
+  if (!want.size) { show("ddnskeys", h("span", { class: "mut" }, "No name uses a key yet.")); return; }
+  let list;
+  try { list = (await api("GET", "/v1/secrets")).secrets || []; }
+  catch (e) { show("ddnskeys", h("span", { class: "mut" }, e.status === 403 ? "Your user may not see which keys are set." : e.message)); return; }
+  const rows = list.filter(x => want.has(x.path)).map(x => {
+    let set = null;
+    if (role === "admin" || role === "") {
+      const inp = h("input", { type: "password", autocomplete: "off", placeholder: x.set ? "a new key replaces the old one" : "the provider's key", "aria-label": "key for " + x.path });
+      const b = h("button", {}, x.set ? "Replace" : "Set");
+      b.onclick = async () => {
+        const v = inp.value; inp.value = "";
+        if (!v) return;
+        try { await api("PUT", "/v1/secrets/" + encodeURIComponent(x.key), { value: v, force: !!x.set }); hsay("The key for " + x.path + " is set.", "ok"); loadKeys(); }
+        catch (e) { hsay(e.message, "bad"); }
+      };
+      set = h("span", { class: "row" }, inp, b);
+    }
+    return h("tr", {}, h("td", {}, h("span", { class: "tag" }, x.path)), h("td", { class: x.set ? "ok" : "warn" }, x.set ? "set" : "not set"), h("td", {}, set));
+  });
+  show("ddnskeys", rows.length ? h("table", {}, rows) : h("span", { class: "mut" }, "Apply the names first: the box asks for the keys the saved configuration uses."),
+    role === "admin" || role === "" ? null : h("p", { class: "mut tight" }, "Only an administrator may set a key."));
+}
+
+function renderOverview() {
+  const rows = home.networks.map(n => {
+    const d = orig["lan[" + n.name + "].dhcp"] || {};
+    return h("tr", {}, h("td", {}, n.name), h("td", {}, n.address || ""), h("td", {}, d.enabled ? "DHCP " + (d.range || "on") : "no DHCP"),
+      h("td", {}, String((d.reservations || []).length) + " fixed"));
+  });
+  const fw = orig["firewall.port_forwards"] || [];
+  show("ovnets", h("table", {}, h("tr", {}, ["Network", "Address", "Addresses", "Devices"].map(t => h("th", {}, t))), rows),
+    h("p", { class: "tight" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
+}
+
+// ---- R-API-27: the landing view. GET /v1/overview is the last hour the box sampled itself; the charts are SVG made with DOM calls (R-API-7).
+const SVG = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs) { const e = document.createElementNS(SVG, tag); for (const k of Object.keys(attrs || {})) e.setAttribute(k, attrs[k]); return e; }
+function fmtRate(b) {
+  const bits = b * 8;
+  return bits >= 1e9 ? (bits / 1e9).toFixed(2) + " Gbit/s" : bits >= 1e6 ? (bits / 1e6).toFixed(1) + " Mbit/s" : bits >= 1e3 ? Math.round(bits / 1e3) + " kbit/s" : Math.round(bits) + " bit/s";
+}
+function fmtBytes(b) {
+  const u = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return (i ? b.toFixed(1) : String(Math.round(b))) + " " + u[i];
+}
+const lastOf = s => { for (let i = s.length - 1; i >= 0; i--) if (s[i] !== null) return s[i]; return null; };
+const peakOf = s => Math.max(0, ...s.filter(v => v !== null));
+// spark draws series [{data, cls}] on one scale (max, or the highest value); a null leaves a gap.
+function spark(series, max, label) {
+  const W = 300, H = 60;
+  const n = Math.max(0, ...series.map(s => s.data.length));
+  const top = max || Math.max(1e-9, ...series.map(s => peakOf(s.data)));
+  const g = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "spark", role: "img", "aria-label": label });
+  for (const s of series) {
+    let pts = [];
+    const flush = () => { if (pts.length > 1) g.append(svgEl("polyline", { points: pts.join(" "), class: s.cls })); pts = []; };
+    s.data.forEach((v, i) => {
+      if (v === null) { flush(); return; }
+      const x = n > 1 ? i * W / (n - 1) : 0, y = H - 1 - Math.min(v / top, 1) * (H - 2);
+      pts.push(x.toFixed(1) + "," + y.toFixed(1));
+    });
+    flush();
+  }
+  return g;
+}
+function card(title, value, chart, ...foot) {
+  return h("div", { class: "card" }, h("div", { class: "head" }, h("b", {}, title), h("span", { class: "sp" }), value), chart, foot.length ? h("div", { class: "small mut" }, foot) : null);
+}
+function meter(used, size) {
+  const m = h("meter", { min: "0", max: String(size || 1), low: String(0.7 * (size || 1)), high: String(0.9 * (size || 1)), optimum: "0" });
+  m.value = used;
+  return m;
+}
+
+async function loadOverview() {
+  let v;
+  try { v = await api("GET", "/v1/overview"); }
+  catch (e) {
+    show("ovzones", h("span", { class: e.status === 503 ? "mut" : "bad" }, e.status === 503 ? "This box does not sample traffic and load." : e.message));
+    show("ovhost"); show("ovdisks");
+    return;
+  }
+  if (!v.times.length) { show("ovzones", h("span", { class: "mut" }, "The first numbers come in a few seconds after the box starts.")); }
+  else show("ovzones", v.zones.map(z => {
+    // R-API-27: rx is what the network sends to the box. Into the home is the WAN's rx and a home network's tx, drawn in one colour.
+    const wan = z.zone === "wan";
+    const into = wan ? z.rx_bytes_per_second : z.tx_bytes_per_second, outof = wan ? z.tx_bytes_per_second : z.rx_bytes_per_second;
+    const li = lastOf(into), lo = lastOf(outof);
+    return card(wan ? "Internet" : z.zone,
+      h("span", { class: "small" }, h("span", { class: "lin" }, "↓ " + (li === null ? "–" : fmtRate(li))), "  ", h("span", { class: "lout" }, "↑ " + (lo === null ? "–" : fmtRate(lo)))),
+      spark([{ data: into, cls: "in" }, { data: outof, cls: "out" }], 0, z.zone + " traffic, the last hour"),
+      h("span", { class: "tag" }, z.iface), " ", wan ? "↓ download, ↑ upload" : "↓ to its devices, ↑ from them",
+      "; peak " + fmtRate(Math.max(peakOf(into), peakOf(outof))));
+  }));
+  const cpu = lastOf(v.cpu_percent), mem = lastOf(v.memory_used_bytes), ct = lastOf(v.conntrack_entries);
+  show("ovhost",
+    card("CPU", h("span", { class: "big" }, cpu === null ? "–" : Math.round(cpu) + " %"), spark([{ data: v.cpu_percent, cls: "in" }], 100, "CPU use, the last hour"),
+      "peak " + Math.round(peakOf(v.cpu_percent)) + " % in the last hour"),
+    card("Memory", h("span", { class: "big" }, mem === null ? "–" : fmtBytes(mem)), spark([{ data: v.memory_used_bytes, cls: "in" }], v.memory_total_bytes, "memory used, the last hour"),
+      meter(mem || 0, v.memory_total_bytes), "used of " + fmtBytes(v.memory_total_bytes)),
+    v.conntrack_max ? card("Connections", h("span", { class: "big" }, ct === null ? "–" : Math.round(ct).toLocaleString()), spark([{ data: v.conntrack_entries, cls: "in" }], 0, "tracked connections, the last hour"),
+      "tracked now, of at most " + v.conntrack_max.toLocaleString()) : null);
+  show("ovdisks", v.disks.length ? h("table", { class: "disks" }, h("tr", {}, ["Storage", "", "Used", "Free"].map(t => h("th", {}, t))),
+    v.disks.map(d => h("tr", {}, h("td", {}, h("span", { class: "tag" }, d.path)), h("td", { class: "m" }, meter(d.used_bytes, d.size_bytes)),
+      h("td", { class: d.used_bytes > 0.9 * d.size_bytes ? "bad" : "" }, fmtBytes(d.used_bytes) + " of " + fmtBytes(d.size_bytes) + " (" + Math.round(100 * d.used_bytes / (d.size_bytes || 1)) + " %)"),
+      h("td", {}, fmtBytes(d.avail_bytes))))) : null);
+}
+
+async function loadHome() {
+  loadFiles();
+  try {
+    home = await api("GET", "/v1/home");
+  } catch (e) {
+    home = null;
+    show("ovnets", h("span", { class: "bad" }, e.status === 404 ? "This dmzd has no home pages." : e.message));
+    return;
+  }
+  orig = {}; cur = {};
+  for (const id of Object.keys(home.sections)) { orig[id] = home.sections[id]; cur[id] = clone(home.sections[id]); }
+  ddnsList = Array.isArray(cur.ddns);
+  if (ddnsList) cur.ddns = { names: cur.ddns };
+  if (!cur.ddns || typeof cur.ddns !== "object") cur.ddns = {};
+  if (!cur.time || typeof cur.time !== "object") cur.time = {};
+  if (Array.isArray(cur.time.servers)) cur.time.servers = cur.time.servers.map(x => typeof x === "string" ? { host: x } : x);
+  orig.time = orig.time && Array.isArray(orig.time.servers) ? { ...orig.time, servers: orig.time.servers.slice() } : orig.time;
+  hplanned = null; $("reviewbox").hidden = true;
+  renderHome(); changed();
+}
+
+$("discard").onclick = () => { if (confirm("Forget the changes not applied?")) { loadHome(); hsay(""); } };
+
+$("review").onclick = async () => {
+  const sections = {};
+  for (const id of dirtyIds()) sections[id] = outValue(id);
+  hplanned = null; $("reviewbox").hidden = true;
+  try {
+    const r = await api("POST", "/v1/home/plan", { base: home.base, sections });
+    showPlan(r.plan, "heffects", "hfiles");
+    $("reviewbox").hidden = false;
+    $("happly").disabled = !!r.plan.error;
+    if (!r.plan.error) hplanned = { document: r.document, hash: r.plan.hash, node: !!r.node_writable, peer: !!r.peer_vip };
+    // R-API-30: a VIP change is planned on the other node of the pair too, and applied there right after this one
+    const pe = r.peer_plan ? (r.peer_plan.effects || []) : [];
+    show("hpeer", r.peer_plan ? [h("h3", {}, "On the other node of the pair"), pe.length ? h("ul", {}, pe.map(e => h("li", {}, e))) : h("p", { class: "ok" }, "Nothing to change.")] : null);
+    hsay("This is what would change. Nothing has changed on the box yet.", "mut");
+  } catch (e) {
+    if (e.body && e.body.errors) show("homemsg", errBox("bad", "Not possible as it is:", e.body.errors));
+    else if (e.body && e.body.stale) show("homemsg", h("p", { class: "bad tight" }, e.message));
+    else hsay(e.message, "bad");
+  }
+};
+
+$("happly").onclick = async () => {
+  if (!hplanned) return;
+  try {
+    const r = await api("POST", "/v1/apply", { document: hplanned.document, hash: hplanned.hash, window_minutes: +$("hwin").value, save: true, node_writable: hplanned.node, peer_vip: hplanned.peer });
+    hplanned = null; $("reviewbox").hidden = true; $("changes").hidden = true;
+    hsay("");
+    await refresh();
+  } catch (e) { hsay(e.status === 409 ? e.message + " (review again)" : e.message, "bad"); }
+};
+
+start();
+setInterval(() => { if (!$("app").hidden) { loadAlerts(); refresh(); } }, 15000);
+setInterval(() => { if (!$("app").hidden && !$("tab-overview").hidden) loadOverview(); }, 10000);

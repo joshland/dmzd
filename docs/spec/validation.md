@@ -117,7 +117,7 @@ render module does not, and an empty file there yields R-VAL-17.
 | **R-VAL-17** | (none) | `config must be a YAML mapping` | the document is not a mapping (null, a list, a scalar). The whole line is the error; it has no `path: ` prefix | entry-not-mapping |
 | **R-VAL-18** | `<section>` | `must be a mapping` | generic (key-set table in 3.1): the value of a section key is present, not null, and not a mapping. The section then counts as `{}` | entry-top, sw-wan-not-mapping |
 | **R-VAL-19** | `<section>.<k>` | `unknown key` | generic (key-set table in 3.1): a key of a section mapping is not in the section's key set; one error per key in document order. For the top level the path is just `<k>` | bird-unused, dhcp-range |
-| **R-VAL-20** | `hostname` | `required, lowercase letters/digits/hyphens` | `hostname` absent/null, or not a string matching HOSTNAME (a YAML integer is refused, so a numeric name such as `123` or `007` is written quoted, Q-CFG-8) | entry-empty, entry-top |
+| **R-VAL-20** | `hostname` | `required, lowercase letters/digits/hyphens` | `hostname` absent/null, or not a string of HOSTNAME labels joined by dots (one label, or a full name such as `gw1.example.net`, Q-CFG-16), or longer than 63 characters (the kernel's hostname limit) (a YAML integer is refused, so a numeric name such as `123` or `007` is written quoted, Q-CFG-8) | entry-empty, entry-top |
 | **R-VAL-21** | `wan` | `required` | `wan` is Python-falsy (absent, null, `{}`, `[]`, `""`, `false`, `0`). Evaluated after the `wan`, `lan`, `ha` section checks | entry-empty, entry-falsy (Q-VAL-1) |
 | **R-VAL-22** | `lan` | `required` | `lan` is Python-falsy (single-LAN path; `lan: []` takes the multi-LAN path, R-VAL-389) | entry-empty, entry-falsy (Q-VAL-1) |
 

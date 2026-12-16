@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"net"
 	"net/http"
 	"sync"
@@ -17,9 +18,11 @@ import (
 type Listener struct {
 	CertFile, KeyFile string
 	Tokens            *Tokens
-	Audit             *Audit
-	Handler           http.Handler
-	Log               func(string)
+	// Web is the web interface's login (R-API-25); nil: bearer tokens only.
+	Web     *webauth.Auth
+	Audit   *Audit
+	Handler http.Handler
+	Log     func(string)
 	// Source names what asked for the listener in its log line: "api.listen" (R-API-14) when empty, "admin overlay" for R-OVL-7.
 	Source string
 	// Provisioning marks the R-SEC-48 listener: its requests carry the provisioning mark from before the token check (Q-SEC-8).
@@ -71,7 +74,7 @@ func (l *Listener) Reconcile(want string) {
 		l.fail("API network listener on " + want + ": " + err.Error() + " (retried)")
 		return
 	}
-	srv := NetworkServer(want, cert, l.Tokens, l.Audit, l.Handler)
+	srv := NetworkServerWeb(want, cert, l.Tokens, l.Web, l.Audit, l.Handler)
 	if l.Provisioning {
 		srv.Handler = markProvisioning(srv.Handler)
 	}

@@ -54,6 +54,24 @@
       "owner": "root",
       "validate": null
     },
+    "/etc/hostname": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "set hostname"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/hosts": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
     "/etc/kea/kea-dhcp4.conf": {
       "component": "dhcp",
       "group": "kea",
@@ -193,11 +211,14 @@
     "/etc/dmz/vpn/*.nft",
     "/etc/dnsdist.conf",
     "/etc/environment",
+    "/etc/hostname",
+    "/etc/hosts",
     "/etc/kea/kea-dhcp4.conf",
     "/etc/keepalived/keepalived.conf",
     "/etc/knot-resolver/config.yaml",
     "/etc/modules-load.d/dmz.conf",
     "/etc/profile.d/10-tz.sh",
+    "/etc/profile.d/20-prompt.sh",
     "/etc/radvd.conf",
     "/etc/sysctl.d/90-dmz.conf",
     "/etc/systemd/journald@dmz-dns.conf",

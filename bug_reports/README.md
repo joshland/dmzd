@@ -125,3 +125,6 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-137](report-137.md) | `match: {name}` renders `OriginalName=`, which never matches a predictable NIC name (`ens18`, `enp1s0`) | partly fixed in 2.1.93 (import and takeover bind names to MACs); a hand-written name applied directly is open |
 | [report-138](report-138.md) | A declared ethernet link's `mtu` takes effect only at the next udev pass; doctor's AL-NET-1 then asks to declare what is declared | fixed in 2.1.98 (Q-LINK-4 C) |
 | [report-139](report-139.md) | The rollback restarts networking.service after ifup@IF, which leaves an allow-hotplug interface down: the node is unreachable | fixed in 2.1.97 (rig-deb-a run 1758) |
+| [report-140](report-140.md) | A restore point in a folder the user cannot read loops forever, so a non-root in-process apply hangs | fixed in 2.1.94 |
+| [report-141](report-141.md) | The keepalived starvation test's case B fails intermittently in a full `make check` | open |
+| [report-142](report-142.md) | A save through the API or dmzctl drops the comment heading node.yml and dmzd.yml | open |

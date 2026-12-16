@@ -7,7 +7,6 @@ package vpn
 
 import (
 	"fmt"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -284,17 +283,6 @@ func removeFrom(l []any, x *config.Map) []any {
 		}
 	}
 	return out
-}
-
-// ifaceOf parses an `a.b.c.d/n` (or bare address) value as Python's IPv4Interface does.
-func ifaceOf(s string) (netip.Prefix, bool) {
-	if p, err := netip.ParsePrefix(s); err == nil && p.Addr().Is4() {
-		return p, true
-	}
-	if a, err := netip.ParseAddr(s); err == nil && a.Is4() {
-		return netip.PrefixFrom(a, 32), true
-	}
-	return netip.Prefix{}, false
 }
 
 // ---- files ----

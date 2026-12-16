@@ -225,7 +225,7 @@ func resolve(cfg dict) *Model {
 	}
 
 	m := &Model{
-		Hostname: str(get(cfg, "hostname")), Wan: wan, Lans: lans, Ha: ha, Bird: bird,
+		Hostname: str(get(cfg, "hostname")), Prompt: optStrVal(get(cfg, "prompt")), Wan: wan, Lans: lans, Ha: ha, Bird: bird,
 		Firewall: resolveFirewall(sub(cfg, "firewall")), Raw: cfg,
 		Links: []NetLink{},
 	}
@@ -1033,3 +1033,5 @@ func resolveLogging(lg dict) *Logging {
 	}
 	return out
 }
+
+func optStrVal(v any) string { s, _ := v.(string); return s }

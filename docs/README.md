@@ -81,6 +81,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
 | 10a | [dev/design/bgp-filters.md](dev/design/bgp-filters.md) | BGP loop protection (built) and the admin filter scheme: `remote_networks` allow/deny/learn, per-neighbor accept/announce/limits, effective-set output (Q-RTG-7, planned) |
 | 10b | [dev/design/layered-state.md](dev/design/layered-state.md) | The layers of a node (OS to admin overlay), where a fault in one blocks others today, and the proposal: one state model, holds, one way forward (Q-CLI-24, decided C) |
+| 10c | [dev/design/web-home.md](dev/design/web-home.md) | A web interface for running a simple firewall at home: the configuration categories in three tiers (everyday, set up once, CLI and Terraform only) and the open points for Q-WEB-14 (draft) |
 | 11 | [dev/arch/](dev/arch/) | Architecture diagrams of the three shapes |
 | 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |
 | 13 | [dev/TODO-OBSERVABILITY.md](dev/TODO-OBSERVABILITY.md) | What observability still lacks |

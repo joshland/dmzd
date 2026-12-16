@@ -14,9 +14,12 @@ import (
 
 // Patterns of R-VAL-4, anchored at both ends (\z: a trailing newline does not match).
 var (
-	reHostname = regexp.MustCompile(`\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
-	reDomain   = regexp.MustCompile(`\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
-	reIfname   = regexp.MustCompile(`\A[a-z][a-z0-9_-]{0,14}\z`)
+	// reFullHostname is a hostname written as a full name: labels of reHostname joined by dots, at most 63 characters, the kernel's limit for the
+	// system hostname (R-VAL-20, Q-CFG-16)
+	reFullHostname = regexp.MustCompile(`\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\z`)
+	reHostname     = regexp.MustCompile(`\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
+	reDomain       = regexp.MustCompile(`\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
+	reIfname       = regexp.MustCompile(`\A[a-z][a-z0-9_-]{0,14}\z`)
 	// R-VPN-2
 	reNS       = regexp.MustCompile(`\A[a-z][a-z0-9-]{0,11}\z`)
 	reRetain   = regexp.MustCompile(`\A[1-9][0-9]{0,3}[dh]\z`)

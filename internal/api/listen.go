@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"math/big"
 	"net"
 	"net/http"
@@ -114,9 +115,19 @@ func Harden(srv *http.Server) *http.Server {
 
 // NetworkServer is the TLS listener: bearer tokens, then the audit log, then the handler.
 func NetworkServer(addr string, cert tls.Certificate, tokens *Tokens, audit *Audit, h http.Handler) *http.Server {
+	return NetworkServerWeb(addr, cert, tokens, nil, audit, h)
+}
+
+// NetworkHandler is what a network listener serves (R-API-25): the audit log, the refusal of the root-only routes, then a bearer token or a web session.
+func NetworkHandler(tokens *Tokens, web *webauth.Auth, audit *Audit, h http.Handler) http.Handler {
+	return audit.Middleware("", denyRootOnly(RequireAuth(tokens, web, h)))
+}
+
+// NetworkServerWeb is NetworkServer that also takes the web interface's sessions (R-API-25); web nil: tokens only.
+func NetworkServerWeb(addr string, cert tls.Certificate, tokens *Tokens, web *webauth.Auth, audit *Audit, h http.Handler) *http.Server {
 	return Harden(&http.Server{
 		Addr:      addr,
-		Handler:   audit.Middleware("", denyRootOnly(RequireToken(tokens, h))),
+		Handler:   NetworkHandler(tokens, web, audit, h),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
 	})
 }

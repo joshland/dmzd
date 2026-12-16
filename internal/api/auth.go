@@ -341,6 +341,8 @@ func needScope(method, path string) string {
 		return CaptureScope
 	case path == "/v1/keys/notify":
 		return "admin"
+	case path == PeerVIPPlanPath || path == PeerVIPApplyPath: // R-API-30: only the pair node asks
+		return PeerScope
 	case path == "/v1/keys/tunnels" || path == "/v1/keys/tokens" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: peer scope only (Q-SEC-2), over the pinned overlay (Q-HA-8)
 		return PeerScope
 	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer
@@ -360,7 +362,7 @@ func needScope(method, path string) string {
 		return "plan"
 	case path == "/v1/apply" || path == "/v1/confirm" || path == "/v1/rollback":
 		return "apply"
-	case path == "/v1/plan" || path == "/v1/validate":
+	case path == "/v1/plan" || path == "/v1/validate" || path == HomePlanPath || path == VPNClientPath || (path == VPNSitePath && method == "POST"): // R-API-26, R-API-31, R-API-32: a review needs what a plan needs
 		return "plan"
 	case strings.HasPrefix(path, "/v1/tokens") || strings.HasPrefix(path, "/v1/audit"):
 		return "admin"

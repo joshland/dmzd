@@ -9,50 +9,228 @@
 <body>
 <header>
   <h1>dmzd</h1><span id="ver" class="mut"></span><span class="sp"></span>
-  <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
-  <button id="save">Use</button>
+  <span id="who" class="mut"></span><button id="logout" hidden>Log out</button>
+  <details id="tokbox"><summary class="mut">Use an API token instead</summary>
+    <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
+    <button id="save">Use</button>
+  </details>
 </header>
-<main>
-  <section>
-    <h2>Pending apply</h2>
-    <div id="pending" class="mut">…</div>
-    <div class="row"><button id="confirm" class="p" disabled>Confirm</button><button id="rollback" class="d" disabled>Roll back</button><button id="refresh">Refresh</button></div>
+<section id="login" class="login" hidden>
+  <h2>Log in</h2>
+  <form id="loginform">
+    <label>User name <input id="user" name="username" autocomplete="username" required></label>
+    <label>Password <input id="pass" name="password" type="password" autocomplete="current-password" required></label>
+    <button id="dologin" class="p" type="submit">Log in</button>
+  </form>
+  <p id="loginmsg" class="tight"></p>
+</section>
+<main id="app" hidden>
+  <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
+  <nav id="tabs" class="tabs">
+    <button data-tab="overview">Overview</button>
+    <button data-tab="forwards">Port forwards</button>
+    <button data-tab="between">Between networks</button>
+    <button data-tab="devices">Devices</button>
+    <button data-tab="names">DNS names</button>
+    <button data-tab="ddns">Dynamic DNS</button>
+    <button data-tab="vpn">VPN</button>
+    <button data-tab="node">Node</button>
+    <button data-tab="system">System</button>
+    <button data-tab="advanced">Advanced</button>
+  </nav>
+  <section id="pendingbar" class="bar warnbar" hidden>
+    <div id="pending"></div>
+    <div class="row"><button id="confirm" class="p" disabled>Keep it (confirm)</button><button id="rollback" class="d" disabled>Undo (roll back)</button><button id="refresh">Refresh</button></div>
   </section>
-  <section>
-    <h2>Configuration</h2>
-    <textarea id="doc" spellcheck="false" placeholder="gateway.yml"></textarea>
-    <div class="row">
-      <button id="load">Load from the box</button>
-      <button id="validate">Validate</button>
-      <button id="plan" class="p">Plan</button>
-      <label class="mut">rollback window <input id="win" type="number" min="1" max="60" value="5" class="narrow"> min</label>
-      <label class="mut"><input id="save2" type="checkbox" checked> save when confirmed</label>
-      <button id="apply" class="d" disabled title="plan first: the apply refuses a plan that changed">Apply the planned document</button>
+  <section id="changes" class="bar" hidden>
+    <div class="row"><b>Changes not applied yet:</b> <span id="dirtylist"></span><span class="sp"></span>
+      <button id="review" class="p">Review changes</button><button id="discard">Discard</button></div>
+    <div id="reviewbox" hidden>
+      <div id="heffects"></div>
+      <div id="hfiles"></div>
+      <div id="hpeer"></div>
+      <div class="row">
+        <label class="mut">undo by itself after <input id="hwin" type="number" min="1" max="60" value="5" class="narrow"> min unless kept</label>
+        <button id="happly" class="d">Apply</button>
+      </div>
     </div>
-    <div id="msg" class="row"></div>
   </section>
-  <section id="planbox" hidden>
-    <h2>Plan <span id="hash" class="tag"></span></h2>
-    <div id="effects"></div>
-    <div id="files"></div>
-    <div id="svcs"></div>
-  </section>
-  <section>
-    <h2>Pair sync</h2>
-    <div class="row"><button id="syncst">Compare with the peer</button><button id="push" class="d">Push shared sections</button></div>
-    <pre id="sync" hidden></pre>
-  </section>
-  <section>
-    <h2>Alerts</h2>
-    <div class="row"><button id="alerts-refresh">Refresh</button><label class="mut"><input id="alerts-all" type="checkbox"> include resolved</label></div>
-    <div id="alerts" class="mut">…</div>
-  </section>
-  <section>
-    <h2>Doctor</h2>
-    <p class="mut tight">Read-only checks of this node and its HA pair. A key that differs from the peer's is fixed by hand.</p>
-    <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
-    <div id="doctor"></div>
-  </section>
+  <div id="homemsg"></div>
+  <p id="readonly" class="mut tight" hidden></p>
+
+  <div class="panel" id="tab-overview">
+    <!-- R-API-27: the landing view, from GET /v1/overview -->
+    <section>
+      <h2>Traffic by network</h2>
+      <div id="ovzones" class="cards"><span class="mut">…</span></div>
+    </section>
+    <section>
+      <h2>CPU, memory and storage</h2>
+      <div id="ovhost" class="cards"></div>
+      <div id="ovdisks"></div>
+      <p class="mut tight">The last hour, sampled by the box every 10 seconds and not kept across a restart. Prometheus and Grafana keep the long history.</p>
+    </section>
+    <section>
+      <h2>Networks</h2>
+      <div id="ovnets"></div>
+      <p class="mut tight">With nothing waiting above, the box runs the configuration it has saved.</p>
+    </section>
+    <section>
+      <h2>Alerts</h2>
+      <div class="row"><button id="alerts-refresh">Refresh</button><label class="mut"><input id="alerts-all" type="checkbox"> include resolved</label></div>
+      <div id="alerts" class="mut">…</div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-forwards" hidden>
+    <section>
+      <h2>Port forwards</h2>
+      <p class="mut tight">Open a port on the internet side to a device at home: a game console, a server. A range (6881-6889) opens every port in it. Remove the line to close it again.</p>
+      <div id="ed-forwards"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-between" hidden>
+    <section>
+      <h2>Between networks</h2>
+      <p class="mut tight">Networks reach the internet, but not each other unless a rule here allows it. The first rule that matches wins.</p>
+      <div id="ed-between"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-devices" hidden>
+    <div id="ed-devices"></div>
+  </div>
+
+  <div class="panel" id="tab-names" hidden>
+    <section>
+      <h2>DNS names</h2>
+      <p class="mut tight">Names the box answers itself (nas.home.arpa), for every network or only some.</p>
+      <div id="ed-hosts"></div>
+    </section>
+    <section>
+      <h2>Blocked and forwarded names</h2>
+      <p class="mut tight">Block a name and everything under it, or send its questions to other servers.</p>
+      <div id="ed-zones"></div>
+    </section>
+    <section>
+      <h2>Where other names are looked up</h2>
+      <div id="ed-upstream"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-ddns" hidden>
+    <section>
+      <h2>Dynamic DNS</h2>
+      <p class="mut tight">Keep a name pointed at the home's internet address when the provider changes it. Each name needs the provider's key (an API token or password) in a key file.</p>
+      <div id="ed-ddns"></div>
+    </section>
+    <section>
+      <h2>Provider keys</h2>
+      <p class="mut tight">A key is written to the box and never shown again. An administrator sets it here or with <span class="tag">dmzctl secret set FILE</span>.</p>
+      <div id="ddnskeys" class="mut">…</div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-vpn" hidden>
+    <!-- Q-WEB-16, R-API-31: WireGuard remote access -->
+    <section>
+      <h2>Remote access (WireGuard)</h2>
+      <p class="mut tight">Phones and laptops that reach home from anywhere. Remove a line to shut a device out.</p>
+      <div id="ed-vpn"></div>
+    </section>
+    <section>
+      <h2>Add a phone or laptop</h2>
+      <p class="mut tight">The box makes the device's keys. Scan the code with the WireGuard app, or save the file: it is shown once and kept nowhere. It works when the change is applied and kept.</p>
+      <div class="row"><label class="mut">Tunnel <select id="vpntunnel"></select></label>
+        <label class="mut">Name <input id="vpnname" placeholder="kim-phone" autocomplete="off"></label>
+        <button id="vpnadd" class="p">Make its keys</button></div>
+      <div id="vpnnew"></div>
+    </section>
+    <!-- Q-WEB-17, R-API-32, R-API-33: site to site -->
+    <section>
+      <h2>Sites</h2>
+      <p class="mut tight">Other offices and networks joined to this one by a WireGuard or IPsec tunnel. Change a site's networks and which way connections may start; remove a site to cut it off. Policy rules, BGP and certificates are changed with <span class="tag">dmzctl vpn</span>.</p>
+      <div id="ed-sites"></div>
+      <div id="siteremote"></div>
+    </section>
+    <section>
+      <h2>Add a site</h2>
+      <p class="mut tight">The box gives the site its own tunnel. Until you change it, our networks may reach the site and the site may not reach ours.</p>
+      <div id="siteform"></div>
+      <div id="sitenew"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-node" hidden>
+    <!-- Q-WEB-16, R-API-29: this node's own settings (node.yml) -->
+    <section>
+      <h2>Interfaces</h2>
+      <div id="ifaces" class="mut">…</div>
+    </section>
+    <section>
+      <h2>Internet side (WAN)</h2>
+      <p class="mut tight">A change here can cut this page off. If it does, the box undoes it by itself when the trial time runs out. Only an administrator may change it.</p>
+      <div id="ed-wan"></div>
+    </section>
+    <section id="vipbox" hidden>
+      <h2>Shared addresses (VIPs)</h2>
+      <p class="mut tight">The addresses the two firewalls of the pair share; the active one holds them. A change is made on both nodes at once. Only an administrator may change them.</p>
+      <div id="ed-vip"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-system" hidden>
+    <!-- Q-WEB-16, R-API-28: the box's name and time -->
+    <section>
+      <h2>Name</h2>
+      <div id="ed-hostname"></div>
+    </section>
+    <section>
+      <h2>Date and time</h2>
+      <div id="sysclock" class="mut">…</div>
+      <div id="ed-tz"></div>
+      <h3>Time servers</h3>
+      <p class="mut tight">Where the box sets its clock from. With none listed it uses a public pool and time.cloudflare.com. The box serves the time to its networks.</p>
+      <div id="ed-timeservers"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-advanced" hidden>
+    <section>
+      <h2>Configuration</h2>
+      <!-- Q-WEB-18, R-API-34: dmzd.yml as the file is; node.yml beside it, read only -->
+      <p class="mut tight">The shared configuration, <span id="docname" class="tag">dmzd.yml</span>, as the file is, for an operator. The tabs change it one section at a time. This node's own keys (name, WAN, networks, pair) are in node.yml, below.</p>
+      <textarea id="doc" spellcheck="false" placeholder="dmzd.yml"></textarea>
+      <details id="nodebox" hidden><summary>This node's own file, <span id="nodename" class="tag">node.yml</span>: read only here. The System and Node tabs change its keys, or dmzctl on the box.</summary><pre id="nodedoc"></pre></details>
+      <div class="row">
+        <button id="load">Load from the box</button>
+        <button id="validate">Validate</button>
+        <button id="plan" class="p">Plan</button>
+        <label class="mut">rollback window <input id="win" type="number" min="1" max="60" value="5" class="narrow"> min</label>
+        <label class="mut"><input id="save2" type="checkbox" checked> save when confirmed</label>
+        <button id="apply" class="d" disabled title="plan first: the apply refuses a plan that changed">Apply the planned document</button>
+      </div>
+      <div id="msg" class="row"></div>
+    </section>
+    <section id="planbox" hidden>
+      <h2>Plan <span id="hash" class="tag"></span></h2>
+      <div id="effects"></div>
+      <div id="files"></div>
+      <div id="svcs"></div>
+    </section>
+    <section>
+      <h2>Pair sync</h2>
+      <div class="row"><button id="syncst">Compare with the peer</button><button id="push" class="d">Push shared sections</button></div>
+      <pre id="sync" hidden></pre>
+    </section>
+    <section>
+      <h2>Doctor</h2>
+      <p class="mut tight">Read-only checks of this node and its HA pair. A key that differs from the peer's is fixed by hand.</p>
+      <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
+      <div id="doctor"></div>
+    </section>
+  </div>
 </main>
 <script src="app.js"></script>
 </body>
