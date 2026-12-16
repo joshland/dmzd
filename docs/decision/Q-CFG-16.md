@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-16
 title: "The hostname as a fully qualified name, the system hostname, and the shell prompt"
-status: open
+status: decided
 raised: 2026-12-15
-decided:
+decided: 2026-12-15
 decider: owner
 blocks: []
 spec: [validation.md R-VAL-20, config.md, dns-names.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-CFG-16: The hostname as a fully qualified name, the system hostname, and the shell prompt
 
-Decision: dmzd manages the system hostname on Debian, Fedora and Arch (point 2); the form of the full name and the prompt key are open.
+Decision: hostname: takes a full name; dmzd sets the system hostname on Debian, Fedora and Arch; prompt: short|full per node in node.yml.
 
 ## Question
 
@@ -46,9 +46,14 @@ How is a node's fully qualified name written, does dmzd set it on the system, an
 
 Point 2, owner (2026-12-15), verbatim: "We should cause dmzd to manage the hostname - on debian, fedora, and arch"
 
-Point 2 is A: dmzd sets the system hostname on Debian, Fedora and Arch (on all three the static name is `/etc/hostname`, set through systemd's `hostnamectl`; `/etc/hosts` maps the full name). Points 1 and 3 are not decided.
+Points 1 and 3, owner (2026-12-15), answering the two options put to them: point 1 "hostname: gw1.example.net (Recommended)"; point 3 "node.yml, per node".
+
+- Point 1 is A: `hostname:` is one label or a full name (R-VAL-20, at most 63 characters, the kernel's limit); its first label is the box's name on each LAN.
+- Point 2 is A: dmzd sets the system hostname on Debian, Fedora and Arch (R-CFG-64): `/etc/hostname` is the name as written (so a prompt's `\h` shows the first label and `\H` the whole name), `/etc/hosts` maps it to 127.0.1.1, and `hostnamectl set-hostname` applies it.
+- Point 3: `prompt: short | full` (default short) is a node key in node.yml, schema 2 (R-CFG-65).
 
 ## Actions
 
-- [ ] Spec and build: dmzd sets the system hostname (`/etc/hostname`, `hostnamectl`, `/etc/hosts`) on Debian, Fedora and Arch; checked on each.
-- [ ] Spec: R-VAL-20 (a full name), the system hostname and the prompt requirement; goldens with their test and GOLDEN-CHANGES.md row.
+- [x] Spec and build: dmzd sets the system hostname (`/etc/hostname`, `hostnamectl`, `/etc/hosts`): R-CFG-64, on `ui-dev`.
+- [ ] Checked on a Debian, a Fedora (SELinux module 1.5.4) and an Arch box (R-CFG-64, R-CFG-65 gaps).
+- [x] Spec: R-VAL-20 (a full name), the system hostname and the prompt requirement; goldens with their test and GOLDEN-CHANGES.md row.
