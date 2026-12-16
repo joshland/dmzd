@@ -1,9 +1,9 @@
 ---
 id: Q-LINK-5
 title: "Keys for a NIC's hardware features (GRO, TSO, checksums, rings, ...): where they live and how they are applied"
-status: open
+status: decided
 raised: 2026-12-16
-decided:
+decided: 2026-12-16
 decider: owner
 blocks: []
 spec: [docs/spec/network.md R-LINK-3, R-NET-10, reference/gateway.schema.json]
@@ -14,7 +14,7 @@ kind:
 
 # Q-LINK-5: Keys for a NIC's hardware features (GRO, TSO, checksums, rings, ...): where they live and how they are applied
 
-Decision: Not decided.
+Decision: Keys on a declared ethernet link plus a performance default; a fixed on/off list; applied by dmz-nic-tune at every apply, restored on rollback.
 
 ## Question
 
@@ -48,7 +48,16 @@ same unit for the same reason.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-16), verbatim: "q-ink-5: 1a and 1c; 2: fixed list; 3: b (this gives us an advantage of allowing us to have a confirm rollback)"
+
+- **Where:** a declared `ethernet` link takes the keys (beside `mtu`); `performance` takes the same keys as the default for every device
+  `dmz-nic-tune` tunes (R-NET-10's device list); a link's own key wins.
+- **Names:** the fixed list, each `on`/`off`, absent meaning "not set by dmzd"; `ring: {rx, tx}` as integers.
+- **How:** `ethtool -K` and `-G` lines in `dmz-nic-tune.service`, which every apply that changes it restarts, and which runs at boot.
+- **Confirm and rollback** (the owner's reason for B): an apply that changes a key is undone by the apply's rollback (R-APPLY-53) like any other file,
+  and the NIC must follow. So the unit records each device's features and rings (`ethtool -k`, `ethtool -g`) the first time it runs on that device,
+  in `/var/lib/dmz/nic-defaults/`, and sets every listed feature or ring size that the configuration no longer sets back to the recorded value. A key
+  removed, or an apply rolled back, gives the NIC back what it had before dmzd touched it.
 
 ## Actions
 
