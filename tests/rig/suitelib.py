@@ -676,6 +676,8 @@ if [ -d {backup}/network ]; then
     rm -rf /etc/systemd/network && cp -a {backup}/network /etc/systemd/network
 fi
 if [ -f {backup}/resolv.conf ]; then cp -a --remove-destination {backup}/resolv.conf /etc/resolv.conf; fi
+if [ -f {backup}/hosts ]; then cp -a --remove-destination {backup}/hosts /etc/hosts; fi
+if [ -s {backup}/hostname ]; then cp -a --remove-destination {backup}/hostname /etc/hostname; hostnamectl set-hostname "$(cat /etc/hostname)" 2>/dev/null; fi     # report-143: dmzd writes both (R-CFG-64)
 systemctl daemon-reload
 networkctl reload
 for n in ens19 ens20 ens21; do ip addr flush dev "$n" scope global 2>/dev/null; done
@@ -881,6 +883,8 @@ class DUT:
         shutil.rmtree(f"{BACKUP}/network", ignore_errors=True)
         shutil.copytree("/etc/systemd/network", f"{BACKUP}/network", symlinks=True)
         sh(f"cp -a --remove-destination -L /etc/resolv.conf {BACKUP}/resolv.conf")
+        for f in ("hosts", "hostname"):          # report-143: the node's own name and its CI server entry (docs/ci/RIG-NETWORK.md)
+            sh(f"rm -f {BACKUP}/{f}; cp -a -L /etc/{f} {BACKUP}/{f}")
         with open(ROLLBACK, "w") as fh:
             fh.write(ROLLBACK_SH.format(state=STATE, backup=BACKUP, units=" ".join(UNITS), rigip=ip_of(self.node)))
         os.chmod(ROLLBACK, 0o755)

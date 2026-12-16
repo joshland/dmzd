@@ -291,6 +291,7 @@ handlers are skipped and the unit handlers report a change without acting.
 | # | Name | Action |
 |---|---|---|
 | 1 | `daemon-reload` | `systemctl daemon-reload` |
+| 1b | `set hostname` | `hostnamectl set-hostname <the name in /etc/hostname>` (R-CFG-64); nothing without that file. Its file is component `other`, so it runs in that component's flush, after `firewall`'s (report-144) |
 | 1a | `reload apparmor` | R-SEC-50: for `usr.sbin.kea-dhcp4` and `usr.sbin.chronyd`, where `/etc/apparmor.d/local/<profile>` and the profile exist, `apparmor_parser -r -W /etc/apparmor.d/<profile>`; nothing when `apparmor_parser` is missing or `aa-enabled -q` fails; a parser failure fails the handler (after 1; the rows below keep their numbers) |
 | 2 | `reload sysctl` | `sysctl -e -p /etc/sysctl.d/90-dmz.conf` (dmzd's own file only: report-48, TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile) |
 | 3 | `reload networkd` | `networkctl reload` |

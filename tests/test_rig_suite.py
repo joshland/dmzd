@@ -585,6 +585,13 @@ class PhaseW(unittest.TestCase):
         self.assertTrue(suite_w.arp_who_problems({}, [A, B]))                      # silence is a problem too: the probe must see the nodes
         self.assertTrue(suite_w.arp_who_problems(good, [None, B]))                 # unknown physical MAC: no verdict
 
+    def test_rollback_restores_hosts_and_hostname(self):
+        # report-143: dmzd writes both files (R-CFG-64); a node without its CI server entry loses its runner
+        text = L.ROLLBACK_SH.format(state="/s", backup="/b", units="", rigip="192.0.2.1")
+        for f in ("hosts", "hostname"):
+            self.assertIn(f"cp -a --remove-destination /b/{f} /etc/{f}", text)
+        self.assertIn("hostnamectl set-hostname", text)
+
     def test_netheal_is_installed_by_prepare_and_left_alone_by_the_rollback(self):
         import inspect
         self.assertIn("install_netheal", inspect.getsource(L.DUT.prepare))

@@ -126,6 +126,12 @@ Tunnel 1 (`DMZ_RIG_HE`) is on rig 1 (hosta, hostb, the VIP); tunnel 2 (`DMZ_RIG_
   cliw has `ens18` only.
 - Never route cliw or cli control traffic through a test tunnel (it wedged cli2 once).
 
+## The `/etc/hosts` entry for the CI server (a quirk of the rigs)
+
+A node may need `10.77.0.156 git.ashbyte.com` in its own `/etc/hosts`: without it the name can resolve to a public address that is not the CI server, and the node's runner is lost until
+someone is at its console (rig-sa-a and rig-sa-b, run 1770, report-143). Owner, 2026-12-16: it is an architectural quirk, kept on the node, not written by every test run. dmzd keeps such
+an entry (R-CFG-64) and the suites' rollback puts `/etc/hosts` and `/etc/hostname` back. A node that is installed again needs it again.
+
 ## Reminder: which nodes need additional interfaces
 
 Confirmed from the repo docs:

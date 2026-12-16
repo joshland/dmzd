@@ -10,7 +10,7 @@ V1 happy path, DHCP WAN: `dmzctl takeover` confirms itself; wan0/lan0; dmzd; pro
 V2 failure path: sshd masked, the check "sshd" fails, the takeover rolls back by itself: eth0/eth1 again, the WAN address and default route, name
    resolution, forwarding off and IPv6 on (lo has ::1), dmzd's boot files gone (R-CLI-52, R-CLI-64).
 V3 happy path, static WAN (as the rig nodes): the same checks as V1 up to the first apply, with a static address, gateway and DNS on eth0; after the
-   takeover resolved still uses that DNS server (behind the resolved stub, R-CLI-70).
+   takeover resolved still uses that DNS server (behind the resolved stub, R-CLI-70). An admin's /etc/hosts entry is kept (R-CFG-64).
 V4 a long-lived poller (as a CI runner): a loop in the guest fetches from the host every 2 s through the WAN during the takeover; after it, the
    fetches succeed again and the gap is printed.
 V5 the runbook's step 5: after the takeover the full configuration (DHCP and DNS on the LAN, the box as the clients' resolver) is installed with
@@ -232,7 +232,12 @@ def v3():
     boot("v3")
     sh("v3", "printf '[Match]\\nMACAddress=52:54:00:aa:00:01\\n\\n[Network]\\nAddress=10.0.2.15/24\\nGateway=10.0.2.2\\nDNS=10.0.2.3\\n' "
              "> /etc/systemd/network/20-wan.network && networkctl reload && sleep 3 && ip route show default")
+    sh("v3", "printf '192.0.2.10 pinned.example.net # admin\\n' >> /etc/hosts")
     happy("v3", "V3", reboot_too=False)
+    _, h = sh("v3", "cat /etc/hosts; echo \"name=$(cat /proc/sys/kernel/hostname)\"; getent hosts pinned.example.net")
+    name = h.split("name=")[1].split()[0] if "name=" in h else "?"
+    rec("V3.hosts", h.count("192.0.2.10 pinned.example.net # admin") == 1 and "127.0.1.1 " + name in h and h.rstrip().endswith("pinned.example.net"),
+        "the admin's /etc/hosts entry is kept beside dmzd's lines (R-CFG-64, report-143): " + h.strip().replace("\n", " | "))
     _, a = sh("v3", "ip -br addr show wan0; ip route show default")
     rec("V3.static", "10.0.2.15/24" in a and "default via 10.0.2.2 dev wan0" in a and "dhcp" not in a, a.replace("\n", " | "))
     _, d = sh("v3", "cat /etc/resolv.conf")

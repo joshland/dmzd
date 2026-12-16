@@ -9,23 +9,25 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
-// R-CFG-64 (Q-CFG-16): a new /etc/hostname runs `hostnamectl set-hostname` with the file's name, right after daemon-reload, at impact none; a
+// R-CFG-64 (Q-CFG-16): a new /etc/hostname runs `hostnamectl set-hostname` with the file's name, at impact none, after the firewall's ruleset is loaded (report-144: systemd-resolved
+// announces a new name on every link, and only that ruleset keeps the WAN silent, R-SW-17); a
 // handler with no /etc/hostname (a rollback to a box that had none) leaves the running name alone and does not fail.
 func TestHostname_RCFG64_HandlerSetsTheName(t *testing.T) {
 	p := &plan.Plan{}
-	p.AddFile("/etc/hostname", "gw1.example.net\n", plan.Component("network"), plan.Notify("set hostname"))
+	p.AddFile("/etc/hostname", "gw1.example.net\n", plan.Component("other"), plan.Notify("set hostname"))
+	p.AddFile("/etc/nftables.conf", "x", plan.Component("firewall"), plan.Notify("reload nftables"))
 	p.AddFile("/etc/x.conf", "x", plan.Component("network"), plan.Notify("daemon-reload", "reload sysctl"))
 	e, fsys, run := newEnv(t, p, Extras{}, nil)
 	apply(t, e)
 	var order []string
 	for _, l := range run.Log {
-		for _, k := range []string{"daemon-reload", "hostnamectl set-hostname gw1.example.net", "sysctl -e -p"} {
+		for _, k := range []string{"daemon-reload", "hostnamectl set-hostname gw1.example.net", "sysctl -e -p", "nft -f /etc/nftables.conf"} {
 			if strings.Contains(l, k) {
 				order = append(order, k)
 			}
 		}
 	}
-	if want := "daemon-reload|hostnamectl set-hostname gw1.example.net|sysctl -e -p"; strings.Join(order, "|") != want {
+	if want := "daemon-reload|sysctl -e -p|nft -f /etc/nftables.conf|hostnamectl set-hostname gw1.example.net"; strings.Join(order, "|") != want {
 		t.Errorf("order %v, want %s", order, want)
 	}
 	if HandlerImpact("set hostname") != ImpactNone {

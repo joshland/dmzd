@@ -52,6 +52,10 @@ Points 1 and 3, owner (2026-12-15), answering the two options put to them: point
 - Point 2 is A: dmzd sets the system hostname on Debian, Fedora and Arch (R-CFG-64): `/etc/hostname` is the name as written (so a prompt's `\h` shows the first label and `\H` the whole name), `/etc/hosts` maps it to 127.0.1.1, and `hostnamectl set-hostname` applies it.
 - Point 3: `prompt: short | full` (default short) is a node key in node.yml, schema 2 (R-CFG-65).
 
+**`/etc/hosts` entries of an admin (2026-12-16, report-143).** Option 2A rendered the whole `/etc/hosts`, which removed entries the rig nodes need. Asked whether dmzd should keep them, the owner answered, verbatim: "the added /etc/hosts entries are needed for stability.  I think htat it's only git.ashbyte.com.  The alternative is to put it into every single test run.  For simplicity, we should merely consider it an architectural quirk"
+
+Read as: the entries stay in the node's own file, so dmzd keeps them (R-CFG-64, 2.5.1), and no test run writes them; the rig's entry is a documented quirk (docs/ci/RIG-NETWORK.md).
+
 ## Actions
 
 - [x] Spec and build: dmzd sets the system hostname (`/etc/hostname`, `hostnamectl`, `/etc/hosts`): R-CFG-64, on `ui-dev`.

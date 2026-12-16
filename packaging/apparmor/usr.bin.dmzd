@@ -69,8 +69,8 @@ profile dmzd /usr/bin/dmzd flags=(complain, attach_disconnected) {
   /etc/resolv.conf* rwl,
   /etc/environment rw,
   /etc/profile.d/** rw,
-  /etc/hostname r,
-  /etc/hosts r,
+  /etc/hostname rw,
+  /etc/hosts rw,
 
   # the kernel state it reads and sets
   @{PROC}/** r,
@@ -86,7 +86,7 @@ profile dmzd /usr/bin/dmzd flags=(complain, attach_disconnected) {
   /run/chrony/chronyc.*.sock rw,
 
   # the tools it runs: they inherit this profile
-  /usr/{bin,sbin}/{nft,ip,ss,ethtool,sysctl,conntrack,wg,systemctl,networkctl,journalctl,systemd-run,systemd-detect-virt,udevadm,logger,runuser,nsenter} ix,
+  /usr/{bin,sbin}/{nft,ip,ss,ethtool,sysctl,conntrack,wg,systemctl,networkctl,journalctl,systemd-run,systemd-detect-virt,udevadm,hostnamectl,logger,runuser,nsenter} ix,
   /usr/{bin,sbin}/{kea-dhcp4,dnsdist,chronyc,bird,birdc,keepalived,conntrackd,swanctl,dhcpcd,ping,arping,apparmor_parser,aa-enabled} ix,
   /usr/{bin,sbin}/{sh,dash,bash,cat,cp,mv,rm,ln,mkdir,chmod,chown,grep,sed,comm,sort,test,true,sleep,openssl,dpkg-query} ix,
 

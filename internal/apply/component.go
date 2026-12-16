@@ -265,6 +265,12 @@ func (e *Engine) content(f *plan.File) []byte {
 func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
 	want := e.content(f)
 	cur, err := e.FS.ReadFile(f.Path)
+	if f.KeepLines {
+		if err != nil && !notExist(err) { // R-CFG-64: never replace entries that could not be read
+			return false, fail("%s: cannot read the entries to keep: %v", f.Path, err)
+		}
+		want = keepHosts(want, cur)
+	}
 	info, ierr := e.FS.Stat(f.Path)
 	exists := err == nil && ierr == nil
 	if exists {
