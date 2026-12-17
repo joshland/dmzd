@@ -4,20 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dmzd</title>
-<link rel="stylesheet" href="style.css">
+<!-- Q-WEB-19, R-API-35: two looks, one loaded at a time. dmzd: the design system of dmzd-webbs (its tokens and components), then this page's layer.
+     Classic: one sheet of its own. The choice is kept in the browser. -->
+<link rel="stylesheet" href="tokens.css" data-look="dmzd">
+<link rel="stylesheet" href="dmzd-ui.css" data-look="dmzd">
+<link rel="stylesheet" href="style.css" data-look="dmzd">
+<link rel="stylesheet" href="classic.css" data-look="classic" disabled>
 </head>
 <body>
 <header class="top">
-  <!-- Q-WEB-19, R-API-35: the top bar names the box; the navigation is at the side -->
-  <span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path class="cut" d="M8 12h8M12 8v8"/></svg><b>dmzd</b></span>
-  <span id="host" class="host"></span><span id="ver" class="mut small"></span><span class="sp"></span>
-  <span id="who" class="mut small"></span><button id="logout" class="sm" hidden>Log out</button>
-  <details id="tokbox"><summary class="mut small">Use an API token instead</summary>
+  <!-- Q-WEB-19, R-API-35: who is logged in; the brand is in the side navigation, the box's name in the page head -->
+  <label class="look">Look <select id="look"><option value="dmzd">dmzd</option><option value="classic">Classic</option></select></label>
+  <span id="who" class="dz-micro"></span><button id="logout" class="sm" hidden>Log out</button>
+  <details id="tokbox"><summary>Use an API token instead</summary>
     <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
     <button id="save">Use</button>
   </details>
 </header>
 <section id="login" class="login" hidden>
+  <div class="dz-eyebrow">dmzd</div>
   <h2>Log in</h2>
   <form id="loginform">
     <label>User name <input id="user" name="username" autocomplete="username" required></label>
@@ -26,27 +31,33 @@
   </form>
   <p id="loginmsg" class="tight"></p>
 </section>
-<main id="app" hidden>
+<main id="app" class="dz-shell dz-shell--band" hidden>
   <!-- R-API-26: one tab per category; Q-WEB-19, R-API-35: grouped by area at the side. The changes bar and the pending apply are seen from every tab -->
-  <nav id="tabs" class="side" aria-label="Sections">
-    <div class="grp"><span class="gl">Status</span>
-      <button data-tab="overview">Overview</button></div>
-    <div class="grp"><span class="gl">Firewall</span>
-      <button data-tab="forwards">Port forwards</button>
-      <button data-tab="between">Between networks</button></div>
-    <div class="grp"><span class="gl">Network</span>
-      <button data-tab="devices">Devices</button>
-      <button data-tab="names">DNS names</button>
-      <button data-tab="ddns">Dynamic DNS</button></div>
-    <div class="grp"><span class="gl">VPN</span>
-      <button data-tab="vpn">VPN</button></div>
-    <div class="grp"><span class="gl">Box</span>
-      <button data-tab="node">Node</button>
-      <button data-tab="system">System</button>
-      <button data-tab="advanced">Advanced</button></div>
+  <nav id="tabs" class="dz-nav side" aria-label="Sections">
+    <div class="dz-nav__brand"><span class="dz-nav__name">dmzd</span></div>
+    <span class="dz-ticks"></span>
+    <div class="grp"><span class="gl dz-micro">Status</span>
+      <button data-tab="overview" class="dz-nav__item"><span class="dz-nav__n">01</span><span class="nl">Overview</span></button></div>
+    <div class="grp"><span class="gl dz-micro">Firewall</span>
+      <button data-tab="forwards" class="dz-nav__item"><span class="dz-nav__n">02</span><span class="nl">Port forwards</span></button>
+      <button data-tab="between" class="dz-nav__item"><span class="dz-nav__n">03</span><span class="nl">Between networks</span></button></div>
+    <div class="grp"><span class="gl dz-micro">Network</span>
+      <button data-tab="devices" class="dz-nav__item"><span class="dz-nav__n">04</span><span class="nl">Devices</span></button>
+      <button data-tab="names" class="dz-nav__item"><span class="dz-nav__n">05</span><span class="nl">DNS names</span></button>
+      <button data-tab="ddns" class="dz-nav__item"><span class="dz-nav__n">06</span><span class="nl">Dynamic DNS</span></button></div>
+    <div class="grp"><span class="gl dz-micro">VPN</span>
+      <button data-tab="vpn" class="dz-nav__item"><span class="dz-nav__n">07</span><span class="nl">VPN</span></button></div>
+    <div class="grp"><span class="gl dz-micro">Box</span>
+      <button data-tab="node" class="dz-nav__item"><span class="dz-nav__n">08</span><span class="nl">Node</span></button>
+      <button data-tab="system" class="dz-nav__item"><span class="dz-nav__n">09</span><span class="nl">System</span></button>
+      <button data-tab="advanced" class="dz-nav__item"><span class="dz-nav__n">10</span><span class="nl">Advanced</span></button></div>
   </nav>
   <div class="content">
-  <h1 id="ptitle" class="ptitle"></h1>
+  <header class="dz-head">
+    <div class="dz-head__main"><div id="peyebrow" class="dz-eyebrow"></div><h1 id="ptitle" class="dz-head__title"></h1></div>
+    <div class="dz-head__aside"><span id="host" class="dz-head__node"></span><span id="ver" class="dz-micro"></span></div>
+    <div class="dz-head__bar"></div>
+  </header>
   <section id="pendingbar" class="bar warnbar" hidden>
     <div id="pending"></div>
     <div class="row"><button id="confirm" class="p" disabled>Keep it (confirm)</button><button id="rollback" class="d" disabled>Undo (roll back)</button><button id="refresh">Refresh</button></div>
