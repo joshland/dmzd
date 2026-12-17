@@ -18,6 +18,7 @@ PHASES = [
     ("O", "bgp4", "four BGP peers in a routing zone"),
     ("WT", "witness", "the lease witness (rig SA)"),
     ("I", "pair", "2.0.x features, first real-pair evidence"),
+    ("SP", "split", "split-ha with published web servers (two clients)"),
     ("J", "webbs", "the webbs setup console"),
     ("K", "storm", "DHCP and DNS storm"),
     ("L", "ll", "link-local HA (rig SA)"),

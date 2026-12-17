@@ -685,6 +685,10 @@ ip -6 addr flush dev ens18 scope global 2>/dev/null; ip -6 route flush default d
 for n in ens18 ens19 ens20 ens21; do ip link set "$n" up 2>/dev/null; networkctl reconfigure "$n" 2>/dev/null; done
 # phase W: neighbours (the client-net gateway, cliw) that learned the shared MAC for this node's address learn its real MAC again
 sleep 2; ip neigh flush dev ens18 2>/dev/null; arping -U -c 2 -I ens18 {rigip} >/dev/null 2>&1
+# phase SP: the side path goes last, when ens18 has its own address again; dmzd's publishing account goes too
+systemctl stop rig-mgmt.service 2>/dev/null; ip link del rigmg0 2>/dev/null; ip route flush table 166 2>/dev/null
+while ip rule del pref 90 2>/dev/null; do :; done; while ip rule del pref 91 2>/dev/null; do :; done
+rm -f /etc/haproxy/dmzd.cfg /etc/systemd/system/dmz-publish.socket /etc/sysusers.d/dmz-publish.conf; systemctl daemon-reload
 echo "== rollback done"
 """
 UNITS = ["kea-dhcp4", "dnsdist", "knot-resolver", "kresd@1", "keepalived", "conntrackd", "bird", "nftables"]

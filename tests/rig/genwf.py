@@ -23,6 +23,7 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("H", ["hosta", "hostb", "cli1", "cliw"], 200),      # internal BGP on the vip-ha pair (suite_h.py, Q-RTG-1 H2); before R and Z, which end with reboots
           ("O", ["hosta", "hostb", "cli1", "cliw"], 200),      # four BGP peers in a routing zone on the vip-ha pair (suite_o.py; the owner's OPNsense pivot)
           ("I", ["hosta", "hostb", "cli1", "cliw"], 150),      # features with unit/netns/bed evidence only, on the real pair (suite_i.py): NAT-leak guard, pair CA, DHCP to the VIP, ha sync push, local_ports, LLDP; before R and Z
+          ("SP", ["hosta", "hostb", "cli1", "cli3", "cliw"], 90),      # split-ha with firewall.publish, two clients (suite_sp.py; Q-FW-20, Q-HA-48)
           ("J", ["hosta", "hostb", "cliw"], 90),               # dmzd-webbs on two machines: pairing, the paired save (suite_j.py)
           ("R", ["hosta", "hostb", "cli1", "cliw"], 150),      # boot and fallback timing, NO reboot (suite_r.py; docs/ci/TESTING.md "Boot and fallback timing")
           ("Z", ["hosta", "hostb", "cli1", "cliw"], 90)]       # cold boots: REBOOTS hostb (B1), then hosta (B2); the boot chain below; announce first (stage 4b)
@@ -69,6 +70,7 @@ HEAD = """# The rig suite (docs/ci/TEST-PLAN.md): multi-node stories that run as
 #   N  New features of dmzd 1.24: zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools, the time service TM1..TM4 (dmzd only; docs/ci/RIG-CAMPAIGN-2026-11.md)
 #   K  DHCP/DNS storm: thousands of leases in seconds, then the lease names, dnsdist and the standby (dmzd only; docs/ci/TESTING.md "DHCP/DNS storm")
 #   WT the lease witness dmzd-witness on the shared-ha rig only (suite_wt.py; docs/dev/WITNESS-PLAN.md)
+#   SP split-ha with firewall.publish on rig-1, with both clients (suite_sp.py; dmzd only)
 #   I  2.0.x features with unit/netns/bed evidence only, on the pair: NAT-leak guard, pair CA, DHCP sent to the VIP, ha sync push, firewall.local_ports, LLDP (dmzd only; docs/ci/TESTING.md "Phase I")
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)
