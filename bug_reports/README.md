@@ -130,3 +130,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-142](report-142.md) | A save through the API or dmzctl drops the comment heading node.yml and dmzd.yml | open |
 | [report-143](report-143.md) | The apply replaces `/etc/hosts` and loses the entries an admin wrote | fixed in 2.5.1 (rig proof pending) |
 | [report-144](report-144.md) | The new hostname is set before the firewall is loaded, and multicast leaves on the shared WAN | fixed in 2.5.1 (rig proof pending) |
+| [report-145](report-145.md) | The witness syncs the disk before it answers a node's first request | fixed in 2.5.2 (rig proof pending) |
+| [report-146](report-146.md) | conntrackd fails at boot on an HA node that is not paired | open |
