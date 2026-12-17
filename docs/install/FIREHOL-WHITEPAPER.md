@@ -125,8 +125,7 @@ lan:
   name: lan0
   mode: flat
   network: 10.30.0.0/24
-  dhcp: {enabled: false}      # this LAN has its own; both are on by default
-  dns: {enabled: false}
+  dns: {enabled: false}       # this LAN has its own; on by default
 ha:
   enabled: true
   mode: split
@@ -159,6 +158,9 @@ firewall:
     - {from: 10.30.0.21/32, wan_ip: 203.0.113.11}
 routes:
   - {to: 10.40.0.0/16, via: 10.30.0.1}
+zones:
+  lan0:
+    dhcp: {enabled: false}    # this LAN has its own; on by default
 ```
 
 **Check each server's default gateway first.** A forwarded connection must return through the node that forwarded it, so a server published on slice b needs slice b's LAN address as its gateway.
