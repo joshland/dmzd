@@ -648,6 +648,9 @@ def stage_scripts():
 
 
 # ====================================================================== DUT
+# split-ha's fixed link-local addresses (phase SP) stay on a NIC when its configuration goes; a VIP pair's tunnel then sends from them and every apply sets the peer's
+# endpoint back (run 1808). Removed before a run and by the rollback.
+SPLIT_LL_SH = 'for n in ens19 ens20; do for a in fe80::1 fe80::2; do ip -6 addr del "$a/64" dev "$n" 2>/dev/null; done; done; :'
 ROLLBACK_SH = """#!/bin/sh
 # Written by tests/rig/suitelib.py. Puts the node back as it was before the rig configured it.
 exec >>{state}/rollback.log 2>&1
@@ -681,6 +684,7 @@ if [ -s {backup}/hostname ]; then cp -a --remove-destination {backup}/hostname /
 systemctl daemon-reload
 networkctl reload
 for n in ens19 ens20 ens21; do ip addr flush dev "$n" scope global 2>/dev/null; done
+""" + SPLIT_LL_SH + """
 ip -6 addr flush dev ens18 scope global 2>/dev/null; ip -6 route flush default dev ens18 2>/dev/null     # an IPv6 test config (phase V)
 for n in ens18 ens19 ens20 ens21; do ip link set "$n" up 2>/dev/null; networkctl reconfigure "$n" 2>/dev/null; done
 # phase W: neighbours (the client-net gateway, cliw) that learned the shared MAC for this node's address learn its real MAC again
@@ -881,6 +885,7 @@ class DUT:
         if not self.t.rec("dut.preflight", "PASS" if ok else "ERROR", f"CI server reachable (http {out})"):
             return False
         self.repair_base()
+        sh(SPLIT_LL_SH)
         # The previous phase's leases (a K storm leaves thousands in the memfile) are warned about on every load of a configuration with other subnets:
         # run 426 (B C D V after K) had 16039 Kea log lines suppressed by journald in a minute, the control socket timed out and the VLAN clients got no reply.
         # A fresh lease file for every phase, with Kea stopped.

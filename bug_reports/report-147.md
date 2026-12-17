@@ -35,3 +35,6 @@ holds its own slice. Unit test: TestLinkLocal_RELECT21_Report147_TheFixedAddress
 
 The rig's nodes were still paired from VIP phases, so the apply set the overlay's endpoint to the peer's generated address, which goes at the peer's next reboot. Pairing under split-ha is planned
 (R-SPLIT-10). A VIP pair converted to split-ha should be looked at then.
+
+The other way has the same cause: a pair taken from split-ha back to VIPs without a reboot keeps the fixed address beside the generated one. WireGuard may then send from the fixed one, the peer's
+endpoint follows, and every apply sets it back and reports a change (rig run 1808, after phase SP). The rig's cleanup removes the address now; dmzd does not.
