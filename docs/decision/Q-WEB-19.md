@@ -1,6 +1,6 @@
 ---
 id: Q-WEB-19
-title: "The web page's look and layout"
+title: "The web page's look and layout: the dmzd design, the classic look kept"
 status: decided
 raised: 2026-12-16
 decided: 2026-12-16
@@ -14,11 +14,13 @@ kind:
 
 # Q-WEB-19: The web page's look and layout
 
-Decision: A visual design for the page: navigation at the side, grouped by area, the same features and the same API.
+Decision: Navigation at the side, grouped by area; the dmzd design system of dmzd-webbs as the default look, the first new look kept as Classic; the same features and the same API.
 
 ## Question
 
 Owner (2026-12-16), verbatim: "ok, this was merged into master, let's update, get a fresh branch from master and proceed with updating the overall ui"
+
+Owner (2026-12-16), verbatim, after the first layout: "ok, there is a visual theme difference between dmzd-webbs. Can you confirm our current theme to be similar to dmzd?" and then "THe current theme is really nice.  Don't completely throw it away."
 
 ## Context
 
@@ -36,8 +38,9 @@ Asked in the session as a choice, with a recommendation:
 
 ## Decision
 
-As option 1. Nothing the page can do changes, and no API route changes.
+As option 1. Nothing the page can do changes, and no API route changes. After the first layout (2d86398a), the owner asked for the look of dmzd-webbs and to keep the new look: the page takes the dmzd design system (the same `tokens.css` and `dmzd-ui.css` as webbs, with a layer that keeps its rules) as the default, and the first look stays as **Classic**, chosen in the top strip and kept in the browser.
 
 ## Actions
 
-- [x] Spec and build: the page's layout (R-API-35).
+- [x] Spec and build: the page's layout (R-API-35, 2d86398a).
+- [x] Spec and build: the dmzd design as the default look, Classic kept (R-API-35).
