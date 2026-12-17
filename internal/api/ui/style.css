@@ -1,63 +1,178 @@
-  :root { --bg:#f6f7f9; --fg:#1b1f24; --mut:#5b6672; --card:#fff; --line:#d8dde3; --acc:#0b57d0; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --fg:#e6e9ec; --mut:#9aa5b1; --card:#1c2024; --line:#323941; --acc:#7aa7ff; --ok:#56d364; --bad:#ff7b72; --warn:#d29922; } }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,sans-serif; }
-  header { display:flex; align-items:center; gap:1rem; padding:.7rem 1rem; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  header h1 { margin:0; font-size:1.1rem; }
-  header .sp { flex:1; }
-  main { max-width:1100px; margin:0 auto; padding:1rem; display:grid; gap:1rem; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:1rem; }
-  h2 { margin:.1rem 0 .6rem; font-size:1rem; }
-  textarea { width:100%; min-height:22rem; font:13px/1.4 var(--mono); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.6rem; resize:vertical; }
-  input[type=password], input[type=number] { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; }
-  button { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.4rem .8rem; cursor:pointer; font:inherit; }
-  button.p { background:var(--acc); border-color:var(--acc); color:#fff; }
-  button.d { border-color:var(--bad); color:var(--bad); }
-  button:disabled { opacity:.5; cursor:default; }
-  .row { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin:.5rem 0 0; }
-  .mut { color:var(--mut); } .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
-  pre { margin:.4rem 0 0; padding:.6rem; background:var(--bg); border:1px solid var(--line); border-radius:6px; overflow:auto; font:12.5px/1.4 var(--mono); max-height:24rem; }
-  table { border-collapse:collapse; width:100%; } th, td { text-align:left; padding:.25rem .5rem; border-bottom:1px solid var(--line); vertical-align:top; }
-  .tag { font:12px var(--mono); padding:0 .35rem; border:1px solid var(--line); border-radius:4px; white-space:nowrap; }
-  details { margin:.2rem 0; } summary { cursor:pointer; font-family:var(--mono); font-size:13px; }
-  .add { color:var(--ok); } .del { color:var(--bad); }
-  .narrow { width:4.5rem; }
-  .tight { margin:.2rem 0; }
-  .login { max-width:24rem; margin:3rem auto; }
-  .login form { display:grid; gap:.7rem; }
-  .login label { display:grid; gap:.25rem; }
-  .login input { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.45rem .6rem; font:inherit; }
-  header details { font-size:.9rem; } header details[open] { display:flex; gap:.5rem; align-items:center; }
-  .tabs { display:flex; gap:.25rem; flex-wrap:wrap; border-bottom:1px solid var(--line); }
-  .tabs button { border:1px solid transparent; border-radius:6px 6px 0 0; background:transparent; margin-bottom:-1px; }
-  .tabs button.on { background:var(--card); border-color:var(--line); border-bottom-color:var(--card); font-weight:600; }
-  .panel { display:grid; gap:1rem; }
-  .panel[hidden], .bar[hidden], [hidden] { display:none; }
-  .bar { border-color:var(--acc); }
-  .warnbar { border-color:var(--warn); }
-  h3 { font-size:.95rem; margin:.8rem 0 .3rem; }
-  .sp { flex:1; }
-  table.ed td { padding:.2rem .3rem; }
-  table.ed input, table.ed select, .form input, .form select { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.3rem .45rem; font:inherit; width:100%; min-width:6rem; }
-  table.ed input.num { min-width:4.5rem; max-width:7rem; }
-  table.ed input.wide { min-width:12rem; }
-  table.ed .acts { white-space:nowrap; width:1%; }
-  button.sm { padding:.2rem .5rem; font-size:.85rem; }
-  .form { display:grid; gap:.6rem; max-width:36rem; }
-  .form label { display:grid; grid-template-columns:14rem 1fr; gap:.5rem; align-items:center; }
-  .form label small { grid-column:2; }
-  .form input[type=checkbox] { width:auto; min-width:0; justify-self:start; }
-  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(16rem,1fr)); gap:.75rem; }
-  .card { border:1px solid var(--line); border-radius:6px; padding:.55rem .7rem; display:grid; gap:.3rem; }
-  .card .head { display:flex; align-items:baseline; gap:.5rem; flex-wrap:wrap; }
-  .card .big { font-size:1.15rem; font-weight:600; font-variant-numeric:tabular-nums; }
-  .card .small, .small { font-size:.85rem; }
-  svg.spark { width:100%; height:3.5rem; display:block; background:var(--bg); border-radius:4px; }
-  svg.spark polyline { fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
-  svg.spark .in { stroke:var(--acc); } svg.spark .out { stroke:var(--ok); }
-  .lin { color:var(--acc); } .lout { color:var(--ok); }
-  meter { width:100%; height:.9rem; }
-  table.disks td { vertical-align:middle; } table.disks td.m { width:40%; }
-  svg.qr { width:16rem; height:16rem; display:block; background:#fff; border-radius:4px; }
-  svg.qr path { fill:#000; }
-  #vpnname, #vpntunnel { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; font:inherit; }
+/* The home page's layer over the dmzd design system (R-API-35): tokens.css and dmzd-ui.css come first, unchanged; this file styles the classes the page and
+   app.js make (buttons, tables, inputs, the editors) with the design's tokens only. Square, flat, no raw color, no soft shadow. Ice by default, Night when
+   the browser prefers dark (tokens.css). The fonts fall back to the system's: the CSP has no font source and the box may have no internet. */
+
+[hidden] { display: none !important; }
+body { background: var(--dz-paper); }
+
+/* ---------- the top rail's right end ---------- */
+.rail-end { position: relative; margin-left: auto; display: flex; align-items: center; gap: var(--space-3); flex: none; padding: 0 var(--space-4); border-left: var(--stroke-hair) solid var(--dz-rule); }
+.rail-end summary { cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.tokpop {
+  position: absolute; z-index: 30; top: calc(100% + var(--space-2)); right: 0; width: 360px; max-width: 90vw;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
+  background: var(--dz-panel-2); border: var(--stroke-bold) solid var(--dz-ink); box-shadow: var(--shadow-overlay);
+}
+.dz-rail__tab { border: 0; border-left: var(--stroke-hair) solid var(--dz-rule); background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+/* Under 1000px the tabs take a row of their own under the brand, so the account controls never crowd them. */
+@container app (max-width: 999px) {
+  .dz-rail { flex-wrap: wrap; height: auto; }
+  .dz-rail__brand { height: 48px; }
+  .dz-rail__tabs { order: 3; flex-basis: 100%; height: 44px; border-top: var(--stroke-hair) solid var(--dz-rule); }
+  .dz-rail__tab:first-child { border-left: 0; }
+  .rail-end { border-left: 0; }
+}
+@container app (max-width: 639px) { .rail-end #who { display: none; } }
+
+/* ---------- login: the one place the hero size is used ---------- */
+.login { max-width: 420px; margin: var(--space-8) auto; padding: 0 var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+.login__mark { font-family: var(--font-display); font-size: 120px; line-height: 0.9; font-weight: 500; letter-spacing: -0.04em; padding-bottom: var(--space-3); border-bottom: var(--stroke-bold) solid var(--dz-ink); }
+.login h1 { margin: 0; font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.02em; }
+.login form { display: flex; flex-direction: column; gap: var(--space-4); }
+.login label { display: flex; flex-direction: column; gap: var(--space-2); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.login button { align-self: flex-start; }
+@container app (max-width: 439px) { .login__mark { font-size: 64px; } }
+
+/* ---------- banners: act now ---------- */
+.dz-apply .row { margin: 0; }
+.reviewbox { flex-basis: 100%; padding: var(--space-4); background: var(--dz-paper); color: var(--dz-ink); border: var(--stroke-bold) solid var(--dz-on-signal); }
+.reviewbox .row { margin-top: var(--space-3); }
+
+/* ---------- panels: every tab is a column of tiles ---------- */
+.panel { display: grid; gap: var(--space-2); counter-reset: dz-tile; }
+.panel > section { min-width: 0; padding: var(--space-5); background: var(--dz-panel); }
+.panel > section > h2 {
+  display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: var(--stroke-hair) solid var(--dz-rule);
+  font-size: 13px; line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; counter-increment: dz-tile;
+}
+.panel > section > h2::before { content: counter(dz-tile, decimal-leading-zero) "."; font-weight: 700; letter-spacing: 0; color: var(--dz-ink-2); }
+.panel > section > h2::after { content: ""; margin-left: auto; width: 6px; height: 6px; background: var(--dz-ink); }
+h3 { margin: var(--space-5) 0 var(--space-2); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+@container app (max-width: 639px) { .panel > section { padding: var(--space-4); } }
+
+/* ---------- text helpers ---------- */
+.mut { color: var(--dz-ink-2); }
+.ok { color: var(--dz-go); }
+.bad { color: var(--dz-alert); }
+.warn { color: var(--dz-on-signal); background: var(--dz-signal); padding: 0 var(--space-1); }
+.small, .card .small { font-size: 13px; line-height: 18px; }
+.tight { margin: var(--space-2) 0; }
+.sp { flex: 1; }
+.add { color: var(--dz-go); }
+.del { color: var(--dz-alert); }
+.lin { color: var(--dz-ink); }
+.lout { color: var(--dz-ink-2); }
+p { max-width: 72ch; }
+.tag {
+  display: inline-block; padding: 0 var(--space-1); white-space: nowrap;
+  font-family: var(--font-mono); font-size: 13px; line-height: 20px; color: var(--dz-ink);
+  border: var(--stroke-hair) solid var(--dz-ink);
+}
+.row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: var(--space-3) 0 0; }
+
+/* ---------- buttons: dz-btn for every button the page and the script make ---------- */
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  height: 40px; padding: 0 18px; font-family: var(--font-sans); font-size: 13px; font-weight: 700; line-height: 1;
+  letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+  color: var(--dz-ink); background: transparent; border: var(--stroke-bold) solid var(--dz-ink); border-radius: 0; cursor: pointer;
+  transition: background-color 100ms, color 100ms;
+}
+button:hover { background: var(--dz-panel-2); }
+button.p { background: var(--dz-ink); color: var(--dz-on-ink); }
+button.p:hover { background: var(--dz-signal); border-color: var(--dz-on-signal); color: var(--dz-on-signal); }
+button.d { background: var(--dz-alert); border-color: var(--dz-alert); color: var(--dz-on-ink); }
+button.d:hover { background: var(--dz-ink); border-color: var(--dz-ink); color: var(--dz-on-ink); }
+button.sm { height: 32px; padding: 0 var(--space-3); font-size: 12px; }
+button.ghost { border-color: transparent; color: var(--dz-ink-2); padding: 0 var(--space-2); }
+button.ghost:hover { background: transparent; color: var(--dz-ink); text-decoration: underline; text-underline-offset: 4px; }
+button:disabled, button:disabled:hover { opacity: 0.4; cursor: not-allowed; background: transparent; color: var(--dz-ink); border-color: var(--dz-ink); }
+button.p:disabled, button.p:disabled:hover { background: var(--dz-ink); color: var(--dz-on-ink); }
+.dz-apply button { border-color: var(--dz-on-signal); color: var(--dz-on-signal); }
+.dz-apply button:hover { background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+.dz-apply button.p, .dz-apply button.p:hover { background: var(--dz-on-signal); color: var(--dz-signal); }
+.dz-apply button.d, .dz-apply button.d:hover { background: var(--dz-alert); border-color: var(--dz-alert); color: var(--dz-on-ink); }
+.dz-apply button:disabled, .dz-apply button:disabled:hover { background: transparent; color: var(--dz-on-signal); border-color: var(--dz-on-signal); }
+.dz-status button { border-color: currentColor; color: inherit; background: transparent; }
+.dz-status button.p, .dz-status button.p:hover { background: var(--dz-on-signal); border-color: var(--dz-on-signal); color: var(--dz-signal); }
+
+/* ---------- inputs ---------- */
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  min-height: 40px; padding: 0 var(--space-3); font-family: var(--font-sans); font-size: 15px; color: var(--dz-ink);
+  background: var(--dz-panel-2); border: 0; border-bottom: var(--stroke-bold) solid var(--dz-ink); border-radius: 0;
+}
+input::placeholder, textarea::placeholder { color: var(--dz-ink-2); }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: var(--stroke-bold) solid var(--dz-ink); outline-offset: 2px; }
+input:disabled, select:disabled, textarea:disabled { opacity: 0.4; cursor: not-allowed; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--dz-ink); vertical-align: middle; }
+textarea { width: 100%; min-height: 22rem; padding: var(--space-3); font-family: var(--font-mono); font-size: 13px; line-height: 20px; resize: vertical; }
+.narrow { width: 4.5rem; }
+#vpnname, #vpntunnel { min-width: 10rem; }
+label.mut { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* ---------- tables: dz-table ---------- */
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th {
+  text-align: left; padding: var(--space-3) var(--space-4) var(--space-2) 0;
+  font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--dz-ink-2); border-bottom: var(--stroke-bold) solid var(--dz-ink);
+}
+td { height: 44px; padding: var(--space-1) var(--space-4) var(--space-1) 0; border-bottom: var(--stroke-hair) solid var(--dz-rule); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+td:last-child, th:last-child { padding-right: 0; }
+.dz-tile table, .panel > section table { display: table; }
+.panel > section > div:has(> table) { overflow-x: auto; }
+table.ed td { padding: var(--space-1) var(--space-2) var(--space-1) 0; }
+table.ed input, table.ed select, .form input, .form select { width: 100%; min-width: 6rem; }
+table.ed input.num { min-width: 4.5rem; max-width: 7rem; }
+table.ed input.wide { min-width: 12rem; }
+table.ed .acts { white-space: nowrap; width: 1%; }
+
+/* ---------- forms ---------- */
+.form { display: grid; gap: var(--space-3); max-width: 40rem; }
+.form label { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3); align-items: center; font-weight: 600; }
+.form label small { grid-column: 2; font-weight: 500; font-size: 13px; line-height: 18px; color: var(--dz-ink-2); }
+.form input[type=checkbox] { width: 16px; min-width: 0; justify-self: start; }
+@container app (max-width: 639px) { .form label { grid-template-columns: minmax(0, 1fr); } .form label small { grid-column: 1; } }
+
+/* ---------- code, plans, details ---------- */
+pre {
+  margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; max-height: 24rem;
+  font-family: var(--font-mono); font-size: 13px; line-height: 20px; color: var(--dz-ink);
+  background: var(--dz-panel-2); border-left: var(--stroke-bold) solid var(--dz-ink);
+}
+details { margin: var(--space-1) 0; }
+summary { cursor: pointer; font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
+
+/* ---------- cards inside a tile (VPN sites and the like): the lighter cell ---------- */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-2); }
+.card { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--dz-panel-2); }
+.card .head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.card .big { font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* The QR code stays dark on light in both themes: a phone's camera reads it that way. Its colors are Ice's dz-panel-2 and dz-ink, fixed. */
+svg.qr { width: 16rem; height: 16rem; display: block; background: #e4f4f6; }
+svg.qr path { fill: #25373a; }
+
+/* ---------- the overview bento: what the script fills ---------- */
+.dz-bento .dz-status__nums:empty { display: none; }
+.dz-tile__head:has(button)::after { display: none; }
+.dz-bento .dz-status .row { margin: 0; }
+.dz-bars__row { grid-template-columns: 88px minmax(0, 1fr) auto; }
+.dz-hist { display: block; width: 100%; height: var(--space-5); background: var(--dz-strip); }
+.dz-hist .in { fill: var(--dz-ink); }
+.dz-hist .out { fill: var(--dz-ink-2); }
+@container app (max-width: 439px) { .dz-bars__row { grid-template-columns: 80px minmax(0, 1fr); } }
+.dz-bars__v { white-space: nowrap; }
+.dz-meters .dz-meter__v.bad { color: var(--dz-alert); }
+.dz-tile .dz-events { min-width: 0; }
+.dz-tile .dz-event__body .dz-event__detail { overflow-wrap: anywhere; }
+.dz-event--warn .dz-event__mark { background: var(--dz-signal); outline: var(--stroke-hair) solid var(--dz-on-signal); }
+.dz-event .row { margin: var(--space-2) 0 0; }
+#ovnets { overflow-x: auto; }
+#ovnets table td:first-child { font-weight: 600; }
+#ovnets td .dz-mono { white-space: nowrap; }
+/* The Overview's own placement in a panel: the networks table, the traffic hour and the meters each take the full width. */
+@container app (min-width: 640px) and (max-width: 999px) {
+  #tab-overview .dz-bento { grid-template-areas: "status status status status" "node node inet inet" "scans scans devs devs" "act act act act" "svc svc svc svc" "traf traf traf traf" "box box box box" "ticket ticket ticket ticket"; }
+}

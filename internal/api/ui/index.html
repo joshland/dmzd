@@ -4,19 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dmzd</title>
+<!-- R-API-35: the dmzd design system (tokens, its components unchanged), then this page's layer, style.css -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="dmzd-ui.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>dmzd</h1><span id="ver" class="mut"></span><span class="sp"></span>
-  <span id="who" class="mut"></span><button id="logout" hidden>Log out</button>
-  <details id="tokbox"><summary class="mut">Use an API token instead</summary>
-    <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
-    <button id="save">Use</button>
-  </details>
-</header>
+<div id="frame" class="dz-app">
+<nav class="dz-rail" aria-label="Main">
+  <div class="dz-rail__brand"><span class="dz-rail__name">dmzd</span></div>
+  <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
+  <div id="tabs" class="dz-rail__tabs" hidden>
+    <button class="dz-rail__tab" data-tab="overview"><span class="dz-rail__n">01</span><span>Overview</span></button>
+    <button class="dz-rail__tab" data-tab="forwards"><span class="dz-rail__n">02</span><span>Port forwards</span></button>
+    <button class="dz-rail__tab" data-tab="between"><span class="dz-rail__n">03</span><span>Between networks</span></button>
+    <button class="dz-rail__tab" data-tab="devices"><span class="dz-rail__n">04</span><span>Devices</span></button>
+    <button class="dz-rail__tab" data-tab="names"><span class="dz-rail__n">05</span><span>DNS names</span></button>
+    <button class="dz-rail__tab" data-tab="ddns"><span class="dz-rail__n">06</span><span>Dynamic DNS</span></button>
+    <button class="dz-rail__tab" data-tab="vpn"><span class="dz-rail__n">07</span><span>VPN</span></button>
+    <button class="dz-rail__tab" data-tab="node"><span class="dz-rail__n">08</span><span>Node</span></button>
+    <button class="dz-rail__tab" data-tab="system"><span class="dz-rail__n">09</span><span>System</span></button>
+    <button class="dz-rail__tab" data-tab="advanced"><span class="dz-rail__n">10</span><span>Advanced</span></button>
+  </div>
+  <div class="rail-end">
+    <span id="who" class="dz-micro"></span><button id="logout" class="sm" hidden>Log out</button>
+    <details id="tokbox"><summary>API token</summary>
+      <div class="tokpop">
+        <label class="dz-label" for="tok">Use an API token instead</label>
+        <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)">
+        <button id="save">Use</button>
+      </div>
+    </details>
+  </div>
+</nav>
 <section id="login" class="login" hidden>
-  <h2>Log in</h2>
+  <div class="login__mark">dmzd</div>
+  <h1>Log in</h1>
   <form id="loginform">
     <label>User name <input id="user" name="username" autocomplete="username" required></label>
     <label>Password <input id="pass" name="password" type="password" autocomplete="current-password" required></label>
@@ -24,28 +47,26 @@
   </form>
   <p id="loginmsg" class="tight"></p>
 </section>
-<main id="app" hidden>
-  <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
-  <nav id="tabs" class="tabs">
-    <button data-tab="overview">Overview</button>
-    <button data-tab="forwards">Port forwards</button>
-    <button data-tab="between">Between networks</button>
-    <button data-tab="devices">Devices</button>
-    <button data-tab="names">DNS names</button>
-    <button data-tab="ddns">Dynamic DNS</button>
-    <button data-tab="vpn">VPN</button>
-    <button data-tab="node">Node</button>
-    <button data-tab="system">System</button>
-    <button data-tab="advanced">Advanced</button>
-  </nav>
-  <section id="pendingbar" class="bar warnbar" hidden>
-    <div id="pending"></div>
-    <div class="row"><button id="confirm" class="p" disabled>Keep it (confirm)</button><button id="rollback" class="d" disabled>Undo (roll back)</button><button id="refresh">Refresh</button></div>
+<main id="app" class="dz-sheet" hidden>
+  <header class="dz-head">
+    <div class="dz-head__main">
+      <div class="dz-head__eyebrow" id="eyebrow">Home network</div>
+      <h1 class="dz-head__title" id="pagetitle">Overview</h1>
+    </div>
+    <div class="dz-head__bar"></div>
+  </header>
+  <section id="pendingbar" class="dz-apply" hidden>
+    <div class="dz-apply__inner">
+      <div id="pending" class="dz-apply__text"></div>
+      <div class="row"><button id="confirm" class="p" disabled>Keep it (confirm)</button><button id="rollback" disabled>Undo (roll back)</button><button id="refresh">Refresh</button></div>
+    </div>
   </section>
-  <section id="changes" class="bar" hidden>
-    <div class="row"><b>Changes not applied yet:</b> <span id="dirtylist"></span><span class="sp"></span>
-      <button id="review" class="p">Review changes</button><button id="discard">Discard</button></div>
-    <div id="reviewbox" hidden>
+  <section id="changes" class="dz-apply" hidden>
+    <div class="dz-apply__inner">
+      <div class="dz-apply__text"><b>Changes not applied yet:</b> <span id="dirtylist"></span></div>
+      <div class="row"><button id="review" class="p">Review changes</button><button id="discard">Discard</button></div>
+    </div>
+    <div id="reviewbox" class="reviewbox" hidden>
       <div id="heffects"></div>
       <div id="hfiles"></div>
       <div id="hpeer"></div>
@@ -59,27 +80,65 @@
   <p id="readonly" class="mut tight" hidden></p>
 
   <div class="panel" id="tab-overview">
-    <!-- R-API-27: the landing view, from GET /v1/overview -->
-    <section>
-      <h2>Traffic by network</h2>
-      <div id="ovzones" class="cards"><span class="mut">…</span></div>
-    </section>
-    <section>
-      <h2>CPU, memory and storage</h2>
-      <div id="ovhost" class="cards"></div>
-      <div id="ovdisks"></div>
-      <p class="mut tight">The last hour, sampled by the box every 10 seconds and not kept across a restart. Prometheus and Grafana keep the long history.</p>
-    </section>
-    <section>
-      <h2>Networks</h2>
-      <div id="ovnets"></div>
-      <p class="mut tight">With nothing waiting above, the box runs the configuration it has saved.</p>
-    </section>
-    <section>
-      <h2>Alerts</h2>
-      <div class="row"><button id="alerts-refresh">Refresh</button><label class="mut"><input id="alerts-all" type="checkbox"> include resolved</label></div>
-      <div id="alerts" class="mut">…</div>
-    </section>
+    <!-- R-API-27, R-API-35: the landing view as a bento, from GET /v1/status, /v1/alerts, /v1/home and /v1/overview -->
+    <div class="dz-bento">
+      <section id="ovstatus" class="dz-status" data-tile="status" aria-label="Network status">
+        <div>
+          <span id="ovstlabel" class="dz-status__label">Network status</span>
+          <h2 id="ovstate" class="dz-status__state">…</h2>
+          <p id="ovsttext" class="dz-status__text"></p>
+        </div>
+        <div id="ovstnums" class="dz-status__nums"></div>
+        <span class="dz-ticks dz-status__foot" aria-hidden="true"></span>
+      </section>
+      <section class="dz-tile dz-tile--line" data-tile="node" aria-label="This node">
+        <div class="dz-node">
+          <span id="ovnets-n" class="dz-node__id">–</span>
+          <div><div class="dz-tile__label">Networks on</div><div id="ovhostname" class="dz-node__name">–</div></div>
+        </div>
+        <dl id="ovfacts" class="dz-facts"></dl>
+      </section>
+      <section class="dz-tile" data-tile="scans" aria-label="Connections">
+        <div class="dz-tile__label">Connections</div>
+        <div id="ovconn" class="dz-tile__value">–</div>
+        <div id="ovconncap" class="dz-tile__caption"></div>
+      </section>
+      <section class="dz-tile" data-tile="inet" aria-label="Internet">
+        <div class="dz-tile__label">Internet now</div>
+        <div id="ovinet" class="dz-tile__value">–</div>
+        <div id="ovinetcap" class="dz-tile__caption"></div>
+      </section>
+      <section class="dz-tile" data-tile="act">
+        <div class="dz-tile__head"><span class="dz-tile__n">01.</span><h2 class="dz-tile__title">Alerts</h2><button id="alerts-refresh" class="ghost sm">Refresh</button></div>
+        <label class="mut small"><input id="alerts-all" type="checkbox"> include resolved</label>
+        <div id="alerts" class="mut">…</div>
+        <div class="dz-dots dz-tile__fill" aria-hidden="true"></div>
+      </section>
+      <section class="dz-tile" data-tile="devs" aria-label="Fixed addresses">
+        <div class="dz-tile__label">Fixed addresses</div>
+        <div id="ovfixed" class="dz-tile__value">–</div>
+        <div id="ovfixedcap" class="dz-tile__caption"></div>
+      </section>
+      <section class="dz-tile" data-tile="box">
+        <div class="dz-tile__head"><span class="dz-tile__n">02.</span><h2 class="dz-tile__title">CPU, memory and storage</h2></div>
+        <div id="ovhost" class="dz-meters"></div>
+      </section>
+      <section class="dz-tile" data-tile="svc">
+        <div class="dz-tile__head"><span class="dz-tile__n">03.</span><h2 class="dz-tile__title">Networks</h2></div>
+        <div id="ovnets"></div>
+      </section>
+      <section class="dz-tile" data-tile="traf">
+        <div class="dz-tile__head"><span class="dz-tile__n">04.</span><h2 class="dz-tile__title">Traffic by network</h2></div>
+        <div id="ovzones" class="dz-bars"><span class="mut">…</span></div>
+        <p class="mut small tight">Into the home ↓ and out ↑ now. The box samples every 10 seconds and keeps the last hour in memory; Prometheus and Grafana keep the long history.</p>
+      </section>
+      <div class="dz-ticket" data-tile="ticket">
+        <div class="dz-ticket__cell"><span class="dz-ticket__k">Node</span><span id="tkhost" class="dz-ticket__v">–</span></div>
+        <div class="dz-ticket__cell"><span class="dz-ticket__k">Build</span><span id="tkver" class="dz-ticket__v">–</span></div>
+        <div class="dz-ticket__cell"><span class="dz-ticket__k">Sampled</span><span id="tktime" class="dz-ticket__v">–</span></div>
+        <span class="dz-ticket__code" aria-hidden="true"></span>
+      </div>
+    </div>
   </div>
 
   <div class="panel" id="tab-forwards" hidden>
@@ -232,6 +291,7 @@
     </section>
   </div>
 </main>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

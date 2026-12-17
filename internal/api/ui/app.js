@@ -26,14 +26,14 @@ async function api(method, path, body, raw) {
 // R-API-25: the login. Without a session (and without a token) only the login form is shown.
 function showLogin(msg) {
   csrf = "";
-  $("app").hidden = true; $("logout").hidden = true; $("who").textContent = "";
+  $("app").hidden = true; $("tabs").hidden = true; $("logout").hidden = true; $("who").textContent = "";
   $("login").hidden = false;
   $("loginmsg").className = "tight " + (msg ? "bad" : "");
   $("loginmsg").textContent = msg || "";
   $("user").focus();
 }
 function showApp(s) {
-  $("login").hidden = true; $("app").hidden = false;
+  $("login").hidden = true; $("app").hidden = false; $("tabs").hidden = false;
   if (s) { csrf = s.csrf; role = s.role; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
   else { role = ""; $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
   showTab(location.hash.slice(1));
@@ -77,15 +77,19 @@ const errBox = (cls, title, lines) => [h("span", { class: cls }, title), lines ?
 async function refresh() {
   try {
     const v = await api("GET", "/v1/status");
-    $("ver").textContent = "v" + v.version;
+    $("tkver").textContent = v.version;
     const p = v.pending;
-    $("pendingbar").hidden = !p;
+    statusNow = { pending: p || null, ha: v.ha || null, version: v.version };
+    renderNode();
+    $("frame").classList.toggle("dz-app--band", !!p); // R-API-35: the signal band while a change waits to be kept
+    pendingBar();
     show("pending", p ? [h("b", {}, "A change is running on trial."), " Check that everything still works, then keep it. Without that it is undone by itself at ",
       h("b", {}, new Date(p.deadline).toLocaleTimeString()), "."] : null);
     $("confirm").disabled = $("rollback").disabled = !p;
     $("confirm").dataset.id = p ? p.id : "";
     if (!!p !== pendingNow) { pendingNow = !!p; if (!p) loadHome(); else renderHome(); }
-  } catch (e) { $("pendingbar").hidden = false; show("pending", h("span", { class: "bad" }, e.message)); }
+    renderStatus();
+  } catch (e) { statusNow = { error: e.message }; pendingBar(); show("pending", h("b", {}, e.message)); renderStatus(); }
 }
 
 // Q-WEB-18, R-API-34: the Advanced tab edits dmzd.yml as the file is (on a box with one file, that file), with this node's node.yml beside it, read only.
@@ -182,20 +186,24 @@ const sync = t => { $("sync").hidden = false; $("sync").textContent = t; };
 $("syncst").onclick = async () => { try { const s = await api("GET", "/v1/sync/status"); sync(`this node  ${s.local}\npeer       ${s.peer}\n${s.in_sync ? "in sync" : "DIFFERENT: push the shared sections to bring the peer up to date"}`); } catch (e) { sync(e.message); } };
 $("push").onclick = async () => { if (!confirm("Push this node's shared sections (firewall, vpn, dns, monitor, performance) to the peer?")) return; try { const r = await api("POST", "/v1/sync/push", { window_minutes: +$("win").value }); sync(r.changed ? "The peer applied and confirmed the new sections." : "The peer already has them."); } catch (e) { sync(e.message); } };
 
-const sevCls = { critical: "bad", warning: "warn", info: "mut" };
+// R-API-35: the alerts are the Overview's event list: an X for critical, a signal square for a warning, a plain square for info; the plain sentence
+// leads and the alert id and subject follow in mono.
+const evCls = { critical: "dz-event--blocked", warning: "dz-event--warn", info: "" };
 async function loadAlerts() {
   try {
     const r = await api("GET", "/v1/alerts" + ($("alerts-all").checked ? "?all=1" : ""));
     const a = r.alerts || [];
-    if (!a.length) { show("alerts", h("span", { class: "ok" }, "No alerts.")); return; }
-    show("alerts", h("table", {}, h("tr", {}, ["id", "subject", "severity", "state", "reason", ""].map(t => h("th", {}, t))),
-      a.map(x => {
-        const ack = x.class === "defect" && x.state === "firing" && !x.acked
-          ? h("button", { class: "ack", "data-id": x.id, "data-subject": x.subject }, "Acknowledge") : null;
-        return h("tr", {}, h("td", {}, h("span", { class: "tag" }, x.id)), h("td", {}, x.subject), h("td", { class: sevCls[x.severity] || "" }, x.severity),
-          h("td", {}, x.state + (x.acked ? " (acked)" : "")), h("td", {}, x.reason), h("td", {}, ack));
-      })));
-  } catch (e) { show("alerts", h("span", { class: "bad" }, e.message)); }
+    alertsNow = a.filter(x => x.state === "firing");
+    renderStatus();
+    if (!a.length) { show("alerts", h("p", { class: "ok tight" }, "No alerts.")); return; }
+    show("alerts", h("ul", { class: "dz-events" }, a.map(x => {
+      const ack = x.class === "defect" && x.state === "firing" && !x.acked
+        ? h("div", { class: "row" }, h("button", { class: "ack sm", "data-id": x.id, "data-subject": x.subject }, "Acknowledge")) : null;
+      return h("li", { class: "dz-event " + (evCls[x.severity] || "") }, h("span", { class: "dz-event__mark" }),
+        h("div", { class: "dz-event__body" }, h("div", {}, x.reason || x.id), h("div", { class: "dz-event__detail" }, x.id + (x.subject ? " · " + x.subject : "")), ack),
+        h("span", { class: "dz-event__time" }, x.state + (x.acked ? ", acked" : "")));
+    })));
+  } catch (e) { alertsNow = null; show("alerts", h("span", { class: "bad" }, e.message)); }
 }
 $("alerts-refresh").onclick = loadAlerts;
 $("alerts-all").onchange = loadAlerts;
@@ -230,10 +238,16 @@ let ddnsList = false; // the document has the list form of ddns
 let hplanned = null;  // {document, hash} the Apply button applies
 
 const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.tab);
+let curTab = "overview";
 function showTab(t) {
   if (!TABS.includes(t)) t = "overview";
+  curTab = t;
   for (const x of TABS) $("tab-" + x).hidden = x !== t;
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("#tabs button").forEach(b => {
+    if (b.dataset.tab === t) { b.setAttribute("aria-current", "page"); $("pagetitle").textContent = b.lastElementChild.textContent; }
+    else b.removeAttribute("aria-current");
+  });
+  pendingBar();
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
 }
 $("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
@@ -780,14 +794,71 @@ async function loadKeys() {
 }
 
 function renderOverview() {
+  let fixed = 0, dhcpNets = 0;
   const rows = home.networks.map(n => {
     const d = orig["lan[" + n.name + "].dhcp"] || {};
-    return h("tr", {}, h("td", {}, n.name), h("td", {}, n.address || ""), h("td", {}, d.enabled ? "DHCP " + (d.range || "on") : "no DHCP"),
-      h("td", {}, String((d.reservations || []).length) + " fixed"));
+    if (d.enabled) dhcpNets++;
+    fixed += (d.reservations || []).length;
+    return h("tr", {}, h("td", {}, n.name), h("td", {}, h("span", { class: "dz-mono" }, n.address || "")),
+      h("td", {}, d.enabled ? h("span", { class: "dz-mono" }, d.range || "on") : h("span", { class: "mut" }, "off")),
+      h("td", {}, String((d.reservations || []).length)));
   });
   const fw = orig["firewall.port_forwards"] || [];
-  show("ovnets", h("table", {}, h("tr", {}, ["Network", "Address", "Addresses", "Devices"].map(t => h("th", {}, t))), rows),
-    h("p", { class: "tight" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
+  show("ovnets", h("table", {}, h("tr", {}, ["Network", "Address", "DHCP range", "Fixed"].map(t => h("th", {}, t))), rows),
+    h("p", { class: "tight small" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
+  $("ovfixed").textContent = String(fixed);
+  $("ovfixedcap").textContent = dhcpNets ? "on " + dhcpNets + (dhcpNets === 1 ? " network" : " networks") + " with DHCP" : "No network hands out addresses.";
+  renderNode(); renderStatus();
+}
+
+// ---- R-API-35: the bento's status block and node tile, from the status, the alerts and the home sections the page has read. Real values only:
+// a value the page has not read is "–".
+let statusNow = null;  // {pending, ha, version} of GET /v1/status, or {error}
+let alertsNow = null;  // the firing alerts of GET /v1/alerts
+function renderNode() {
+  const host = home && typeof orig.hostname === "string" && orig.hostname ? orig.hostname : "–";
+  $("ovhostname").textContent = host; $("tkhost").textContent = host;
+  $("ovnets-n").textContent = home ? String(home.networks.length).padStart(2, "0") : "–";
+  const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
+  show("ovfacts", fact("Version", statusNow && statusNow.version ? statusNow.version : "–"), fact("Mode", statusNow && !statusNow.error ? (statusNow.ha ? "HA pair" : "single") : "–"),
+    fact("Signed in", $("who").textContent || "–"));
+}
+function renderStatus() {
+  const crit = (alertsNow || []).filter(x => x.severity === "critical");
+  const fw = home ? (orig["firewall.port_forwards"] || []).length : null;
+  const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  let kind = "", label = "Network status · " + now, state = "…", text = "", side = null;
+  const num = (n, k) => h("div", { class: "dz-status__num" }, h("span", { class: "dz-status__value" }, String(n)), h("span", { class: "dz-status__key" }, k));
+  if (statusNow && statusNow.error) {
+    kind = "bad"; state = "Can't reach dmzd"; text = "The page could not read the box's status (" + statusNow.error + "). It tries again on its own.";
+  } else if (statusNow && statusNow.pending) {
+    kind = "warn"; label = "Change on trial · undone at " + new Date(statusNow.pending.deadline).toLocaleTimeString();
+    state = "Confirm changes"; text = "A change is running on trial. Check that everything still works, then keep it; without that the box undoes it by itself.";
+    side = h("div", { class: "row" }, h("button", { class: "p", id: "ovkeep" }, "Keep it"), h("button", { id: "ovundo" }, "Undo"));
+  } else if (crit.length) {
+    kind = "bad"; state = "Needs attention";
+    text = crit.length + (crit.length === 1 ? " critical alert is" : " critical alerts are") + " firing: " + (crit[0].reason || crit[0].id) + ".";
+    side = num(crit.length, crit.length === 1 ? "Critical alert" : "Critical alerts");
+  } else if (statusNow && alertsNow) {
+    state = "Protected";
+    text = (alertsNow.length ? alertsNow.length + (alertsNow.length === 1 ? " alert is" : " alerts are") + " firing, none critical." : "No alert is firing.") +
+      (fw === null ? "" : fw ? " " + fw + (fw === 1 ? " port is" : " ports are") + " open to the internet." : " No port is open to the internet.");
+    side = [num(alertsNow.length, "Alerts firing"), fw === null ? null : num(fw, "Ports open")];
+  } else if (statusNow) {
+    state = "Running"; text = "The box answers; its alerts are not read yet.";
+  }
+  $("ovstatus").className = "dz-status" + (kind ? " dz-status--" + kind : "");
+  $("ovstlabel").textContent = label; $("ovstate").textContent = state; $("ovsttext").textContent = text;
+  show("ovstnums", side);
+}
+$("ovstatus").onclick = e => {
+  if (e.target.closest("#ovkeep")) $("confirm").click();
+  else if (e.target.closest("#ovundo")) $("rollback").click();
+};
+// pendingBar shows the yellow bar of a change on trial, or of a box the page cannot read, on every tab but the Overview, whose status block says it (R-API-26).
+function pendingBar() {
+  const s = statusNow || {};
+  $("pendingbar").hidden = !(s.pending || s.error) || curTab === "overview";
 }
 
 // ---- R-API-27: the landing view. GET /v1/overview is the last hour the box sampled itself; the charts are SVG made with DOM calls (R-API-7).
@@ -806,64 +877,69 @@ function fmtBytes(b) {
 const lastOf = s => { for (let i = s.length - 1; i >= 0; i--) if (s[i] !== null) return s[i]; return null; };
 const peakOf = s => Math.max(0, ...s.filter(v => v !== null));
 // spark draws series [{data, cls}] on one scale (max, or the highest value); a null leaves a gap.
-function spark(series, max, label) {
-  const W = 300, H = 60;
-  const n = Math.max(0, ...series.map(s => s.data.length));
-  const top = max || Math.max(1e-9, ...series.map(s => peakOf(s.data)));
-  const g = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "spark", role: "img", "aria-label": label });
-  for (const s of series) {
-    let pts = [];
-    const flush = () => { if (pts.length > 1) g.append(svgEl("polyline", { points: pts.join(" "), class: s.cls })); pts = []; };
-    s.data.forEach((v, i) => {
-      if (v === null) { flush(); return; }
-      const x = n > 1 ? i * W / (n - 1) : 0, y = H - 1 - Math.min(v / top, 1) * (H - 2);
-      pts.push(x.toFixed(1) + "," + y.toFixed(1));
+// hist draws the hour as square columns, one a minute (the highest sample in it): into the home in ink, out of it in ink-2, on one scale (top). A minute
+// with no reading leaves a gap. SVG made with DOM calls (R-API-7).
+function hist(into, outof, top, label) {
+  const B = 60, n = Math.max(into.length, outof.length), H = 20;
+  const g = svgEl("svg", { viewBox: `0 0 ${B} ${H}`, preserveAspectRatio: "none", class: "dz-hist", role: "img", "aria-label": label });
+  const binMax = (s, i) => { let m = null; for (let j = Math.floor(i * n / B); j < Math.floor((i + 1) * n / B); j++) if (s[j] !== null && s[j] !== undefined) m = Math.max(m ?? 0, s[j]); return m; };
+  for (let i = 0; i < B; i++) {
+    [[into, 0, "in"], [outof, 0.45, "out"]].forEach(([s, dx, cls]) => {
+      const v = binMax(s, i);
+      if (v === null) return;
+      const hh = Math.max(0.6, Math.min(v / top, 1) * H);
+      g.append(svgEl("rect", { x: (i + dx).toFixed(2), y: (H - hh).toFixed(2), width: "0.45", height: hh.toFixed(2), class: cls }));
     });
-    flush();
   }
   return g;
 }
-function card(title, value, chart, ...foot) {
-  return h("div", { class: "card" }, h("div", { class: "head" }, h("b", {}, title), h("span", { class: "sp" }), value), chart, foot.length ? h("div", { class: "small mut" }, foot) : null);
+function fmtRateParts(b) {
+  const bits = b * 8;
+  return bits >= 1e9 ? [(bits / 1e9).toFixed(2), "Gbit/s"] : bits >= 1e6 ? [(bits / 1e6).toFixed(1), "Mbit/s"] : bits >= 1e3 ? [String(Math.round(bits / 1e3)), "kbit/s"] : [String(Math.round(bits)), "bit/s"];
 }
-function meter(used, size) {
-  const m = h("meter", { min: "0", max: String(size || 1), low: String(0.7 * (size || 1)), high: String(0.9 * (size || 1)), optimum: "0" });
-  m.value = used;
-  return m;
+// cells is the design's cell meter: 20 squares, the share filled in ink (R-API-35).
+function cells(frac, label) {
+  const on = Math.round(Math.max(0, Math.min(1, frac || 0)) * 20);
+  return h("div", { class: "dz-cells", role: "img", "aria-label": label }, Array.from({ length: 20 }, (_, i) => h("span", i < on ? { class: "is-on" } : {})));
 }
+const meterRow = (k, v, frac, label, bad) => h("div", { class: "dz-meter" }, h("span", { class: "dz-meter__k" }, k), h("span", { class: "dz-meter__v" + (bad ? " bad" : "") }, v), cells(frac, label));
 
 async function loadOverview() {
   let v;
   try { v = await api("GET", "/v1/overview"); }
   catch (e) {
-    show("ovzones", h("span", { class: e.status === 503 ? "mut" : "bad" }, e.status === 503 ? "This box does not sample traffic and load." : e.message));
-    show("ovhost"); show("ovdisks");
+    const msg = e.status === 503 ? "This box does not sample traffic and load." : e.message, cls = e.status === 503 ? "mut" : "bad";
+    show("ovzones", h("span", { class: cls }, msg)); show("ovhost", h("span", { class: cls }, msg));
+    $("ovconn").textContent = $("ovinet").textContent = "–"; $("ovconncap").textContent = $("ovinetcap").textContent = "";
     return;
   }
+  const last = v.times.length ? v.times[v.times.length - 1] : 0;
+  $("tktime").textContent = last ? new Date(last * 1000).toLocaleTimeString() : "–";
   if (!v.times.length) { show("ovzones", h("span", { class: "mut" }, "The first numbers come in a few seconds after the box starts.")); }
-  else show("ovzones", v.zones.map(z => {
-    // R-API-27: rx is what the network sends to the box. Into the home is the WAN's rx and a home network's tx, drawn in one colour.
-    const wan = z.zone === "wan";
-    const into = wan ? z.rx_bytes_per_second : z.tx_bytes_per_second, outof = wan ? z.tx_bytes_per_second : z.rx_bytes_per_second;
-    const li = lastOf(into), lo = lastOf(outof);
-    return card(wan ? "Internet" : z.zone,
-      h("span", { class: "small" }, h("span", { class: "lin" }, "↓ " + (li === null ? "–" : fmtRate(li))), "  ", h("span", { class: "lout" }, "↑ " + (lo === null ? "–" : fmtRate(lo)))),
-      spark([{ data: into, cls: "in" }, { data: outof, cls: "out" }], 0, z.zone + " traffic, the last hour"),
-      h("span", { class: "tag" }, z.iface), " ", wan ? "↓ download, ↑ upload" : "↓ to its devices, ↑ from them",
-      "; peak " + fmtRate(Math.max(peakOf(into), peakOf(outof))));
-  }));
+  else {
+    // R-API-27: rx is what the network sends to the box. Into the home is the WAN's rx and a home network's tx.
+    const rows = v.zones.map(z => {
+      const wan = z.zone === "wan";
+      const into = wan ? z.rx_bytes_per_second : z.tx_bytes_per_second, outof = wan ? z.tx_bytes_per_second : z.rx_bytes_per_second;
+      return { z, wan, into, outof, li: lastOf(into), lo: lastOf(outof), peak: Math.max(peakOf(into), peakOf(outof)) };
+    });
+    const top = Math.max(1e-9, ...rows.map(r => r.peak));
+    show("ovzones", rows.map(r => h("div", { class: "dz-bars__row", title: r.z.iface + ": peak " + fmtRate(r.peak) + " in the last hour" },
+      h("span", {}, h("span", { class: "dz-pill dz-pill--zone" + (r.z.zone.toLowerCase() === "dmz" ? " dz-pill--dmz" : "") }, r.wan ? "Internet" : r.z.zone)),
+      hist(r.into, r.outof, top, (r.wan ? "Internet" : r.z.zone) + " traffic, the last hour"),
+      h("span", { class: "dz-bars__v" }, "↓ " + (r.li === null ? "–" : fmtRate(r.li)) + " ↑ " + (r.lo === null ? "–" : fmtRate(r.lo))))));
+    const w = rows.find(r => r.wan);
+    if (w && w.li !== null) { const [n, u] = fmtRateParts(w.li); $("ovinet").textContent = n; $("ovinetcap").textContent = u + " down, " + (w.lo === null ? "–" : fmtRate(w.lo)) + " up"; }
+    else { $("ovinet").textContent = "–"; $("ovinetcap").textContent = w ? "No reading yet." : "The box samples no internet side."; }
+  }
   const cpu = lastOf(v.cpu_percent), mem = lastOf(v.memory_used_bytes), ct = lastOf(v.conntrack_entries);
+  $("ovconn").textContent = ct === null ? "–" : Math.round(ct).toLocaleString();
+  $("ovconncap").textContent = v.conntrack_max ? "tracked now, of at most " + v.conntrack_max.toLocaleString() : "tracked now";
   show("ovhost",
-    card("CPU", h("span", { class: "big" }, cpu === null ? "–" : Math.round(cpu) + " %"), spark([{ data: v.cpu_percent, cls: "in" }], 100, "CPU use, the last hour"),
-      "peak " + Math.round(peakOf(v.cpu_percent)) + " % in the last hour"),
-    card("Memory", h("span", { class: "big" }, mem === null ? "–" : fmtBytes(mem)), spark([{ data: v.memory_used_bytes, cls: "in" }], v.memory_total_bytes, "memory used, the last hour"),
-      meter(mem || 0, v.memory_total_bytes), "used of " + fmtBytes(v.memory_total_bytes)),
-    v.conntrack_max ? card("Connections", h("span", { class: "big" }, ct === null ? "–" : Math.round(ct).toLocaleString()), spark([{ data: v.conntrack_entries, cls: "in" }], 0, "tracked connections, the last hour"),
-      "tracked now, of at most " + v.conntrack_max.toLocaleString()) : null);
-  show("ovdisks", v.disks.length ? h("table", { class: "disks" }, h("tr", {}, ["Storage", "", "Used", "Free"].map(t => h("th", {}, t))),
-    v.disks.map(d => h("tr", {}, h("td", {}, h("span", { class: "tag" }, d.path)), h("td", { class: "m" }, meter(d.used_bytes, d.size_bytes)),
-      h("td", { class: d.used_bytes > 0.9 * d.size_bytes ? "bad" : "" }, fmtBytes(d.used_bytes) + " of " + fmtBytes(d.size_bytes) + " (" + Math.round(100 * d.used_bytes / (d.size_bytes || 1)) + " %)"),
-      h("td", {}, fmtBytes(d.avail_bytes))))) : null);
+    meterRow("CPU", cpu === null ? "–" : Math.round(cpu) + " %, peak " + Math.round(peakOf(v.cpu_percent)) + " %", (cpu || 0) / 100, "CPU " + Math.round(cpu || 0) + " percent"),
+    meterRow("Memory", mem === null ? "–" : fmtBytes(mem) + " of " + fmtBytes(v.memory_total_bytes), (mem || 0) / (v.memory_total_bytes || 1), "memory used"),
+    v.disks.map(d => meterRow(d.path, fmtBytes(d.used_bytes) + " of " + fmtBytes(d.size_bytes), d.used_bytes / (d.size_bytes || 1),
+      d.path + " " + Math.round(100 * d.used_bytes / (d.size_bytes || 1)) + " percent used", d.used_bytes > 0.9 * d.size_bytes)));
 }
 
 async function loadHome() {

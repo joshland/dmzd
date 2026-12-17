@@ -1,0 +1,67 @@
+/* dmzd design system tokens (tokens.json version 3) as CSS variables. Ice is the default; Night when the page names it or the browser prefers dark. */
+:root, [data-theme="ice"] {
+  --dz-paper: #d3ebee;
+  --dz-panel: #c2e2e8;
+  --dz-panel-2: #e4f4f6;
+  --dz-strip: #b3d8e0;
+  --dz-rule: #8fb3b8;
+  --dz-dots: #9ec4ca;
+  --dz-ink: #25373a;
+  --dz-ink-2: #4a6266;
+  --dz-on-ink: #d3ebee;
+  --dz-signal: #f8f82c;
+  --dz-on-signal: #1e2c2f;
+  --dz-alert: #a52f0c;
+  --dz-go: #136b45;
+  --dz-tag: #a8287a;
+  --shadow-overlay: 4px 4px 0 0 #25373a;
+}
+[data-theme="night"] {
+  --dz-paper: #111a1c;
+  --dz-panel: #18252a;
+  --dz-panel-2: #203036;
+  --dz-strip: #22343a;
+  --dz-rule: #3a5257;
+  --dz-dots: #2e4449;
+  --dz-ink: #d3ebee;
+  --dz-ink-2: #94afb3;
+  --dz-on-ink: #111a1c;
+  --dz-alert: #ff8a5c;
+  --dz-go: #5ed49a;
+  --dz-tag: #f28ccd;
+  --shadow-overlay: 4px 4px 0 0 #000000;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="ice"]) { color-scheme: dark;
+  --dz-paper: #111a1c;
+  --dz-panel: #18252a;
+  --dz-panel-2: #203036;
+  --dz-strip: #22343a;
+  --dz-rule: #3a5257;
+  --dz-dots: #2e4449;
+  --dz-ink: #d3ebee;
+  --dz-ink-2: #94afb3;
+  --dz-on-ink: #111a1c;
+  --dz-alert: #ff8a5c;
+  --dz-go: #5ed49a;
+  --dz-tag: #f28ccd;
+  --shadow-overlay: 4px 4px 0 0 #000000;
+  }
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 64px;
+  --radius-0: 0px;
+  --stroke-hair: 1px;
+  --stroke-bold: 2px;
+  --stroke-heavy: 8px;
+  --font-display: Saira, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Barlow, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
