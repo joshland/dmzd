@@ -111,5 +111,5 @@ What this means: build B. The proxy runs on the firewall (A is out), TLS by SNI 
 ## Actions
 
 - [x] Spec requirements (R-FW-47 to R-FW-49, R-VAL-459), the `publish` section, the rendered proxy with its socket and firewall rules, tests (2.5.3).
-- [ ] The split-ha scenario on the local bed, before any rig run.
-- [ ] A rig block.
+- [x] The split-ha scenario on the local bed, before any rig run (S2, 2026-12-16).
+- [x] A rig block: phase SP. Run 1802 (2.5.5, 2026-12-16) passed every check of the proxy and of split-ha; its one failure was a name lookup lost on the rig's own side path.

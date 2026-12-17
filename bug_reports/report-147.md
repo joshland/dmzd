@@ -1,6 +1,6 @@
 # report-147: both split-ha nodes carry every slice when a NIC kept a generated link-local address
 
-**Status:** fixed in 2.5.4 (rig proof pending)
+**Status:** fixed in 2.5.4, proven on rig-1 (runs 1801 and 1802: each node held only its own slice from the apply on)
 **Found:** 2026-12-16, run 1799 (rig-1, phase SP, 2.5.3): hosta and hostb were both MASTER of slices a and b for the whole phase; each logged "no live master"
 **Area:** split-ha elector (keepalive-dmzd)
 **Requirements:** R-ELECT-21, R-SPLIT-12

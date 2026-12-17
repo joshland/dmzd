@@ -1,6 +1,6 @@
 # report-148: in split-ha the second slice's DHCP clients get an offer and never a lease
 
-**Status:** fixed in 2.5.5 (rig proof pending)
+**Status:** fixed in 2.5.5, proven on rig-1 (run 1802: both clients had their slice's lease at once)
 **Found:** 2026-12-16, run 1801 (rig-1, phase SP, 2.5.4): cli3 had no lease after 240 s; hosta offered 192.168.17.51 to each of its DISCOVERs and ignored each REQUEST
 **Area:** split-ha, Kea
 **Requirements:** R-SPLIT-3, R-SPLIT-12

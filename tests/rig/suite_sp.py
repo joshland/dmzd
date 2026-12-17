@@ -33,7 +33,7 @@ MGMT_SH = f"{L.STATE}/mgmt.sh"
 KEEPER = """#!/bin/sh
 # Written by tests/rig/suite_sp.py: the rig's own path to CI while a split-ha node has no IPv4 address on its WAN. Idempotent: networkd drops rules it does not know when it restarts.
 while :; do
-    [ -e /sys/class/net/rigmg0 ] || ip link add rigmg0 link ens18 type macvlan mode bridge
+    [ -e /sys/class/net/rigmg0 ] || ip link add rigmg0 link ens18 address {mac} type macvlan mode bridge
     sysctl -qw net.ipv4.conf.all.arp_ignore=1 net.ipv4.conf.all.arp_announce=2 net.ipv6.conf.rigmg0.disable_ipv6=1
     ip link set rigmg0 up
     ip addr show dev rigmg0 | grep -q 'inet {ip}/' || {{ ip addr add {ip}/32 dev rigmg0; arping -U -c 2 -I rigmg0 {ip} >/dev/null 2>&1; }}
@@ -48,6 +48,12 @@ while :; do
     sleep 1
 done
 """
+
+
+def side_mac(ip):
+    """One MAC per node for its side path: the generated one was the same on both nodes, so replies for hostb reached hosta and a lookup timed out (run 1802)."""
+    return "02:00:" + ":".join(f"{int(x):02x}" for x in ip.split("."))
+
 
 # the published servers: https and http on the client, each answer names the client and the path
 SERVER = r"""import socket, ssl, subprocess, sys, threading
@@ -155,7 +161,7 @@ def sp_side(ctx):
         ctx.broken = True
         return
     with open(MGMT_SH, "w") as fh:
-        fh.write(KEEPER.format(ip=MGMT[ctx.node], gw=L.GATEWAY, coord=L.COORD_HOST))
+        fh.write(KEEPER.format(ip=MGMT[ctx.node], mac=side_mac(MGMT[ctx.node]), gw=L.GATEWAY, coord=L.COORD_HOST))
     os.chmod(MGMT_SH, 0o755)
     L.systemd_run("rig-mgmt", MGMT_SH, restart=True)
     ok = L.eventually(lambda: f"src {MGMT[ctx.node]}" in L.sh("ip -4 route get 10.77.0.156")[1] and L.reach_forgejo()[0], within=20)
