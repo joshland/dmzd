@@ -27,3 +27,4 @@ One file per symptom, `INV-<n>-<short-name>.md`, numbered in the order seen. Eac
 | [INV-7](INV-7-rig-sa-first-pivot-foreign-frames.md) | frames from two other MACs reach the fake ISP at the first shared-WAN pivot of a rig SA run | closed: third hosts' multicast, harness |
 | [INV-8](INV-8-rig1-stress-http-loss-without-failover.md) | HTTP through the vip-ha pair loses about 0.7 % of new connections with no failover | promoted to report-136 |
 | [INV-9](INV-9-deb-a-runner-connection-lost-after-takeover.md) | An established connection of the node itself stalls for 15 minutes after a takeover that follows a rollback (rig-deb-a run 1749) | open |
+| [INV-10](INV-10-no-priority-0-at-shutdown.md) | A shared-WAN or VIP master sometimes shuts down without VRRP priority 0 | open |

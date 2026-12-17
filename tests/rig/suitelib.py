@@ -686,7 +686,10 @@ for n in ens18 ens19 ens20 ens21; do ip link set "$n" up 2>/dev/null; networkctl
 # phase W: neighbours (the client-net gateway, cliw) that learned the shared MAC for this node's address learn its real MAC again
 sleep 2; ip neigh flush dev ens18 2>/dev/null; arping -U -c 2 -I ens18 {rigip} >/dev/null 2>&1
 # phase SP: the side path goes last, when ens18 has its own address again; dmzd's publishing account goes too
-systemctl stop rig-mgmt.service 2>/dev/null; ip link del rigmg0 2>/dev/null; ip route flush table 166 2>/dev/null
+systemctl stop rig-mgmt.service 2>/dev/null
+# the runner's open connection is bound to the side path's address: end it, or its last report waits for the TCP timeout and the job is lost (run 1799)
+for a in $(ip -4 -o addr show dev rigmg0 2>/dev/null | awk '{{print $4}}' | cut -d/ -f1); do ip link del rigmg0; ss -K -tn state established src "$a" >/dev/null 2>&1; done
+ip link del rigmg0 2>/dev/null; ip route flush table 166 2>/dev/null
 while ip rule del pref 90 2>/dev/null; do :; done; while ip rule del pref 91 2>/dev/null; do :; done
 rm -f /etc/haproxy/dmzd.cfg /etc/systemd/system/dmz-publish.socket /etc/sysusers.d/dmz-publish.conf; systemctl daemon-reload
 echo "== rollback done"

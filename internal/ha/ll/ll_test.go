@@ -180,10 +180,24 @@ func TestLinkLocalFrom_QHA9_Tentative(t *testing.T) {
 	}{
 		{"eth1", "fe80::1", true, true}, {"eth2", "fe80::2", true, true}, {"eth3", "fe80::3", false, true}, {"eth9", "", false, false},
 	} {
-		a, ok, found := linkLocalFrom(f, tc.ifn)
+		a, ok, found := linkLocalFrom(f, tc.ifn, "")
 		if a != tc.addr || ok != tc.ok || found != tc.found {
 			t.Errorf("%s: %q %v %v", tc.ifn, a, ok, found)
 		}
+	}
+}
+
+// TestLinkLocal_RELECT21_Report147_TheFixedAddressWhateverTheOrder: an interface that kept a generated address beside its fixed one; the kernel lists them in hash order.
+func TestLinkLocal_RELECT21_Report147_TheFixedAddressWhateverTheOrder(t *testing.T) {
+	gen := "fe80000000000000be2411fffe000001 04 40 20 80     ha0\n"
+	fixed := "fe800000000000000000000000000001 04 40 20 80     ha0\n"
+	for _, f := range []string{gen + fixed, fixed + gen} {
+		if a, ok, found := linkLocalFrom(f, "ha0", "fe80::1"); a != "fe80::1" || !ok || !found {
+			t.Errorf("%q %v %v from\n%s", a, ok, found, f)
+		}
+	}
+	if a, _, found := linkLocalFrom(gen, "ha0", "fe80::1"); found {
+		t.Errorf("took %s in place of the fixed address: the peer would never hear this node", a)
 	}
 }
 
