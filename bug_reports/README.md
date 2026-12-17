@@ -134,3 +134,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-146](report-146.md) | conntrackd fails at boot on an HA node that is not paired | open |
 | [report-147](report-147.md) | Both split-ha nodes carry every slice when a NIC kept a generated link-local address | fixed in 2.5.4, proven on rig-1 |
 | [report-148](report-148.md) | In split-ha the second slice's DHCP clients get an offer and never a lease | fixed in 2.5.5, proven on rig-1 |
+| [report-149](report-149.md) | Free text of the configuration reaches other programs' files without a character class | fixed in 2.5.7 |
+| [report-150](report-150.md) | Secret placeholders are filled in in every rendered file | fixed in 2.5.7 |
+| [report-151](report-151.md) | The apply role can change where a stored credential is sent | fixed in 2.5.7 |
+| [report-152](report-152.md) | `firewall.publish` accepts an address of the firewall itself | fixed in 2.5.7 |

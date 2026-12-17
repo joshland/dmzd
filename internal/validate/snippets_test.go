@@ -179,6 +179,7 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			if errs := Validate(doc); len(errs) > 0 {
 				t.Errorf("the snippet does not validate: %v\n%s", errs, merged)
 			}
+			injectText(t, doc)
 		})
 	}
 }

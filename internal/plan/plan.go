@@ -23,6 +23,7 @@ type File struct {
 	Validate   string   // a command with %s for the new content; empty = none
 	CreateOnly bool     // R-RTG-8: written only when the file is missing; an existing file is never compared or rewritten (its owner is a runtime writer); its removal stays the apply's (Own)
 	KeepLines  bool     // R-CFG-64: the file is shared with the admin: Content is dmzd's part, and the apply keeps the lines of the present file that are not dmzd's (apply.keepHosts)
+	Secret     bool     // R-SEC-58: the content holds secret placeholders the apply fills in; in any other file they stay as they are. Not in plan.json
 }
 
 // Service is a unit to converge.
@@ -57,6 +58,9 @@ func CreateOnly() FileOption { return func(f *File) { f.CreateOnly = true } }
 
 // KeepLines marks a file dmzd shares with the admin (R-CFG-64, /etc/hosts): the apply writes the content and keeps the other lines; plan.json says "keep_lines": true.
 func KeepLines() FileOption { return func(f *File) { f.KeepLines = true } }
+
+// Secret marks a file whose secret placeholders the apply fills in (R-SEC-58); it must be closed to other users.
+func Secret() FileOption { return func(f *File) { f.Secret = true } }
 
 // AddFile appends a file; a newline is added to the content when it lacks one.
 func (p *Plan) AddFile(path, content string, opts ...FileOption) *File {

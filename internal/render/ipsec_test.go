@@ -513,3 +513,24 @@ func TestIPsec_RIPSEC28_InitiatorNeverGivesUp(t *testing.T) {
 		}
 	}
 }
+
+// R-SEC-58. TestRender_RSEC58_EveryPlaceholderIsInAMarkedFile: in every example a file with a secret placeholder is marked for it and closed to other users, and no
+// other file is marked.
+func TestRender_RSEC58_EveryPlaceholderIsInAMarkedFile(t *testing.T) {
+	files, _ := filepath.Glob("../../reference/examples/*.yml")
+	marked := 0
+	for _, f := range files {
+		p := renderExample(t, strings.TrimSuffix(filepath.Base(f), ".yml"))
+		for _, pf := range p.Files {
+			if has := strings.Contains(pf.Content, "@@"); has != pf.Secret || pf.Secret && pf.Mode&0o077 != 0 {
+				t.Errorf("%s: %s: placeholder=%v marked=%v mode %04o", filepath.Base(f), pf.Path, has, pf.Secret, pf.Mode)
+			}
+			if pf.Secret {
+				marked++
+			}
+		}
+	}
+	if marked < 5 {
+		t.Errorf("only %d marked files in %d examples", marked, len(files))
+	}
+}

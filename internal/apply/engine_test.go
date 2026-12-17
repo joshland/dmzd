@@ -184,7 +184,7 @@ func TestValidateFailure_RAPPLY25(t *testing.T) {
 // TestSecret_RAPPLY10_26: the placeholder is replaced before comparing and writing; the secret is checked first.
 func TestSecret_RAPPLY10_26(t *testing.T) {
 	p := &plan.Plan{}
-	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
+	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600), plan.Secret())
 	x := Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}
 	e, _, _ := newEnv(t, p, x, nil)
 	if _, err := e.Apply(context.Background()); err != nil { // a missing secret holds HA (TestSecret_RAPPLY10_MissingHoldsHAOnly)
@@ -945,7 +945,7 @@ func TestSecret_RAPPLY10_MissingHoldsHAOnly(t *testing.T) {
 		p := &plan.Plan{}
 		p.AddFile("/etc/systemd/network/10-dmz-ha0.network", "[Match]\nName=ha0\n", plan.Component("network"))
 		p.AddFile("/etc/nftables.conf", "flush ruleset\n", plan.Component("firewall"))
-		p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
+		p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600), plan.Secret())
 		p.AddService("keepalived.service", "ha", true, "started")
 		return p
 	}

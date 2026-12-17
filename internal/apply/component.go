@@ -14,6 +14,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 const haPlaceholder = "@@HA_SECRET@@"
@@ -22,12 +23,18 @@ const haPlaceholder = "@@HA_SECRET@@"
 // token, never the secret; the file that carries it is mode 0600.
 var secretToken = regexp.MustCompile(`@@SECRET:([^@\s]+)@@`)
 
-func hasHASecret(f *plan.File) bool { return strings.Contains(f.Content, haPlaceholder) }
+// hasHASecret and hasSecret are true only for a file the renderer marked (R-SEC-58): text of the configuration never turns another file into one that holds a secret.
+func hasHASecret(f *plan.File) bool { return f.Secret && strings.Contains(f.Content, haPlaceholder) }
 
-func hasSecret(f *plan.File) bool { return hasHASecret(f) || secretToken.MatchString(f.Content) }
+func hasSecret(f *plan.File) bool {
+	return f.Secret && (hasHASecret(f) || secretToken.MatchString(f.Content))
+}
 
 // secretPaths are the files a plan file takes secrets from.
 func secretPaths(f *plan.File) []string {
+	if !f.Secret {
+		return nil
+	}
 	var out []string
 	for _, m := range secretToken.FindAllStringSubmatch(f.Content, -1) {
 		out = append(out, m[1])
@@ -255,14 +262,21 @@ func (e *Engine) addVPN(ns string) {
 
 func (e *Engine) notify(h string) { e.notified[h] = true }
 
-// content is the file's final content (R-APPLY-26: the secret substituted).
+// content is the file's final content (R-APPLY-26: the secret substituted, only in a file marked for it, R-SEC-58).
 func (e *Engine) content(f *plan.File) []byte {
 	c := f.Content
+	if !f.Secret {
+		return []byte(c)
+	}
 	if hasHASecret(f) {
 		c = strings.ReplaceAll(c, haPlaceholder, e.secret)
 	}
 	c = secretToken.ReplaceAllStringFunc(c, func(tok string) string { // R-IPSEC-11: read at install; a missing file is a warning elsewhere (R-APPLY-63) and an empty value here
-		b, _, err := e.FS.ReadSecret(secretToken.FindStringSubmatch(tok)[1])
+		p := secretToken.FindStringSubmatch(tok)[1]
+		if secretfiles.Confine(secretfiles.KeyIPsecPSK, p) != "" && secretfiles.Confine(secretfiles.KeyIPsecKey, p) != "" {
+			return "" // R-SEC-58: only the files these keys may name
+		}
+		b, _, err := e.FS.ReadSecret(p)
 		if err != nil {
 			return ""
 		}
@@ -273,6 +287,9 @@ func (e *Engine) content(f *plan.File) []byte {
 
 // install is R-APPLY-25. It reports whether the file changed.
 func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
+	if f.Secret && f.Mode&0o007 != 0 { // R-SEC-58
+		return false, fail("%s: a file that holds a secret must be closed to other users (mode %04o)", f.Path, f.Mode)
+	}
 	want := e.content(f)
 	cur, err := e.FS.ReadFile(f.Path)
 	if f.KeepLines {

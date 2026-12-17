@@ -43,7 +43,7 @@ func TestSEC_RSEC21_NoBackupOfTheOldVersion(t *testing.T) {
 // R-SEC-16. TestSEC_RSEC16_ApplyRefusesLooseSecretFile: the apply refuses an HA secret file with any group or other bit set.
 func TestSEC_RSEC16_ApplyRefusesLooseSecretFile(t *testing.T) {
 	p := &plan.Plan{}
-	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
+	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600), plan.Secret())
 	tests := []struct {
 		mode uint32
 		ok   bool
@@ -58,5 +58,35 @@ func TestSEC_RSEC16_ApplyRefusesLooseSecretFile(t *testing.T) {
 		if err != nil && !strings.Contains(err.Error(), "/etc/dmz/ha/vrrp.secret") {
 			t.Errorf("mode %04o: the error does not name the file: %v", tc.mode, err)
 		}
+	}
+}
+
+// R-SEC-58. TestSEC_RSEC58_PlaceholdersOnlyInMarkedFiles: the apply fills a secret placeholder in only where the renderer marked the file, never into a file other
+// users can read, and only from the files an IPsec key may name.
+func TestSEC_RSEC58_PlaceholdersOnlyInMarkedFiles(t *testing.T) {
+	const text = "psk @@SECRET:/etc/dmz/ipsec/a.psk@@ other @@SECRET:/etc/dmz/wg/a/private.key@@ ha @@HA_SECRET@@\n"
+	for _, tc := range []struct {
+		name string
+		opts []plan.FileOption
+		want string // "" = the apply fails and the file is not there
+	}{
+		{"not marked", []plan.FileOption{plan.Mode(0o644)}, text},
+		{"not marked, closed", []plan.FileOption{plan.Mode(0o600)}, text},
+		{"marked", []plan.FileOption{plan.Mode(0o600), plan.Secret()}, "psk the-psk other  ha s3cret\n"},
+		{"marked and open to others", []plan.FileOption{plan.Mode(0o644), plan.Secret()}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &plan.Plan{}
+			p.AddFile("/etc/dmz/x.conf", text, append(tc.opts, plan.Component("firewall"))...)
+			e, fsys, _ := newEnv(t, p, Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}, nil)
+			fsys.Put("/etc/dmz/ha/vrrp.secret", "s3cret\n", 0o600)
+			fsys.Put("/etc/dmz/ipsec/a.psk", "the-psk\n", 0o600)
+			fsys.Put("/etc/dmz/wg/a/private.key", "PRIVATE\n", 0o600)
+			_, err := e.Apply(context.Background())
+			got, _ := fsys.Content("/etc/dmz/x.conf")
+			if (err != nil) != (tc.want == "") || got != tc.want {
+				t.Errorf("err=%v, content %q, want %q", err, got, tc.want)
+			}
+		})
 	}
 }

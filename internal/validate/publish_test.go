@@ -32,7 +32,8 @@ func TestPublish_RFW47_Validation(t *testing.T) {
 		{"port 80", doc("  publish:\n    - {wan_ip: 203.0.113.2, ports: [80], hosts: [" + ok + "]}\n"), "80 is not a TLS port"},
 		{"port twice", doc("  publish:\n    - {wan_ip: 203.0.113.2, ports: [443, 443], hosts: [" + ok + "]}\n"), "443 is there twice"},
 		{"port too big", doc("  publish:\n    - {wan_ip: 203.0.113.2, ports: [70000], hosts: [" + ok + "]}\n"), "must be integers 1-65535"},
-		{"configuration injection", one("{name: \"a.example.org }\\n  bind :1\", to: 10.20.0.10}"), "must be a DNS name"},
+		{"configuration injection", one("{name: \"a.example.org }\\n  bind :1\", to: 10.20.0.10}"), "must not contain a line break"},
+		{"configuration injection on one line", one("{name: \"a.example.org } bind\", to: 10.20.0.10}"), "must be a DNS name"},
 		{"one label", one("{name: localhost, to: 10.20.0.10}"), "must be a DNS name"},
 		{"wildcard in the middle", one("{name: \"a.*.example.org\", to: 10.20.0.10}"), "must be a DNS name"},
 		{"name twice, other case", one(ok + ", {name: APP.example.org, to: 10.20.0.11}"), "is there twice on this address"},
@@ -53,5 +54,32 @@ func TestPublish_RFW47_Validation(t *testing.T) {
 				t.Errorf("want %q, got %q", tc.want, got)
 			}
 		})
+	}
+}
+
+// TestPublish_RFW50_NeverTheFirewallItself: a published server is never the firewall, its peer or a shared address: what they serve on the LAN (the API, the web
+// page, ssh) would be open to the internet, because the proxy connects from the firewall itself.
+func TestPublish_RFW50_NeverTheFirewallItself(t *testing.T) {
+	doc := func(to string) string {
+		return "schema_version: 2\nhostname: fw\nwan: {match: {name: eth0}, name: wan0, address: 203.0.113.2/29, gateway: 203.0.113.1}\n" +
+			"lan:\n  - {match: {name: eth1}, name: lan0, address: 10.20.0.2/24, secondary: [10.21.0.2/24], dhcp: {enabled: false}}\n  - {match: {name: eth2}, name: lan1, address: 10.30.0.2/24, secondary: [10.31.0.2/24], dhcp: {enabled: false}}\n" +
+			"ha:\n  role: primary\n  interface: {match: {name: eth3}, name: ha0, address: 10.255.0.1/30}\n  peer: 10.255.0.2\n  peer_lan: 10.20.0.3\n  vip: {lan: 10.20.0.1/24, wan: 203.0.113.4/29, secondary: [10.21.0.1/24], zones: {lan1: 10.30.0.1/24}}\n  vrid: 51\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\n" +
+			"firewall: {publish: [{wan_ip: 203.0.113.4, hosts: [{name: app.example.org, to: " + to + ", to_port: 8443}]}]}\n"
+	}
+	for to, own := range map[string]bool{
+		"10.20.0.2": true, "10.21.0.2": true, "10.30.0.2": true, "10.31.0.2": true, // this node: the zones and their secondaries
+		"10.20.0.3": true,                                       // the peer
+		"10.20.0.1": true, "10.21.0.1": true, "10.30.0.1": true, // the shared addresses
+		"10.20.0.0": true, "10.20.0.255": true,
+		"10.20.0.10": false, "10.21.0.10": false, "10.30.0.10": false,
+	} {
+		d, err := config.Parse([]byte(doc(to)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(Validate(d), "; ")
+		if refused := strings.Contains(got, "hosts[0].to: "+to+" is an address of the firewall"); refused != own {
+			t.Errorf("to %s: refused=%v, want %v: %s", to, refused, own, got)
+		}
 	}
 }

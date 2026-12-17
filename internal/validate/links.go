@@ -310,6 +310,10 @@ func (r *run) checkMaster(decl *links, l *link, masters map[[2]string]string) {
 				r.err(mp+".match.name", mustBeString)
 				continue
 			}
+			if n := get(mm, "name"); truthy(n) && !matchStr(reMatchName, n) { // R-SEC-57
+				r.err(mp+".match.name", badMatchName)
+				continue
+			}
 			if has(mm, "mac") {
 				mac, ok := chk(r, mp+".match.mac", normMAC(get(mm, "mac")))
 				if !ok {

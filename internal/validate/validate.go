@@ -86,6 +86,9 @@ func Validate(doc any) (errs []string) {
 	if _, isMap := doc.(dict); !isMap {
 		return []string{"config must be a YAML mapping"}
 	}
+	if errs := checkText(doc); len(errs) > 0 { // R-SEC-56: before anything reads the text
+		return errs
+	}
 	var splitErrs []string
 	if doc, splitErrs = ExpandSplit(doc); len(splitErrs) > 0 { // R-SPLIT-1 to R-SPLIT-4: ha.slices, validated and desugared into ha.vip
 		return splitErrs
@@ -340,6 +343,8 @@ func (r *run) ifaceRef(path string, d dict, def string) string {
 		}
 		if nonstr(get(m, "name")) {
 			r.err(path+".match.name", mustBeString)
+		} else if n := get(m, "name"); truthy(n) && !matchStr(reMatchName, n) { // R-SEC-57
+			r.err(path+".match.name", badMatchName)
 		}
 	}
 	n := getd(d, "name", def)

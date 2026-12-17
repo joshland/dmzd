@@ -82,6 +82,10 @@ func (r *run) checkPublishHosts(p string, e dict) (acme bool) {
 		r.err(p+".hosts", "must be a non-empty list of {name, to, to_port, acme_port, proxy_protocol}")
 		return false
 	}
+	own := r.firewallAddrs()
+	for _, n := range r.lanNets { // a network's own and broadcast address are no server's
+		own[n.Masked().Addr()], own[lastAddr(n)] = true, true
+	}
 	seen := map[string]bool{}
 	for j, hv := range hl {
 		hp := fmt.Sprintf("%s.hosts[%d]", p, j)
@@ -105,8 +109,11 @@ func (r *run) checkPublishHosts(p string, e dict) (acme bool) {
 			for _, n := range append(append([]netip.Prefix{}, r.lanNets...), behindNets(r.cfg)...) { // as a port forward's `to` (R-VAL-374)
 				in = in || inNet(n, to)
 			}
-			if !in {
+			switch {
+			case !in:
 				r.err(hp+".to", fmt.Sprintf("%s is outside the LAN %s", to, r.lanAddr.net))
+			case own[to]: // R-FW-50
+				r.err(hp+".to", to.String()+" is an address of the firewall: publish a server behind it")
 			}
 		}
 		for _, k := range []string{"to_port", "acme_port"} {

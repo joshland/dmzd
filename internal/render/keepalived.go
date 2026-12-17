@@ -442,7 +442,7 @@ func renderKeepalived(m *model.Model, p *plan.Plan) {
 	if shared {
 		h = "reload keepalived" // a reload keeps the VRRP state; a restart would drop the WAN of the active node
 	}
-	p.AddFile(kaConf, kaConfText(m), plan.Mode(0o600), plan.Component("ha"), plan.Notify(h), plan.Validate("keepalived -t -f %s"))
+	p.AddFile(kaConf, kaConfText(m), plan.Mode(0o600), plan.Secret(), plan.Component("ha"), plan.Notify(h), plan.Validate("keepalived -t -f %s"))
 	p.AddFile(kaNotify, kaNotifyScript(m), plan.Mode(0o755), plan.Component("ha"))
 	if up, down := kaV6Actions(m); len(up) > 0 || len(down) > 0 {
 		p.AddFile(kaIPv6, kaIPv6Script(m), plan.Mode(0o755), plan.Component("ha"))

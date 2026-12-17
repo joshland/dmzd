@@ -191,8 +191,12 @@ func checkIPsec(cfg dict) []string {
 		}
 		for _, k := range []string{"local_id", "remote_id", "weak_override"} {
 			if has(t, k) {
-				if s, ok := get(t, k).(string); !ok || s == "" {
+				s, ok := get(t, k).(string)
+				switch {
+				case !ok || s == "":
 					err(p+"."+k, "must be a non-empty string")
+				case k != "weak_override" && !reIdentity.MatchString(s): // R-SEC-57
+					err(p+"."+k, "is not an IKE identity: an address, a name, a mail address or a distinguished name (letters, digits, spaces and .,:=@/_*+%&()'-)")
 				}
 			}
 		}
@@ -229,6 +233,8 @@ func checkIPsec(cfg dict) []string {
 				switch {
 				case !ok || s == "":
 					err(p+"."+k, "a proposal is a non-empty string")
+				case !reProposal.MatchString(s): // R-SEC-57
+					err(p+"."+k, "a proposal is letters, digits, '-' and '_', for example aes256gcm16-prfsha384-ecp384")
 				case weakProposal.MatchString(s) && weak != s:
 					err(p+"."+k, "'"+s+"' is a weak suite (DES, 3DES, MD5, SHA-1, MODP below 2048); name it in weak_override to use it anyway")
 				}
@@ -288,6 +294,8 @@ func ipsecAuth(t dict, p string, err func(string, string)) {
 		if has(a, k) {
 			if s, ok := get(a, k).(string); !ok || !path.IsAbs(s) {
 				err(p+".auth."+k, "must be an absolute file path (a secret is never written inline)")
+			} else if (k == "cert" || k == "ca") && !plainPath(s) { // R-SEC-57
+				err(p+".auth."+k, "must be a cleaned path of plain file names (letters, digits and ._@+-)")
 			}
 		}
 	}
