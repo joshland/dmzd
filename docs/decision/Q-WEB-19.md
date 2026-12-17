@@ -44,3 +44,4 @@ As option 1. Nothing the page can do changes, and no API route changes. After th
 
 - [x] Spec and build: the page's layout (R-API-35, 2d86398a).
 - [x] Spec and build: the dmzd design as the default look, Classic kept (R-API-35).
+- [x] The shield as the browser tab's icon. Owner (2026-12-16), verbatim: "Let's incorporate the little sheild sigil as the favicon".

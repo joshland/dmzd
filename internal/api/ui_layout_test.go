@@ -172,3 +172,19 @@ func TestUI_RAPI35_TheDmzdDesignAndTheClassicLook(t *testing.T) {
 		}
 	}
 }
+
+// R-API-35: the browser tab's icon is the brand's shield, a file of this origin, with no inline style (the page's CSP would refuse it when the icon is opened by itself).
+func TestUI_RAPI35_TheShieldIsTheTabIcon(t *testing.T) {
+	page, icon := uiFile(t, "index.html"), uiFile(t, "favicon.svg")
+	if !strings.Contains(page, `<link rel="icon" type="image/svg+xml" href="favicon.svg">`) {
+		t.Error("the page names no icon")
+	}
+	for _, d := range regexp.MustCompile(` d="([^"]+)"`).FindAllStringSubmatch(icon, -1) {
+		if strings.Count(page, d[0]) != 2 { // by the brand and at the login
+			t.Errorf("the icon's path %q is not the brand's", d[1])
+		}
+	}
+	if strings.Contains(icon, "style") {
+		t.Error("the icon has a style")
+	}
+}
