@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-FW-20](../decision/Q-FW-20.md) | open | Publishing several host names on one WAN address: does dmzd run HAProxy? | Choose: proxy on a LAN machine (A), a narrow dmzd feature (B), general HAProxy (C), the admin's own on the node (D). Recommended: A for the cutover, then B |
 
 ## Work lists that are not decisions
 

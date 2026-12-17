@@ -28,6 +28,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf; the daemon on Fedora 43 (dnf, testing) |
 | 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
 | 10 | [install/PRODUCTION-FIRST-PAIR.md](install/PRODUCTION-FIRST-PAIR.md) | The plan for the first production pair (shared-HA, internal BGP, relay, DNS) |
+| 11 | [install/FIREHOL-WHITEPAPER.md](install/FIREHOL-WHITEPAPER.md) | White paper: replacing a hand-built FireHOL, keepalived, conntrackd and HAProxy pair with a dmzd split-ha pair: what was wrong, how the rules translate, the swap |
 
 ## Admin guides
 

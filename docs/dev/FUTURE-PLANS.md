@@ -43,6 +43,6 @@ Not planned: mesh, wireless HA links, wireless management networks.
 Owner: "We don't want to implement this today, but I will eventually want to implement it", and "I can get you the configuration directories for the current manual implementation and you can consider it. Just file that under future work and I will eventually bring the evidence in a meaningful way."
 
 - The architecture is written up in [SPLIT-HA.md](SPLIT-HA.md) (the initial LAN-side mode is built, [spec/split-ha.md](../spec/split-ha.md); the rest is design).
-- **Evidence to come from the owner:** the configuration directories of the manual implementation the owner runs today. Nothing is waiting on it; when it arrives, compare it with section 4 and section 5 of SPLIT-HA.md (what the guard, conntrackd and the NAT do there that dmzd would have to do) and record the differences in that file.
+- **Evidence from the owner:** the manual implementation's configuration files arrived on 2026-12-16. What they showed, with names and addresses changed, is in [../install/FIREHOL-WHITEPAPER.md](../install/FIREHOL-WHITEPAPER.md); the one function dmzd lacks is [Q-FW-20](../decision/Q-FW-20.md).
 - **Where it goes:** the repository is public and the directories are field configuration, so they go in `samples/` (git-ignored), never in a committed file; SPLIT-HA.md carries only what was learned, with no addresses, names or secrets.
 - Related decisions that keep the door open: Q-HA-39, Q-FW-17, Q-FW-18, Q-CFG-11, Q-FW-15.
