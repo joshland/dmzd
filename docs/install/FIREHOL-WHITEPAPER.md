@@ -4,14 +4,14 @@ A white paper on replacing a pair of hand-built Linux firewalls (FireHOL, keepal
 
 The pair described here is the one dmzd grew out of. Its names and addresses are changed: everything below uses documentation ranges. The findings come from its archived configuration files, not from the running boxes.
 
-**Status, 2026-12-16.** The replacement has not been done yet. split-ha is provisional: its failover is proven on the local virtual-machine bed (`tests/vm/flow.py S1`), and its first field round is still to come. dmzd does not manage HAProxy ([Q-FW-20](../decision/Q-FW-20.md), open).
+**Status, 2026-12-16.** The replacement has not been done yet. split-ha is provisional: its failover is proven on the local virtual-machine bed (`tests/vm/flow.py S1`), and its first field round is still to come. dmzd does not manage HAProxy yet ([Q-FW-20](../decision/Q-FW-20.md), under discussion).
 
 ## 1. Summary
 
 - The old design was sound: two working nodes, each with its own public address, each able to carry the other's. dmzd keeps it as [split-ha](../spec/split-ha.md).
 - What failed was the assembly. Four tools, configured by hand on two boxes, had no shared idea of what the cluster was. The files had drifted apart, and several faults were invisible until read side by side.
 - dmzd replaces FireHOL, keepalived and the conntrackd setup with one validated configuration. Most of the old rules carry over directly.
-- One function does not: HAProxy sends several host names on one public address to different servers. Until that is decided, a proxy stays on its own machine behind dmzd.
+- One function does not: HAProxy sends several host names on one public address to different servers. The owner wants it on the firewall, contained; it is designed and not built, and the replacement waits for it.
 
 ## 2. Why this cluster existed
 
@@ -163,7 +163,7 @@ zones:
     dhcp: {enabled: false}    # this LAN has its own; on by default
 ```
 
-**Check each server's default gateway first.** A forwarded connection must return through the node that forwarded it, so a server published on slice b needs slice b's LAN address as its gateway.
+**Check each server's default gateway first.** A forwarded connection must return through the node that forwarded it, so a server published on slice b needs slice b's LAN address as its gateway. (A proxied server does not: it answers the proxy on the LAN.)
 
 ## 7. Replacing the boxes
 
@@ -201,16 +201,27 @@ A packet filter sees addresses and ports. It cannot send `app.example.org` to on
 - HAProxy is large, and each option exposed becomes one dmzd must validate, test and support.
 - Failover is weaker. conntrackd can preserve a forwarded connection, but a proxied one ends inside HAProxy and is lost with its node. Clients must reconnect. That was equally true of the old cluster.
 
-### Recommendation
+Lost sessions are acceptable here: most web traffic reconnects without the user noticing.
 
-Replace the firewalls first, with the proxy on its own machine behind a port forward. That adds nothing unproven to the cutover. Its cost is that one proxy machine is a single point of failure, and that all names on one address depend on it.
+### The direction: on the firewall, narrow and contained
 
-Then, if the need holds, add a **narrow** feature: publish by host name, TLS passed through, no certificates and no free-form HAProxy configuration. A site that needs more should run its own proxy. The options are in [Q-FW-20](../decision/Q-FW-20.md).
+A proxy on a separate LAN machine would keep the firewall simpler, but it would add a machine that both public addresses depend on, or a second cluster to protect it. The old pair did this work on the firewalls, and the new pair should too.
+
+The feature stays **narrow**: publish by TLS host name, with TLS passed through, no certificates and no free-form HAProxy configuration.
+
+It is also **contained**, on the assumption that a program reading internet traffic may one day be taken over:
+
+- systemd opens the public ports and hands them over, so HAProxy runs with no privileges at all.
+- The firewall lets it connect only to the published servers and ports, not to the rest of the LAN.
+- It cannot read dmzd's keys, and it holds none of its own.
+- Its memory, tasks and connections are limited, so a flood on the proxy does not stop the failover election.
+
+The same hand-over solves a failover problem. The standby's proxy can listen for an address its node does not hold yet, so nothing has to restart when the address arrives. A first trial outside dmzd confirmed this, and the outbound limit. The results, the remaining choices and the limits are in [Q-FW-20](../decision/Q-FW-20.md).
 
 ## 9. Open before the cutover
 
 - The first field round of split-ha.
-- Q-FW-20: who runs the proxy.
+- Q-FW-20: build the contained proxy and prove it on a split pair.
 - Port ranges in `port_forwards`, if media services need them: a range of 60 UDP ports is 60 entries today.
 - Blocking a source address, if the old `blacklist` line is still wanted.
 

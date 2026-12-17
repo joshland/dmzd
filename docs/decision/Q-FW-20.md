@@ -1,7 +1,7 @@
 ---
 id: Q-FW-20
 title: "Publishing several host names on one WAN address: does dmzd run HAProxy?"
-status: open
+status: needs-discussion
 raised: 2026-12-16
 decided:
 decider: owner
@@ -38,18 +38,70 @@ Owner (2026-12-16): "Right now, dmzd doesn't handle haproxy, and I am thinknig a
 
 ## Recommendation
 
-**A for the cutover, then B.** A keeps anything unproven out of the replacement. B covers what the old cluster did and stops there; C and D are not recommended.
+**B, TLS by SNI first.** (The first version of this record said A for the cutover, then B. The owner's answer of 2026-12-16 rules A out.)
 
-To settle in the design of B:
+```yaml
+publish:                                  # a sketch, not a schema
+  - wan_ip: 203.0.113.11                  # a slice's WAN VIP
+    ports: [443]
+    hosts:
+      - {name: app.example.org, to: 10.30.0.20}
+      - {name: "*.media.example.org", to: 10.30.0.21, to_port: 8443}
+```
 
-- how HAProxy listens for a slice the node does not hold (`net.ipv4.ip_nonlocal_bind` is 0, R-SEC-17);
-- whether a dead proxy moves the slice. Proposed: alert first, and move only when the peer's proxy is healthy, because a move also disturbs the slice's forwarded traffic;
-- whether the servers need the client's address (PROXY protocol);
-- how LAN clients reach the published names (split DNS today, Q-FW-14).
+A connection with no name, or an unknown one, is closed. Servers are addresses, never names, so the proxy needs no DNS.
+
+### Containment
+
+HAProxy reads the start of a TLS connection from anyone on the internet. Assume it can be taken over, and limit what that gives:
+
+| Layer | Rule | What it stops |
+|---|---|---|
+| Sockets | systemd opens the WAN ports (`FreeBind=yes`) and hands them to HAProxy | HAProxy never needs a privilege, not even to bind port 443 |
+| Identity | Its own user, no capabilities, `NoNewPrivileges` | Changing the firewall, the addresses or the routes |
+| Outbound | An nftables `output` rule: this user may open connections only to the published servers and ports | Using the firewall as a way into the LAN, the peer, or dmzd's API |
+| Files | `ProtectSystem=strict`, `ProtectHome`, only its own configuration readable; `/etc/dmz` hidden | Reading keys and secrets |
+| Kernel | `SystemCallFilter`, `MemoryDenyWriteExecute`, `RestrictNamespaces`, `RestrictAddressFamilies` | A large part of the kernel's attack surface |
+| Resources | `MemoryMax`, `TasksMax`, a connection limit, a lower CPU weight than the HA guard | A flood on the proxy starving the election or the API |
+| Content | TLS passed through: no certificates or keys. No admin socket on the network, no statistics page, no Lua | Anything of value inside the process |
+
+What containment does not stop: a taken-over proxy can still reach the published servers and ports, and see or alter the plain parts of what it relays. TLS protects the rest.
+
+A network namespace of its own was considered. It isolates more, but it needs extra addresses and NAT on both sides and complicates failover. The outbound rule gives most of the benefit.
+
+### Tried, 2026-12-16
+
+HAProxy 3.5.0 from Arch. The first five in a throwaway network namespace, the rest under a user's systemd. Not yet tried: a real dmzd node, a system unit, load, a split pair.
+
+| Tried | Result |
+|---|---|
+| Two names on one port go to the right servers; no name, or an unknown one, is closed | yes |
+| It listens for an address the node does not hold, and serves it as soon as the address arrives | yes: no restart at failover, and `ip_nonlocal_bind` stays 0 (R-SEC-17) |
+| A connection open during a reload keeps working | yes |
+| With the outbound rule, a published server is reachable | yes |
+| With the outbound rule, another LAN host, and another port on a published server, are not | yes, both blocked |
+| It runs with no capabilities | yes |
+| It starts with the file, kernel and resource limits above | yes, with `AF_UNIX` allowed: systemd's ready notice needs it. `ProtectHome=yes` hid the notice under a user's systemd, whose socket is in `/run/user`; to be confirmed in a system unit |
+
+HAProxy 3.5 refuses a configuration with the `master-worker` keyword; `-Ws` on the command line replaces it.
+
+### To settle
+
+1. **Plain HTTP on port 80.** The old cluster also routes port 80 by Host header. Recommended: leave it out at first, unless a server renews its certificate through port 80, which would then fail.
+2. **A dead proxy.** Recommended: systemd restarts it and an alert is raised; the slice does not move. Moving it would disturb forwarded traffic, and the same bad configuration is on the peer.
+3. **The client's address.** A server sees the firewall as the client. Recommended: PROXY protocol as an option per server, off by default.
+
+### Limits to document
+
+- Connections through the proxy are lost at failover. Accepted by the owner, below.
+- If one certificate covers names on two servers, a browser may reuse one connection for both names, and the request reaches the wrong server. Use separate certificates, or have the server answer 421.
+- HTTP/3 (UDP 443) is not proxied; browsers fall back to TCP.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-16), verbatim: "I think that this is potentially effective for SNI based tls proxying. That is the core of the configuration.  Lost sessions are accepted, as most web traffic tolerates this very well.  In this configuration, the haproxy would need to run on the firewall.  COntainment strategies would be best as well."
+
+What this settles: the proxy runs on the firewall (A is out), TLS by SNI is the core, connections lost at failover are accepted, and it must be contained. Not yet decided: the go-ahead to build B, and the three points above.
 
 ## Actions
 
