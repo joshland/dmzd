@@ -47,7 +47,8 @@ STEPS = [
 ]
 
 # Jobs that fail by design (stage 6: the violent kill of the active node, run 190): the node reboots under the runner, and the failed job is what starts the verify job (suite_e.py, genwf.py).
-EXPECTED_FAILED_JOBS = {"4": {"e-reboot"}, "6": {"g-hosta", "g-sa-a"}}
+# Phase Z reboots from its last step too: the standby (B1) and then the primary (z2-arm).
+EXPECTED_FAILED_JOBS = {"4": {"e-reboot"}, "6": {"g-hosta", "g-sa-a"}, "z": {"z-hostb", "z2-arm"}, "zsa": {"z-hostb", "z2-arm"}}
 INDEX_ROW = re.compile(r"^\|\s*\d+\s*\|\s*(\S+)\s*\|\s*failure\s*\|", re.M)
 
 RUN_RE = re.compile(r"run (\d+) \(id \d+\), (\d+) jobs")
