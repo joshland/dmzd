@@ -558,6 +558,25 @@ func resolveFirewall(f dict) Firewall {
 		fw.LocalPorts = append(fw.LocalPorts, LocalPort{Proto: str(get(x, "proto")), Port: lo, PortHi: hi, From: natPrefixes(get(x, "from")),
 			Zones: strList(get(x, "zones")), Comment: str(getd(x, "comment", ""))})
 	}
+	for _, ev := range items(f, "publish") { // R-FW-47
+		e := ev.(dict)
+		pb := Publish{WanIP: ip4(get(e, "wan_ip")), Ports: []int64{443}}
+		if has(e, "ports") {
+			pb.Ports = nil
+			for _, p := range items(e, "ports") {
+				pb.Ports = append(pb.Ports, i64(p))
+			}
+		}
+		for _, hv := range items(e, "hosts") {
+			h := hv.(dict)
+			ph := PublishHost{Name: strings.ToLower(str(get(h, "name"))), To: ip4(get(h, "to")), ToPort: i64(getd(h, "to_port", int64(443))), ProxyProtocol: truthy(get(h, "proxy_protocol"))}
+			if has(h, "acme_port") {
+				ph.AcmePort = i64(get(h, "acme_port"))
+			}
+			pb.Hosts = append(pb.Hosts, ph)
+		}
+		fw.Publish = append(fw.Publish, pb)
+	}
 	for _, xv := range items(f, "port_forwards") {
 		x := xv.(dict)
 		lo, hi, _ := validate.ForwardPorts(get(x, "port"))

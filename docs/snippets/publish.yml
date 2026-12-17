@@ -1,0 +1,12 @@
+# dmzd.yml part: several TLS names on one WAN address, each to its own server (R-FW-47, Q-FW-20). Replaces the `firewall:` section: keep the other firewall keys beside it.
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  publish:
+    - wan_ip: 203.0.113.2              # under split-ha: a slice's WAN VIP
+      ports: [443, 8443]               # 443 when left out
+      hosts:
+        - {name: app.example.org, to: 10.10.0.10, acme_port: 80}      # port 80 opens for Let's Encrypt checks only; the rest of it redirects to https
+        - {name: "*.media.example.org", to: 10.10.0.11, to_port: 32400}   # every name below media.example.org, at any depth
+        - {name: shop.example.org, to: 10.10.0.12, proxy_protocol: true}  # the server learns the client's address, and must expect PROXY protocol

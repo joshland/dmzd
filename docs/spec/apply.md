@@ -298,6 +298,7 @@ handlers are skipped and the unit handlers report a change without acting.
 | 4 | `reload nftables` | `nft -f /etc/nftables.conf` (only the `inet dmz` table is replaced, atomically; the ruleset is never flushed) |
 | 5 | `restart dmz-nic-tune` | `systemctl restart dmz-nic-tune.service` |
 | 5a | `apply shaping` | `/usr/lib/dmz/shaping.sh reapply` (R-APPLY-60; between 5 and 6; the rows below keep their numbers) |
+| 5b | `restart publish`, `reload publish` | R-FW-49: `systemd-sysusers` for the proxy's account, stop `dmz-publish.service`, restart `dmz-publish.socket`, start the service; or reload the service (restart it when it is not running). Right after `reload nftables`; a restart replaces a reload; never fails the apply |
 | 6 | `restart kea` | `systemctl restart kea-dhcp4.service` |
 | 7 | `restart knot-resolver` | `systemctl restart knot-resolver.service` |
 | 8 | `restart dnsdist` | `systemctl restart dnsdist.service`; on failure print `systemctl status --no-pager -l dnsdist.service \| tail -20`, `journalctl --namespace='*' -u dnsdist.service -n 30 --no-pager`, `ss -lunp \| grep ':53 '`, `ls -ld /etc/dmz /etc/dmz/dns-*`, `runuser -u dnsdist -- dnsdist --check-config 2>&1 \| tail -20`, and fail |

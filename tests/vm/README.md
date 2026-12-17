@@ -12,7 +12,7 @@ gone, and every run starts from a fresh overlay.
 | `setup-debian.sh` | optional, after `setup.sh`: Debian 13's generic cloud image (SHA512 checked) as `base-debian.qcow2`, guest agent and ssh installed. Its seed server listens on its own port (8767, `DMZVM_DEBIAN_SEED_PORT`): a server left on 8765 hands a guest the Arch seed |
 | `tz.py` | R-TIME-17 on Arch, Fedora and Debian (`python3 tests/vm/tz.py [arch] [fedora] [debian]`): the system TZ files from the golden, a reboot, then TZ in systemd's DefaultEnvironment, services, ssh logins, `su -l`, `runuser -l`, `login -f` on a pty and a user's systemd, for UTC0 and America/Los_Angeles; `/etc/localtime` unchanged. About 8 minutes a distro |
 | `vm.py` | start, stop, run a command in a guest (`vm.py sh NAME 'SCRIPT'`), copy a file in |
-| `flow.py` | the scenarios V1 to V24 and S1 (split-ha, R-SPLIT) with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
+| `flow.py` | the scenarios V1 to V24, S1 (split-ha, R-SPLIT) and S2 (`firewall.publish` on that pair, R-FW-47 to R-FW-49) with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
 
     tests/vm/setup.sh                 # about 5 minutes the first time
     python3 tests/vm/flow.py          # V1 to V22, about 3 hours

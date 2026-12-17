@@ -853,3 +853,5 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 
 **R-VAL-458** (built; TestUntagged_RVAL458; Q-NET-3) **An untagged VLAN the member carries.** A valid `links[<i>].members[<j>].untagged` (R-VAL-47) whose VLAN is neither in the member's `vlans` nor its `pvid` shall be refused with `links[<i>].members[<j>].untagged: VLAN <id> is in neither vlans nor pvid of this member, so it would render nothing` (one error per such VLAN).
 
+**R-VAL-459** (built; TestPublish_RFW47_Validation; Q-FW-20) **`firewall.publish`.** Refused: schema 1; a `wan_ip` that is no WAN address of the firewall (as R-VAL-376, R-VAL-377) or is in two entries; a port outside 1-65535, 22, 80 or twice; no hosts; a name that is neither a DNS name of two labels or more nor `*.` and one, or is twice on an address (case ignored); a `to` outside the LAN (as R-VAL-374); a `to_port` or `acme_port` outside 1-65535; and a tcp port forward on the same address (or on every address) that covers a published port, 80 included when a host has `acme_port`, because the forward would take its traffic.
+

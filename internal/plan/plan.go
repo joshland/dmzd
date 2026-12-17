@@ -178,6 +178,8 @@ var Handlers = map[string]string{
 	"restart strongswan":       "systemctl try-restart strongswan.service   (charon's own settings changed, R-IPSEC-5)",
 	"reload swanctl":           "swanctl --load-all --noprompt   (when strongswan runs: the connections and secrets are read again, after the namespaces, R-IPSEC-6)",
 	"restart chrony":           "systemctl restart chronyd.service",
+	"reload publish":           "systemctl reload dmz-publish.service   (open connections stay; started when it is not running; never fails the apply, R-FW-49)",
+	"restart publish":          "make its account, stop dmz-publish.service, restart dmz-publish.socket, start dmz-publish.service   (the ports or the unit changed, R-FW-49)",
 	"update ddns":              "systemctl start dmz-ddns-update.service   (the ddns names now, not at the next timer run; never fails the apply, R-DNS-30)",
 }
 

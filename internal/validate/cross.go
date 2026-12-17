@@ -374,6 +374,7 @@ func (r *run) checkFirewall() {
 		r.noTwice("firewall."+s.key, l, s.allowed)
 	}
 	r.checkLocalPorts(fw)
+	r.checkPublish(fw)
 	if zv := get(fw, "zones"); zv != nil {
 		known := r.knownZones()
 		zl, ok := zv.([]any)

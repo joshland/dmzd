@@ -570,6 +570,7 @@ type Firewall struct {
 	HoldStrict   bool          `json:"hold_strict,omitempty"` // R-FW-42 (schema v2): the hold admits ssh only from the configured networks
 	BetweenZones string        `json:"between_zones"`
 	LocalPorts   []LocalPort   `json:"local_ports,omitempty"` // R-FW-41
+	Publish      []Publish     `json:"publish,omitempty"`     // R-FW-47
 	Nat          []NatRule     `json:"nat,omitempty"`         // R-NAT-11: first match wins; the implicit last row is `auto` for the LAN zones
 }
 
@@ -592,6 +593,41 @@ func (m *Model) NatSources(r NatRule) []netip.Prefix {
 		return []netip.Prefix{p.Masked()}
 	}
 	return nil
+}
+
+// Publish is a firewall.publish entry (R-FW-47): TLS connections to WanIP on Ports go to a host's server by the name they ask for.
+type Publish struct {
+	WanIP netip.Addr    `json:"wan_ip"`
+	Ports []int64       `json:"ports"`
+	Hosts []PublishHost `json:"hosts"`
+}
+
+// PublishHost is one name (or `*.` wildcard, any depth) and its server. AcmePort 0: no Let's Encrypt checks for it.
+type PublishHost struct {
+	Name          string     `json:"name"`
+	To            netip.Addr `json:"to"`
+	ToPort        int64      `json:"to_port"`
+	AcmePort      int64      `json:"acme_port,omitempty"`
+	ProxyProtocol bool       `json:"proxy_protocol,omitempty"`
+}
+
+// Acme says whether port 80 is open on the address: only while one of its hosts has an acme_port.
+func (e *Publish) Acme() bool {
+	for _, h := range e.Hosts {
+		if h.AcmePort != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// AllPorts are the ports open on the address: the TLS ports, and 80 with Acme.
+func (e *Publish) AllPorts() []int64 {
+	out := append([]int64{}, e.Ports...)
+	if e.Acme() {
+		out = append(out, 80)
+	}
+	return out
 }
 
 // LocalPort is a firewall.local_ports entry (R-FW-41): a tcp or udp port (PortHi > 0 for a range) opened on the firewall's own LAN interfaces.

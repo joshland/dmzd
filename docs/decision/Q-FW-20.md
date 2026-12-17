@@ -110,6 +110,6 @@ What this means: build B. The proxy runs on the firewall (A is out), TLS by SNI 
 
 ## Actions
 
-- [ ] Spec requirements, the `publish` section, the rendered proxy with its socket and firewall rules, tests.
+- [x] Spec requirements (R-FW-47 to R-FW-49, R-VAL-459), the `publish` section, the rendered proxy with its socket and firewall rules, tests (2.5.3).
 - [ ] The split-ha scenario on the local bed, before any rig run.
 - [ ] A rig block.

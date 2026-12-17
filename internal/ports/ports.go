@@ -113,6 +113,20 @@ func List(m *model.Model) []Row {
 		to := pf.To.String() + ":" + rng(pf.ToPort, pf.FwdHi())
 		rows = append(rows, Row{a, wan, pf.Proto, rng(pf.Port, pf.PortHi), to, nets(pf.From), "firewall.port_forwards"})
 	}
+	for _, e := range m.Firewall.Publish { // R-FW-47
+		for _, p := range e.AllPorts() {
+			for _, h := range e.Hosts {
+				to := fmt.Sprintf("%s -> %s:%d", h.Name, h.To, h.ToPort)
+				if p == 80 {
+					if h.AcmePort == 0 {
+						continue
+					}
+					to = fmt.Sprintf("%s -> %s:%d (Let's Encrypt checks only)", h.Name, h.To, h.AcmePort)
+				}
+				rows = append(rows, Row{e.WanIP.String(), m.Wan.Name, "tcp", strconv.FormatInt(p, 10), to, "any", "firewall.publish"})
+			}
+		}
+	}
 	for _, ph := range m.Firewall.Inbound {
 		for _, r := range ph.Ports {
 			from := "any"

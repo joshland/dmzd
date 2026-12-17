@@ -957,6 +957,9 @@ func buildFirewall(m *model.Model) string {
 		inp.add(fmt.Sprintf(`iifname "%s" jump drop_log`, shared.Underlay), "the shared WAN's underlay is not a zone")
 	}
 	svc(fmt.Sprintf(`iifname "%s"`, wan), m.Firewall.WanToLocal, "wan", true)
+	for _, r := range publishInputRules(m, wan) { // R-FW-47
+		inp.add(r, "published by name (firewall.publish)")
+	}
 	if tun != "" {
 		t6 := m.Wan.IPv6.Tunnel
 		// R-FW-20: 6in4 from the broker and its reachability ping, before the tunnel's services
@@ -1186,6 +1189,10 @@ func buildFirewall(m *model.Model) string {
 		// R-SW-17: a silent WAN, multicast dropped and counted
 		out.add(fmt.Sprintf("oifname %s ip daddr 224.0.0.0/4 counter name %s drop", leave, fwWANMcast),
 			"the ISP side hears no multicast from the box (LLMNR, mDNS, IGMP)")
+	}
+
+	for _, r := range publishOutputRules(m) { // R-FW-48
+		out.add(r, "the publishing proxy reaches its servers only")
 	}
 
 	// nat

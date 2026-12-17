@@ -17,7 +17,7 @@ import (
 
 // handlerOrder is the table of R-APPLY-29: a flush runs each notified handler once, in this order, not in notification order.
 var handlerOrder = []string{
-	"daemon-reload", "set hostname", "reload apparmor", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
+	"daemon-reload", "set hostname", "reload apparmor", "reload sysctl", "reload networkd", "reload nftables", "restart publish", "reload publish", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
 	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart strongswan", "reload swanctl", "restart chrony", "update ddns", "restart vector",
 }
@@ -50,6 +50,9 @@ func (e *Engine) flush(ctx context.Context) error {
 	e.notified = map[string]bool{}
 	if pending["restart dnsdist"] { // a restart has read the data; its console is not open the moment the restart returns
 		delete(pending, "reload dnsdist")
+	}
+	if pending["restart publish"] { // the restart reads the new configuration
+		delete(pending, "reload publish")
 	}
 	if !e.services() {
 		return nil
@@ -97,6 +100,17 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 	if name == "reload apparmor" { // R-SEC-50: the profiles whose local file dmzd writes, before the daemons they confine restart
 		if r := e.sh(ctx, apparmorReload); !r.OK() {
 			return fail("handler %q failed: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
+		}
+		return nil
+	}
+	// R-FW-49: a proxy that does not start is said, never an apply's failure: the firewall, DHCP and DNS come after it, and AL-SVC-1 keeps naming it
+	if name == "reload publish" || name == "restart publish" {
+		script := "systemctl is-active --quiet dmz-publish.service && systemctl reload dmz-publish.service || systemctl restart dmz-publish.service"
+		if name == "restart publish" { // systemd refuses to open a socket unit again while its service runs
+			script = "systemd-sysusers /etc/sysusers.d/dmz-publish.conf; systemctl stop dmz-publish.service; systemctl restart dmz-publish.socket && systemctl start dmz-publish.service"
+		}
+		if r := e.sh(ctx, script); !r.OK() {
+			e.say("warning: dmz-publish.service did not start (published names are not served; the rest is applied): %s; see journalctl -u dmz-publish.service", strings.TrimSpace(r.Stderr+r.Stdout))
 		}
 		return nil
 	}

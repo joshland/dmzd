@@ -23,6 +23,8 @@ var handlerImpact = map[string]string{
 	"reload sysctl":            ImpactFlows,
 	"reload networkd":          ImpactFlows,
 	"reload nftables":          ImpactFlows,
+	"reload publish":           ImpactNone,  // open connections stay on the old worker (R-FW-49)
+	"restart publish":          ImpactFlows, // the proxy's connections end
 	"restart dmz-nic-tune":     ImpactFlows,
 	"restart conntrackd":       ImpactFlows,
 	"apply shaping":            ImpactFlows,

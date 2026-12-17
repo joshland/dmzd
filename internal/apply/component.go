@@ -220,6 +220,16 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 			}
 		}
 	}
+	// R-FW-49: the last firewall.publish entry is gone (its units are stale): the proxy and its ports are closed before the files go
+	if comp == "firewall" && !e.Opt.Check {
+		for _, p := range e.stale {
+			if p == "/etc/systemd/system/dmz-publish.service" {
+				services = append(services, plan.Service{Name: "dmz-publish.service", Component: comp, State: strp("stopped")},
+					plan.Service{Name: "dmz-publish.socket", Component: comp, State: strp("stopped")})
+				break
+			}
+		}
+	}
 	// R-LOG-15: logging.ship.loki was removed (dmz.toml is stale): Vector stops and is disabled, so nothing ships without its configuration
 	if comp == "logging" && !e.Opt.Check && len(services) == 0 {
 		for _, p := range e.stale {

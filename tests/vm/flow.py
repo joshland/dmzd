@@ -76,6 +76,9 @@ V23 WITNESS-PLAN c2, b1, f1 (contract ha-lease 9): V13's shared-WAN pair with `h
    the WAN; the HA link and the LAN heartbeat are cut with both nodes reaching the witness: exactly one node keeps the WAN; a planned handover
    (`ha failover`) and a takeback work with the witness; the active guard stops (SIGTERM): the node is fenced, the lease released, the peer told, the standby takes
    over; the witness down and the active node dead: the standby stays dark until `dmzctl ha takeover --force`. Own hubs 12408 to 12410.
+S2 publishing by name on the S1 pair (R-FW-47 to R-FW-49, Q-FW-20): the two clients are the servers, the ISP guest is the visitor. Names reach their servers, unknown
+   ones close, port 80 serves Let's Encrypt checks only; the proxy has no privilege and reaches its servers only; a failover needs no restart; a reload keeps an
+   open connection; a killed proxy comes back and moves no slice; a reboot; the key removed.
 S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw-b (WAN segment, LAN, a direct HA link) with `ha.mode: split` and two slices (a owned
    by fw-a, b by fw-b), and two LAN clients with DHCP reservations, one per slice. Each node holds only its own slice's VIPs; each client gets its slice's VIP as
    gateway and reaches the ISP from its slice's WAN VIP; one client keeps a TCP connection open to the ISP. keepalived is stopped on fw-a: its slice moves to fw-b,
@@ -1877,7 +1880,7 @@ firewall:
 """
 
 
-def s1():
+def s1(publish=False):
     hubs = S1_HUBS
     boot("s1i", idx=5, push=False, lans=(hubs[0],))
     sh("s1i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
@@ -1945,6 +1948,10 @@ def s1():
     sh("s1cb", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
     _, log = sh("s1i", "cat /root/isp-http.log")
     rec("S1.snat-per-slice", "203.0.113.3" in log and "203.0.113.5" in log, "the ISP sees ca from 203.0.113.3 and cb from 203.0.113.5 (R-SPLIT-6): " + " ".join(log.split())[-200:])
+    if publish:
+        s2_publish(addrs)
+        stop_("s1ca", "s1cb", "s1b", "s1a", "s1i")
+        return
     s1_echo()
     sh("s1ca", "cat > /root/tcp-flow.py <<'X'\n" + TCP_FLOW + "X\n(nohup python3 /root/tcp-flow.py > /dev/null 2>&1 &)")
     time.sleep(6)
@@ -2025,6 +2032,180 @@ def s1():
     rec("S1.kill9-client-internet", rc == 0, "ca reaches the ISP after the kill -9")
     sh("s1ca", "pkill -f '[t]cp-flow.py'")
     stop_("s1cb", "s1ca", "s1b", "s1a", "s1i")
+
+
+S2_SERVER = """import socket, ssl, subprocess, sys, threading
+ME = sys.argv[1]
+subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '9', '-subj', '/CN=' + ME,
+                '-keyout', '/root/k.pem', '-out', '/root/c.pem'], check=True, capture_output=True)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain('/root/c.pem', '/root/k.pem')
+def one(c, tls, peer):
+    try:
+        if tls:
+            c = ctx.wrap_socket(c, server_side=True)
+        while True:
+            d = c.recv(4096)
+            if not d:
+                return
+            if d.startswith(b'GET '):
+                body = (ME + (' tls ' if tls else ' plain ') + d.split()[1].decode() + ' from ' + peer).encode()
+                c.sendall(b'HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: %d\\r\\n\\r\\n' % len(body) + body)
+                return
+            c.sendall(d)
+    except Exception:
+        pass
+    finally:
+        c.close()
+def serve(port, tls):
+    s = socket.create_server(('0.0.0.0', port))
+    while True:
+        c, a = s.accept()
+        threading.Thread(target=one, args=(c, tls, a[0]), daemon=True).start()
+for port, tls in ((443, True), (80, False), (8080, False)):
+    threading.Thread(target=serve, args=(port, tls)).start()
+"""
+
+S2_HOLD = """import socket, ssl, sys, time
+ctx = ssl._create_unverified_context()
+c = ctx.wrap_socket(socket.create_connection((sys.argv[1], 443), 5), server_hostname=sys.argv[2])
+c.settimeout(5)
+t0 = time.time()
+n = 0
+try:
+    while time.time() - t0 < float(sys.argv[3]):
+        c.sendall(b'ping')
+        assert c.recv(99) == b'ping'
+        n += 1
+        time.sleep(0.5)
+    print('held', n)
+except Exception as e:
+    print('lost after', n, repr(e))
+"""
+
+S2_CONF = "f=/etc/dmz/gateway.yml; [ -e /etc/dmz/node.yml ] && f=/etc/dmz/dmzd.yml; [ -s $f ] || f=/etc/dmz/gateway.yml; "
+
+S2_PUBLISH = """  publish:
+    - wan_ip: 203.0.113.3
+      hosts:
+        - {name: app.example.org, to: 10.20.0.150}
+        - {name: "*.media.example.org", to: 10.20.0.151}
+    - wan_ip: 203.0.113.5
+      hosts:
+        - {name: shop.example.org, to: 10.20.0.151, acme_port: 80}
+"""
+
+
+def s2_haproxy(n):
+    """Install haproxy before the apply asks for it: the image's package list is older than what the mirrors still hold, so pacman -S cannot. The host fetches that
+    day's packages from the Arch archive (signed, checked by pacman -U in the guest) and keeps them."""
+    _, day = sh(n, "date -r /var/lib/pacman/sync/extra.db +%Y/%m/%d")
+    _, names = sh(n, "pacman -Sp --print-format '%f' haproxy")
+    d = os.path.join(vm.HERE, "pkg")
+    os.makedirs(d, exist_ok=True)
+    sh(n, "mkdir -p /root/pkg")
+    for f in [x for x in names.split() if x.endswith(".pkg.tar.zst")]:
+        for g in (f, f + ".sig"):
+            if not os.path.exists(os.path.join(d, g)):
+                subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", os.path.join(d, g), f"https://archive.archlinux.org/repos/{day.strip()}/extra/os/x86_64/{g}"], check=True)
+            vm.put(n, os.path.join(d, g), "/root/pkg/" + g)
+    rc, out = sh(n, "pacman -U --noconfirm --needed /root/pkg/*.pkg.tar.zst 2>&1 | tail -3; haproxy -v | head -1")
+    print(f"{n}: {' '.join(out.split())[-160:]}", flush=True)
+
+
+def s2_publish(addrs):
+    for cn in ("s1ca", "s1cb"):
+        sh(cn, "cat > /root/srv.py <<'X'\n" + S2_SERVER + "X\n(nohup python3 /root/srv.py " + cn + " > /root/srv.log 2>&1 &)")
+    sh("s1i", "cat > /root/hold.py <<'X'\n" + S2_HOLD + "X")
+    for n in ("s1a", "s1b"):
+        s2_haproxy(n)
+        rc, out = sh(n, S2_CONF + "cat > /root/publish.yml <<'X'\n" + S2_PUBLISH + "X\nsed -i '/^firewall:/r /root/publish.yml' $f; "
+                        "dmzctl validate 2>&1 | tail -2; (dmzctl apply; echo rc=$?) 2>&1 | tail -8; dmzctl confirm 2>&1", 900)
+        rec(f"S2.{n}-applied", "rc=0" in out and "did not start" not in out, " ".join(out.split())[-400:])
+        _, u = sh(n, "systemctl is-active dmz-publish.socket dmz-publish.service; ss -Hltn | awk '{print $4}' | grep '^203' | sort | tr '\\n' ' '")
+        rec(f"S2.{n}-listens", u.split() == ["active", "active", "203.0.113.3:443", "203.0.113.5:443", "203.0.113.5:80"],
+            "both slices' addresses, held or not (R-FW-47): " + " ".join(u.split()))
+        _, c = sh(n, "for p in $(pgrep -x haproxy); do grep -E '^(Uid|CapEff|CapBnd|NoNewPrivs)' /proc/$p/status; done; sysctl -n net.ipv4.ip_nonlocal_bind")
+        w = c.split()
+        rec(f"S2.{n}-no-privilege", w.count("61100") == 8 and w.count("0000000000000000") == 4 and w[-1] == "0", "user 61100, no capability, ip_nonlocal_bind 0 (R-FW-48): " + " ".join(w))
+
+    def get(host, vip, path="/", scheme="https", opt=""):
+        port = 443 if scheme == "https" else 80
+        rc, out = sh("s1i", f"curl -sk -m 8 {opt} --resolve {host}:{port}:{vip} -w ' [%{{http_code}} %{{redirect_url}}]' {scheme}://{host}{path}")
+        return rc, out.strip()
+
+    for tid, host, vip, want in (("name-a", "app.example.org", "203.0.113.3", "s1ca tls"), ("wildcard", "x.y.media.example.org", "203.0.113.3", "s1cb tls"),
+                                 ("name-b", "shop.example.org", "203.0.113.5", "s1cb tls")):
+        rc, out = get(host, vip)
+        rec(f"S2.{tid}", rc == 0 and out.startswith(want), f"{host} on {vip}: {out}")
+    for tid, host, vip in (("unknown-name", "nope.example.org", "203.0.113.3"), ("other-address", "shop.example.org", "203.0.113.3")):
+        rc, out = get(host, vip)
+        rec(f"S2.{tid}", rc != 0 and "s1c" not in out, f"{host} on {vip} is closed: curl rc {rc} {out}")
+    _, out = sh("s1i", "curl -sk -m 8 https://203.0.113.3/; echo rc=$?")
+    rec("S2.no-name", "rc=0" not in out and "s1c" not in out, "no server name is closed: " + out.strip())
+    acme = "/.well-known/acme-challenge/tok"
+    _, out = get("shop.example.org", "203.0.113.5", acme, "http")
+    rec("S2.acme", out.startswith("s1cb plain " + acme) and "[200" in out, out)
+    _, out = get("shop.example.org", "203.0.113.5", "/login", "http")
+    rec("S2.http-redirects", "[301 https://shop.example.org/login]" in out and "s1cb" not in out, out)
+    _, out = get("nope.example.org", "203.0.113.5", acme, "http")
+    rec("S2.http-unknown", "[404" in out and "s1cb" not in out, out)
+    rc, out = get("app.example.org", "203.0.113.3", acme, "http")
+    rec("S2.http-closed", rc != 0 and "s1ca" not in out, f"no acme_port on the address, port 80 stays closed: rc {rc} {out}")
+
+    # R-FW-48: what a taken-over proxy could reach. The same connections as root are the control.
+    probe = ("for t in 10.20.0.150:443 10.20.0.151:80 10.20.0.150:8080 10.20.0.150:22 192.168.255.2:22 127.0.0.1:22 203.0.113.1:9000; do "
+             "timeout 3 %s bash -c \"exec 3<>/dev/tcp/${t%%:*}/${t##*:}\" 2>/dev/null && echo $t=yes || echo $t=no; done")
+    _, u = sh("s1a", probe % "setpriv --reuid 61100 --regid 61100 --clear-groups")
+    _, rt = sh("s1a", probe % "")
+    rec("S2.contained", u.split() == ["10.20.0.150:443=yes", "10.20.0.151:80=yes", "10.20.0.150:8080=no", "10.20.0.150:22=no", "192.168.255.2:22=no", "127.0.0.1:22=no", "203.0.113.1:9000=no"]
+        and all(x in rt for x in ("8080=yes", "192.168.255.2:22=yes", "127.0.0.1:22=yes", "9000=yes")), "as the proxy's user: " + " ".join(u.split()) + "; as root: " + " ".join(rt.split()))
+
+    # a reload keeps an open connection: a new name, then the name answers
+    sh("s1i", "(nohup python3 /root/hold.py 203.0.113.3 app.example.org 40 > /root/hold.log 2>&1 &)")
+    time.sleep(3)
+    rc, out = sh("s1a", S2_CONF + "sed -i 's/app.example.org, to: 10.20.0.150}/&\\n        - {name: new.example.org, to: 10.20.0.150}/' $f; "
+                        "dmzctl apply 2>&1 | tail -6 && dmzctl confirm 2>&1", 600)
+    r1, o1 = get("new.example.org", "203.0.113.3")
+    time.sleep(40)
+    _, h = sh("s1i", "cat /root/hold.log")
+    rec("S2.reload", r1 == 0 and o1.startswith("s1ca tls") and h.startswith("held"), f"new name: {o1}; the open connection: {h.strip()}; apply: " + " ".join(out.split())[-200:])
+
+    # a killed proxy comes back; no slice moves
+    a0, b0 = addrs("s1a"), addrs("s1b")
+    sh("s1a", "pkill -9 -x haproxy")
+    t0 = time.time()
+    ok = False
+    while time.time() - t0 < 30 and not ok:
+        ok = get("app.example.org", "203.0.113.3")[0] == 0
+    dt = time.time() - t0
+    rec("S2.killed", ok and (addrs("s1a"), addrs("s1b")) == (a0, b0), f"served again {dt:.1f} s after kill -9, the slices did not move")
+
+    # the failover of slice a: the proxy on fw-b already listens
+    q = "systemctl show dmz-publish.service -p MainPID -p ActiveEnterTimestampMonotonic"
+    _, p0 = sh("s1b", q)
+    sh("s1a", "systemctl stop dmz-ha-guard")
+    t0 = time.time()
+    ok, out = False, ""
+    while time.time() - t0 < 30 and not ok:
+        rc, out = get("app.example.org", "203.0.113.3", opt="--connect-timeout 1")
+        ok = rc == 0 and out.startswith("s1ca tls")
+    dt = time.time() - t0
+    _, p1 = sh("s1b", q)
+    rec("S2.failover", ok and p0 == p1 and "203.0.113.3/29" in addrs("s1b"), f"fw-b serves slice a's name {dt:.1f} s after the stop, the proxy not restarted: {out}")
+    _, out = get("shop.example.org", "203.0.113.5", acme, "http")
+    rec("S2.failover-b", out.startswith("s1cb plain"), "slice b is untouched: " + out)
+
+    # a reboot of the node without a slice: the sockets open on addresses it does not hold
+    st = reboot("s1a")
+    _, u = sh("s1a", "systemctl is-active dmz-publish.socket dmz-publish.service; ss -Hltn | grep -c '203.0.113'; systemctl --failed --no-legend | tr '\\n' ' '")
+    rec("S2.reboot", u.split()[:3] == ["active", "active", "3"], f"after a reboot ({st}): " + " ".join(u.split()))
+
+    # the key removed
+    rc, out = sh("s1b", S2_CONF + "sed -i '/^  publish:/,/acme_port/d' $f; dmzctl apply 2>&1 | tail -6 && dmzctl confirm 2>&1", 600)
+    _, u = sh("s1b", "ls /etc/systemd/system/ /etc/haproxy | grep -E 'dmz-publish|dmzd.cfg'; pgrep -x haproxy; ss -Hltn | grep 203.0.113; nft list ruleset | grep -c 61100")
+    rc2, o2 = get("app.example.org", "203.0.113.3")
+    rec("S2.removed", rc == 0 and u.split() == ["0"] and rc2 != 0, f"left on fw-b: {u.split()}; curl rc {rc2}; " + " ".join(out.split())[-200:])
 
 
 S1_CHURN = """import sys, time, urllib.request
@@ -2577,7 +2758,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "S1": s1}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

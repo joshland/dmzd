@@ -105,6 +105,8 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"name: guest", "between_zones: deny", "to: guest, action: allow"}},
 		{"nat.yml R-NAT-11", "gateway-ipsec.yml", []snippetPart{{"nat.yml", false, []string{"firewall"}}},
 			[]string{"action: snat, address: 203.0.113.2", "action: none"}},
+		{"publish.yml R-FW-47", "gateway-ipsec.yml", []snippetPart{{"publish.yml", false, []string{"firewall"}}},
+			[]string{"wan_ip: 203.0.113.2", "acme_port: 80", "proxy_protocol: true"}},
 		{"port-forward.yml Q-FW-17", "gateway-ipsec.yml", []snippetPart{{"port-forward.yml", false, []string{"firewall"}}},
 			[]string{"wan_ip: 203.0.113.2"}},
 		{"firewall-basic.yml R-FW-6 R-FW-41 R-FW-42", "gateway-ipsec.yml", []snippetPart{{"firewall-basic.yml", false, []string{"firewall"}}},
