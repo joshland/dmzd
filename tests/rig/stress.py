@@ -32,6 +32,9 @@ PROC = "/proc"                  # a test points it at a fake tree
 # reads a bounded fill as a leak (runs 647 and 656: +9.6 % and +23 % at the last sample, which fell just after a STOP->BACKUP bulk sync, 160k flows peak).
 # A leak shows as a crossing of this ceiling: ~52 MB base (measured with an empty table) + 2 caches x 131072 entries x ~0.4 kB, rounded up.
 RSS_CEILING_KB = {"conntrackd": 160 * 1024}
+# conntrackd forks a short-lived copy of itself for some requests; the copy shares its parent's pages, so adding both reads one cache as two
+# (run 1816: 204612 kB and 35 descriptors in one sample, 103312 kB and 17 before and after). Only the parent is sampled.
+FORKING = ("conntrackd",)
 WATCH = ("dmzd", "dmz-ha-guard", "dnsdist", "kea-dhcp4", "kresd", "knotd", "keepalived", "conntrackd", "bird", "dmzd-witness")
 
 
@@ -419,11 +422,14 @@ def _proc_table():
             continue
         if comm in WATCH:
             out.setdefault(comm, []).append(int(pid))
+    for name in FORKING:
+        pids = out.get(name, [])
+        out[name] = [p for p in pids if _rss_kb(p, ("PPid",)) not in pids] or pids
     return out
 
 
 def _rss_kb(pid, keys=("VmRSS",)):
-    """The sum of the named /proc/PID/status fields, in kB."""
+    """The sum of the named /proc/PID/status fields (memory in kB; PPid as it is)."""
     n = 0
     try:
         with open(f"{PROC}/{pid}/status") as fh:

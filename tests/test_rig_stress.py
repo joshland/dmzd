@@ -305,6 +305,26 @@ class Sampling(unittest.TestCase):
         j = self._csv_conntrackd([76676] * 6 + [170000] * 4)
         self.assertTrue(any("conntrackd RSS reached" in x for x in j["problems"]), j)
 
+    def test_a_fork_of_conntrackd_is_not_counted_twice_run_1816(self):
+        # conntrackd forks a short-lived copy of itself for some requests; it shares the parent's pages. Run 1816 (rig-sa-b) summed both: 204612 kB and
+        # 35 descriptors in one sample, 103312 kB and 17 in the next. keepalived's children are processes of their own and still count.
+        d = tempfile.mkdtemp()
+        for pid, comm, ppid, kb in ((10, "conntrackd", 1, 103312), (11, "conntrackd", 10, 101300), (20, "keepalived", 1, 5000), (21, "keepalived", 20, 7000)):
+            os.makedirs(os.path.join(d, str(pid), "fd"))
+            for name, text in (("comm", comm + "\n"), ("stat", f"{pid} ({comm}) S {ppid} " + " ".join(["0"] * 48) + "\n"),
+                               ("status", f"Name:\t{comm}\nPPid:\t{ppid}\nVmRSS:\t{kb} kB\nRssAnon:\t{kb - 1000} kB\n")):
+                with open(os.path.join(d, str(pid), name), "w") as fh:
+                    fh.write(text)
+        with open(os.path.join(d, "meminfo"), "w") as fh:
+            fh.write("MemAvailable: 500000 kB\n")
+        old = stress.PROC
+        stress.PROC = d
+        try:
+            r = stress.sample_once()
+        finally:
+            stress.PROC = old
+        self.assertEqual((r["rss_conntrackd"], r["priv_conntrackd"], r["rss_keepalived"]), (103312, 102312, 12000))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,3 +13,7 @@ The 60 min torture samples every 30 s. conntrackd RSS on hostb is a step functio
 ## Fix and test
 
 `stress.judge` bounds conntrackd by a ceiling (160 MB: 52 MB base plus two caches of 131072 entries at about 0.4 kB) instead of a percentage against a warm-up sample. Tests: `test_conntrackd_cache_fill_is_bounded_not_a_leak_runs_647_656` (red on the old judge), `test_conntrackd_over_its_bound_is_a_problem`. Not proven either way: a leak slower than the ceiling would show only in the soak (stage 8); a run with several more failover cycles would show whether the plateaus keep rising.
+
+## Again in run 1816 (2026-12-17): a fork counted twice
+
+The 60 min torture on rig-sa failed once on sa-b: 204612 kB, over the 163840 kB ceiling, in one sample of 120. That sample has 35 descriptors and 2 threads; the samples 30 s before and after have 103312 kB, 17 and 1. conntrackd had forked a short-lived copy of itself, which shares its parent's pages, and the sampler added both. `stress._proc_table` now leaves out a conntrackd whose parent is a conntrackd. Test: `test_a_fork_of_conntrackd_is_not_counted_twice_run_1816` (red on the old sampler). The highest reading of one process in runs 1816 and 1817 is 112060 kB.
