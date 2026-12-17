@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-FW-20](../decision/Q-FW-20.md) | needs discussion | Publishing several host names on one WAN address: does dmzd run HAProxy? | The owner wants it on the firewall, by SNI and contained (2026-12-16). Needed: the go-ahead for B, and port 80, a dead proxy, the client's address |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-16 | [Q-FW-20](../decision/Q-FW-20.md) | Publishing several host names on one WAN address: does dmzd run HAProxy? | Yes: contained, on the firewall, TLS passthrough by SNI; port 80 only for Let's Encrypt checks and the redirect to HTTPS |
 | 2026-12-16 | [Q-WEB-18](../decision/Q-WEB-18.md) | Keeping dmzd-uidemo off firewalls; what the Advanced tab opens on | A test keeps dev tools out of packages and rig builds; the demo refuses on a firewall; the Advanced tab opens on dmzd.yml, node.yml read only |
 | 2026-12-16 | [Q-WEB-17](../decision/Q-WEB-17.md) | Site-to-site VPN from the page: WireGuard sites and IPsec tunnels | Add, edit, remove WireGuard and PSK IPsec sites; new sites: LANs out allowed, site in denied; key generated in the browser or pasted (admin) |
 | 2026-12-15 | [Q-TIME-2](../decision/Q-TIME-2.md) | Without time.tz, UTC0 or the box's /etc/localtime | B: the zone /etc/localtime names (else /etc/timezone), UTC0 only when none |
