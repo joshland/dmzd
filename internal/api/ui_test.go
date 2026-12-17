@@ -123,3 +123,41 @@ func TestUI_RAPI35_DesignSystemAndBento(t *testing.T) {
 		}
 	}
 }
+
+// TestUI_RAPI36_TabSwirl: the tab change animates with the Web Animations API only (no inline style for the CSP), honours the
+// browser's reduced-motion setting, sets the tab's state (aria-current, the hash) before the effect starts, and builds the
+// title's letters from text, never markup.
+func TestUI_RAPI36_TabSwirl(t *testing.T) {
+	b, err := fs.ReadFile(UI(), "app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	for _, want := range []string{`matchMedia("(prefers-reduced-motion: reduce)")`, "reducedMotion.matches", ".animate(", "s.textContent = ch"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	for _, bad := range []string{`setAttribute("style"`, ".style.", ".cssText"} {
+		if strings.Contains(js, bad) {
+			t.Errorf("app.js sets an inline style (%s); the CSP allows none, use element.animate", bad)
+		}
+	}
+	i := strings.Index(js, "function showTab(")
+	if i < 0 {
+		t.Fatal("no showTab")
+	}
+	body := js[i:]
+	body = body[:strings.Index(body, "\n}\n")]
+	aria, hash, swirl := strings.Index(body, `setAttribute("aria-current"`), strings.Index(body, "history.replaceState"), strings.Index(body, "swirlTo(")
+	if aria < 0 || hash < 0 || swirl < 0 || aria > swirl || hash > swirl {
+		t.Errorf("showTab must set aria-current (%d) and the hash (%d) before the effect (%d)", aria, hash, swirl)
+	}
+	css, err := fs.ReadFile(UI(), "style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(css), ".swirl-ch") {
+		t.Error("style.css must make the title's letters inline blocks (.swirl-ch) so each can turn")
+	}
+}

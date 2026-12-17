@@ -176,3 +176,6 @@ svg.qr path { fill: #25373a; }
 @container app (min-width: 640px) and (max-width: 999px) {
   #tab-overview .dz-bento { grid-template-areas: "status status status status" "node node inet inet" "scans scans devs devs" "act act act act" "svc svc svc svc" "traf traf traf traf" "box box box box" "ticket ticket ticket ticket"; }
 }
+
+/* R-API-36: each letter of the page title spins on its own during a tab change */
+.swirl-ch { display: inline-block; }

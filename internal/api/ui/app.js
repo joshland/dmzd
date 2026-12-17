@@ -241,14 +241,100 @@ const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.t
 let curTab = "overview";
 function showTab(t) {
   if (!TABS.includes(t)) t = "overview";
+  const from = TABS.find(x => !$("tab-" + x).hidden);
+  const oldTitle = $("pagetitle").textContent.replace(/\u00a0/g, " ");
   curTab = t;
-  for (const x of TABS) $("tab-" + x).hidden = x !== t;
+  // R-API-36: the state (tab, aria-current, hash, title) changes at once; only the picture follows
+  let title = "";
   document.querySelectorAll("#tabs button").forEach(b => {
-    if (b.dataset.tab === t) { b.setAttribute("aria-current", "page"); $("pagetitle").textContent = b.lastElementChild.textContent; }
+    if (b.dataset.tab === t) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; }
     else b.removeAttribute("aria-current");
   });
   pendingBar();
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+  swirlTo(from, t, oldTitle, title);
+}
+
+// R-API-36: a tab change whirls the old tab's blocks into the centre, dissolving, and fans the new
+// tab's blocks out of it. Web Animations only (the CSP allows no inline style); the browser's
+// reduced-motion setting, a first view or a click during the effect swap the tabs at once.
+const SWIRL_OUT = 190, SWIRL_IN = 260, SWIRL_STEP = 14, SWIRL_MAX = 36;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let swirlGen = 0, swirlRunning = [];
+function swapNow(t, title) {
+  for (const a of swirlRunning) a.cancel();
+  swirlRunning = [];
+  for (const x of TABS) $("tab-" + x).hidden = x !== t;
+  $("pagetitle").textContent = title;
+}
+// the blocks of a tab: its children, and the tiles of a container (the bento, a form, a list) one level down
+function swirlBlocks(panel) {
+  const out = [];
+  for (const c of panel.children) {
+    if (c.hidden) continue;
+    if (c.children.length > 1 && (c.matches(".dz-bento, .dz-grid, .form, ul, ol, tbody, table") || c.tagName === "DIV")) out.push(...[...c.children].filter(k => !k.hidden));
+    else out.push(c);
+  }
+  const vh = innerHeight;
+  return out.map(el => ({ el, r: el.getBoundingClientRect() }))
+    .filter(b => b.r.height > 0 && b.r.bottom > 0 && b.r.top < vh).slice(0, SWIRL_MAX);
+}
+// the letters of the title, each its own span so each can spin (text only, never markup)
+function swirlLetters(text) {
+  const t = $("pagetitle");
+  t.replaceChildren(...[...text].map(ch => { const s = document.createElement("span"); s.className = "swirl-ch"; s.textContent = ch === " " ? "\u00a0" : ch; return s; }));
+  return [...t.children].map(el => ({ el, r: el.getBoundingClientRect() }));
+}
+function swirlCentre(panel) {
+  const r = panel.getBoundingClientRect();
+  const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+  return { x: r.left + r.width / 2, y: (top + bottom) / 2 };
+}
+// one block's way between its place and the centre: the offset, a turn whose side fans left or right, a shrink
+function swirlPath(b, c, i) {
+  const dx = c.x - (b.r.left + b.r.width / 2), dy = c.y - (b.r.top + b.r.height / 2);
+  const side = dx > 0 ? 1 : -1;
+  const turn = side * (120 + (i % 5) * 30);
+  return { at: `translate(${dx * 0.9}px, ${dy * 0.9}px) rotate(${turn}deg) scale(0.15)`, side };
+}
+function swirlAnimate(blocks, c, outward, delayBase) {
+  // a spiral: order by the angle around the centre, so the blocks follow one another round
+  const ordered = blocks.map((b, i) => ({ b, a: Math.atan2(b.r.top + b.r.height / 2 - c.y, b.r.left + b.r.width / 2 - c.x) }))
+    .sort((p, q) => p.a - q.a).map(p => p.b);
+  return ordered.map((b, i) => {
+    const p = swirlPath(b, c, i);
+    const away = { transform: p.at, opacity: 0, filter: "blur(6px)" };
+    const home = { transform: "none", opacity: 1, filter: "blur(0)" };
+    const a = b.el.animate(outward ? [home, away] : [away, home], {
+      duration: outward ? SWIRL_OUT : SWIRL_IN,
+      delay: delayBase + i * SWIRL_STEP * (outward ? 0.5 : 1),
+      easing: outward ? "cubic-bezier(.55,0,.9,.4)" : "cubic-bezier(.15,.75,.3,1)",
+      fill: outward ? "forwards" : "backwards",
+    });
+    swirlRunning.push(a);
+    return a.finished;
+  });
+}
+function swirlTo(from, to, oldTitle, title) {
+  const gen = ++swirlGen;
+  if (!from || from === to || $("app").hidden || reducedMotion.matches || !Element.prototype.animate) { swapNow(to, title); return; }
+  for (const a of swirlRunning) a.cancel();
+  swirlRunning = [];
+  for (const x of TABS) if (x !== from) $("tab-" + x).hidden = true; // a click mid-swirl: only the one being left stays
+  const oldPanel = $("tab-" + from), newPanel = $("tab-" + to);
+  oldPanel.hidden = false;
+  const c = swirlCentre(oldPanel);
+  const out = swirlAnimate(swirlBlocks(oldPanel), c, true, 0).concat(swirlAnimate(swirlLetters(oldTitle), c, true, 0));
+  Promise.all(out).then(() => {
+    if (gen !== swirlGen) return;
+    for (const a of swirlRunning) a.cancel();
+    swirlRunning = [];
+    oldPanel.hidden = true;
+    newPanel.hidden = false;
+    const c2 = swirlCentre(newPanel);
+    const inn = swirlAnimate(swirlBlocks(newPanel), c2, false, 0).concat(swirlAnimate(swirlLetters(title), c2, false, 40));
+    return Promise.all(inn).then(() => { if (gen === swirlGen) swapNow(to, title); });
+  }).catch(() => { if (gen === swirlGen) swapNow(to, title); }); // a cancelled animation rejects: settle at once
 }
 $("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
 
