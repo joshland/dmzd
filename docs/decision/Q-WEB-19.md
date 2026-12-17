@@ -40,4 +40,4 @@ As option 1. Nothing the page can do changes, and no API route changes.
 
 ## Actions
 
-- [ ] Spec and build: the page's layout (R-API-35).
+- [x] Spec and build: the page's layout (R-API-35).
