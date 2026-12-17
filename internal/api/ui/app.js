@@ -26,7 +26,7 @@ async function api(method, path, body, raw) {
 // R-API-25: the login. Without a session (and without a token) only the login form is shown.
 function showLogin(msg) {
   csrf = "";
-  $("app").hidden = true; $("logout").hidden = true; $("who").textContent = "";
+  $("app").hidden = true; $("logout").hidden = true; $("who").textContent = ""; $("host").textContent = "";
   $("login").hidden = false;
   $("loginmsg").className = "tight " + (msg ? "bad" : "");
   $("loginmsg").textContent = msg || "";
@@ -61,6 +61,21 @@ async function start() {
   }
 }
 const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
+
+// Q-WEB-19, R-API-35: the dmzd design's Ice theme, or its Night theme when the system prefers dark, as dmzd-webbs does.
+const darkMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const setTheme = () => { document.documentElement.dataset.theme = darkMQ && darkMQ.matches ? "night" : "ice"; };
+setTheme();
+if (darkMQ && darkMQ.addEventListener) darkMQ.addEventListener("change", setTheme);
+// The look: the dmzd design (default) or the classic sheet; one set of stylesheets is on at a time, and the browser keeps the choice.
+function setLook(l) {
+  if (l !== "classic") l = "dmzd";
+  document.querySelectorAll("link[data-look]").forEach(k => { k.disabled = k.dataset.look !== l; });
+  $("look").value = l;
+  try { localStorage.setItem("dmzd-look", l); } catch (e) {}
+}
+setLook((() => { try { return localStorage.getItem("dmzd-look"); } catch (e) { return null; } })());
+$("look").onchange = () => setLook($("look").value);
 
 // R-API-7: the page is built with DOM calls and textContent, never by parsing markup, so a value from the box cannot become markup.
 function h(tag, attrs, ...kids) {
@@ -233,7 +248,15 @@ const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.t
 function showTab(t) {
   if (!TABS.includes(t)) t = "overview";
   for (const x of TABS) $("tab-" + x).hidden = x !== t;
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("#tabs button").forEach(b => {
+    const on = b.dataset.tab === t;
+    b.classList.toggle("on", on); b.classList.toggle("is-active", on);
+    if (on) { // Q-WEB-19, R-API-35: the page head names the tab and, above it, its group
+      $("ptitle").textContent = b.querySelector(".nl").textContent;
+      $("peyebrow").textContent = b.closest(".grp").querySelector(".gl").textContent;
+      b.setAttribute("aria-current", "page");
+    } else b.removeAttribute("aria-current");
+  });
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
 }
 $("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
@@ -741,6 +764,8 @@ function renderTZ() {
 async function loadSystem() {
   let v;
   try { v = await api("GET", "/v1/system"); } catch (e) { show("sysclock", h("span", { class: "bad" }, e.message)); return; }
+  $("host").textContent = v.hostname || ""; // Q-WEB-19, R-API-35: the top bar names the box
+  document.title = (v.hostname ? v.hostname + " · " : "") + "dmzd";
   let when = new Date(v.now).toUTCString(), zone = "UTC";
   try { when = new Date(v.now).toLocaleString(undefined, { timeZone: v.tz, dateStyle: "full", timeStyle: "medium" }); zone = v.tz; } catch (e) {} // a POSIX rule is not a zone the browser knows
   const c = v.clock;
