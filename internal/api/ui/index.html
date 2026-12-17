@@ -7,10 +7,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>dmzd</h1><span id="ver" class="mut"></span><span class="sp"></span>
-  <span id="who" class="mut"></span><button id="logout" hidden>Log out</button>
-  <details id="tokbox"><summary class="mut">Use an API token instead</summary>
+<header class="top">
+  <!-- Q-WEB-19, R-API-35: the top bar names the box; the navigation is at the side -->
+  <span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path class="cut" d="M8 12h8M12 8v8"/></svg><b>dmzd</b></span>
+  <span id="host" class="host"></span><span id="ver" class="mut small"></span><span class="sp"></span>
+  <span id="who" class="mut small"></span><button id="logout" class="sm" hidden>Log out</button>
+  <details id="tokbox"><summary class="mut small">Use an API token instead</summary>
     <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
     <button id="save">Use</button>
   </details>
@@ -25,19 +27,26 @@
   <p id="loginmsg" class="tight"></p>
 </section>
 <main id="app" hidden>
-  <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
-  <nav id="tabs" class="tabs">
-    <button data-tab="overview">Overview</button>
-    <button data-tab="forwards">Port forwards</button>
-    <button data-tab="between">Between networks</button>
-    <button data-tab="devices">Devices</button>
-    <button data-tab="names">DNS names</button>
-    <button data-tab="ddns">Dynamic DNS</button>
-    <button data-tab="vpn">VPN</button>
-    <button data-tab="node">Node</button>
-    <button data-tab="system">System</button>
-    <button data-tab="advanced">Advanced</button>
+  <!-- R-API-26: one tab per category; Q-WEB-19, R-API-35: grouped by area at the side. The changes bar and the pending apply are seen from every tab -->
+  <nav id="tabs" class="side" aria-label="Sections">
+    <div class="grp"><span class="gl">Status</span>
+      <button data-tab="overview">Overview</button></div>
+    <div class="grp"><span class="gl">Firewall</span>
+      <button data-tab="forwards">Port forwards</button>
+      <button data-tab="between">Between networks</button></div>
+    <div class="grp"><span class="gl">Network</span>
+      <button data-tab="devices">Devices</button>
+      <button data-tab="names">DNS names</button>
+      <button data-tab="ddns">Dynamic DNS</button></div>
+    <div class="grp"><span class="gl">VPN</span>
+      <button data-tab="vpn">VPN</button></div>
+    <div class="grp"><span class="gl">Box</span>
+      <button data-tab="node">Node</button>
+      <button data-tab="system">System</button>
+      <button data-tab="advanced">Advanced</button></div>
   </nav>
+  <div class="content">
+  <h1 id="ptitle" class="ptitle"></h1>
   <section id="pendingbar" class="bar warnbar" hidden>
     <div id="pending"></div>
     <div class="row"><button id="confirm" class="p" disabled>Keep it (confirm)</button><button id="rollback" class="d" disabled>Undo (roll back)</button><button id="refresh">Refresh</button></div>
@@ -230,6 +239,7 @@
       <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
       <div id="doctor"></div>
     </section>
+  </div>
   </div>
 </main>
 <script src="app.js"></script>
