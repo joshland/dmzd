@@ -1,9 +1,9 @@
 ---
 id: Q-FW-20
 title: "Publishing several host names on one WAN address: does dmzd run HAProxy?"
-status: needs-discussion
+status: decided
 raised: 2026-12-16
-decided:
+decided: 2026-12-16
 decider: owner
 blocks: []
 spec: [docs/spec/firewall.md, docs/spec/split-ha.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-FW-20: Publishing several host names on one WAN address: does dmzd run HAProxy?
 
-Decision: Not decided.
+Decision: Option B: dmzd runs a contained HAProxy on the firewall, TLS passthrough by SNI; port 80 only for Let's Encrypt checks and the redirect to HTTPS.
 
 ## Question
 
@@ -86,11 +86,13 @@ HAProxy 3.5.0 from Arch. The first five in a throwaway network namespace, the re
 
 HAProxy 3.5 refuses a configuration with the `master-worker` keyword; `-Ws` on the command line replaces it.
 
-### To settle
+### Settled
 
-1. **Plain HTTP on port 80.** The old cluster also routes port 80 by Host header. Recommended: leave it out at first, unless a server renews its certificate through port 80, which would then fail.
-2. **A dead proxy.** Recommended: systemd restarts it and an alert is raised; the slice does not move. Moving it would disturb forwarded traffic, and the same bad configuration is on the peer.
-3. **The client's address.** A server sees the firewall as the client. Recommended: PROXY protocol as an option per server, off by default.
+1. **Port 80** (owner, below): kept for Let's Encrypt. Only `/.well-known/acme-challenge/` is passed to the server, by Host header; every other request gets a redirect to HTTPS. Ordinary plain HTTP is never forwarded.
+2. **A dead proxy:** systemd restarts it and an alert is raised; the slice does not move. Moving it would disturb forwarded traffic, and the same bad configuration is on the peer.
+3. **The client's address:** a server sees the firewall as the client, as in the old cluster. PROXY protocol is an option per server, off by default.
+
+The servers use the slice's LAN VIP as their default gateway (owner, below). The proxy does not need that, because the server answers it on the LAN; what the servers send out, and plain port forwards, do.
 
 ### Limits to document
 
@@ -102,8 +104,12 @@ HAProxy 3.5 refuses a configuration with the `master-worker` keyword; `-Ws` on t
 
 Owner (2026-12-16), verbatim: "I think that this is potentially effective for SNI based tls proxying. That is the core of the configuration.  Lost sessions are accepted, as most web traffic tolerates this very well.  In this configuration, the haproxy would need to run on the firewall.  COntainment strategies would be best as well."
 
-What this settles: the proxy runs on the firewall (A is out), TLS by SNI is the core, connections lost at failover are accepted, and it must be contained. Not yet decided: the go-ahead to build B, and the three points above.
+Owner (2026-12-16, later), verbatim: "We probably need port 80 for LetsEncrypt.  I think that was the original intent.  The current HAProxy uses pass through TLS based upon SNI and it depends upon the upstream serfvers using the firewall as their default gateway - exactly the configuration that split-ha provides. I agree with SNI-only HAProxy feature."
+
+What this means: build B. The proxy runs on the firewall (A is out), TLS by SNI is the core, port 80 serves Let's Encrypt, connections lost at failover are accepted, and it is contained as described above.
 
 ## Actions
 
-- [ ] On a decision for B: spec requirements, a contract for the rendered configuration, and bed scenarios for split-ha before any rig run.
+- [ ] Spec requirements, the `publish` section, the rendered proxy with its socket and firewall rules, tests.
+- [ ] The split-ha scenario on the local bed, before any rig run.
+- [ ] A rig block.

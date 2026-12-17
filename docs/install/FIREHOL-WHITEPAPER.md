@@ -94,7 +94,7 @@ split-ha's election is dmzd's own, not keepalived's. A returning node waits 300 
 |---|---|---|
 | keepalived instances | `ha.slices` | One slice per node |
 | `snat4 to P src H` | `firewall.snat: {from: H/32, wan_ip: P}` | For servers with static addresses. DHCP clients get their slice's address automatically |
-| `dnat4` plus a router rule | `firewall.port_forwards` | One port per entry; **no port ranges** |
+| `dnat4` plus a router rule | `firewall.port_forwards` | One port or a range (`port: 50000-50059`) per entry; `from` limits the sources |
 | `router lan2wan ... route all accept` | `firewall.lan_to_wan: allow` | |
 | `server ssh accept` on the LAN | `firewall.lan_to_local` | |
 | `server X accept` on the WAN | `firewall.wan_to_local` | `icmp` and `ssh` only |
@@ -207,7 +207,7 @@ Lost sessions are acceptable here: most web traffic reconnects without the user 
 
 A proxy on a separate LAN machine would keep the firewall simpler, but it would add a machine that both public addresses depend on, or a second cluster to protect it. The old pair did this work on the firewalls, and the new pair should too.
 
-The feature stays **narrow**: publish by TLS host name, with TLS passed through, no certificates and no free-form HAProxy configuration.
+The feature stays **narrow**: publish by TLS host name, with TLS passed through, no certificates and no free-form HAProxy configuration. Port 80 serves one purpose: Let's Encrypt checks go to the server that asked for the certificate, and everything else is redirected to HTTPS.
 
 It is also **contained**, on the assumption that a program reading internet traffic may one day be taken over:
 
@@ -222,7 +222,6 @@ The same hand-over keeps a good property of the old cluster. There, `net.ipv4.ip
 
 - The first field round of split-ha.
 - Q-FW-20: build the contained proxy and prove it on a split pair.
-- Port ranges in `port_forwards`, if media services need them: a range of 60 UDP ports is 60 entries today.
 - Blocking a source address, if the old `blacklist` line is still wanted.
 
 ## 10. Lessons
