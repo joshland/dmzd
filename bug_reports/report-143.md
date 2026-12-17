@@ -1,6 +1,6 @@
 # report-143: the apply replaces `/etc/hosts` and loses the entries an admin wrote
 
-**Status:** fixed in 2.5.1 (rig proof pending)
+**Status:** fixed in 2.5.1 (rig proof: run 1783, both nodes kept their runners through every apply)
 **Found:** 2026-12-16, run 1770 (rig-sa, phase W, 2.5.0): both nodes lost the CI server after their first apply
 **Area:** apply, render (hostname)
 **Requirements:** R-CFG-64

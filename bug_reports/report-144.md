@@ -1,6 +1,6 @@
 # report-144: the new hostname is set before the firewall is loaded, and multicast leaves on the shared WAN
 
-**Status:** fixed in 2.5.1 (rig proof pending)
+**Status:** fixed in 2.5.1 (rig proof: run 1783, W.SW3.one-mac, nodes-silent and no-signalling)
 **Found:** 2026-12-16, run 1770 (rig-sa, phase W, 2.5.0): W.SW3.one-mac, W.SW3.nodes-silent and W.SW3.no-signalling failed; each node's own NIC sent 3 IPv4 multicast frames to the ISP side
 **Area:** apply (handler order), render (hostname)
 **Requirements:** R-SW-17, R-CFG-64

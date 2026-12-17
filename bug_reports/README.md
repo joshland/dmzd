@@ -128,7 +128,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-140](report-140.md) | A restore point in a folder the user cannot read loops forever, so a non-root in-process apply hangs | fixed in 2.1.94 |
 | [report-141](report-141.md) | The keepalived starvation test's case B fails intermittently in a full `make check` | open |
 | [report-142](report-142.md) | A save through the API or dmzctl drops the comment heading node.yml and dmzd.yml | open |
-| [report-143](report-143.md) | The apply replaces `/etc/hosts` and loses the entries an admin wrote | fixed in 2.5.1 (rig proof pending) |
-| [report-144](report-144.md) | The new hostname is set before the firewall is loaded, and multicast leaves on the shared WAN | fixed in 2.5.1 (rig proof pending) |
-| [report-145](report-145.md) | The witness syncs the disk before it answers a node's first request | fixed in 2.5.2 (rig proof pending) |
+| [report-143](report-143.md) | The apply replaces `/etc/hosts` and loses the entries an admin wrote | fixed in 2.5.1 (rig proof: run 1783) |
+| [report-144](report-144.md) | The new hostname is set before the firewall is loaded, and multicast leaves on the shared WAN | fixed in 2.5.1 (rig proof: run 1783) |
+| [report-145](report-145.md) | The witness syncs the disk before it answers a node's first request | fixed in 2.5.2 (rig proof: run 1794) |
 | [report-146](report-146.md) | conntrackd fails at boot on an HA node that is not paired | open |

@@ -1,6 +1,6 @@
 # report-145: the witness syncs the disk before it answers a node's first request
 
-**Status:** fixed in 2.5.2 (rig proof pending)
+**Status:** fixed in 2.5.2 (rig proof: run 1794, WT8.startup.mode on both nodes)
 **Found:** 2026-12-16, runs 1788 and 1790 (rig-sa, phase WT, 2.5.1): WT8.startup.mode failed on one node, then on both: "the witness did not answer"; each node's second probe, 1.5 s later, was answered
 **Area:** witness (`dmzd-witness`)
 **Requirements:** R-SW-29; contract ha-lease section 9.6
