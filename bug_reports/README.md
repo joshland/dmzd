@@ -133,3 +133,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-145](report-145.md) | The witness syncs the disk before it answers a node's first request | fixed in 2.5.2 (rig proof: run 1794) |
 | [report-146](report-146.md) | conntrackd fails at boot on an HA node that is not paired | open |
 | [report-147](report-147.md) | Both split-ha nodes carry every slice when a NIC kept a generated link-local address | fixed in 2.5.4 (rig proof pending) |
+| [report-148](report-148.md) | In split-ha the second slice's DHCP clients get an offer and never a lease | fixed in 2.5.5 (rig proof pending) |

@@ -1944,6 +1944,13 @@ def s1(publish=False):
             time.sleep(3)
         got[cn] = r
         rec(f"S1.{cn}-lease", ip in r and f"via {gw}" in r, f"the reserved lease {ip} with its slice's VIP {gw} as gateway: " + r.replace("\n", " | "))
+    # report-148: a Kea that started while its node held only its own slice still answers the other slice's clients
+    for n in ("s1a", "s1b"):
+        sh(n, "systemctl reset-failed kea-dhcp4; systemctl restart kea-dhcp4")
+    time.sleep(20)
+    vm.put("s1cb", os.path.join(REPO, "tests/rig/dhcpc.py"), "/root/dhcpc.py")
+    rc, r = sh("s1cb", "cd /root && python3 -c \"import dhcpc; print(dhcpc.discover_request('eth0', '52:54:00:aa:00:06'))\" 2>&1 | tail -1")
+    rec("S1.slice-b-lease-after-restart", "10.20.0.151" in r and "server=10.20.0.12" in r, r.strip())
     sh("s1ca", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
     sh("s1cb", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
     _, log = sh("s1i", "cat /root/isp-http.log")

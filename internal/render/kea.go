@@ -211,7 +211,7 @@ func keaBuild(m *model.Model) jobj {
 	for i, l := range served {
 		ifaces[i] = l.Name
 	}
-	return jobj{{"Dhcp4", jobj{
+	conf := jobj{
 		{"interfaces-config", jobj{
 			{"interfaces", ifaces},
 			{"dhcp-socket-type", "raw"},
@@ -224,10 +224,41 @@ func keaBuild(m *model.Model) jobj {
 		{"authoritative", true},
 		{"multi-threading", jobj{{"enable-multi-threading", true}, {"thread-pool-size", 4}, {"packet-queue-size", 1024}}},
 		{"hooks-libraries", hooks},
+	}
+	if classes := keaSliceClasses(m, served); len(classes) > 0 {
+		conf = append(conf, jkv{"client-classes", classes})
+	}
+	conf = append(conf, jobj{
 		{"subnet4", subs},
 		{"loggers", []any{jobj{{"name", "kea-dhcp4"}, {"severity", "INFO"}, {"debuglevel", 0},
 			{"output_options", []any{jobj{{"output", "stdout"}}}}}}},
-	}}}
+	}...)
+	return jobj{{"Dhcp4", conf}}
+}
+
+// keaSliceClasses is one class per slice and served zone in split-ha, matching exactly the queries that name the slice's VIP as their server (R-SPLIT-3, report-148).
+// Kea answers such a query only when it holds that address or finds it set on a subnet, a shared network, the globals or a class the query is in; it does not look at
+// pools and reservations, where the slices' identifiers are. The node that answers DHCP holds one slice in normal operation, so without the class it offers the other
+// slice's clients a lease and then ignores their REQUEST. A query that names a server of somebody else still matches nothing.
+func keaSliceClasses(m *model.Model, served []*model.Lan) []any {
+	if !m.Ha.IsSplit() {
+		return nil
+	}
+	var out []any
+	for _, l := range served {
+		for _, s := range m.Ha.Split.Slices {
+			v, ok := s.VipIn(l.Name)
+			if !ok {
+				continue
+			}
+			out = append(out, jobj{
+				{"name", "dmz-slice-" + s.Name + "-" + l.Name},
+				{"test", fmt.Sprintf("option[54].hex == 0x%x", v.Addr.AsSlice())},
+				{"option-data", withServerID(nil, v.Addr)},
+			})
+		}
+	}
+	return out
 }
 
 // renderKea implements R-DHCP-2 (nothing served: remove the config, stop the service) and R-DHCP-3.

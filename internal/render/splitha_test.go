@@ -288,6 +288,37 @@ func TestNetwork_RSPLIT12_NoNodeIPv4OnLiveInterfaces(t *testing.T) {
 	}
 }
 
+// TestKea_RSPLIT3_Report148_AcceptsARequestThatNamesAnySlice: Kea answers a REQUEST only when the server it names is an address the node holds or one set on a subnet,
+// a shared network, the globals or a class the query is in, never one set on a pool or a reservation. The node that answers DHCP holds one slice in normal operation, so
+// every slice's VIP needs a class that matches exactly the queries naming it.
+func TestKea_RSPLIT3_Report148_AcceptsARequestThatNamesAnySlice(t *testing.T) {
+	for _, node := range []string{"primary", "secondary"} {
+		_, p := renderSplit(t, node)
+		var conf struct {
+			Dhcp4 struct {
+				Classes []struct {
+					Name, Test string
+					Opts       []struct{ Name, Data string } `json:"option-data"`
+				} `json:"client-classes"`
+			}
+		}
+		if err := json.Unmarshal([]byte(splitFile(t, p, keaConf)), &conf); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, c := range conf.Dhcp4.Classes {
+			if len(c.Opts) == 1 && c.Opts[0].Name == "dhcp-server-identifier" {
+				got[c.Opts[0].Data] = c.Test
+			}
+		}
+		for vip, test := range map[string]string{"10.30.0.2": "option[54].hex == 0x0a1e0002", "10.30.0.3": "option[54].hex == 0x0a1e0003"} {
+			if got[vip] != test {
+				t.Errorf("%s: a request that names %s is dropped: class test %q, want %q", node, vip, got[vip], test)
+			}
+		}
+	}
+}
+
 // R-SPLIT-12. TestKea_RSPLIT12_ServerIDPerSliceAndRetriesWithoutEnd: with no node address on the LAN, each slice's pool and reservations name the slice's VIP as
 // server identifier (option 54), so a client's renewal goes to the node that carries its slice; and Kea retries opening its socket without end, so a node that starts
 // holding no VIP serves once it takes a slice. A pair without a mode keeps 20 retries and no option 54.
