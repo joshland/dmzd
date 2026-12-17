@@ -216,7 +216,7 @@ It is also **contained**, on the assumption that a program reading internet traf
 - It cannot read dmzd's keys, and it holds none of its own.
 - Its memory, tasks and connections are limited, so a flood on the proxy does not stop the failover election.
 
-The same hand-over solves a failover problem. The standby's proxy can listen for an address its node does not hold yet, so nothing has to restart when the address arrives. A first trial outside dmzd confirmed this, and the outbound limit. The results, the remaining choices and the limits are in [Q-FW-20](../decision/Q-FW-20.md).
+The same hand-over keeps a good property of the old cluster. There, `net.ipv4.ip_nonlocal_bind = 1` let HAProxy on both nodes listen on every public address all the time, held or not, so nothing had to start at failover. dmzd gets the same result with systemd's `FreeBind=yes`, which applies to the proxy's own sockets and not to every program on the firewall. A first trial outside dmzd confirmed this, and the outbound limit. The results, the remaining choices and the limits are in [Q-FW-20](../decision/Q-FW-20.md).
 
 ## 9. Open before the cutover
 

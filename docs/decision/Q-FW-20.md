@@ -26,6 +26,7 @@ Owner (2026-12-16): "Right now, dmzd doesn't handle haproxy, and I am thinknig a
 
 - A port forward maps an address and port to one server. It cannot read a host name.
 - `firewall.wan_to_local` admits only `icmp` and `ssh`, so a proxy installed by hand on a dmzd node cannot be reached from the WAN.
+- The old cluster's HAProxy always listens on every public address on both nodes, through `net.ipv4.ip_nonlocal_bind = 1` (owner, 2026-12-16). dmzd must keep that behaviour; `FreeBind=yes` on the proxy's sockets gives it without the global setting.
 - The old cluster passes TLS through by SNI, routes plain HTTP by Host header, and holds no certificates on the firewall.
 - Proxied connections end on the node, so they do not survive a failover. Forwarded ones can (R-SPLIT-7).
 
