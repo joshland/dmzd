@@ -19,6 +19,12 @@ The two tools are `tool` directives in go.mod and run as `go tool staticcheck` /
 
 `tools/dev-setup.sh` installs everything below in one go: `--list` prints the packages, `--dry-run` checks the names against the repositories without installing, `--core` installs only what `make check` and `make build` need. Groups: **core** (go, make, git, python with pytest and PyYAML, gzip, xz, zig), **functional** (bird, chrony, kea, dhcp-helper, keepalived, nftables, iptables, wireguard-tools, dnsdist, knot-resolver, conntrack-tools, tcpdump, iproute2: the real daemons that the local functional tests run in unprivileged namespaces: R-RTG-5..7, R-TIME-16, `tests/experiments/`) and **browser** (nodejs, chromium: R-WEB-16). After a kernel update, reboot before running the netfilter tests.
 
+## Bundled assets
+
+| Asset | Why | Alternative considered |
+|---|---|---|
+| Saira, Barlow, JetBrains Mono (woff2, latin subset; `@fontsource` 5.3.0 builds; SIL Open Font License 1.1, texts in `internal/api/ui/fonts/OFL-*.txt`) | the dmzd design system's three families for the home page (R-API-35), served from the box under `font-src 'self'` so the page has them with no internet; about 165 KB in the binary. webbs keeps the system fallback. | Google Fonts (needs the internet and a third-party CSP source), or the system fallback (loses the design's look) |
+
 ## Build and development tools outside Go
 
 | Tool | Why | Alternative considered |

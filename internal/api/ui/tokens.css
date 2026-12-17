@@ -1,4 +1,13 @@
 /* dmzd design system tokens (tokens.json version 3) as CSS variables. Ice is the default; Night when the page names it or the browser prefers dark. */
+/* The design's three families, bundled (latin subset, @fontsource 5.3.0, SIL OFL 1.1: fonts/OFL-*.txt) so the page has them with no internet (R-API-35). */
+@font-face { font-family: "Saira"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/saira-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Saira"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/saira-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/barlow-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
 :root, [data-theme="ice"] {
   --dz-paper: #d3ebee;
   --dz-panel: #c2e2e8;

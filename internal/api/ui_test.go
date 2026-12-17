@@ -37,6 +37,28 @@ func TestUI_RAPI35_DesignSystemAndBento(t *testing.T) {
 		}
 	}
 
+	// the fonts: bundled, served from the box, allowed by the CSP and named by the tokens
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/ui/", nil))
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") {
+		t.Errorf("the CSP does not allow the bundled fonts: %q", csp)
+	}
+	for _, f := range []string{"saira-latin-500-normal", "barlow-latin-400-normal", "barlow-latin-700-normal", "jetbrains-mono-latin-400-normal"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/ui/fonts/"+f+".woff2", nil))
+		if rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), "wOF2") {
+			t.Errorf("font %s: %d", f, rec.Code)
+		}
+		if !strings.Contains(tokens, `url("fonts/`+f+`.woff2")`) {
+			t.Errorf("tokens.css has no @font-face for %s", f)
+		}
+	}
+	for _, lic := range []string{"OFL-saira.txt", "OFL-barlow.txt", "OFL-jetbrains-mono.txt"} {
+		if _, err := fs.Stat(UI(), "fonts/"+lic); err != nil {
+			t.Errorf("the font licence %s is not shipped: %v", lic, err)
+		}
+	}
+
 	// the tokens: both themes, and Night for a browser that prefers dark
 	for _, want := range []string{"--dz-paper: #d3ebee", `[data-theme="night"]`, "prefers-color-scheme: dark", "--dz-signal: #f8f82c"} {
 		if !strings.Contains(tokens, want) {

@@ -1,6 +1,6 @@
 /* The home page's layer over the dmzd design system (R-API-35): tokens.css and dmzd-ui.css come first, unchanged; this file styles the classes the page and
    app.js make (buttons, tables, inputs, the editors) with the design's tokens only. Square, flat, no raw color, no soft shadow. Ice by default, Night when
-   the browser prefers dark (tokens.css). The fonts fall back to the system's: the CSP has no font source and the box may have no internet. */
+   the browser prefers dark (tokens.css). The fonts are bundled (tokens.css, fonts/) and served from the box. */
 
 [hidden] { display: none !important; }
 body { background: var(--dz-paper); }
