@@ -14,6 +14,13 @@ main#app[hidden] { display: none; }
 main#app { min-height: calc(100vh - 41px); }
 nav.side { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; gap: var(--space-4); }
 nav.side .dz-ticks { margin-bottom: 0; }
+/* the mark: the shield with the cross, in ink */
+nav.side .dz-nav__brand { align-items: center; }
+svg.mark { flex: none; width: 36px; height: 36px; }
+svg.mark path { fill: var(--dz-ink); }
+svg.mark path.cut { fill: none; stroke: var(--dz-panel); stroke-width: 2; stroke-linecap: square; }
+.brandrow { display: flex; align-items: center; gap: var(--space-2); }
+.login svg.mark { width: 28px; height: 28px; }
 nav.side .grp { display: flex; flex-direction: column; }
 nav.side .gl { padding: 0 var(--space-3) var(--space-1); }
 nav.side .dz-nav__item { width: 100%; min-height: 44px; justify-content: flex-start; border: 0; border-bottom: var(--stroke-hair) solid var(--dz-rule); background: transparent; font: var(--text-text-strong); letter-spacing: 0; text-transform: none; text-align: left; white-space: normal; }

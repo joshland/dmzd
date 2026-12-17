@@ -153,7 +153,11 @@ svg.qr path { fill:#000; }
 .login button { padding:.6rem; }
 
 /* the markup shared with the dmzd design: the brand in the side navigation, the box's name in the page head */
-nav.side .dz-nav__brand { padding:.2rem .65rem .4rem; }
+nav.side .dz-nav__brand { display:flex; align-items:center; gap:.45rem; padding:.2rem .65rem .4rem; }
+svg.mark { flex:none; width:1.6rem; height:1.6rem; }
+svg.mark path { fill:var(--side-on); }
+svg.mark path.cut { fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; }
+.brandrow { display:flex; align-items:center; gap:.45rem; }
 nav.side .dz-nav__name { color:#fff; font-size:1.2rem; font-weight:700; letter-spacing:.01em; }
 nav.side .dz-ticks, nav.side .dz-nav__n { display:none; }
 .dz-micro { font-size:.75rem; letter-spacing:.06em; text-transform:uppercase; }

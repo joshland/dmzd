@@ -79,6 +79,8 @@ func TestUI_RAPI35_LayoutGroupsEveryTab(t *testing.T) {
 	}
 
 	for _, c := range []struct{ name, in, has string }{
+		{"the shield mark by the brand", page, `<div class="dz-nav__brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true">`},
+		{"the shield mark at the login", page, `<div class="brandrow"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true">`},
 		{"page head title", page, `<h1 id="ptitle" class="dz-head__title">`},
 		{"page head group", page, `<div id="peyebrow" class="dz-eyebrow">`},
 		{"page head hostname", page, `<span id="host" class="dz-head__node">`},
@@ -151,6 +153,11 @@ func TestUI_RAPI35_TheDmzdDesignAndTheClassicLook(t *testing.T) {
 	} {
 		if m := c.re.FindString(layer); m != "" {
 			t.Errorf("style.css has %s: %q", c.what, m)
+		}
+	}
+	for _, sheet := range []string{"style.css", "classic.css"} {
+		if !strings.Contains(uiFile(t, sheet), "svg.mark path.cut") {
+			t.Errorf("%s does not draw the shield mark's cross", sheet)
 		}
 	}
 	if !strings.Contains(uiFile(t, "classic.css"), "@media (prefers-color-scheme: dark)") {
