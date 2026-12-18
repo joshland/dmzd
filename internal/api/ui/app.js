@@ -360,7 +360,6 @@ function swirlTo(from, to, oldTitle, title) {
   }).catch(() => { if (gen === swirlGen) swapNow(to, title); }); // a cancelled animation rejects: settle at once
 }
 $("tabs").onclick = $("tabs-side").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
-setLook((() => { try { return localStorage.getItem("dmzd.look"); } catch (e) { return null; } })()); // R-API-37: after the tabs, which it shows
 
 const hsay = (t, cls) => show("homemsg", t ? h("p", { class: "tight " + (cls || "") }, t) : null);
 const clone = v => v === null || v === undefined ? v : JSON.parse(JSON.stringify(v));
@@ -1108,6 +1107,8 @@ $("happly").onclick = async () => {
   } catch (e) { hsay(e.status === 409 ? e.message + " (review again)" : e.message, "bad"); }
 };
 
+// R-API-37: the stored look, once every declaration above exists (setLook shows the tab, which reads the page state)
+setLook((() => { try { return localStorage.getItem("dmzd.look"); } catch (e) { return null; } })());
 start();
 setInterval(() => { if (!$("app").hidden) { loadAlerts(); refresh(); } }, 15000);
 setInterval(() => { if (!$("app").hidden && !$("tab-overview").hidden) loadOverview(); }, 10000);
