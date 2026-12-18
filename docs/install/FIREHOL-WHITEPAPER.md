@@ -4,14 +4,14 @@ A white paper on replacing a pair of hand-built Linux firewalls (FireHOL, keepal
 
 The pair described here is the one dmzd grew out of. Its names and addresses are changed: everything below uses documentation ranges. The findings come from its archived configuration files, not from the running boxes.
 
-**Status, 2026-12-16.** The replacement has not been done yet. split-ha is provisional: its failover is proven on the local virtual-machine bed (`tests/vm/flow.py S1`), and its first field round is still to come. dmzd does not manage HAProxy yet ([Q-FW-20](../decision/Q-FW-20.md), under discussion).
+**Status, 2026-12-18.** The replacement has not been done yet. split-ha is provisional: its failover is proven on the local virtual-machine bed (`tests/vm/flow.py S1`), and its first field round is still to come. The contained HAProxy is built since 2.5.3 (`firewall.publish`, [Q-FW-20](../decision/Q-FW-20.md), R-FW-47 to R-FW-50), proven on the bed (`tests/vm/flow.py S2`) and on rig 1 (phase SP).
 
 ## 1. Summary
 
 - The old design was sound: two working nodes, each with its own public address, each able to carry the other's. dmzd keeps it as [split-ha](../spec/split-ha.md).
 - What failed was the assembly. Four tools, configured by hand on two boxes, had no shared idea of what the cluster was. The files had drifted apart, and several faults were invisible until read side by side.
 - dmzd replaces FireHOL, keepalived and the conntrackd setup with one validated configuration. Most of the old rules carry over directly.
-- One function does not: HAProxy sends several host names on one public address to different servers. The owner wants it on the firewall, contained; it is designed and not built, and the replacement waits for it.
+- One function needed new work: HAProxy sends several host names on one public address to different servers. dmzd now does that itself, on the firewall and contained (`firewall.publish`, section 8).
 
 ## 2. Why this cluster existed
 
@@ -80,10 +80,10 @@ FireHOL's language is pleasant for a simple host. This cluster outgrew it:
 | 1 | Shared policy is one file, `dmzd.yml`, the same on both nodes; `dmzctl ha sync push` sends it to the peer |
 | 2 | A **slice** holds a node's public and LAN addresses, and they move together |
 | 3 | A node has no IPv4 address of its own on the WAN or LAN (R-SPLIT-12): every one there belongs to a slice |
-| 4 | Open: part of [Q-FW-20](../decision/Q-FW-20.md) |
+| 4 | Both nodes run the proxy and listen on every published address all the time, so a slice never waits for it; a proxy that is down is alert AL-SVC-1, and never moves a slice (R-FW-49) |
 | 5 | dmzd writes the conntrackd configuration and the firewall rule that admits it |
 | 6 | One `port_forwards` entry renders both the NAT rule and the filter rule |
-| 7 | Open: part of [Q-FW-20](../decision/Q-FW-20.md) |
+| 7 | One `firewall.publish` entry renders the proxy's ports and the firewall rule that opens them, for that address only (R-FW-47) |
 | 8 | A route whose destination is not a proper network address is refused |
 
 split-ha's election is dmzd's own, not keepalived's. A returning node waits 300 s before it takes its slice back, so a reboot does not move clients twice in a minute.
@@ -102,7 +102,7 @@ split-ha's election is dmzd's own, not keepalived's. A returning node waits 300 
 | `[Route]` in networkd | `routes` | |
 | VRRP, conntrackd and broadcast rules | none | dmzd renders what it needs |
 | `blacklist` | **no equivalent found** | |
-| HAProxy | **no equivalent** | Section 8 |
+| HAProxy (TLS by name) | `firewall.publish` | TLS passed through by SNI; port 80 only for Let's Encrypt, everything else is redirected to https (section 8) |
 
 Do not translate line by line. Ask of each rule whether it works today and whether anyone needs it. In this cluster two forwards had never worked, and ssh was open to the internet. The first need no replacement, and the second should be a fresh decision.
 
@@ -183,7 +183,7 @@ The two pairs **must never be connected at the same time**. They use the same ad
 
 **To go back:** unplug the new pair, then connect and start the old one. Never in the other order.
 
-## 8. The missing piece: HAProxy
+## 8. HAProxy: publishing by name
 
 A packet filter sees addresses and ports. It cannot send `app.example.org` to one server and `media.example.org` to another when both arrive on the same address and port 443. Something has to read the name, and here that was HAProxy. It read the name from the start of the TLS connection and passed the rest through unopened, so the firewalls held no certificates.
 
@@ -218,10 +218,27 @@ It is also **contained**, on the assumption that a program reading internet traf
 
 The same hand-over keeps a good property of the old cluster. There, `net.ipv4.ip_nonlocal_bind = 1` let HAProxy on both nodes listen on every public address all the time, held or not, so nothing had to start at failover. dmzd gets the same result with systemd's `FreeBind=yes`, which applies to the proxy's own sockets and not to every program on the firewall. A first trial outside dmzd confirmed this, and the outbound limit. The results, the remaining choices and the limits are in [Q-FW-20](../decision/Q-FW-20.md).
 
+### As built (2.5.3)
+
+Each public address lists the names it serves, in `dmzd.yml` beside the other firewall keys ([docs/snippets/publish.yml](../snippets/publish.yml)):
+
+```yaml
+firewall:
+  publish:
+    - wan_ip: 203.0.113.11            # slice b's WAN address
+      ports: [443, 32400]
+      hosts:
+        - {name: "*.media.example.org", to: 10.30.0.21, to_port: 32400}
+        - {name: app.example.org, to: 10.30.0.21, acme_port: 80}
+```
+
+A name with `acme_port` also opens port 80 on that address, for Let's Encrypt only. The old cluster's per-backend health checks and its plain-HTTP routing by
+`Host` header have no equivalent: a connection to a server that is down is closed, and plain HTTP gets a redirect. The limits (R-FW-47, R-FW-48): IPv4 only; a
+LAN client reaches a published name through split DNS; HTTP/3 is not published; there is no AppArmor or SELinux profile of dmzd's own for the proxy yet.
+
 ## 9. Open before the cutover
 
 - The first field round of split-ha.
-- Q-FW-20: build the contained proxy and prove it on a split pair.
 - Blocking a source address, if the old `blacklist` line is still wanted.
 
 ## 10. Lessons
