@@ -331,7 +331,7 @@ func validateFile(c *Ctx, path, peer string) int {
 		return 1
 	}
 	if pf := peer; pf != "" { // Q-HA-11: a pair whose shared zone keys differ is refused
-		pb, err := os.ReadFile(pf)
+		pb, err := config.ReadFile(pf) // R-CFG-59: the peer's dmzd.yml with its node.yml, as for this node (report-160)
 		if err != nil {
 			return c.Failf("cannot read %s: %s", pf, strerrorOf(err))
 		}

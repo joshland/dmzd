@@ -129,6 +129,16 @@ func TestApplyConfig_RCFG59_ValidatesTheMergedDocument(t *testing.T) {
 	}
 }
 
+// TestValidate_RCFG59_PeerIsTheMergedDocumentToo: --peer reads the peer's node.yml beside its dmzd.yml, so a split pair compared with itself
+// has no difference (report-160: the zones were in node.yml and looked absent on the peer).
+func TestValidate_RCFG59_PeerIsTheMergedDocumentToo(t *testing.T) {
+	path := splitDir(t)
+	c, _, errb, _ := testCtx()
+	if rc := validateFile(c, path, path); rc != 0 {
+		t.Errorf("exit %d:\n%s", rc, errb)
+	}
+}
+
 // TestApplyDocument_RCFG60_NodeWritableWritesBothFiles: a caller that may change the node (ha add, restore) gets node.yml and dmzd.yml both written.
 func TestApplyDocument_RCFG60_NodeWritableWritesBothFiles(t *testing.T) {
 	path := splitDir(t)
