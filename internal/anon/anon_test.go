@@ -178,3 +178,48 @@ host fw-edge-1.corp.example, gateway 203.0.113.1, peer 203.0.113.3`
 		}
 	}
 }
+
+// TestKeepHost_RMIG22: for a configuration the last IPv4 octet, a small IPv6 host part and the host bits of a CIDR stay, and the bits before
+// stay prefix-preserving, so hosts stay in their mapped networks; a network that names no site (10.0.0.0/8) stays as it is.
+func TestKeepHost_RMIG22(t *testing.T) {
+	a := New([]byte("0123456789abcdef0123456789abcdef"), false)
+	a.KeepHost()
+	host := netip.MustParseAddr(a.Text("10.77.5.1"))
+	gw := netip.MustParseAddr(a.Text("198.51.100.9"))
+	wan := netip.MustParseAddr(a.Text("198.51.100.10"))
+	if host.As4()[3] != 1 || gw.As4()[3] != 9 || wan.As4()[3] != 10 || host.String() == "10.77.5.1" || wan.String() == "198.51.100.10" {
+		t.Errorf("last octets: %v %v %v", host, gw, wan)
+	}
+	if netip.PrefixFrom(gw, 29).Masked() != netip.PrefixFrom(wan, 29).Masked() {
+		t.Errorf("a gateway leaves its /29: %v %v", gw, wan)
+	}
+	for _, c := range []struct {
+		in   string
+		bits int
+	}{{"10.77.0.0/16", 16}, {"10.77.5.0/24", 24}, {"10.77.4.0/22", 22}} {
+		out := a.Text(c.in)
+		p, err := netip.ParsePrefix(out)
+		if err != nil || p.Bits() != c.bits || p.Masked() != p || !p.Contains(host) {
+			t.Errorf("%s -> %s: a network stays a network of the same size around the host %v", c.in, out, host)
+		}
+	}
+	if got := a.Text("10.0.0.0/8 192.168.0.0/16"); got != "10.0.0.0/8 192.168.0.0/16" {
+		t.Errorf("networks that name no site stay: %q", got)
+	}
+	v6 := a.Text("2001:db8:4400:12::1")
+	if !strings.HasSuffix(v6, "::1") || strings.HasPrefix(v6, "2001:db8:4400:12:") {
+		t.Errorf("small IPv6 host part: %q", v6)
+	}
+	p, err := netip.ParsePrefix(a.Text("2001:db8:4400:12::/64"))
+	if err != nil || p.Masked() != p || !p.Contains(netip.MustParseAddr(v6)) {
+		t.Errorf("an IPv6 /64 stays a network around its host: %v %v", p, err)
+	}
+	if l := a.Leaks(a.Text("10.77.5.1 198.51.100.10 2001:db8:4400:12::1")); len(l) != 0 {
+		t.Errorf("leaks: %v", l)
+	}
+	// without KeepHost (diag) nothing of this applies
+	b := New([]byte("0123456789abcdef0123456789abcdef"), false)
+	if b.Text("10.77.0.0/16") == a.Text("10.77.0.0/16") && b.Text("10.77.5.1") == a.Text("10.77.5.1") {
+		t.Error("KeepHost changed the diag mapping")
+	}
+}

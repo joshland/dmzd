@@ -28,7 +28,8 @@ func Spec() *cli.Spec {
 		Name: "migrate", Root: cli.RootYes, Help: "convert another firewall's configuration",
 		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b] [--import-secrets [--force]]\n" +
 			"dmzctl migrate check --sense config.xml [--verbose] [--no-live]\n" +
-			"dmzctl migrate upgrade FILE [--out FILE]\n\n" +
+			"dmzctl migrate upgrade FILE [--out FILE]\n" +
+			"dmzctl migrate scrub FILE [--out FILE] [--keep-map FILE] [--strict] [--keep-descriptions]\n\n" +
 			"Reads an OPNsense or pfSense backup (System > Configuration > Backups, Diagnostics > Backup & Restore on pfSense) and writes gateway.yml and migration-report.md into DIR (default: the current directory).\n" +
 			"It never touches this host and never copies a secret, unless --import-secrets is given (R-MIG-2, Q-WEB-4): then the HE tunnel update password goes straight into /etc/dmz/he/update.secret (0600, directory 0700, never replaced without --force) and is in no output.\n" +
 			" A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
@@ -36,7 +37,8 @@ func Spec() *cli.Spec {
 			"Beside gateway.yml it writes gateway-parallel.yml: the same node beside the box in service, on its own proposed addresses, DHCP off, no CARP address,\n" +
 			"the HE tunnel off (R-MIG-15, R-MIG-16); install the one you choose. The address list says which addresses duplicate the *Sense box's (R-MIG-19).\n" +
 			"check compares the export, gateway.yml (-c) and the running node and lists every difference, grouped by what needs action (R-MIG-17).\n" +
-			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-MIG-21).",
+			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-MIG-21).\n" +
+			"scrub writes a copy of an export without secrets, certificates or identifying details, to share it (R-MIG-22).",
 		Subs: []*cli.Spec{{Name: "opnsense", RootFn: opnsenseRoot, Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
 			Flags: []*cli.Flag{
 				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
@@ -53,7 +55,7 @@ func Spec() *cli.Spec {
 				{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --import-secrets: replace a secret file that exists (default: leave it and say so)"},
 				{Names: []string{"--node"}, Dest: "node", Kind: cli.String, Choices: []string{"a", "b"}, Help: "HA pair: this export is node a (primary) or b (secondary); default from the CARP advskew"},
 			},
-			Run: runOPNsense}, checkSpec(), upgradeSpec(), splitSpec()},
+			Run: runOPNsense}, checkSpec(), upgradeSpec(), splitSpec(), scrubSpec()},
 	}
 }
 

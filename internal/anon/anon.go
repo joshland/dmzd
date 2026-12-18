@@ -22,6 +22,7 @@ import (
 type Anonymizer struct {
 	key    []byte
 	strict bool
+	keep   bool // KeepHost: host bits stay (R-MIG-22)
 
 	rawMAC, rawIP, rawName map[string]bool // identifiers that were replaced (lower case, canonical)
 	made                   map[string]bool // values this anonymizer produced
@@ -34,6 +35,22 @@ type Anonymizer struct {
 func New(key []byte, strict bool) *Anonymizer {
 	return &Anonymizer{key: append([]byte(nil), key...), strict: strict, rawMAC: map[string]bool{}, rawIP: map[string]bool{}, rawName: map[string]bool{},
 		made: map[string]bool{}, nameMap: map[string]string{}}
+}
+
+// KeepHost makes the IP mapping keep what a configuration needs to stay valid (R-MIG-22): the last octet of a public IPv4 address, the last two
+// of a private or shared one (10/8, 172.16/12, 192.168/16, 100.64/10: so a DHCP pool keeps its order up to a /16, and 192.168.x.y stays as it is),
+// the interface id of an IPv6 address whose interface id is small (::1, ::fe), and, for an address written as a CIDR (10.77.0.0/16), every bit
+// after the prefix length. The bits before stay prefix-preserving, so a host is still inside its mapped network and a network address is still
+// one. A mapping cannot keep both prefixes and order, so a range across a public /24 can come out reversed. diag does not use it.
+func (a *Anonymizer) KeepHost() { a.keep = true }
+
+// Names returns each registered name by its pseudonym (name-1 -> the original, lower case).
+func (a *Anonymizer) Names() map[string]string {
+	m := map[string]string{}
+	for raw, p := range a.nameMap {
+		m[p] = raw
+	}
+	return m
 }
 
 func (a *Anonymizer) mac(tag string, data ...byte) []byte {
@@ -55,7 +72,27 @@ func (a *Anonymizer) AddName(n string) {
 	if _, ok := a.nameMap[l]; ok {
 		return
 	}
-	a.nameMap[l] = fmt.Sprintf("name-%d", len(a.nameMap)+1)
+	a.addName(l, fmt.Sprintf("name-%d", len(a.nameMap)+1))
+}
+
+// AddNameAs registers a name with the pseudonym it is replaced by; a name already registered keeps its first pseudonym. NameCount says how
+// many there are, so a caller can number its own.
+func (a *Anonymizer) AddNameAs(n, pseudonym string) {
+	l := strings.ToLower(strings.TrimSpace(n))
+	if l == "" {
+		return
+	}
+	if _, ok := a.nameMap[l]; ok {
+		return
+	}
+	a.addName(l, pseudonym)
+}
+
+// NameCount is the number of names registered.
+func (a *Anonymizer) NameCount() int { return len(a.nameMap) }
+
+func (a *Anonymizer) addName(l, pseudonym string) {
+	a.nameMap[l] = pseudonym
 	a.rawName[l] = true
 	a.names = append(a.names, l)
 	sort.Slice(a.names, func(i, j int) bool { return len(a.names[i]) > len(a.names[j]) })
@@ -101,8 +138,9 @@ func tokenByte(c byte) bool {
 
 var macRe = regexp.MustCompile(`^[0-9a-fA-F]{2}([:-][0-9a-fA-F]{2}){5}$`)
 
-// scan calls fn for every address-like token of s and replaces it with fn's answer (the empty string keeps the token).
-func scan(s string, fn func(core string) string) string {
+// scan calls fn for every address-like token of s and replaces it with fn's answer (the empty string keeps the token). pfx is the number after a
+// slash that follows the token directly (10.0.0.0/8 gives 8), or -1.
+func scan(s string, fn func(core string, pfx int) string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if !tokenByte(s[i]) {
@@ -124,9 +162,35 @@ func scan(s string, fn func(core string) string) string {
 			core = strings.TrimRight(tok, ".:-")
 			trail = len(tok) - len(core)
 		}
-		if core == "" {
+		// "2001:db8::" ends with colons that belong to the address too
+		if trail >= 2 && strings.HasSuffix(tok, "::") {
+			if _, err := netip.ParseAddr(tok[lead:]); err == nil {
+				core, trail = tok[lead:], 0
+			}
+		}
+		if core != "" && strings.Contains(core, "-") && !macRe.MatchString(core) {
+			// a range (10.0.0.1-10.0.0.9): each end is an address of its own
+			parts := strings.Split(core, "-")
+			changed := false
+			for k, p := range parts {
+				pfx := -1
+				if k == len(parts)-1 {
+					pfx = prefixAfter(s, j, trail)
+				}
+				if p != "" {
+					if r := fn(p, pfx); r != "" {
+						parts[k], changed = r, true
+					}
+				}
+			}
+			if changed {
+				b.WriteString(tok[:lead] + strings.Join(parts, "-") + tok[len(tok)-trail:])
+			} else {
+				b.WriteString(tok)
+			}
+		} else if core == "" {
 			b.WriteString(tok)
-		} else if r := fn(core); r != "" {
+		} else if r := fn(core, prefixAfter(s, j, trail)); r != "" {
 			b.WriteString(tok[:lead] + r + tok[len(tok)-trail:])
 		} else {
 			b.WriteString(tok)
@@ -142,7 +206,7 @@ func (a *Anonymizer) Text(s string) string {
 	return scan(s, a.token)
 }
 
-func (a *Anonymizer) token(core string) string {
+func (a *Anonymizer) token(core string, pfx int) string {
 	if macRe.MatchString(core) {
 		hw, err := parseMAC(core)
 		if err != nil {
@@ -161,7 +225,10 @@ func (a *Anonymizer) token(core string) string {
 	if err != nil || ip.Zone() != "" {
 		return ""
 	}
-	out, changed := a.mapIP(ip)
+	if !a.keep {
+		pfx = -1
+	}
+	out, changed := a.mapIP(ip, pfx)
 	if !changed {
 		return ""
 	}
@@ -189,7 +256,7 @@ func (a *Anonymizer) Leaks(text string) []string {
 			i = end
 		}
 	}
-	scan(text, func(core string) string {
+	scan(text, func(core string, pfx int) string {
 		if macRe.MatchString(core) {
 			if hw, err := parseMAC(core); err == nil {
 				k := macText(hw, ':')
@@ -200,6 +267,11 @@ func (a *Anonymizer) Leaks(text string) []string {
 			return ""
 		}
 		if ip, err := netip.ParseAddr(core); err == nil {
+			if a.keep && ip.Zone() == "" {
+				if _, ch := a.mapIP(ip, pfx); !ch { // KeepHost leaves this one as it is (10.0.0.0/8): written so on purpose
+					return ""
+				}
+			}
 			k := ip.String()
 			if a.rawIP[k] && !a.made[k] {
 				found["ip"] = true
@@ -213,6 +285,21 @@ func (a *Anonymizer) Leaks(text string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// prefixAfter reads the prefix length written right after a token ending at j ("/24"), or -1.
+func prefixAfter(s string, j, trail int) int {
+	if trail != 0 || j >= len(s) || s[j] != '/' {
+		return -1
+	}
+	n, k := 0, j+1
+	for ; k < len(s) && k < j+4 && s[k] >= '0' && s[k] <= '9'; k++ {
+		n = n*10 + int(s[k]-'0')
+	}
+	if k == j+1 || (k < len(s) && s[k] >= '0' && s[k] <= '9') || n > 128 {
+		return -1
+	}
+	return n
 }
 
 // ---- MAC
@@ -302,9 +389,10 @@ func (a *Anonymizer) mapBits(tag string, in []byte, fixed, total int) []byte {
 	return out
 }
 
-func (a *Anonymizer) mapIP(ip netip.Addr) (netip.Addr, bool) {
+// mapIP maps one address; pfx is its prefix length when it was written as a CIDR and KeepHost is on, else -1.
+func (a *Anonymizer) mapIP(ip netip.Addr, pfx int) (netip.Addr, bool) {
 	if ip.Is4In6() {
-		v, ch := a.mapIP(ip.Unmap())
+		v, ch := a.mapIP(ip.Unmap(), -1)
 		if !ch {
 			return ip, false
 		}
@@ -312,19 +400,26 @@ func (a *Anonymizer) mapIP(ip netip.Addr) (netip.Addr, bool) {
 		return netip.AddrFrom16([16]byte{10: 0xff, 11: 0xff, 12: b[0], 13: b[1], 14: b[2], 15: b[3]}), true
 	}
 	if ip.Is4() {
-		return a.mapV4(ip)
+		return a.mapV4(ip, pfx)
 	}
-	return a.mapV6(ip)
+	return a.mapV6(ip, pfx)
 }
 
-func (a *Anonymizer) mapV4(ip netip.Addr) (netip.Addr, bool) {
+func (a *Anonymizer) mapV4(ip netip.Addr, pfx int) (netip.Addr, bool) {
 	b := ip.As4()
 	switch {
 	case b[0] == 0 || b[0] == 127 || b[0] >= 224 || (b[0] == 169 && b[1] == 254):
 		return ip, false
 	}
+	limit := 32
+	if a.keep {
+		limit = 24
+		if pfx >= 0 && pfx < limit {
+			limit = pfx
+		}
+	}
 	fixed := 8
-	out := a.mapBits("v4", b[:], 8, 32)
+	out := a.mapBits("v4", b[:], 8, limit)
 	switch {
 	case b[0] == 10:
 	case b[0] == 172 && b[1]&0xf0 == 16:
@@ -334,24 +429,35 @@ func (a *Anonymizer) mapV4(ip netip.Addr) (netip.Addr, bool) {
 	case b[0] == 100 && b[1]&0xc0 == 64:
 		fixed = 10
 	}
+	if a.keep && fixed != 8 || a.keep && b[0] == 10 { // a private or shared address: the last two octets stay, so pools and subnets up to /16 keep their order
+		if limit > 16 {
+			limit = 16
+		}
+	}
+	if a.keep && limit <= fixed { // 10.0.0.0/8, 192.168.0.0/16, 192.168.5.1: nothing of the network is particular to this site
+		return ip, false
+	}
 	if fixed != 8 {
-		out = a.mapBits("v4", b[:], fixed, 32)
+		out = a.mapBits("v4", b[:], fixed, limit)
 	}
 	if fixed == 8 && b[0] != 10 && b[0] != 100 && b[0] != 169 && b[0] != 172 && b[0] != 192 {
 		out[0] = a.octet(b[0])
 	}
 	r := netip.AddrFrom4([4]byte(out))
 	if r == ip {
-		out[3] ^= 1
+		out[(limit-1)/8] ^= 0x80 >> ((limit - 1) % 8)
 		r = netip.AddrFrom4([4]byte(out))
 	}
 	return r, true
 }
 
-func (a *Anonymizer) mapV6(ip netip.Addr) (netip.Addr, bool) {
+func (a *Anonymizer) mapV6(ip netip.Addr, pfx int) (netip.Addr, bool) {
 	b := ip.As16()
 	if ip.IsUnspecified() || ip.IsLoopback() || b[0] == 0xff {
 		return ip, false
+	}
+	if a.keep && !(b[0] == 0xfe && b[1]&0xc0 == 0x80) {
+		return a.mapV6Keep(ip, pfx)
 	}
 	var out []byte
 	switch {
@@ -371,6 +477,43 @@ func (a *Anonymizer) mapV6(ip netip.Addr) (netip.Addr, bool) {
 	r := netip.AddrFrom16([16]byte(out))
 	if r == ip {
 		out[15] ^= 1
+		r = netip.AddrFrom16([16]byte(out))
+	}
+	return r, true
+}
+
+// mapV6Keep is mapV6 under KeepHost: the bits up to the prefix length (a CIDR) or up to a small interface id are mapped and the rest stay; a
+// full interface id is replaced whatever the prefix length (EUI-64 by the MAC mapping, any other keyed).
+func (a *Anonymizer) mapV6Keep(ip netip.Addr, pfx int) (netip.Addr, bool) {
+	b := ip.As16()
+	fixed := 0
+	switch {
+	case b[0]&0xfe == 0xfc:
+		fixed = 8
+	case b[0]&0xe0 == 0x20:
+		fixed = 3
+	}
+	small := b[8] == 0 && b[9] == 0 && b[10] == 0 && b[11] == 0 && b[12] == 0 && b[13] == 0
+	limit := 128
+	switch {
+	case pfx >= 0:
+		limit = pfx
+	case small:
+		limit = 64
+	}
+	if limit <= fixed {
+		return ip, false
+	}
+	if !small && limit > 64 {
+		limit = 64
+	}
+	out := a.mapBits("v6", b[:], fixed, limit)
+	if !small { // a full interface id: an EUI-64 follows the mapped MAC, any other is keyed (as without KeepHost)
+		a.iid(out, b[:])
+	}
+	r := netip.AddrFrom16([16]byte(out))
+	if r == ip {
+		out[(limit-1)/8] ^= 0x80 >> ((limit - 1) % 8)
 		r = netip.AddrFrom16([16]byte(out))
 	}
 	return r, true

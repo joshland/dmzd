@@ -53,6 +53,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 13 | [admin/SYSCTL-KEYS.md](admin/SYSCTL-KEYS.md) | Reference: every sysctl key dmzd manages (generated) |
 | 14 | [admin/credentials-format.md](admin/credentials-format.md) | Reference: the credentials file format |
 | 15 | [admin/MIGRATE-CHECK.md](admin/MIGRATE-CHECK.md) | `dmzctl migrate check`: the difference report of an OPNsense/pfSense migration (export, configuration, running node), beside the old box or after the cutover |
+| 15 | [admin/SHARE-EXPORT.md](admin/SHARE-EXPORT.md) | `dmzctl migrate scrub`: an OPNsense/pfSense export without secrets, certificates or identifying details, to share in a bug report or a migration question |
 
 ## Development guides
 
