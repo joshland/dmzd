@@ -1,178 +1,202 @@
-/* the web UI layer (Q-WEB-19, R-API-35): the page's own classes in the dmzd design's vocabulary, on top of tokens.css and dmzd-ui.css, the same
-   design as dmzd-webbs. Every value is a token; every corner is square; no soft shadow. The fonts fall back to the system's (no font source in the CSP). */
+/* The home page's layer over the dmzd design system (R-API-35): tokens.css and dmzd-ui.css come first, unchanged; this file styles the classes the page and
+   app.js make (buttons, tables, inputs, the editors) with the design's tokens only. Square, flat, no raw color, no soft shadow. Ice by default, Night when
+   the browser prefers dark (tokens.css). The fonts are bundled (tokens.css, fonts/) and served from the box. */
 
-/* the slim strip at the top: who is logged in */
-header.top { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap; min-height: 40px; padding: var(--space-1) calc(var(--space-5) + var(--space-4)) var(--space-1) var(--space-5); border-bottom: var(--stroke-hair) solid var(--dz-rule); }
-header.top #who:empty { display: none; }
-header.top details[open] { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-header.top details label { margin: 0; }
-header.top label.look { display: inline-flex; align-items: center; gap: var(--space-2); margin-right: auto; font: var(--text-text-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
-header.top label.look select { min-height: 32px; }
+[hidden] { display: none !important; }
+body { background: var(--dz-paper); }
 
-/* the shell: the design's sidebar, the page beside it, the signal band on the right edge */
-main#app[hidden] { display: none; }
-main#app { min-height: calc(100vh - 41px); }
-nav.side { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; gap: var(--space-4); }
-nav.side .dz-ticks { margin-bottom: 0; }
-/* the mark: the shield with the cross, in ink */
-nav.side .dz-nav__brand { align-items: center; }
-svg.mark { flex: none; width: 36px; height: 36px; }
-svg.mark path { fill: var(--dz-ink); }
-svg.mark path.cut { fill: none; stroke: var(--dz-panel); stroke-width: 2; stroke-linecap: square; }
-.brandrow { display: flex; align-items: center; gap: var(--space-2); }
-.login svg.mark { width: 28px; height: 28px; }
-nav.side .grp { display: flex; flex-direction: column; }
-nav.side .gl { padding: 0 var(--space-3) var(--space-1); }
-nav.side .dz-nav__item { width: 100%; min-height: 44px; justify-content: flex-start; border: 0; border-bottom: var(--stroke-hair) solid var(--dz-rule); background: transparent; font: var(--text-text-strong); letter-spacing: 0; text-transform: none; text-align: left; white-space: normal; }
-nav.side .dz-nav__item:hover { background: var(--dz-panel-2); }
-nav.side .dz-nav__item.is-active { background: var(--dz-ink); color: var(--dz-on-ink); }
-.content { width: 100%; max-width: 1280px; padding: var(--space-5) var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-.content > header.dz-head { margin-bottom: var(--space-2); }
-.dz-head__title:empty { display: none; }
-.dz-head__node:empty { display: none; }
-.panel { display: flex; flex-direction: column; gap: var(--space-5); }
-.panel[hidden], .bar[hidden], [hidden] { display: none !important; }
-
-/* a phone or a narrow window: the navigation is one strip at the top of the page */
-@media (max-width: 820px) {
-  header.top { padding: var(--space-1) var(--space-4); }
-  main#app.dz-shell { grid-template-columns: minmax(0, 1fr); padding-right: 0; padding-top: var(--space-2); }
-  main#app.dz-shell--band::after { left: 0; right: 0; bottom: auto; width: auto; height: var(--space-2); }
-  nav.side { position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; gap: 0; overflow-x: auto; overflow-y: hidden; padding: 0; border-bottom: var(--stroke-bold) solid var(--dz-ink); }
-  nav.side .dz-nav__brand, nav.side .dz-ticks, nav.side .gl, nav.side .dz-nav__n { display: none; }
-  nav.side .grp { flex-direction: row; }
-  nav.side .dz-nav__item { width: auto; white-space: nowrap; border-bottom: 0; padding: 0 var(--space-3); }
-  .content { padding: var(--space-4) var(--space-4) var(--space-8); }
-  .dz-head__title { font-size: 44px; line-height: 44px; }
-  .form label { grid-template-columns: minmax(0, 1fr) !important; gap: var(--space-1) !important; }
-  .form label small { grid-column: 1 !important; }
-  table.ed, table.ed tbody, table.ed tr, table.ed td { display: block; width: 100%; }
-  table.ed tr:first-child { display: none; }
-  table.ed tr { border-bottom: var(--stroke-bold) solid var(--dz-ink); padding: var(--space-2) 0; }
-  table.ed td { border: 0; padding: var(--space-1) 0; }
+/* ---------- the top rail's right end ---------- */
+.rail-end { position: relative; margin-left: auto; display: flex; align-items: center; gap: var(--space-3); flex: none; padding: 0 var(--space-4); border-left: var(--stroke-hair) solid var(--dz-rule); }
+.rail-end summary { cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.tokpop {
+  position: absolute; z-index: 30; top: calc(100% + var(--space-2)); right: 0; width: 360px; max-width: 90vw;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
+  background: var(--dz-panel-2); border: var(--stroke-bold) solid var(--dz-ink); box-shadow: var(--shadow-overlay);
 }
-
-/* sections are the design's card: a flat tinted block, its title a caps line on a hairline with a square at the end */
-section { background: var(--dz-panel); padding: var(--space-5); border-radius: var(--radius-0); min-width: 0; }
-section > h2 {
-  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
-  margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: var(--stroke-hair) solid var(--dz-rule);
-  font: var(--text-text-section); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dz-ink);
+.dz-rail__tab { border: 0; border-left: var(--stroke-hair) solid var(--dz-rule); background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+/* Under 1600px (the ten tabs, the brand and the account controls need about that on one line) the tabs take a row of their own under the brand,
+   so the account controls never crowd them, and the row wraps rather than hide a tab off its end. */
+@container app (max-width: 1599px) {
+  .dz-rail { flex-wrap: wrap; height: auto; }
+  .dz-rail__brand { height: 48px; }
+  .dz-rail__tabs { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow-x: visible; border-top: var(--stroke-hair) solid var(--dz-rule); }
+  .dz-rail__tab { height: 44px; }
+  .dz-rail__tab:first-child { border-left: 0; }
+  .rail-end { border-left: 0; }
 }
-section > h2::after { content: ""; flex: none; width: 6px; height: 6px; margin-left: auto; background: var(--dz-ink); }
-h3 { margin: var(--space-5) 0 var(--space-2); font: var(--text-text-section); letter-spacing: 0.06em; text-transform: uppercase; }
-p { margin: 0 0 var(--space-3); }
+@container app (max-width: 639px) { .rail-end #who { display: none; } }
+
+/* ---------- login: the one place the hero size is used ---------- */
+.login { max-width: 420px; margin: var(--space-8) auto; padding: 0 var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+.login__mark { font-family: var(--font-display); font-size: 120px; line-height: 0.9; font-weight: 500; letter-spacing: -0.04em; padding-bottom: var(--space-3); border-bottom: var(--stroke-bold) solid var(--dz-ink); }
+.login h1 { margin: 0; font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.02em; }
+.login form { display: flex; flex-direction: column; gap: var(--space-4); }
+.login label { display: flex; flex-direction: column; gap: var(--space-2); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.login button { align-self: flex-start; }
+@container app (max-width: 439px) { .login__mark { font-size: 64px; } }
+
+/* ---------- banners: act now ---------- */
+.dz-apply .row { margin: 0; }
+.reviewbox { flex-basis: 100%; padding: var(--space-4); background: var(--dz-paper); color: var(--dz-ink); border: var(--stroke-bold) solid var(--dz-on-signal); }
+.reviewbox .row { margin-top: var(--space-3); }
+
+/* ---------- panels: every tab is a column of tiles ---------- */
+.panel { display: grid; gap: var(--space-2); counter-reset: dz-tile; }
+.panel > section { min-width: 0; padding: var(--space-5); background: var(--dz-panel); }
+.panel > section > h2 {
+  display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: var(--stroke-hair) solid var(--dz-rule);
+  font-size: 13px; line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; counter-increment: dz-tile;
+}
+.panel > section > h2::before { content: counter(dz-tile, decimal-leading-zero) "."; font-weight: 700; letter-spacing: 0; color: var(--dz-ink-2); }
+.panel > section > h2::after { content: ""; margin-left: auto; width: 6px; height: 6px; background: var(--dz-ink); }
+h3 { margin: var(--space-5) 0 var(--space-2); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+@container app (max-width: 639px) { .panel > section { padding: var(--space-4); } }
+
+/* ---------- text helpers ---------- */
 .mut { color: var(--dz-ink-2); }
-p.mut, .mut.tight { font: var(--text-text-caption); }
-.tight { margin: var(--space-1) 0; }
+.ok { color: var(--dz-go); }
+.bad { color: var(--dz-alert); }
+.warn { color: var(--dz-on-signal); background: var(--dz-signal); padding: 0 var(--space-1); }
 .small, .card .small { font-size: 13px; line-height: 18px; }
+.tight { margin: var(--space-2) 0; }
 .sp { flex: 1; }
-.row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; margin: var(--space-3) 0 0; }
-.ok { color: var(--dz-go); font-weight: 600; }
-.bad { color: var(--dz-alert); font-weight: 600; }
-.warn { color: var(--dz-ink); font-weight: 600; }
-:is(p, span, b).warn::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); background: var(--dz-signal); outline: var(--stroke-hair) solid var(--dz-on-signal); vertical-align: 1px; }   /* a signal square: look here */
-:is(p, span, b).ok::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); background: currentColor; vertical-align: 1px; }   /* a filled square: allowed, done */
-:is(p, span, b).bad::before { content: "\00D7"; display: inline-block; margin-right: var(--space-2); font-weight: 700; }   /* an X: refused, wrong */
-.add { color: var(--dz-go); } .del { color: var(--dz-alert); }
-
-/* the apply banner: changes not applied yet, and a change on trial. Signal yellow with the hazard stripe, in view while the page scrolls */
-.bar {
-  position: sticky; top: 0; z-index: 20;
-  padding: var(--space-3) var(--space-4) var(--space-3) calc(28px + var(--space-4));
-  background: repeating-linear-gradient(-45deg, var(--dz-on-signal) 0 6px, var(--dz-signal) 6px 14px) left top / 28px 100% no-repeat, var(--dz-signal);
-  color: var(--dz-on-signal);
+.add { color: var(--dz-go); }
+.del { color: var(--dz-alert); }
+.lin { color: var(--dz-ink); }
+.lout { color: var(--dz-ink-2); }
+p { max-width: 72ch; }
+.tag {
+  display: inline-block; padding: 0 var(--space-1); white-space: nowrap;
+  font-family: var(--font-mono); font-size: 13px; line-height: 20px; color: var(--dz-ink);
+  border: var(--stroke-hair) solid var(--dz-ink);
 }
-.bar .row:first-child { margin-top: 0; }
-.bar .mut { color: var(--dz-on-signal); }
-.bar button { border-color: var(--dz-on-signal); color: var(--dz-on-signal); }
-.bar button:hover { background: transparent; text-decoration: underline; text-underline-offset: 4px; }
-.bar button.p { background: var(--dz-on-signal); color: var(--dz-signal); }
-.bar button.d { background: var(--dz-alert); border-color: var(--dz-alert); color: var(--dz-on-ink); }
-#reviewbox { margin-top: var(--space-3); padding: var(--space-4); background: var(--dz-panel-2); color: var(--dz-ink); max-height: 60vh; overflow: auto; }
-#reviewbox .mut { color: var(--dz-ink-2); }
-#reviewbox button { border-color: var(--dz-ink); color: var(--dz-ink); }
-#reviewbox button.d { background: var(--dz-alert); border-color: var(--dz-alert); color: var(--dz-on-ink); }
-@media (max-width: 820px) { .bar { top: 44px; } }
-#homemsg:empty { display: none; }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: var(--space-3) 0 0; }
 
-/* controls: the design's button and input */
+/* ---------- buttons: dz-btn for every button the page and the script make ---------- */
 button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-  min-height: 40px; padding: 0 18px;
-  font: var(--text-text-button); letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--dz-ink); background: transparent; border: var(--stroke-bold) solid var(--dz-ink); border-radius: var(--radius-0);
-  cursor: pointer; white-space: nowrap; transition: background-color 100ms, color 100ms;
+  height: 40px; padding: 0 18px; font-family: var(--font-sans); font-size: 13px; font-weight: 700; line-height: 1;
+  letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+  color: var(--dz-ink); background: transparent; border: var(--stroke-bold) solid var(--dz-ink); border-radius: 0; cursor: pointer;
+  transition: background-color 100ms, color 100ms;
 }
 button:hover { background: var(--dz-panel-2); }
 button.p { background: var(--dz-ink); color: var(--dz-on-ink); }
 button.p:hover { background: var(--dz-signal); border-color: var(--dz-on-signal); color: var(--dz-on-signal); }
 button.d { background: var(--dz-alert); border-color: var(--dz-alert); color: var(--dz-on-ink); }
 button.d:hover { background: var(--dz-ink); border-color: var(--dz-ink); color: var(--dz-on-ink); }
-button.d.sm { background: transparent; border-color: transparent; color: var(--dz-ink-2); }
-button.d.sm:hover { color: var(--dz-alert); }
-button.sm { min-height: 32px; padding: 0 var(--space-3); font-size: 12px; }
+button.sm { height: 32px; padding: 0 var(--space-3); font-size: 12px; }
+button.ghost { border-color: transparent; color: var(--dz-ink-2); padding: 0 var(--space-2); }
+button.ghost:hover { background: transparent; color: var(--dz-ink); text-decoration: underline; text-underline-offset: 4px; }
 button:disabled, button:disabled:hover { opacity: 0.4; cursor: not-allowed; background: transparent; color: var(--dz-ink); border-color: var(--dz-ink); }
 button.p:disabled, button.p:disabled:hover { background: var(--dz-ink); color: var(--dz-on-ink); }
-input, select, textarea {
-  font: var(--text-text-body); color: var(--dz-ink); background: var(--dz-panel-2);
-  border: 0; border-bottom: var(--stroke-bold) solid var(--dz-ink); border-radius: var(--radius-0);
-  min-height: 36px; padding: 0 var(--space-3); max-width: 100%;
-}
-input::placeholder, textarea::placeholder { color: var(--dz-ink-2); opacity: 1; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--stroke-bold) solid var(--dz-ink); outline-offset: 2px; }
-input:disabled, select:disabled, input[readonly] { opacity: 0.55; cursor: not-allowed; }
-input[type=checkbox] { min-height: 0; width: 16px; height: 16px; padding: 0; accent-color: var(--dz-ink); }
-textarea { width: 100%; min-height: 24rem; padding: var(--space-3); font: var(--text-text-mono); resize: vertical; }
-.narrow { width: 5rem; }
-label.mut { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--text-text-caption); }
-.form { display: grid; gap: var(--space-3); max-width: 44rem; }
-.form label { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3); align-items: center; font: var(--text-text-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
-.form label small { grid-column: 2; font: var(--text-text-caption); text-transform: none; letter-spacing: 0; }
-.form input, .form select { width: 100%; }
-.form input[type=checkbox] { width: 16px; justify-self: start; }
-details { margin: var(--space-2) 0; }
-summary { cursor: pointer; font: var(--text-text-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); padding: var(--space-1) 0; }
-details[open] > summary { color: var(--dz-ink); }
-section details > summary { font: var(--text-text-mono); text-transform: none; letter-spacing: 0; }
+.dz-apply button { border-color: var(--dz-on-signal); color: var(--dz-on-signal); }
+.dz-apply button:hover { background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+.dz-apply button.p, .dz-apply button.p:hover { background: var(--dz-on-signal); color: var(--dz-signal); }
+.dz-apply button.d, .dz-apply button.d:hover { background: var(--dz-alert); border-color: var(--dz-alert); color: var(--dz-on-ink); }
+.dz-apply button:disabled, .dz-apply button:disabled:hover { background: transparent; color: var(--dz-on-signal); border-color: var(--dz-on-signal); }
+.dz-status button { border-color: currentColor; color: inherit; background: transparent; }
+.dz-status button.p, .dz-status button.p:hover { background: var(--dz-on-signal); border-color: var(--dz-on-signal); color: var(--dz-signal); }
 
-/* tables: the design's table */
-table { width: 100%; border-collapse: collapse; }
-th { text-align: left; padding: var(--space-3) var(--space-3) var(--space-2); font: var(--text-text-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); border-bottom: var(--stroke-bold) solid var(--dz-ink); }
-td { padding: var(--space-2) var(--space-3); border-bottom: var(--stroke-hair) solid var(--dz-rule); vertical-align: middle; }
-th:first-child, td:first-child { padding-left: 0; }
-th:last-child, td:last-child { padding-right: 0; }
+/* ---------- inputs ---------- */
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  min-height: 40px; padding: 0 var(--space-3); font-family: var(--font-sans); font-size: 15px; color: var(--dz-ink);
+  background: var(--dz-panel-2); border: 0; border-bottom: var(--stroke-bold) solid var(--dz-ink); border-radius: 0;
+}
+input::placeholder, textarea::placeholder { color: var(--dz-ink-2); }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: var(--stroke-bold) solid var(--dz-ink); outline-offset: 2px; }
+input:disabled, select:disabled, textarea:disabled { opacity: 0.4; cursor: not-allowed; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--dz-ink); vertical-align: middle; }
+textarea { width: 100%; min-height: 22rem; padding: var(--space-3); font-family: var(--font-mono); font-size: 13px; line-height: 20px; resize: vertical; }
+.narrow { width: 4.5rem; }
+#vpnname, #vpntunnel { min-width: 10rem; }
+label.mut { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* ---------- tables: dz-table ---------- */
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th {
+  text-align: left; padding: var(--space-3) var(--space-4) var(--space-2) 0;
+  font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--dz-ink-2); border-bottom: var(--stroke-bold) solid var(--dz-ink);
+}
+td { height: 44px; padding: var(--space-1) var(--space-4) var(--space-1) 0; border-bottom: var(--stroke-hair) solid var(--dz-rule); vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
-table.ed td { padding: var(--space-1) var(--space-2); }
-table.ed input, table.ed select { width: 100%; min-width: 6rem; }
+td:last-child, th:last-child { padding-right: 0; }
+.dz-tile table, .panel > section table { display: table; }
+.panel > section > div:has(> table) { overflow-x: auto; }
+table.ed td { padding: var(--space-1) var(--space-2) var(--space-1) 0; }
+table.ed input, table.ed select, .form input, .form select { width: 100%; min-width: 6rem; }
 table.ed input.num { min-width: 4.5rem; max-width: 7rem; }
 table.ed input.wide { min-width: 12rem; }
-table.ed input[type=checkbox] { width: 16px; min-width: 0; }
 table.ed .acts { white-space: nowrap; width: 1%; }
-table.disks td.m { width: 40%; }
 
-/* code and tags */
-pre { margin: var(--space-2) 0 0; padding: var(--space-3) var(--space-4); overflow: auto; max-height: 26rem; background: var(--dz-panel-2); border-left: var(--stroke-bold) solid var(--dz-ink); font: var(--text-text-mono); }
-.tag { display: inline-block; padding: 0 6px; border: var(--stroke-bold) solid var(--dz-ink); font: var(--text-text-micro); font-family: var(--font-mono); letter-spacing: 0; white-space: nowrap; }
+/* ---------- forms ---------- */
+.form { display: grid; gap: var(--space-3); max-width: 40rem; }
+.form label { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3); align-items: center; font-weight: 600; }
+.form label small { grid-column: 2; font-weight: 500; font-size: 13px; line-height: 18px; color: var(--dz-ink-2); }
+.form input[type=checkbox] { width: 16px; min-width: 0; justify-self: start; }
+@container app (max-width: 639px) { .form label { grid-template-columns: minmax(0, 1fr); } .form label small { grid-column: 1; } }
 
-/* the overview: tiles and their charts */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-4); }
-.card { background: var(--dz-panel-2); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
-.card .head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; font: var(--text-text-section); letter-spacing: 0.06em; text-transform: uppercase; }
-.card .big { font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-svg.spark { width: 100%; height: 3.6rem; display: block; background: var(--dz-paper); }
-svg.spark polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
-svg.spark .in { stroke: var(--dz-ink); } svg.spark .out { stroke: var(--dz-go); }
-.lin { color: var(--dz-ink); font-weight: 700; } .lout { color: var(--dz-go); font-weight: 700; }
-meter { width: 100%; height: 12px; accent-color: var(--dz-ink); }
+/* ---------- code, plans, details ---------- */
+pre {
+  margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; max-height: 24rem;
+  font-family: var(--font-mono); font-size: 13px; line-height: 20px; color: var(--dz-ink);
+  background: var(--dz-panel-2); border-left: var(--stroke-bold) solid var(--dz-ink);
+}
+details { margin: var(--space-1) 0; }
+summary { cursor: pointer; font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
 
-/* the QR code: black on white whatever the theme, so a phone's camera reads it */
-svg.qr { width: 16rem; height: 16rem; display: block; padding: var(--space-2); background: #fff; }
-svg.qr path { fill: #000; }
+/* ---------- cards inside a tile (VPN sites and the like): the lighter cell ---------- */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-2); }
+.card { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--dz-panel-2); }
+.card .head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.card .big { font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* the login */
-.login { max-width: 26rem; margin: 12vh auto 0; padding: var(--space-6) var(--space-5); border-top: var(--stroke-heavy) solid var(--dz-ink); }
-.login h2 { margin: var(--space-1) 0 var(--space-5); font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.02em; }
-.login form { display: grid; gap: var(--space-4); }
-.login label { display: grid; gap: var(--space-2); font: var(--text-text-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
-.login input { min-height: 40px; }
+/* The QR code stays dark on light in both themes: a phone's camera reads it that way. Its colors are Ice's dz-panel-2 and dz-ink, fixed. */
+svg.qr { width: 16rem; height: 16rem; display: block; background: #e4f4f6; }
+svg.qr path { fill: #25373a; }
+
+/* ---------- the overview bento: what the script fills ---------- */
+.dz-bento .dz-status__nums:empty { display: none; }
+.dz-tile__head:has(button)::after { display: none; }
+.dz-bento .dz-status .row { margin: 0; }
+.dz-bars__row { grid-template-columns: 88px minmax(0, 1fr) auto; }
+.dz-hist { display: block; width: 100%; height: var(--space-5); background: var(--dz-strip); }
+.dz-hist .in { fill: var(--dz-ink); }
+.dz-hist .out { fill: var(--dz-ink-2); }
+@container app (max-width: 439px) { .dz-bars__row { grid-template-columns: 80px minmax(0, 1fr); } }
+.dz-bars__v { white-space: nowrap; }
+.dz-meters .dz-meter__v.bad { color: var(--dz-alert); }
+.dz-tile .dz-events { min-width: 0; }
+.dz-tile .dz-event__body .dz-event__detail { overflow-wrap: anywhere; }
+.dz-event--warn .dz-event__mark { background: var(--dz-signal); outline: var(--stroke-hair) solid var(--dz-on-signal); }
+.dz-event .row { margin: var(--space-2) 0 0; }
+#ovnets { overflow-x: auto; }
+#ovnets table td:first-child { font-weight: 600; }
+#ovnets td .dz-mono { white-space: nowrap; }
+/* The Overview's own placement in a panel: the networks table, the traffic hour and the meters each take the full width. */
+@container app (min-width: 640px) and (max-width: 999px) {
+  #tab-overview .dz-bento { grid-template-areas: "status status status status" "node node inet inet" "scans scans devs devs" "act act act act" "svc svc svc svc" "traf traf traf traf" "box box box box" "ticket ticket ticket ticket"; }
+}
+
+/* R-API-36: each letter of the page title spins on its own during a tab change */
+.swirl-ch { display: inline-block; }
+
+/* ---------- R-API-37: the look choice at the rail's end; the other looks' pieces are not shown in Bento ---------- */
+.account { display: contents; }
+.rail-end label.look { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.rail-end label.look select { min-height: 32px; }
+.dz-sheet > .content { display: contents; }
+.login .brandrow, .dz-sheet .dz-head__aside { display: none; }
+@container app (max-width: 639px) { .rail-end label.look { font-size: 0; gap: 0; } }
+
+/* ---------- a phone: an edit table shows each row as a block, any other table scrolls in its tile (R-API-37, as the side looks) ---------- */
+@container app (max-width: 639px) {
+  table.ed, table.ed tbody, table.ed tr, table.ed td { display: block; width: 100%; }
+  table.ed tr:first-child { display: none; }
+  table.ed tr { padding: var(--space-2) 0; border-bottom: var(--stroke-bold) solid var(--dz-ink); }
+  table.ed td { height: auto; padding: var(--space-1) 0; border: 0; }
+  table.ed input, table.ed select { min-width: 0; max-width: none; }
+  table:not(.ed) { display: block; max-width: 100%; overflow-x: auto; }
+  .panel section { min-width: 0; }
+}

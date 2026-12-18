@@ -1,4 +1,4 @@
-/* Q-WEB-19, R-API-35: the classic look, offered beside the dmzd design (tokens.css, dmzd-ui.css, style.css); the page loads one or the other.
+/* Q-WEB-19, R-API-37: the classic look, offered beside Bento (tokens.css, dmzd-ui.css, style.css) and dmzd (the same with side.css); the page loads one.
    One file, no inline style (R-API-7), no font or asset from elsewhere (CSP). */
 :root {
   --bg:#f3f5f8; --fg:#17202a; --mut:#5d6b7a; --card:#fff; --sub:#f7f9fb; --line:#dfe4ea; --line2:#c9d1da;
@@ -62,6 +62,8 @@ nav.side button.on { background:var(--side-on); color:#fff; font-weight:600; }
   table.ed tr:first-child { display:none; }
   table.ed tr { border:1px solid var(--line); border-radius:var(--r-sm); padding:.4rem; margin-bottom:.5rem; }
   table.ed td { border:0; }
+  table:not(.ed) { display:block; max-width:100%; overflow-x:auto; }
+  table.ed input, table.ed select { min-width:0; max-width:none; }
 }
 
 /* Sections are cards */
@@ -79,11 +81,11 @@ p { margin:.4rem 0; }
 .add { color:var(--ok); } .del { color:var(--bad); }
 
 /* The changes bar and the trial bar stay in view while the page scrolls */
-.bar { position:sticky; top:calc(var(--top) + .5rem); z-index:10; border:1px solid var(--acc); background:var(--acc-bg); box-shadow:0 4px 14px rgba(16,24,40,.12); }
+.bar, section.dz-apply { position:sticky; top:calc(var(--top) + .5rem); z-index:10; border:1px solid var(--acc); background:var(--acc-bg); box-shadow:0 4px 14px rgba(16,24,40,.12); }
 .bar .row:first-child { margin-top:0; }
 .warnbar { border-color:var(--warn); background:var(--warn-bg); }
 #reviewbox { margin-top:.6rem; padding-top:.6rem; border-top:1px solid var(--line2); max-height:60vh; overflow:auto; }
-@media (max-width:820px) { .bar { top:calc(var(--top) + 3rem); } }
+@media (max-width:820px) { .bar, section.dz-apply { top:calc(var(--top) + 3rem); } }
 #homemsg:empty { display:none; }
 
 /* Buttons */
@@ -146,7 +148,7 @@ svg.qr path { fill:#000; }
 
 /* The login */
 .login { max-width:24rem; margin:12vh auto 0; padding:1.6rem 1.7rem; }
-.login h2 { font-size:1.25rem; margin-bottom:1rem; }
+.login h1 { font-size:1.25rem; margin-bottom:1rem; }
 .login form { display:grid; gap:.85rem; }
 .login label { display:grid; gap:.3rem; font-size:.9rem; color:var(--mut); }
 .login input { padding:.55rem .7rem; }
@@ -163,7 +165,7 @@ nav.side .dz-ticks, nav.side .dz-nav__n { display:none; }
 .dz-micro { font-size:.75rem; letter-spacing:.06em; text-transform:uppercase; }
 header.top .dz-micro { text-transform:none; letter-spacing:0; font-size:.85rem; color:var(--side-mut); }
 .dz-head { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:1rem; padding-bottom:.6rem; border-bottom:1px solid var(--line); }
-.dz-eyebrow { font-size:.72rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--acc); }
+.dz-eyebrow, .dz-head__eyebrow { font-size:.72rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--acc); }
 .dz-eyebrow:empty { display:none; }
 .dz-head__title { margin:.1rem 0 0; font-size:1.45rem; font-weight:650; letter-spacing:-.01em; }
 .dz-head__aside { display:flex; flex-direction:column; align-items:flex-end; gap:.1rem; }
@@ -177,3 +179,58 @@ header.top .dz-micro { text-transform:none; letter-spacing:0; font-size:.85rem; 
   .dz-head { grid-template-columns:minmax(0,1fr); }
   .dz-head__aside { align-items:flex-start; }
 }
+
+/* R-API-37: the markup shared with Bento */
+.account { display:contents; }
+.login__mark { display:none; }
+.dz-apply { display:block; padding:.6rem .8rem; }
+.dz-apply__inner { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.dz-apply__text { flex:1; min-width:14rem; }
+.dz-apply .row { margin:0; }
+
+/* the overview bento as plain cards: the same tiles in a grid, the meters and the hour's columns in the accent */
+.dz-bento { display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:1rem; }
+.dz-bento [data-tile="status"], .dz-bento [data-tile="act"], .dz-bento [data-tile="svc"], .dz-bento [data-tile="traf"], .dz-bento [data-tile="box"], .dz-bento [data-tile="ticket"] { grid-column:1 / -1; }
+.dz-ticks, .dz-dots, .dz-ticket__code, .dz-tile__n { display:none; }
+.dz-status { border-left:4px solid var(--ok); }
+.dz-status--warn { border-left-color:var(--warn); background:var(--warn-bg); }
+.dz-status--bad { border-left-color:var(--bad); background:var(--bad-bg); }
+.dz-status__label, .dz-tile__label, .dz-ticket__k, .dz-meter__k { font-size:.75rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--mut); }
+.dz-status__state { font-size:1.4rem; margin:.2rem 0; }
+.dz-status__nums { display:flex; flex-wrap:wrap; gap:1.2rem; margin-top:.5rem; }
+.dz-status__nums:empty { display:none; }
+.dz-status__num { display:grid; }
+.dz-status__value { font-size:1.2rem; font-weight:650; font-variant-numeric:tabular-nums; }
+.dz-tile__value, .dz-node__id { font-size:1.6rem; font-weight:650; font-variant-numeric:tabular-nums; }
+.dz-tile__value--good { color:var(--ok); } .dz-tile__value--bad { color:var(--bad); }
+.dz-tile__caption { color:var(--mut); font-size:.85rem; }
+.dz-tile__head { display:flex; align-items:center; gap:.5rem; margin-bottom:.4rem; }
+.dz-tile__title { margin:0; flex:1; }
+.dz-node { display:flex; align-items:center; gap:.8rem; }
+.dz-node__name { font-weight:600; }
+.dz-facts { display:grid; grid-template-columns:auto 1fr; gap:.2rem .8rem; margin:.6rem 0 0; font-size:.9rem; }
+.dz-facts dt { color:var(--mut); } .dz-facts dd { margin:0; }
+.dz-meters { display:grid; gap:.6rem; }
+.dz-meter { display:grid; grid-template-columns:8rem 6rem minmax(0,1fr); align-items:center; gap:.6rem; }
+.dz-meter__v { font-variant-numeric:tabular-nums; } .dz-meter__v.bad { color:var(--bad); }
+.dz-cells { display:flex; gap:2px; }
+.dz-cells span { flex:1; height:.7rem; background:var(--line); border-radius:2px; }
+.dz-cells span.is-on { background:var(--acc); }
+.dz-bars { display:grid; gap:.5rem; }
+.dz-bars__row { display:grid; grid-template-columns:7rem minmax(0,1fr) auto; align-items:center; gap:.6rem; }
+.dz-bars__v { white-space:nowrap; font-variant-numeric:tabular-nums; font-size:.9rem; }
+.dz-hist { display:block; width:100%; height:1.6rem; background:var(--sub); border:1px solid var(--line); border-radius:4px; }
+.dz-hist .in { fill:var(--acc); } .dz-hist .out { fill:var(--ok); }
+.dz-events { list-style:none; margin:0; padding:0; display:grid; gap:.4rem; }
+.dz-event { display:grid; grid-template-columns:.6rem minmax(0,1fr) auto; gap:.5rem; align-items:start; }
+.dz-event__mark { width:.6rem; height:.6rem; margin-top:.4rem; border-radius:50%; background:var(--mut); }
+.dz-event--blocked .dz-event__mark { background:var(--bad); } .dz-event--allowed .dz-event__mark { background:var(--ok); } .dz-event--warn .dz-event__mark { background:var(--warn); }
+.dz-event__detail { color:var(--mut); font-size:.85rem; overflow-wrap:anywhere; }
+.dz-event__time { color:var(--mut); font-size:.8rem; white-space:nowrap; }
+.dz-ticket { display:flex; flex-wrap:wrap; gap:1.5rem; padding:.7rem 1rem; border:1px dashed var(--line2); border-radius:var(--r); }
+.dz-ticket__cell { display:grid; }
+.dz-ticket__v { font-family:var(--mono); font-size:.9rem; }
+.dz-pill { display:inline-block; padding:0 .4rem; border:1px solid var(--line2); border-radius:999px; font-size:.75rem; }
+.dz-mono { font-family:var(--mono); }
+#ovnets { overflow-x:auto; }
+@media (max-width:820px) { .dz-meter { grid-template-columns:minmax(0,1fr) auto; } .dz-meter .dz-cells { grid-column:1 / -1; } }
