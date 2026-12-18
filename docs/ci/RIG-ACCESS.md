@@ -35,7 +35,8 @@ fails, so all-success means zero failed checks. Use `--out` under a scratch dire
 Forgejo keeps runs from 1822 on. Runs 1 to 1821 were pruned with `tools/forgejo-purge-runs.py` (the last pass on 2026-12-18, `--before 1822`). A run number
 cited in the spec, a decision or a bug report below 1822 is read from the owner's archive, outside this repository (`../run_history/dmzd-archive`):
 `run-index.tsv` maps each run number to its jobs and log files (`actions_log/Firewallers/dmzd/<xx>/<task>.log.zst`, read with `zstdcat`), built from
-the database dumps in `../run_history/dmzd-backup`. On 2026-12-18 it covered 509 of the run numbers the repository cites. Rig detail beyond the job logs is in Loki.
+the database dumps in `../run_history/dmzd-backup` by `tools/forgejo-run-index.py --archive ../run_history/dmzd-archive --dumps ../run_history/dmzd-backup`
+(run it again after each purge; each purge adds its own `runs-<time>.tsv`). On 2026-12-18 it covered 509 of the run numbers the repository cites. Rig detail beyond the job logs is in Loki.
 
 ## Start a run (ci-dispatch)
 

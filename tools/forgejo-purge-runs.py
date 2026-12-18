@@ -16,7 +16,8 @@ Safety, in order:
   * dry run unless --apply; --apply needs --backup-dir and --forgejo-stopped (stop Forgejo first: systemctl stop forgejo; start it again afterwards);
   * refuses when any run of the repository is waiting, running or blocked;
   * the database is backed up first (sqlite: a file copy; postgres: pg_dump -Fc), the deletes run in ONE transaction;
-  * --archive DIR first copies the log and artifact files of those runs and a runs.tsv into DIR (the files, not the rows);
+  * --archive DIR first copies the log and artifact files of those runs and a dated runs-<time>.tsv into DIR (the files, not the rows);
+    tools/forgejo-run-index.py then maps each run number to its log files from the backups;
   * files are deleted only after the transaction committed, and only below the Forgejo data directory.
 
 Supports DB_TYPE sqlite3 and postgres (psql and pg_dump on PATH; HOST may be a unix socket directory, then run as the database user's OS account). MySQL: not
@@ -234,11 +235,14 @@ def main():
             dst = os.path.join(a.archive, os.path.relpath(f, db.data))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(f, dst)
-        with open(os.path.join(a.archive, "runs.tsv"), "w", newline="") as fh:
+        # one list per purge, never over an earlier one: several purges share one archive directory (runs.tsv was overwritten each time until 2026-12-18);
+        # tools/forgejo-run-index.py maps every archived run number to its log files from the database backups
+        listing = os.path.join(a.archive, time.strftime("runs-%Y%m%d-%H%M%S.tsv"))
+        with open(listing, "x", newline="") as fh:
             w = csv.writer(fh, delimiter="\t")
             w.writerow(["run_id", "run_number", "status"])
             w.writerows(runs)
-        print(f"archived {len(files)} files and runs.tsv to {a.archive}")
+        print(f"archived {len(files)} files and {os.path.basename(listing)} to {a.archive}")
     print("database backup:", db.backup(a.backup_dir))
     db.execute_all([f"DELETE FROM {t} WHERE {where[t]}" for t in tables])
     print("rows deleted in one transaction")
