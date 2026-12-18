@@ -5,6 +5,10 @@ set -e
 case "$1" in
   remove|purge)
     if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
+    # R-SEC-51: the profile goes with the package (the conffile stays until purge; the loaded profile is removed now)
+    if [ "$1" = remove ] && command -v apparmor_parser >/dev/null 2>&1 && [ -f /etc/apparmor.d/usr.bin.dmzd ]; then
+      apparmor_parser -R /etc/apparmor.d/usr.bin.dmzd >/dev/null 2>&1 || true
+    fi
     ;;
 esac
 #DEBHELPER#

@@ -6,7 +6,7 @@ raised: 2026-12-16
 decided: 2026-12-16
 decider: owner
 blocks: []
-spec: [spec/security.md R-SEC-53, spec/api.md]
+spec: [spec/security.md R-SEC-55, spec/api.md]
 related: [Q-WEB-14, Q-WEB-17, Q-CFG-14]
 superseded_by:
 kind:
@@ -40,5 +40,5 @@ As the answers above. A build tag that leaves dmzd-uidemo out of `go build ./...
 
 ## Actions
 
-- [x] R-SEC-53: the program lists test and the demo's refusal (on `ui-dev`, 7a9956ec).
-- [x] Spec and build: the Advanced tab opens on dmzd.yml (R-API-34; on `ui-dev`, 9f410123). A save drops each file's heading comment: report-140.
+- [x] R-SEC-55: the program lists test and the demo's refusal (on `ui-dev`, 7a9956ec).
+- [x] Spec and build: the Advanced tab opens on dmzd.yml (R-API-34; on `ui-dev`, 9f410123). A save drops each file's heading comment: report-142.

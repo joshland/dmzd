@@ -23,6 +23,7 @@ const (
 	dropinDir     = "/etc/systemd/system/nftables.service.d"
 	nftablesConf  = "/etc/nftables.conf"
 	beforeUnits   = "units.txt"
+	beforeIfup    = "ifupdown.units" // the ifupdown units active before (networking.service, ifup@IF.service): restarted by the rollback
 	beforeRuleset = "nft-ruleset.txt"
 	beforeDropins = "nftables-dropins.txt"
 	beforeConf    = "nftables.conf"
@@ -39,7 +40,8 @@ var hostFiles = []string{"/etc/sysctl.d/90-dmz.conf", "/etc/modules-load.d/dmz.c
 
 // beforeUnitList are the units whose state is recorded: the firewall loaders and ssh.
 var beforeUnitList = []string{"nftables.service", "sshd.service", "sshd.socket", "iptables.service", "ip6tables.service", "firewalld.service", "ufw.service",
-	"chronyd.service", "dmz-nic-tune.service", "systemd-resolved.service"}
+	"chronyd.service", "dmz-nic-tune.service", "systemd-resolved.service", "chrony.service", "ssh.service", // the last two: Debian's names (R-APPLY-3)
+	"kea-dhcp4.service", "kea-dhcp4-server.service", "dnsdist.service"} // dmzd's daemons the apply starts: stopped by the rollback when they were off before
 
 // saveBefore records what the takeover is about to change on the firewall and at boot. It returns an error only when the directory cannot be written.
 func saveBefore(c *cli.Ctx) error {
@@ -89,6 +91,11 @@ func saveBefore(c *cli.Ctx) error {
 	if err := put(beforeUnits, units.String()); err != nil {
 		return err
 	}
+	if ifup := ifupdownActive(c); len(ifup) > 0 {
+		if err := put(beforeIfup, strings.Join(ifup, "\n")+"\n"); err != nil {
+			return err
+		}
+	}
 	var drop []string
 	if es, err := os.ReadDir(c.RP(dropinDir)); err == nil {
 		for _, e := range es {
@@ -134,7 +141,9 @@ fi
 
 // restoreHost is the part of the rollback script that undoes the host settings of the apply, before the network manager returns: each kernel key of
 // dmzd's sysctl file gets its value from before the takeover (forwarding off again, IPv6 on again), and dmzd's sysctl, module and NIC-tuning files go
-// unless they existed before; chronyd is stopped and disabled when it was neither active nor enabled before; /etc/resolv.conf (symlink or file) and
+// unless they existed before; chrony, Kea and dnsdist (under each family's unit name) are stopped and disabled when they were neither active nor enabled
+// before, or not installed, except chrony when its package removed a systemd-timesyncd the takeover suppressed (Debian) (bed 2026-12-15: a rolled-back Debian box kept chrony, which conflicts with the restored timesyncd, and Kea, which would serve
+// dmzd's DHCP on a LAN NIC the old network manager gives its static address back); /etc/resolv.conf (symlink or file) and
 // systemd-resolved's enabled and active state come back (R-APPLY-40 replaced and disabled them). No saved directory, no change.
 const restoreHost = `B=/var/lib/dmz/takeover-before
 if [ -f "$B/sysctl.txt" ]; then
@@ -150,9 +159,17 @@ if [ -f "$B/sysctl.txt" ]; then
   for F in /etc/sysctl.d/90-dmz.conf /etc/modules-load.d/dmz.conf /etc/systemd/system/dmz-nic-tune.service; do
     grep -qxF "$F" "$B/host-files.txt" 2>/dev/null || rm -f "$F"
   done
-  if grep -qx 'chronyd.service inactive disabled' "$B/units.txt" 2>/dev/null; then
-    systemctl disable --now chronyd.service 2>/dev/null
-  fi
+  for U in chrony.service chronyd.service kea-dhcp4-server.service kea-dhcp4.service dnsdist.service; do
+    grep -qxE "$U inactive (disabled|not-found|-)" "$B/units.txt" 2>/dev/null || continue
+    case $U in chrony*)
+      # Debian: installing chrony removed systemd-timesyncd; without chrony the box would have no time client at all
+      if grep -q '^systemd-timesyncd.service ' /var/lib/dmz/takeover-suppressed.units 2>/dev/null && ! systemctl cat systemd-timesyncd.service >/dev/null 2>&1; then
+        [ -z "$KEPT" ] && logger -t dmzctl "host takeover: chrony keeps running: its package replaced systemd-timesyncd, the time client of before"
+        KEPT=1; continue
+      fi;;
+    esac
+    systemctl disable --now "$U" 2>/dev/null
+  done
   if [ -s "$B/resolv.link" ]; then
     ln -sfn "$(cat "$B/resolv.link")" /etc/resolv.conf
   elif [ -f "$B/resolv.conf" ]; then

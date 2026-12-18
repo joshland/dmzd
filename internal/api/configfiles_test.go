@@ -40,7 +40,7 @@ func TestConfigFiles_RAPI34_SplitAndOneFile(t *testing.T) {
 	h := Handler(s)
 
 	_, files := call(t, h, "GET", ConfigFilesPath, "")
-	edited := strings.Replace(string(shared), "lan_to_wan: allow", "lan_to_wan: allow # an operator's note", 1) // a heading comment is lost: report-140
+	edited := strings.Replace(string(shared), "lan_to_wan: allow", "lan_to_wan: allow # an operator's note", 1) // a heading comment is lost: report-142
 	code, joined := postText(t, h, ConfigJoinPath, edited)
 	doc, _ := joined["document"].(string)
 	badCode, bad := postText(t, h, ConfigJoinPath, "hostname: other\n"+string(shared))

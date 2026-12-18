@@ -232,6 +232,26 @@ func TestCheckLinkMTUs_RDOC1(t *testing.T) {
 	}
 }
 
+// TestCheckLinkMTUs_RDOC1_DeclaredLinkAboveIsNotAskedToDeclare: report-138, Q-LINK-4 C. A declared link whose NIC is above its mtu is still AL-NET-1,
+// but the remedy names the apply, not a declaration that is already there; an undeclared one keeps "declare it under `links:`".
+func TestCheckLinkMTUs_RDOC1_DeclaredLinkAboveIsNotAskedToDeclare(t *testing.T) {
+	m := baseModel()
+	m.Links = []model.NetLink{{Name: "wan0", Kind: "ethernet", MTU: i64(1500)}}
+	fs := DiagnoseMTU(context.Background(), &MTUEnv{Run: &fakeNet{links: map[string]string{"": linkJSON(nic("wan0", 9100), nic("lan0", 9100))}}}, m)
+	for _, f := range fs {
+		switch f.Check {
+		case "mtu.link wan0":
+			if f.Alert != "AL-NET-1" || strings.Contains(f.Text, "declare it under") || !strings.Contains(f.Text, "dmzctl apply") {
+				t.Errorf("declared wan0: %s %s", f.Alert, f.Text)
+			}
+		case "mtu.link lan0":
+			if f.Alert != "AL-NET-1" || !strings.Contains(f.Text, "declare it under `links:` (mtu: 1500)") {
+				t.Errorf("undeclared lan0: %s %s", f.Alert, f.Text)
+			}
+		}
+	}
+}
+
 // TestCheckLinkMTUs_RDOC1_Tunnels: WireGuard must fit its underlay (60 bytes over IPv4, 80 over IPv6), 6in4 has the configured MTU (default 1480), and the
 // overlays are bounded by their underlay.
 func TestCheckLinkMTUs_RDOC1_Tunnels(t *testing.T) {

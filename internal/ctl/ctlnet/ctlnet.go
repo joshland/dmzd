@@ -6,6 +6,7 @@ package ctlnet
 
 import (
 	"errors"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"io/fs"
 	"os"
 	"strings"
@@ -20,7 +21,11 @@ import (
 // LoadModel reads and validates the config of the command and resolves it. An invalid config is
 // `<path> is invalid:` followed by `  - <error>` lines, as a user error.
 func LoadModel(c *cli.Ctx, a *cli.Args) (*model.Model, error) {
-	return LoadModelAt(c.ConfigPath(a))
+	m, err := LoadModelAt(c.ConfigPath(a))
+	if err == nil {
+		distro.Attach(m, c.RP) // R-APPLY-3: the host's family (unit names)
+	}
+	return m, err
 }
 
 // LoadModelAt is LoadModel for the config at path (a positional FILE, say).

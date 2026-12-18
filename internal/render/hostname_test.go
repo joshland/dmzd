@@ -33,6 +33,14 @@ func TestHostname_RCFG64_FilesAndHandler(t *testing.T) {
 			if f := p.File(hostnameFile); f == nil || !containsStr(f.Notify, "set hostname") {
 				t.Errorf("/etc/hostname does not notify set hostname")
 			}
+			for _, path := range []string{hostnameFile, hostsFile} { // report-144: after the firewall, whose rules keep the WAN silent (R-SW-17)
+				if f := p.File(path); f == nil || f.Component != "other" {
+					t.Errorf("%s is not component other", path)
+				}
+			}
+			if f := p.File(hostsFile); f == nil || !f.KeepLines { // report-143
+				t.Errorf("/etc/hosts does not keep the admin's lines")
+			}
 			hosts, _ := fileText(p, hostsFile)
 			if !strings.Contains(hosts, tc.hosts) || !strings.Contains(hosts, "127.0.0.1 localhost\n") {
 				t.Errorf("/etc/hosts = %q", hosts)

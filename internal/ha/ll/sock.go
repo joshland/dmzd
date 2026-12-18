@@ -20,8 +20,8 @@ const (
 	ifaDADFailed = 0x08
 )
 
-// LinkLocal returns the interface's fe80::/10 address and whether it is usable (not tentative, DAD not failed), read from if_inet6 content.
-func linkLocalFrom(procIfInet6, ifname string) (addr string, usable bool, found bool) {
+// linkLocalFrom returns the interface's first fe80::/10 address, or with want only that one, and whether it is usable (not tentative, DAD not failed), read from if_inet6 content.
+func linkLocalFrom(procIfInet6, ifname, want string) (addr string, usable bool, found bool) {
 	sc := bufio.NewScanner(strings.NewReader(procIfInet6))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
@@ -40,6 +40,9 @@ func linkLocalFrom(procIfInet6, ifname string) (addr string, usable bool, found 
 			}
 			b[i] = byte(v)
 		}
+		if want != "" && net.IP(b[:]).String() != want {
+			continue
+		}
 		return net.IP(b[:]).String(), flags&(ifaTentative|ifaDADFailed) == 0, true
 	}
 	return "", false, false
@@ -47,14 +50,24 @@ func linkLocalFrom(procIfInet6, ifname string) (addr string, usable bool, found 
 
 // WaitLinkLocal polls until the interface has a non-tentative link-local address, or fails after the bound.
 func WaitLinkLocal(ifname string, bound time.Duration) (string, error) {
+	return waitLinkLocal(ifname, "", bound)
+}
+
+// WaitFixedLinkLocal is WaitLinkLocal for one address: an interface may hold others, and the kernel lists them in hash order (report-147).
+func WaitFixedLinkLocal(ifname, addr string, bound time.Duration) error {
+	_, err := waitLinkLocal(ifname, addr, bound)
+	return err
+}
+
+func waitLinkLocal(ifname, want string, bound time.Duration) (string, error) {
 	deadline := time.Now().Add(bound)
-	last := "no link-local address"
+	last := strings.TrimSpace("no link-local address " + want)
 	for {
 		b, err := os.ReadFile("/proc/net/if_inet6")
 		if err != nil {
 			return "", err
 		}
-		a, ok, found := linkLocalFrom(string(b), ifname)
+		a, ok, found := linkLocalFrom(string(b), ifname, want)
 		switch {
 		case ok:
 			return a, nil

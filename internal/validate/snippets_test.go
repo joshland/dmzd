@@ -105,6 +105,8 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"name: guest", "between_zones: deny", "to: guest, action: allow"}},
 		{"nat.yml R-NAT-11", "gateway-ipsec.yml", []snippetPart{{"nat.yml", false, []string{"firewall"}}},
 			[]string{"action: snat, address: 203.0.113.2", "action: none"}},
+		{"publish.yml R-FW-47", "gateway-ipsec.yml", []snippetPart{{"publish.yml", false, []string{"firewall"}}},
+			[]string{"wan_ip: 203.0.113.2", "acme_port: 80", "proxy_protocol: true"}},
 		{"port-forward.yml Q-FW-17", "gateway-ipsec.yml", []snippetPart{{"port-forward.yml", false, []string{"firewall"}}},
 			[]string{"wan_ip: 203.0.113.2"}},
 		{"firewall-basic.yml R-FW-6 R-FW-41 R-FW-42", "gateway-ipsec.yml", []snippetPart{{"firewall-basic.yml", false, []string{"firewall"}}},
@@ -132,6 +134,8 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"secondary: [203.0.113.3/29, 203.0.113.5/29]", "10.11.0.1/24"}},
 		{"logging-vector-loki.yml R-LOG-13 R-LOG-15", "gateway-ipsec.yml", []snippetPart{{"logging-vector-loki.yml", false, []string{"logging"}}},
 			[]string{"credentials_file: /etc/dmz/loki.cred", "buffer_mb: 512"}},
+		{"links-nic.yml R-NET-16 R-LINK-3", "gateway-ipsec.yml", []snippetPart{{"links-nic.yml", false, []string{"links", "performance"}}},
+			[]string{"mtu: 9000", "lro: false", "ring: {rx: 4096, tx: 4096}"}},
 		{"metrics-api.yml R-API-8 R-API-14", "gateway-ipsec.yml", []snippetPart{{"metrics-api.yml", false, []string{"api", "firewall"}}},
 			[]string{"listen: 10.10.0.1:8443", "icmp, api]"}},
 	}
@@ -175,6 +179,7 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			if errs := Validate(doc); len(errs) > 0 {
 				t.Errorf("the snippet does not validate: %v\n%s", errs, merged)
 			}
+			injectText(t, doc)
 		})
 	}
 }

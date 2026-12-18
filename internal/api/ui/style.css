@@ -179,3 +179,11 @@ svg.qr path { fill: #25373a; }
 
 /* R-API-36: each letter of the page title spins on its own during a tab change */
 .swirl-ch { display: inline-block; }
+
+/* ---------- R-API-37: the look choice at the rail's end; the other looks' pieces are not shown in Bento ---------- */
+.account { display: contents; }
+.rail-end label.look { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.rail-end label.look select { min-height: 32px; }
+.dz-sheet > .content { display: contents; }
+.login .brandrow, .dz-sheet .dz-head__aside { display: none; }
+@container app (max-width: 639px) { .rail-end label.look { font-size: 0; gap: 0; } }

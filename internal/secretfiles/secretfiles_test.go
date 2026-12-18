@@ -212,6 +212,14 @@ func TestConfine_RSEC41(t *testing.T) {
 		{KeyHE, "/etc/dmz/peer/api.token", "directly in /etc/dmz/he/"},
 		{KeyPeer, "/etc/dmz/he/update.secret", "directly in /etc/dmz/peer/"},
 		{KeyOSPFAuth, "/etc/dmz/wg/wgr0/private.key", "directly in /etc/dmz/ospf/"},
+		// R-SEC-57: the path is written into other programs' files
+		{KeyPeer, "/etc/dmz/peer/fw-b.example.net_1+2.token", ""},
+		{KeyHE, "/etc/dmz/he/a b", "plain file name"},
+		{KeyHE, "/etc/dmz/he/a\nb", "plain file name"},
+		{KeyOSPFAuth, "/etc/dmz/ospf/a\"b", "plain file name"},
+		{KeyIPsecPSK, "/etc/dmz/ipsec/a@b", "plain file name"},
+		{KeyHE, "/etc/dmz/he/a%b", "plain file name"},
+		{KeyHE, "/etc/dmz/he/.hidden", "plain file name"},
 	}
 	for _, tc := range tests {
 		got := Confine(tc.key, tc.path)

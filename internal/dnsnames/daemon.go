@@ -99,8 +99,11 @@ func Run(ctx context.Context, o RunOptions) error {
 		return err
 	}
 	gid := -1
-	if g, err := user.LookupGroup("kea"); err == nil {
-		gid, _ = strconv.Atoi(g.Gid)
+	for _, name := range []string{"kea", "_kea"} { // Kea's group: kea on Arch and Fedora, _kea on Debian (R-APPLY-3)
+		if g, err := user.LookupGroup(name); err == nil {
+			gid, _ = strconv.Atoi(g.Gid)
+			break
+		}
 	}
 	ln, err := Listen(o.Socket, gid, 0o660)
 	if err != nil {

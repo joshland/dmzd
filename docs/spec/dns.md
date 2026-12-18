@@ -230,7 +230,7 @@ servers and the mode is `forward` (the older per-LAN key; no warning is printed)
 nothing but its cache. Knot down: queries routed to `rec` get SERVFAIL within about 2 s (health check), overrides still answer (A.N10.servfail, A.N10.overrides-still).
 
 **R-DNS-31** (built; TestRender_RDNS31_FedoraForwardOnly, TestRender_RDNS31_FamiliesWithKnotUnchanged, TestConfiguredUnits_RDNS31_NoKnotOnFedora; Q-FED-3 second part, owner 2026-12-02) On a family whose
-distribution has no Knot Resolver 6 (`distro.Family.DnsForwardOnly`: Fedora; Arch and Debian are not) the DNS path is **dnsdist forwarding only**. The family decides, not a
+distribution has no Knot Resolver 6 (`distro.Family.DnsForwardOnly`: Fedora, and Debian 13, which ships Knot Resolver 5.7.5: Q-PKG-9 2A, owner 2026-12-15 "use 2A only for now"; Arch is not) the DNS path is **dnsdist forwarding only**. The family decides, not a
 configuration key (no `dns.backend`: the schema is the owner's, and the family is host state like the dnsdist file path of R-DNS-1). With DNS on:
 - `dnsdist.conf` replaces the one backend of R-DNS-3 item 5 by one `newServer` per upstream address, in the pool `rec`, port 53 (`[addr]:53` for IPv6), named `upstream<n>`, with the
   health check `checkName = "."`, `checkType = "NS"` (Knot is not there to answer `dmz-health.invalid`); the comment line says so. The upstream is the one R-DNS-20 reads

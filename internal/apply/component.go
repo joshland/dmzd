@@ -14,6 +14,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 const haPlaceholder = "@@HA_SECRET@@"
@@ -22,12 +23,18 @@ const haPlaceholder = "@@HA_SECRET@@"
 // token, never the secret; the file that carries it is mode 0600.
 var secretToken = regexp.MustCompile(`@@SECRET:([^@\s]+)@@`)
 
-func hasHASecret(f *plan.File) bool { return strings.Contains(f.Content, haPlaceholder) }
+// hasHASecret and hasSecret are true only for a file the renderer marked (R-SEC-58): text of the configuration never turns another file into one that holds a secret.
+func hasHASecret(f *plan.File) bool { return f.Secret && strings.Contains(f.Content, haPlaceholder) }
 
-func hasSecret(f *plan.File) bool { return hasHASecret(f) || secretToken.MatchString(f.Content) }
+func hasSecret(f *plan.File) bool {
+	return f.Secret && (hasHASecret(f) || secretToken.MatchString(f.Content))
+}
 
 // secretPaths are the files a plan file takes secrets from.
 func secretPaths(f *plan.File) []string {
+	if !f.Secret {
+		return nil
+	}
 	var out []string
 	for _, m := range secretToken.FindAllStringSubmatch(f.Content, -1) {
 		out = append(out, m[1])
@@ -119,9 +126,9 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 		}
 	}
 	// 4 console key group
-	if comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check && e.Opt.SetOwner && e.FS.HasGroup("dnsdist") {
+	if g := e.family().DnsdistGroupName(); comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check && e.Opt.SetOwner && e.FS.HasGroup(g) { // R-APPLY-3: the family's group
 		if _, err := e.FS.Lstat("/etc/dmz/dns-console.key"); err == nil {
-			_ = e.FS.Chown("/etc/dmz/dns-console.key", "root", "dnsdist")
+			_ = e.FS.Chown("/etc/dmz/dns-console.key", "root", g)
 			_ = e.FS.Chmod("/etc/dmz/dns-console.key", 0o640)
 		}
 	}
@@ -220,6 +227,16 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 			}
 		}
 	}
+	// R-FW-49: the last firewall.publish entry is gone (its units are stale): the proxy and its ports are closed before the files go
+	if comp == "firewall" && !e.Opt.Check {
+		for _, p := range e.stale {
+			if p == "/etc/systemd/system/dmz-publish.service" {
+				services = append(services, plan.Service{Name: "dmz-publish.service", Component: comp, State: strp("stopped")},
+					plan.Service{Name: "dmz-publish.socket", Component: comp, State: strp("stopped")})
+				break
+			}
+		}
+	}
 	// R-LOG-15: logging.ship.loki was removed (dmz.toml is stale): Vector stops and is disabled, so nothing ships without its configuration
 	if comp == "logging" && !e.Opt.Check && len(services) == 0 {
 		for _, p := range e.stale {
@@ -245,14 +262,21 @@ func (e *Engine) addVPN(ns string) {
 
 func (e *Engine) notify(h string) { e.notified[h] = true }
 
-// content is the file's final content (R-APPLY-26: the secret substituted).
+// content is the file's final content (R-APPLY-26: the secret substituted, only in a file marked for it, R-SEC-58).
 func (e *Engine) content(f *plan.File) []byte {
 	c := f.Content
+	if !f.Secret {
+		return []byte(c)
+	}
 	if hasHASecret(f) {
 		c = strings.ReplaceAll(c, haPlaceholder, e.secret)
 	}
 	c = secretToken.ReplaceAllStringFunc(c, func(tok string) string { // R-IPSEC-11: read at install; a missing file is a warning elsewhere (R-APPLY-63) and an empty value here
-		b, _, err := e.FS.ReadSecret(secretToken.FindStringSubmatch(tok)[1])
+		p := secretToken.FindStringSubmatch(tok)[1]
+		if secretfiles.Confine(secretfiles.KeyIPsecPSK, p) != "" && secretfiles.Confine(secretfiles.KeyIPsecKey, p) != "" {
+			return "" // R-SEC-58: only the files these keys may name
+		}
+		b, _, err := e.FS.ReadSecret(p)
 		if err != nil {
 			return ""
 		}
@@ -263,8 +287,17 @@ func (e *Engine) content(f *plan.File) []byte {
 
 // install is R-APPLY-25. It reports whether the file changed.
 func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
+	if f.Secret && f.Mode&0o007 != 0 { // R-SEC-58
+		return false, fail("%s: a file that holds a secret must be closed to other users (mode %04o)", f.Path, f.Mode)
+	}
 	want := e.content(f)
 	cur, err := e.FS.ReadFile(f.Path)
+	if f.KeepLines {
+		if err != nil && !notExist(err) { // R-CFG-64: never replace entries that could not be read
+			return false, fail("%s: cannot read the entries to keep: %v", f.Path, err)
+		}
+		want = keepHosts(want, cur)
+	}
 	info, ierr := e.FS.Stat(f.Path)
 	exists := err == nil && ierr == nil
 	if exists {
@@ -611,37 +644,38 @@ func (e *Engine) consoleKey(ctx context.Context) error {
 // birdLink is R-APPLY-38.
 func (e *Engine) birdLink() error {
 	b := e.in.Extras.BirdConfigFile
-	if b == "/etc/bird.conf" {
+	main := e.family().BirdMainFile() // R-APPLY-3: /etc/bird.conf; Debian's BIRD reads /etc/bird/bird.conf
+	if b == main {
 		return nil
 	}
 	if _, err := e.FS.Lstat(b); err != nil {
 		return nil
 	}
-	if t, err := e.FS.Readlink("/etc/bird.conf"); err == nil && t == b {
+	if t, err := e.FS.Readlink(main); err == nil && t == b {
 		return nil
 	}
 	if e.Opt.Check {
-		e.report.change("would link /etc/bird.conf to %s", b)
+		e.report.change("would link %s to %s", main, b)
 		return nil
 	}
-	if fi, err := e.FS.Lstat("/etc/bird.conf"); err == nil {
+	if fi, err := e.FS.Lstat(main); err == nil {
 		if !fi.IsLink && !fi.IsDir {
-			if _, err := e.FS.Lstat("/etc/bird.conf.dmz-orig"); notExist(err) {
-				data, _ := e.FS.ReadFile("/etc/bird.conf")
-				if err := e.FS.WriteFile("/etc/bird.conf.dmz-orig", data, fi.Mode); err != nil {
-					return fail("cannot back up /etc/bird.conf: %v", err)
+			if _, err := e.FS.Lstat(main + ".dmz-orig"); notExist(err) {
+				data, _ := e.FS.ReadFile(main)
+				if err := e.FS.WriteFile(main+".dmz-orig", data, fi.Mode); err != nil {
+					return fail("cannot back up %s: %v", main, err)
 				}
 			}
 		}
-		if err := e.FS.Remove("/etc/bird.conf"); err != nil {
-			return fail("cannot replace /etc/bird.conf: %v", err)
+		if err := e.FS.Remove(main); err != nil {
+			return fail("cannot replace %s: %v", main, err)
 		}
 	}
 	// R-BGP-5: /etc/bird.conf points at bird.config_file
-	if err := e.FS.Symlink(b, "/etc/bird.conf"); err != nil {
-		return fail("cannot link /etc/bird.conf: %v", err)
+	if err := e.FS.Symlink(b, main); err != nil {
+		return fail("cannot link %s: %v", main, err)
 	}
-	e.report.change("linked /etc/bird.conf to %s", b)
+	e.report.change("linked %s to %s", main, b)
 	e.notify("reload bird")
 	return nil
 }
@@ -656,11 +690,12 @@ func (e *Engine) birdNativeOff(ctx context.Context) error {
 	if e.in.Extras.BirdConfigFile != "" {
 		return nil
 	}
-	if t, err := e.FS.Readlink("/etc/bird.conf"); err != nil || t != nativeBirdConf {
+	main := e.family().BirdMainFile()
+	if t, err := e.FS.Readlink(main); err != nil || t != nativeBirdConf {
 		return nil
 	}
 	if e.Opt.Check {
-		e.report.change("would stop and disable bird.service and remove the /etc/bird.conf link (routing is no longer used)")
+		e.report.change("would stop and disable bird.service and remove the %s link (routing is no longer used)", main)
 		return nil
 	}
 	if e.live() {
@@ -671,19 +706,19 @@ func (e *Engine) birdNativeOff(ctx context.Context) error {
 		// a unit that had already failed stays "failed" after disable --now: AL-BOOT-4 and `systemctl --failed` would go on naming it (rig-fed-1a, run 1171)
 		e.run(ctx, "systemctl", "reset-failed", "bird.service")
 	}
-	if err := e.FS.Remove("/etc/bird.conf"); err != nil {
-		return fail("cannot remove the /etc/bird.conf link: %v", err)
+	if err := e.FS.Remove(main); err != nil {
+		return fail("cannot remove the %s link: %v", main, err)
 	}
-	if fi, err := e.FS.Lstat("/etc/bird.conf.dmz-orig"); err == nil {
-		data, _ := e.FS.ReadFile("/etc/bird.conf.dmz-orig")
-		if err := e.FS.WriteFile("/etc/bird.conf", data, fi.Mode); err != nil {
-			return fail("cannot restore /etc/bird.conf: %v", err)
+	if fi, err := e.FS.Lstat(main + ".dmz-orig"); err == nil {
+		data, _ := e.FS.ReadFile(main + ".dmz-orig")
+		if err := e.FS.WriteFile(main, data, fi.Mode); err != nil {
+			return fail("cannot restore %s: %v", main, err)
 		}
-		if err := e.FS.Remove("/etc/bird.conf.dmz-orig"); err != nil {
-			return fail("cannot remove /etc/bird.conf.dmz-orig: %v", err)
+		if err := e.FS.Remove(main + ".dmz-orig"); err != nil {
+			return fail("cannot remove %s.dmz-orig: %v", main, err)
 		}
 	}
-	e.report.change("stopped and disabled bird.service, removed the /etc/bird.conf link (routing is no longer used)")
+	e.report.change("stopped and disabled bird.service, removed the %s link (routing is no longer used)", main)
 	return nil
 }
 

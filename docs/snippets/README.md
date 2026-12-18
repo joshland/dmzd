@@ -27,6 +27,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [dhcp-two-zones.yml](dhcp-two-zones.yml) | dmzd.yml part | DHCP for the two zones of node-two-zones.yml (R-CFG-62) |
 | [nat.yml](nat.yml) | dmzd.yml part | The NAT table `firewall.nat` (per zone or network: none, snat, masquerade, auto) and the `snat` pin (R-NAT-11, Q-FW-15) |
 | [port-forward.yml](port-forward.yml) | dmzd.yml part | Port forwards, one bound to a WAN address with `wan_ip` (Q-FW-17) |
+| [publish.yml](publish.yml) | dmzd.yml part | Several TLS names on one WAN address, each passed unopened to its own server; Let's Encrypt on port 80 (R-FW-47) |
 | [firewall-basic.yml](firewall-basic.yml) | dmzd.yml part | The firewall's own policy: services on WAN and LAN, `hold_ssh`, `hold_strict`, `local_ports` (R-FW-6, R-FW-41, R-FW-42) |
 | [firewall-zones.yml](firewall-zones.yml) | dmzd.yml part | Which LAN zones may talk to each other: `between_zones` and `zones` rules (R-CFG-22) |
 | [dns.yml](dns.yml) | dmzd.yml part | DNS: upstream mode and servers, local host records, a forwarded and a blocked zone |
@@ -63,6 +64,7 @@ These are `reference/examples/` (the owner's golden inputs; not edited here), ea
 | [gateway-standalone.yml](../../reference/examples/gateway-standalone.yml) | 1 (to be rewritten, Q-CFG-11) |
 | [gateway-vlan.yml](../../reference/examples/gateway-vlan.yml) | 1 (to be rewritten, Q-CFG-11) |
 | [gateway-vpn-policy.yml](../../reference/examples/gateway-vpn-policy.yml) | 1 (to be rewritten, Q-CFG-11) |
+| [links-nic.yml](links-nic.yml) | dmzd.yml part | A NIC's MTU and hardware features (GRO, TSO, LRO, checksums, VLAN offload, rings), per NIC and as a default; set at the apply, restored on rollback (R-LINK-3, R-NET-16) |
 | [links-vlan.yml](links-vlan.yml) | dmzd.yml part | VLANs: one trunk NIC by MAC and a `kind: vlan` link per tag; a WAN on a VLAN (R-LINK-1, R-LINK-2) |
 | [node-vlan-zones.yml](node-vlan-zones.yml) | node.yml part | Two LAN zones on those VLANs, each named by `link:`; how to add a VLAN later (R-CFG-58, R-LINK-2) |
 | [node-secondary-addresses.yml](node-secondary-addresses.yml) | node.yml part | Extra node addresses: `wan.secondary`, and `lan.secondary` as an alias or a second network on the zone; `ha.vip.secondary` for addresses that move (R-CFG-58) |

@@ -123,6 +123,18 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-135](report-135.md) | An apply that starts to use a spare NIC keeps it unmanaged through the reload; a VLAN put on it never comes up | fixed in 2.1.88 (rig-1 run 1666) |
 | [report-136](report-136.md) | Without conntrackd's external cache the standby echoes the active node's flows back; about 0.7 % of new connections lose their NAT entry | fixed in 2.1.91 (rig-1 run 1696: 0 of 240008 failed; failover suite run 1697) |
 | [report-137](report-137.md) | `match: {name}` renders `OriginalName=`, which never matches a predictable NIC name (`ens18`, `enp1s0`) | partly fixed in 2.1.93 (import and takeover bind names to MACs); a hand-written name applied directly is open |
-| [report-138](report-138.md) | A restore point in a folder the user cannot read loops forever, so a non-root in-process apply hangs | fixed in 2.1.94 |
-| [report-139](report-139.md) | The keepalived starvation test's case B fails intermittently in a full `make check` | open |
-| [report-140](report-140.md) | A save through the API or dmzctl drops the comment heading node.yml and dmzd.yml | open |
+| [report-138](report-138.md) | A declared ethernet link's `mtu` takes effect only at the next udev pass; doctor's AL-NET-1 then asks to declare what is declared | fixed in 2.1.98 (Q-LINK-4 C) |
+| [report-139](report-139.md) | The rollback restarts networking.service after ifup@IF, which leaves an allow-hotplug interface down: the node is unreachable | fixed in 2.1.97 (rig-deb-a run 1758) |
+| [report-140](report-140.md) | A restore point in a folder the user cannot read loops forever, so a non-root in-process apply hangs | fixed in 2.1.94 |
+| [report-141](report-141.md) | The keepalived starvation test's case B fails intermittently in a full `make check` | open |
+| [report-142](report-142.md) | A save through the API or dmzctl drops the comment heading node.yml and dmzd.yml | open |
+| [report-143](report-143.md) | The apply replaces `/etc/hosts` and loses the entries an admin wrote | fixed in 2.5.1 (rig proof: run 1783) |
+| [report-144](report-144.md) | The new hostname is set before the firewall is loaded, and multicast leaves on the shared WAN | fixed in 2.5.1 (rig proof: run 1783) |
+| [report-145](report-145.md) | The witness syncs the disk before it answers a node's first request | fixed in 2.5.2 (rig proof: run 1794) |
+| [report-146](report-146.md) | conntrackd fails at boot on an HA node that is not paired | open |
+| [report-147](report-147.md) | Both split-ha nodes carry every slice when a NIC kept a generated link-local address | fixed in 2.5.4, proven on rig-1 |
+| [report-148](report-148.md) | In split-ha the second slice's DHCP clients get an offer and never a lease | fixed in 2.5.5, proven on rig-1 |
+| [report-149](report-149.md) | Free text of the configuration reaches other programs' files without a character class | fixed in 2.5.7 |
+| [report-150](report-150.md) | Secret placeholders are filled in in every rendered file | fixed in 2.5.7 |
+| [report-151](report-151.md) | The apply role can change where a stored credential is sent | fixed in 2.5.7 |
+| [report-152](report-152.md) | `firewall.publish` accepts an address of the firewall itself | fixed in 2.5.7 |

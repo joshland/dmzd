@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 let planned = null;   // {hash, document} the Apply button may use
 const tokKey = "dmzd.token";
-let csrf = "";        // R-SEC-51: the session's CSRF token, sent on every request that changes something
+let csrf = "";        // R-SEC-53: the session's CSRF token, sent on every request that changes something
 let role = "";        // the session's role (apply or read); "" with an API token
 let pendingNow = false;
 $("tok").value = sessionStorage.getItem(tokKey) || "";
@@ -26,7 +26,7 @@ async function api(method, path, body, raw) {
 // R-API-25: the login. Without a session (and without a token) only the login form is shown.
 function showLogin(msg) {
   csrf = "";
-  $("app").hidden = true; $("tabs").hidden = true; $("logout").hidden = true; $("who").textContent = "";
+  $("app").hidden = true; $("tabs").hidden = true; $("logout").hidden = true; $("who").textContent = ""; $("host").textContent = "";
   $("login").hidden = false;
   $("loginmsg").className = "tight " + (msg ? "bad" : "");
   $("loginmsg").textContent = msg || "";
@@ -62,6 +62,26 @@ async function start() {
 }
 const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
 
+// R-API-37: three looks over the one page, one set of stylesheets on at a time, the choice kept in the browser. Bento (the default): the top rail, the
+// design system and the swirl (R-API-36). dmzd: the design system with the side navigation (Q-WEB-19). Classic: its own sheet, the side navigation.
+// A look changes classes, which navigation is shown and where the account controls sit; the panels, their ids and the script are the same in all three.
+const LOOKS = ["bento", "dmzd", "classic"];
+let look = "bento";
+function setLook(l) {
+  if (!LOOKS.includes(l)) l = "bento";
+  look = l;
+  document.querySelectorAll("link[data-look]").forEach(k => { k.disabled = !k.dataset.look.split(" ").includes(l); });
+  const bento = l === "bento";
+  $("frame").classList.toggle("dz-app", bento);
+  $("app").className = bento ? "dz-sheet" : l === "dmzd" ? "dz-shell dz-shell--band" : "";
+  $("rail").hidden = !bento; $("top").hidden = bento; $("tabs-side").hidden = bento;
+  (bento ? $("railend") : $("top")).append($("account"));
+  $("look").value = l;
+  try { localStorage.setItem("dmzd.look", l); } catch (e) {}
+  showTab(curTab);
+}
+$("look").onchange = () => setLook($("look").value);
+
 // R-API-7: the page is built with DOM calls and textContent, never by parsing markup, so a value from the box cannot become markup.
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -77,7 +97,7 @@ const errBox = (cls, title, lines) => [h("span", { class: cls }, title), lines ?
 async function refresh() {
   try {
     const v = await api("GET", "/v1/status");
-    $("tkver").textContent = v.version;
+    $("tkver").textContent = v.version; $("ver").textContent = "v" + v.version;
     const p = v.pending;
     statusNow = { pending: p || null, ha: v.ha || null, version: v.version };
     renderNode();
@@ -245,11 +265,14 @@ function showTab(t) {
   const oldTitle = $("pagetitle").textContent.replace(/\u00a0/g, " ");
   curTab = t;
   // R-API-36: the state (tab, aria-current, hash, title) changes at once; only the picture follows
-  let title = "";
-  document.querySelectorAll("#tabs button").forEach(b => {
-    if (b.dataset.tab === t) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; }
+  let title = "", group = "";
+  document.querySelectorAll("#tabs button, #tabs-side button").forEach(b => {
+    const on = b.dataset.tab === t;
+    b.classList.toggle("on", on); b.classList.toggle("is-active", on);
+    if (on) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; const g = b.closest(".grp"); if (g) group = g.querySelector(".gl").textContent; }
     else b.removeAttribute("aria-current");
   });
+  $("eyebrow").textContent = look === "bento" ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
   pendingBar();
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   swirlTo(from, t, oldTitle, title);
@@ -317,7 +340,7 @@ function swirlAnimate(blocks, c, outward, delayBase) {
 }
 function swirlTo(from, to, oldTitle, title) {
   const gen = ++swirlGen;
-  if (!from || from === to || $("app").hidden || reducedMotion.matches || !Element.prototype.animate) { swapNow(to, title); return; }
+  if (!from || from === to || look !== "bento" || $("app").hidden || reducedMotion.matches || !Element.prototype.animate) { swapNow(to, title); return; }
   for (const a of swirlRunning) a.cancel();
   swirlRunning = [];
   for (const x of TABS) if (x !== from) $("tab-" + x).hidden = true; // a click mid-swirl: only the one being left stays
@@ -336,7 +359,8 @@ function swirlTo(from, to, oldTitle, title) {
     return Promise.all(inn).then(() => { if (gen === swirlGen) swapNow(to, title); });
   }).catch(() => { if (gen === swirlGen) swapNow(to, title); }); // a cancelled animation rejects: settle at once
 }
-$("tabs").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
+$("tabs").onclick = $("tabs-side").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
+setLook((() => { try { return localStorage.getItem("dmzd.look"); } catch (e) { return null; } })()); // R-API-37: after the tabs, which it shows
 
 const hsay = (t, cls) => show("homemsg", t ? h("p", { class: "tight " + (cls || "") }, t) : null);
 const clone = v => v === null || v === undefined ? v : JSON.parse(JSON.stringify(v));
@@ -841,6 +865,8 @@ function renderTZ() {
 async function loadSystem() {
   let v;
   try { v = await api("GET", "/v1/system"); } catch (e) { show("sysclock", h("span", { class: "bad" }, e.message)); return; }
+  $("host").textContent = v.hostname || ""; // Q-WEB-19, R-API-35: the page head names the box
+  document.title = (v.hostname ? v.hostname + " · " : "") + "dmzd";
   let when = new Date(v.now).toUTCString(), zone = "UTC";
   try { when = new Date(v.now).toLocaleString(undefined, { timeZone: v.tz, dateStyle: "full", timeStyle: "medium" }); zone = v.tz; } catch (e) {} // a POSIX rule is not a zone the browser knows
   const c = v.clock;
@@ -852,7 +878,7 @@ async function loadSystem() {
         : "Not synchronised: no time server answers. Check the servers below and the internet connection."));
 }
 
-// Q-WEB-16, R-SEC-50: the provider keys the DynDNS names use. Their presence comes from GET /v1/secrets (never the content); a web user of role admin may
+// Q-WEB-16, R-SEC-52: the provider keys the DynDNS names use. Their presence comes from GET /v1/secrets (never the content); a web user of role admin may
 // write one with PUT /v1/secrets/KEY. The value goes from a password field to the request and the field is cleared: the page never keeps or shows it.
 async function loadKeys() {
   const want = new Set(((orig.ddns && (Array.isArray(orig.ddns) ? orig.ddns : orig.ddns.names)) || []).map(n => n && n.secret_file).filter(Boolean));

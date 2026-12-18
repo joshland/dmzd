@@ -308,7 +308,7 @@ func kaNotifyScript(m *model.Model) string {
 # Records the VRRP state for ` + "`dmzctl ha status`" + `, drives conntrackd (as in the
 # conntrack-tools primary-backup.sh example) and gates BIRD announcements.
 STATE="${1:-}"
-CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
+CT="` + sbin(m, "conntrackd") + ` -C /etc/conntrackd/conntrackd.conf"
 ` + haLogFn + `
 # R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
 # milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.
@@ -442,7 +442,7 @@ func renderKeepalived(m *model.Model, p *plan.Plan) {
 	if shared {
 		h = "reload keepalived" // a reload keeps the VRRP state; a restart would drop the WAN of the active node
 	}
-	p.AddFile(kaConf, kaConfText(m), plan.Mode(0o600), plan.Component("ha"), plan.Notify(h), plan.Validate("keepalived -t -f %s"))
+	p.AddFile(kaConf, kaConfText(m), plan.Mode(0o600), plan.Secret(), plan.Component("ha"), plan.Notify(h), plan.Validate("keepalived -t -f %s"))
 	p.AddFile(kaNotify, kaNotifyScript(m), plan.Mode(0o755), plan.Component("ha"))
 	if up, down := kaV6Actions(m); len(up) > 0 || len(down) > 0 {
 		p.AddFile(kaIPv6, kaIPv6Script(m), plan.Mode(0o755), plan.Component("ha"))

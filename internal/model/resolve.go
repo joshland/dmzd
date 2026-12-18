@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/nicfeat"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
@@ -557,6 +558,25 @@ func resolveFirewall(f dict) Firewall {
 		fw.LocalPorts = append(fw.LocalPorts, LocalPort{Proto: str(get(x, "proto")), Port: lo, PortHi: hi, From: natPrefixes(get(x, "from")),
 			Zones: strList(get(x, "zones")), Comment: str(getd(x, "comment", ""))})
 	}
+	for _, ev := range items(f, "publish") { // R-FW-47
+		e := ev.(dict)
+		pb := Publish{WanIP: ip4(get(e, "wan_ip")), Ports: []int64{443}}
+		if has(e, "ports") {
+			pb.Ports = nil
+			for _, p := range items(e, "ports") {
+				pb.Ports = append(pb.Ports, i64(p))
+			}
+		}
+		for _, hv := range items(e, "hosts") {
+			h := hv.(dict)
+			ph := PublishHost{Name: strings.ToLower(str(get(h, "name"))), To: ip4(get(h, "to")), ToPort: i64(getd(h, "to_port", int64(443))), ProxyProtocol: truthy(get(h, "proxy_protocol"))}
+			if has(h, "acme_port") {
+				ph.AcmePort = i64(get(h, "acme_port"))
+			}
+			pb.Hosts = append(pb.Hosts, ph)
+		}
+		fw.Publish = append(fw.Publish, pb)
+	}
 	for _, xv := range items(f, "port_forwards") {
 		x := xv.(dict)
 		lo, hi, _ := validate.ForwardPorts(get(x, "port"))
@@ -609,8 +629,26 @@ func resolveFirewall(f dict) Firewall {
 func resolvePerformance(d dict) Performance {
 	return Performance{
 		Flowtable: truthy(getd(d, "flowtable", false)), RuleCounters: truthy(getd(d, "rule_counters", true)), TunnelCounters: truthy(getd(d, "tunnel_counters", false)),
-		ConntrackMax: optI64(getd(d, "conntrack_max", int64(262144))), Queues: optI64(get(d, "queues")),
+		ConntrackMax: optI64(getd(d, "conntrack_max", int64(262144))), Queues: optI64(get(d, "queues")), NIC: resolveNIC(get(d, "nic")),
 	}
+}
+
+// resolveNIC is a `nic:` block (Q-LINK-5, R-NET-16), or nil when there is none; validation has checked its keys and types.
+func resolveNIC(v any) *NIC {
+	d, ok := v.(dict)
+	if !ok {
+		return nil
+	}
+	n := &NIC{Set: map[string]bool{}}
+	for _, f := range nicfeat.List {
+		if b, ok := get(d, f.Key).(bool); ok {
+			n.Set[f.Key] = b
+		}
+	}
+	if r, ok := get(d, "ring").(dict); ok {
+		n.RingRX, n.RingTX = optI64(get(r, "rx")), optI64(get(r, "tx"))
+	}
+	return n
 }
 
 func resolveNetlink(d dict) NetLink {
@@ -624,7 +662,7 @@ func resolveNetlink(d dict) NetLink {
 	if mm == nil || !truthy(mm) {
 		mm = emptyDict
 	}
-	nl := NetLink{Name: str(get(d, "name")), Kind: kind, MTU: optI64(get(d, "mtu")), MatchName: optStr(get(mm, "name")), Members: []Member{}}
+	nl := NetLink{Name: str(get(d, "name")), Kind: kind, MTU: optI64(get(d, "mtu")), MatchName: optStr(get(mm, "name")), Members: []Member{}, NIC: resolveNIC(get(d, "nic"))}
 	if has(mm, "mac") {
 		nl.Mac = mac(get(mm, "mac"))
 	}

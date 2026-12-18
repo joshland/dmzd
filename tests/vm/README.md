@@ -12,7 +12,7 @@ gone, and every run starts from a fresh overlay.
 | `setup-debian.sh` | optional, after `setup.sh`: Debian 13's generic cloud image (SHA512 checked) as `base-debian.qcow2`, guest agent and ssh installed. Its seed server listens on its own port (8767, `DMZVM_DEBIAN_SEED_PORT`): a server left on 8765 hands a guest the Arch seed |
 | `tz.py` | R-TIME-17 on Arch, Fedora and Debian (`python3 tests/vm/tz.py [arch] [fedora] [debian]`): the system TZ files from the golden, a reboot, then TZ in systemd's DefaultEnvironment, services, ssh logins, `su -l`, `runuser -l`, `login -f` on a pty and a user's systemd, for UTC0 and America/Los_Angeles; `/etc/localtime` unchanged. About 8 minutes a distro |
 | `vm.py` | start, stop, run a command in a guest (`vm.py sh NAME 'SCRIPT'`), copy a file in |
-| `flow.py` | the scenarios V1 to V24 and S1 (split-ha, R-SPLIT) with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
+| `flow.py` | the scenarios V1 to V24, S1 (split-ha, R-SPLIT) and S2 (`firewall.publish` on that pair, R-FW-47 to R-FW-49) with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
 
     tests/vm/setup.sh                 # about 5 minutes the first time
     python3 tests/vm/flow.py          # V1 to V22, about 3 hours
@@ -21,6 +21,9 @@ gone, and every run starts from a fresh overlay.
 The guest: 2 GB, 2 vCPUs, `eth0` is the WAN (qemu user networking, DHCP 10.0.2.15/24, gateway 10.0.2.2, which is also the host), `eth1` the management
 LAN (a socket hub with nothing else on it). The serial console is logged to `$DMZVM_DIR/<name>.console`. Images, sockets and logs live in `$DMZVM_DIR`
 (default `~/.local/dmzvm`), never in the repository. Needs an Arch host with `/dev/kvm` usable by the user, `curl`, `bsdtar`, Go and Python 3.
+
+`DMZVM_HUB_OFFSET=1000` moves every hub's port, so a run does not share its LAN with guests that are still up (a second DHCP server on hub 12345
+fails V5's lease checks: 2026-12-16, guest `deb6`).
 
 V5 boots a second guest on the LAN hub as a client (DHCP lease, the box as its resolver, NAT to the internet). What it does not cover: real NIC drivers
 and link carrier, a browser session against webbs (it is fetched from inside the guest), the rig's runner and

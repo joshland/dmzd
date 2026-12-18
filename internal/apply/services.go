@@ -141,6 +141,10 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 				e.say("warning: vector.service did not start (logs are not shipped; the box is applied): %s; see journalctl -u vector.service", strings.TrimSpace(r.Stderr+r.Stdout))
 				return nil
 			}
+			if s.Name == "dmz-publish.service" || s.Name == "dmz-publish.socket" { // R-FW-49
+				e.say("warning: %s did not start (published names are not served; the rest is applied): %s; see journalctl -u %s", s.Name, strings.TrimSpace(r.Stderr+r.Stdout), s.Name)
+				return nil
+			}
 			return errf("systemctl start %s: %s", s.Name, strings.TrimSpace(r.Stderr))
 		}
 		e.report.change("started %s", s.Name)

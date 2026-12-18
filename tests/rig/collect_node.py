@@ -222,6 +222,11 @@ def sec_dns_dhcp(ctx):
             glob.glob("/var/lib/NetworkManager/*.lease"):
         leases[p] = read(p, "")[:1500]
     out["dhcp_leases"] = leases
+    # who configures the links where it is not networkd (rig-deb, Q-PKG-9: ifupdown and its DHCP client): the files and each client's unit
+    out["ifupdown"] = {p: read(p, "")[:2000] for p in ["/etc/network/interfaces"] + sorted(glob.glob("/etc/network/interfaces.d/*"))
+                       if os.path.exists(p)}
+    out["dhcp_clients"] = run("ps -eo pid,unit,args | grep -E '[d]hcpcd|[d]hclient|[u]dhcpc'")[1]
+    out["netplan"] = sorted(glob.glob("/etc/netplan/*"))
     return out
 
 

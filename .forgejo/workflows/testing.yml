@@ -167,6 +167,30 @@ jobs:
           test -f /usr/share/dmzd-tools/skills/dmzd-gateway/SKILL.md
           test -s /usr/share/bash-completion/completions/dmzctl
 
+  # tools/dmzd-setup-debian.sh from a clean image: the script of this commit, the testing channel, the build just uploaded.
+  debian-setup-script:
+    needs: tools-testing
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:trixie", "ubuntu:24.04"]
+    container:
+      image: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - name: tools/dmzd-setup-debian.sh --testing
+        run: |
+          set -eu
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq && apt-get install -y -qq curl >/dev/null
+          curl -fsS -o /tmp/setup.sh "${{ github.server_url }}/${{ github.repository }}/raw/commit/${{ github.sha }}/tools/dmzd-setup-debian.sh"
+          bash /tmp/setup.sh --testing
+          v=$(dpkg-query -W -f '${Version}' dmzd-tools); echo "installed dmzd-tools $v"
+          case "$v" in *"t${{ github.run_number }}") ;; *) echo "expected the build ${{ github.run_number }}, got $v" >&2; exit 1 ;; esac
+          bash /tmp/setup.sh --testing --package dmzd-witness   # a second run: key and source already in place
+          dmzctl --version && command -v dmzd-witness
+
   # The daemon for Fedora (Q-FED-1: a second supported family; FEDORA-PLAN work item 13): packaging/rpm/dmzd.spec built in fedora:43 itself, because
   # the Kea hook (Zig, R-DNSN-13) links the build machine's glibc. Go and Zig are fetched as in packaging/docker/Dockerfile.fedora (Zig's sha256 checked).
   # Release 0.<run> and no dist tag, the release of this run's dmzd-tools rpm, so `Requires: dmzd-tools = version-release` is met by the tools-testing
@@ -184,7 +208,7 @@ jobs:
       - name: prepare the Fedora container (nodejs for checkout, rpm-build, Go and Zig as Dockerfile.fedora)
         run: |
           set -eu
-          dnf -y -q install nodejs git rpm-build selinux-policy-devel bzip2 make python3 tar gzip xz curl ca-certificates
+          dnf -y -q install nodejs git rpm-build selinux-policy-devel 'pkgconfig(systemd)' bzip2 make python3 tar gzip xz curl ca-certificates
           go=1.27.0
           curl -fsSL "https://go.dev/dl/go${go}.linux-amd64.tar.gz" | tar -C /usr/local -xz
           zs=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
@@ -252,3 +276,97 @@ jobs:
           test -f /usr/lib/systemd/system/dmzd.service
           test -f /usr/lib/tmpfiles.d/dmzd.conf
           rpm -q systemd-networkd kea kea-hooks dnsdist keepalived bird nftables conntrack-tools
+
+  # The daemon for Debian 13 (Q-PKG-9 4A: daemon packages in dmzd-testing; DEBIAN-PLAN work item 6): packaging/debian built in debian:trixie itself,
+  # because the Kea hook (Zig, R-DNSN-13) links the build machine's glibc. Go and Zig as in packaging/docker/Dockerfile.debian (Zig's sha256 checked).
+  # Version VERSION~tRUN, the version of this run's dmzd-tools .deb, so `dmzd-tools (= ${source:Version})` is met by the tools-testing upload; the source
+  # package's own dmzd-tools is the same name and version and is not uploaded. Into the Debian registry, distribution dmzd-testing, component main,
+  # unsigned packages under the registry's signed index, like dmzd-tools.
+  debian-testing:
+    needs: tools-testing
+    runs-on: docker
+    container:
+      image: debian:trixie
+    timeout-minutes: 40
+    env:
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+    steps:
+      - name: prepare the Debian container (nodejs for checkout, debhelper, Go and Zig as Dockerfile.debian)
+        run: |
+          set -eu
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends nodejs git build-essential debhelper devscripts fakeroot dpkg-dev make python3 ca-certificates curl xz-utils >/dev/null
+          go=1.27.0
+          curl -fsSL "https://go.dev/dl/go${go}.linux-amd64.tar.gz" | tar -C /usr/local -xz
+          zs=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+          curl -fsSL -o /tmp/zig.tar.xz "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"
+          echo "$zs  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 && ln -sf /opt/zig/zig /usr/local/bin/zig
+          /usr/local/go/bin/go version; zig version
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: build the dmzd .debs (dmzd, dmzd-webbs, dmzd-features)
+        run: |
+          set -eu
+          export PATH=/usr/local/go/bin:$PATH
+          git config --global --add safe.directory "$PWD"
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          rm -rf debian && cp -r packaging/debian debian
+          python3 packaging/gen-metadata.py debian --debian-dir debian
+          sed -i "1s/(${ver})/(${ver}~t${{ github.run_number }})/" debian/changelog
+          head -1 debian/changelog
+          dpkg-buildpackage -us -uc -b
+          mkdir -p dist/debian
+          for f in ../*.deb; do
+            case "$(basename "$f")" in dmzd-tools_*) echo "not uploaded (tools-testing has it): $(basename "$f")" ;; *) cp "$f" dist/debian/ ;; esac
+          done
+          ls -l dist/debian
+          dpkg-deb -f dist/debian/dmzd_*.deb Version Depends
+          dpkg-deb -c dist/debian/dmzd_*.deb | grep -E 'apparmor.d/usr.bin.dmzd|kea-leaselink'
+      - name: upload to the Debian registry (dmzd-testing)
+        run: |
+          set -eu
+          [ -n "${DMZD_RELEASE_TOKEN:-}" ] || { echo "DMZD_RELEASE_TOKEN is not set" >&2; exit 1; }
+          umask 077; printf 'header = "Authorization: token %s"\n' "$DMZD_RELEASE_TOKEN" > "$RUNNER_TEMP/cfg"
+          PKG=${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+          for f in dist/debian/*.deb; do
+            c=$(curl -sS -m 120 -K "$RUNNER_TEMP/cfg" -o "$RUNNER_TEMP/body" -w '%{http_code}' --upload-file "$f" "$PKG/debian/pool/dmzd-testing/main/upload") || c=000
+            echo "upload $(basename "$f") -> $c"
+            [ "$c" = 201 ] || { head -c 300 "$RUNNER_TEMP/body"; echo; rm -f "$RUNNER_TEMP/cfg"; exit 1; }
+          done
+          rm -f "$RUNNER_TEMP/cfg"
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          echo "## dmzd for Debian 13, testing build $ver~t${{ github.run_number }}: \`apt install dmzd\` (docs/install/INSTALL-OTHER.md)" >> "$GITHUB_STEP_SUMMARY"
+
+  # The daemon installed from the registry on a clean Debian 13 the way docs/install/INSTALL-OTHER.md says: apt resolves every Depends from Debian's
+  # own archive (a wrong package name in packaging/deps.tsv fails here), the files, units and the AppArmor profile are where dmzd expects them.
+  debian-install:
+    needs: debian-testing
+    runs-on: docker
+    container:
+      image: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: apt install dmzd from dmzd-testing
+        run: |
+          set -eu
+          export DEBIAN_FRONTEND=noninteractive
+          PKG=${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+          want="${{ github.run_number }}"
+          apt-get update -qq && apt-get install -y -qq curl ca-certificates gpg >/dev/null
+          install -d -m 755 /etc/apt/keyrings
+          curl -fsS "$PKG/debian/repository.key" | gpg --dearmor > /etc/apt/keyrings/dmzd-testing.gpg
+          gpg --show-keys --with-colons /etc/apt/keyrings/dmzd-testing.gpg | grep -q '^fpr:*706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4:' \
+            || { echo "the Debian registry key is not 706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4: update docs/install/INSTALL-OTHER.md" >&2; exit 1; }
+          echo "deb [signed-by=/etc/apt/keyrings/dmzd-testing.gpg] $PKG/debian dmzd-testing main" > /etc/apt/sources.list.d/dmzd-testing.list
+          apt-get update -qq
+          apt-get install -y -qq dmzd dmzd-features >/dev/null
+          v=$(dpkg-query -W -f '${Version}' dmzd)
+          echo "installed dmzd $v, dmzd-tools $(dpkg-query -W -f '${Version}' dmzd-tools)"
+          case "$v" in *"~t$want") ;; *) echo "expected the build $want, got $v" >&2; exit 1 ;; esac
+          for b in dmzd dmzctl dmz-ha-guard dmz-client dmzd-witness; do "$b" --version; done; command -v dmz-vpn
+          test -x /usr/share/kea/scripts/kea-leaselink
+          test -f /usr/lib/systemd/system/dmzd.service
+          test -f /usr/lib/tmpfiles.d/dmzd.conf
+          test -f /etc/apparmor.d/usr.bin.dmzd
+          dpkg-query -W kea-dhcp4-server dnsdist keepalived conntrackd bird2 nftables conntrack chrony dhcpcd-base

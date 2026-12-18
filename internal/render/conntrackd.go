@@ -29,12 +29,12 @@ const (
 // step reads the VRRP state, waits a bounded time for the control socket, and asks for what the notify script asks for on that state: a resync from the
 // peer on BACKUP, a resync with the kernel and a bulk send on MASTER. It never fails (ExecStartPost=-, best effort): a peer that is down cannot hold the start.
 // `dmzctl ha resync` runs it by hand with --print, which also prints each line it logs.
-func ctRoleScript() string {
+func ctRoleScript(m *model.Model) string {
 	return fmt.Sprintf(`#!/bin/sh
 # dmzd. conntrackd's start-time role step (R-HA-35): ExecStartPost of conntrackd.service, and `+"`dmzctl ha resync`"+` (--print).
 # keepalived's notify.sh drives conntrackd on a VRRP transition only; a conntrackd that (re)starts at any
 # other moment asks here for what notify.sh asks for in the current state, so idle flows are not lost.
-CT="/usr/bin/conntrackd -C %[1]s"
+CT="%[5]s -C %[1]s"
 PRINT=
 [ "${1:-}" = --print ] && PRINT=1
 say() {
@@ -69,7 +69,7 @@ BACKUP)
     ;;
 esac
 exit 0
-`, ctConf, paths.HAStateFile, ctRoleWait, ctRoleWait/2)
+`, ctConf, paths.HAStateFile, ctRoleWait, ctRoleWait/2, sbin(m, "conntrackd"))
 }
 
 // R-HA-12: conntrackd.conf, FTFW over UDP
@@ -217,7 +217,7 @@ func renderConntrackd(m *model.Model, p *plan.Plan) {
 	p.AddPackage("conntrack-tools")
 	p.Own(ctConf, ctDropin)
 	p.AddFile(ctConf, ctConfText(m), plan.Component("ha"), plan.Notify("restart conntrackd"))
-	p.AddFile(ctRole, ctRoleScript(), plan.Mode(0o755), plan.Component("ha"))
+	p.AddFile(ctRole, ctRoleScript(m), plan.Mode(0o755), plan.Component("ha"))
 	// R-HA-13: the conntrackd drop-in reads the rendered config
 	p.AddFile(ctDropin, conntrackdDropinText(m),
 		plan.Component("ha"), plan.Notify("daemon-reload", "restart conntrackd"))

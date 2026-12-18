@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"regexp"
 	"strings"
 	"time"
@@ -323,7 +324,11 @@ func runHistory(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	lines, err := journal(c, 60, "-u", "kea-dhcp4", "--since", cli.JournalSince(n), "-o", "short-iso")
+	keaUnit := "kea-dhcp4"
+	if f := distro.FromRoot(c.RP); f != nil {
+		keaUnit = f.Unit(keaUnit) // R-APPLY-3: kea-dhcp4-server on Debian
+	}
+	lines, err := journal(c, 60, "-u", keaUnit, "--since", cli.JournalSince(n), "-o", "short-iso")
 	if err != nil {
 		return c.Fail(err)
 	}

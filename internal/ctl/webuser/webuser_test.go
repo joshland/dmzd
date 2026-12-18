@@ -15,9 +15,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 )
 
-// R-SEC-50: `dmzctl web user` takes the password from a terminal only (typed twice, never an argument), refuses a short one, keeps the role, never
+// R-SEC-52: `dmzctl web user` takes the password from a terminal only (typed twice, never an argument), refuses a short one, keeps the role, never
 // prints a hash, and passwd and remove act on the named user.
-func TestWebUser_RSEC50_AddPasswdRemoveList(t *testing.T) {
+func TestWebUser_RSEC52_AddPasswdRemoveList(t *testing.T) {
 	root := t.TempDir()
 	tty, err := os.CreateTemp(t.TempDir(), "tty")
 	if err != nil {

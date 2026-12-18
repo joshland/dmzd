@@ -108,7 +108,7 @@ func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler 
 			// R-SEC-42: no hash of the body either, a hash of a short secret is the secret to a guesser
 			fields["level"] = "alert"
 		case r.Method == "POST" && r.URL.Path == SessionPath:
-			// R-SEC-52: a login body holds a password; the same reason as R-SEC-42, so no hash of it
+			// R-SEC-54: a login body holds a password; the same reason as R-SEC-42, so no hash of it
 		default:
 			sum := sha256.Sum256(body)
 			fields["body_sha256"] = hex.EncodeToString(sum[:])

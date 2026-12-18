@@ -226,7 +226,7 @@ func renderVPN(m *model.Model, p *plan.Plan) {
 		p.VPNNamespaces = append(p.VPNNamespaces, ns.Name)
 		p.AddFile(paths.VPNStateDir+"/"+ns.Name+".json", pyJSONDumps(vpnState(m, ns)), plan.Component("vpn"), plan.Mode(0o640), plan.Notify(tag))
 		p.AddFile(paths.VPNStateDir+"/"+ns.Name+".nft", vpnNsNft(ns), plan.Component("vpn"), plan.Mode(0o640), plan.Notify(tag),
-			plan.Validate("/usr/bin/nft -c -f %s"))
+			plan.Validate(sbin(m, "nft")+" -c -f %s"))
 		p.AddFile("/etc/systemd/network/20-dmz-vh-"+ns.Name+".network", vpnHostNetwork(ns), plan.Component("vpn"), plan.Notify("reload networkd"))
 		p.AddService("dmz-vpn@"+ns.Name+".service", "vpn", true, "started")
 	}

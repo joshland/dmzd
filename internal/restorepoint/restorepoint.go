@@ -97,7 +97,7 @@ func Take(root, reason string, now time.Time, o Options) (*Point, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			break
 		}
-		if err != nil { // report-138: only an existing name tries the next one; any other error (a folder this user cannot read) fails the point
+		if err != nil { // report-140: only an existing name tries the next one; any other error (a folder this user cannot read) fails the point
 			return nil, err
 		}
 		final = filepath.Join(base, fmt.Sprintf("%s-%d", name, i))

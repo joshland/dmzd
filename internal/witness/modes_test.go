@@ -332,6 +332,37 @@ func TestHello_RSW29_SentToTheKnownNodesAtStartInStartupMode(t *testing.T) {
 	}
 }
 
+// TestServe_RSW29_Report145_AnswersBeforeThePeersWrite: the answer to a node's first request does not wait for the disk that takes its address, and no later request does.
+func TestServe_RSW29_Report145_AnswersBeforeThePeersWrite(t *testing.T) {
+	pp := filepath.Join(t.TempDir(), "peers.json")
+	s, _ := newCfg(t, Config{PeersPath: pp})
+	s.Now = time.Now
+	hold := make(chan struct{})
+	s.writeFile = func(path string, b []byte) error { <-hold; return lease.WriteFileAtomic(path, b) } // a disk that does not answer
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no loopback UDP")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, pc) }()
+	for _, n := range []string{"sa-a", "sa-b"} {
+		c := NewClient(pc.LocalAddr().String(), testKey, n, "10")
+		if _, err := c.Request(lease.OpProbe, 0); err != nil {
+			t.Errorf("%s: no answer while the disk is slow: %v", n, err)
+		}
+	}
+	close(hold)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(pp)
+	if err != nil || !bytes.Contains(b, []byte("sa-a")) || !bytes.Contains(b, []byte("sa-b")) {
+		t.Errorf("after the stop the peers file holds both nodes: %s %v", b, err)
+	}
+}
+
 func TestServe_RSW29_HelloAtStartNoticeOnContextEndStateFlushed(t *testing.T) {
 	dir := t.TempDir()
 	cfg := Config{Pair: "10", Name: "wit", Keys: [][]byte{testKey}, L: lease.DefaultL, G: lease.DefaultG, StatePath: filepath.Join(dir, "state.json"), PeersPath: filepath.Join(dir, "peers.json"), StatusPath: filepath.Join(dir, "run", "status.json"),

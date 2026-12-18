@@ -39,7 +39,8 @@ func TestCheck_RAPPLY3_FedoraRows(t *testing.T) {
 	}{
 		{"arch os row", "ID=arch\n", nil, "operating system", "ok", "Arch Linux"},
 		{"fedora os row", fedoraRelease, nil, "operating system", "ok", "Fedora Linux"},
-		{"other os row names both families", "ID=debian\n", nil, "operating system", "FIX", "Arch Linux and Fedora"},
+		{"other os row names the three families", "ID=ubuntu\nID_LIKE=debian\n", nil, "operating system", "FIX", "Arch Linux, Fedora and Debian"},
+		{"debian row", "ID=debian\n", nil, "operating system", "ok", "Debian GNU/Linux"},
 		{"fedora, networkd installed but not running", fedoraRelease, func(e *env) {
 			e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "inactive\n", Code: 3})
 		}, "systemd-networkd", "info", "the takeover starts it"},

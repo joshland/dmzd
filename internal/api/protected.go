@@ -21,7 +21,7 @@ type ScopeError struct {
 }
 
 func (e *ScopeError) Error() string {
-	return fmt.Sprintf("the scope %s may not change %s: a change to the HA peer, the overlay peer keys and endpoints, the tunnel broker URL or a *_file key needs the admin scope", e.Scope, strings.Join(e.Keys, ", "))
+	return fmt.Sprintf("the scope %s may not change %s: a change to the HA peer, the overlay peer keys and endpoints, the tunnel broker URL, the Loki URL, the provider or options of a dynamic DNS name, or a *_file key needs the admin scope", e.Scope, strings.Join(e.Keys, ", "))
 }
 
 // NodeWriteError is an apply that asked for node.yml to be rewritten from anywhere but root on the box (R-CFG-60).
@@ -42,8 +42,10 @@ func isProtected(path string) bool {
 		return true
 	case path == "ha.peer" || path == "ha.peer_key":
 		return true
-	case path == "wan.ipv6.tunnel.update.url":
+	case path == "wan.ipv6.tunnel.update.url", path == "logging.ship.loki.url": // where a stored credential is sent
 		return true
+	case (strings.HasPrefix(path, "ddns[") || strings.HasPrefix(path, "ddns.")) && (strings.HasSuffix(path, ".provider") || strings.Contains(path, ".options")):
+		return true // where the entry's credential is sent
 	}
 	last := path[strings.LastIndexByte(path, '.')+1:]
 	if i := strings.IndexByte(last, '['); i >= 0 {

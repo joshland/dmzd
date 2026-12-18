@@ -648,6 +648,9 @@ def stage_scripts():
 
 
 # ====================================================================== DUT
+# split-ha's fixed link-local addresses (phase SP) stay on a NIC when its configuration goes; a VIP pair's tunnel then sends from them and every apply sets the peer's
+# endpoint back (run 1808). Removed before a run and by the rollback.
+SPLIT_LL_SH = 'for n in ens19 ens20; do for a in fe80::1 fe80::2; do ip -6 addr del "$a/64" dev "$n" 2>/dev/null; done; done; :'
 ROLLBACK_SH = """#!/bin/sh
 # Written by tests/rig/suitelib.py. Puts the node back as it was before the rig configured it.
 exec >>{state}/rollback.log 2>&1
@@ -676,13 +679,23 @@ if [ -d {backup}/network ]; then
     rm -rf /etc/systemd/network && cp -a {backup}/network /etc/systemd/network
 fi
 if [ -f {backup}/resolv.conf ]; then cp -a --remove-destination {backup}/resolv.conf /etc/resolv.conf; fi
+if [ -f {backup}/hosts ]; then cp -a --remove-destination {backup}/hosts /etc/hosts; fi
+if [ -s {backup}/hostname ]; then cp -a --remove-destination {backup}/hostname /etc/hostname; hostnamectl set-hostname "$(cat /etc/hostname)" 2>/dev/null; fi     # report-143: dmzd writes both (R-CFG-64)
 systemctl daemon-reload
 networkctl reload
 for n in ens19 ens20 ens21; do ip addr flush dev "$n" scope global 2>/dev/null; done
+""" + SPLIT_LL_SH + """
 ip -6 addr flush dev ens18 scope global 2>/dev/null; ip -6 route flush default dev ens18 2>/dev/null     # an IPv6 test config (phase V)
 for n in ens18 ens19 ens20 ens21; do ip link set "$n" up 2>/dev/null; networkctl reconfigure "$n" 2>/dev/null; done
 # phase W: neighbours (the client-net gateway, cliw) that learned the shared MAC for this node's address learn its real MAC again
 sleep 2; ip neigh flush dev ens18 2>/dev/null; arping -U -c 2 -I ens18 {rigip} >/dev/null 2>&1
+# phase SP: the side path goes last, when ens18 has its own address again; dmzd's publishing account goes too
+systemctl stop rig-mgmt.service 2>/dev/null
+# the runner's open connection is bound to the side path's address: end it, or its last report waits for the TCP timeout and the job is lost (run 1799)
+for a in $(ip -4 -o addr show dev rigmg0 2>/dev/null | awk '{{print $4}}' | cut -d/ -f1); do ip link del rigmg0; ss -K -tn state established src "$a" >/dev/null 2>&1; done
+ip link del rigmg0 2>/dev/null; ip route flush table 166 2>/dev/null
+while ip rule del pref 90 2>/dev/null; do :; done; while ip rule del pref 91 2>/dev/null; do :; done
+rm -f /etc/haproxy/dmzd.cfg /etc/systemd/system/dmz-publish.socket /etc/sysusers.d/dmz-publish.conf; systemctl daemon-reload
 echo "== rollback done"
 """
 UNITS = ["kea-dhcp4", "dnsdist", "knot-resolver", "kresd@1", "keepalived", "conntrackd", "bird", "nftables"]
@@ -872,6 +885,7 @@ class DUT:
         if not self.t.rec("dut.preflight", "PASS" if ok else "ERROR", f"CI server reachable (http {out})"):
             return False
         self.repair_base()
+        sh(SPLIT_LL_SH)
         # The previous phase's leases (a K storm leaves thousands in the memfile) are warned about on every load of a configuration with other subnets:
         # run 426 (B C D V after K) had 16039 Kea log lines suppressed by journald in a minute, the control socket timed out and the VLAN clients got no reply.
         # A fresh lease file for every phase, with Kea stopped.
@@ -881,6 +895,8 @@ class DUT:
         shutil.rmtree(f"{BACKUP}/network", ignore_errors=True)
         shutil.copytree("/etc/systemd/network", f"{BACKUP}/network", symlinks=True)
         sh(f"cp -a --remove-destination -L /etc/resolv.conf {BACKUP}/resolv.conf")
+        for f in ("hosts", "hostname"):          # report-143: the node's own name and its CI server entry (docs/ci/RIG-NETWORK.md)
+            sh(f"rm -f {BACKUP}/{f}; cp -a -L /etc/{f} {BACKUP}/{f}")
         with open(ROLLBACK, "w") as fh:
             fh.write(ROLLBACK_SH.format(state=STATE, backup=BACKUP, units=" ".join(UNITS), rigip=ip_of(self.node)))
         os.chmod(ROLLBACK, 0o755)

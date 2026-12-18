@@ -1,6 +1,6 @@
 # dmzd.
 [Unit]
-Description=dmz NIC tuning (queues, UDP GRO forwarding)
+Description=dmz NIC tuning (queues, features, rings)
 Before=network.target
 After=sys-subsystem-net-devices-uplink0.device sys-subsystem-net-devices-lan0.device
 Wants=sys-subsystem-net-devices-uplink0.device sys-subsystem-net-devices-lan0.device
@@ -12,8 +12,8 @@ NoNewPrivileges=yes
 ProtectHome=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
-ExecStart=-/usr/bin/ethtool -K uplink0 rx-udp-gro-forwarding on
-ExecStart=-/usr/bin/ethtool -K lan0 rx-udp-gro-forwarding on
+ExecStart=-/usr/bin/dmzctl ifconfig tune uplink0 rx-udp-gro-forwarding=on
+ExecStart=-/usr/bin/dmzctl ifconfig tune lan0 rx-udp-gro-forwarding=on
 
 [Install]
 WantedBy=multi-user.target

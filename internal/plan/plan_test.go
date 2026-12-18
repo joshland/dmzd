@@ -16,6 +16,7 @@ type goldenPlan struct {
 	Files map[string]struct {
 		Component  string   `json:"component"`
 		CreateOnly bool     `json:"create_only"`
+		KeepLines  bool     `json:"keep_lines"`
 		Group      string   `json:"group"`
 		Mode       string   `json:"mode"`
 		Notify     []string `json:"notify"`
@@ -58,6 +59,9 @@ func TestJSON_RAPPLY9(t *testing.T) {
 				opts := []FileOption{Mode(uint32(mode)), Owner(f.Owner, f.Group), Component(f.Component), Notify(f.Notify...)}
 				if f.CreateOnly {
 					opts = append(opts, CreateOnly())
+				}
+				if f.KeepLines {
+					opts = append(opts, KeepLines())
 				}
 				if f.Validate != nil {
 					opts = append(opts, Validate(*f.Validate))

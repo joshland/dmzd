@@ -51,5 +51,5 @@ jobs:
           for t in fedora ubuntu debian centos arch; do
             [ -f packaging/docker/Dockerfile.$t ] || continue
             echo "== $t"
-            docker run --rm --entrypoint sh "dmzd-pkg-$t" -c 'sh packaging/check-deps.sh' || true
+            docker run --rm --entrypoint sh "dmzd-pkg-$t" -c 'sh /src/packaging/check-deps.sh' || true
           done

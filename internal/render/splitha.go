@@ -32,7 +32,7 @@ func kaSplitNotifyScript(m *model.Model) string {
 # Records the slice's VRRP state for ` + "`dmzctl ha status`" + `, the aggregate state, the role history, and drives conntrackd.
 SLICE="${1:-}"
 STATE="${2:-}"
-CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
+CT="` + sbin(m, "conntrackd") + ` -C /etc/conntrackd/conntrackd.conf"
 ` + haLogFn + `
 case "$SLICE" in ""|*[!a-z0-9-]*) log "notify: bad slice name '$SLICE'"; exit 0 ;; esac
 mkdir -p /run/dmz

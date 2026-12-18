@@ -73,7 +73,7 @@ func TestTake_RCLI55_ContentsAndManifest(t *testing.T) {
 	}
 }
 
-// R-CLI-55, report-138: a restore folder this user cannot read (root's 0700 folder, dmzctl run without root) fails the point; it never
+// R-CLI-55, report-140: a restore folder this user cannot read (root's 0700 folder, dmzctl run without root) fails the point; it never
 // loops looking for a free name.
 func TestTake_RCLI55_UnreadableFolderFailsInsteadOfLooping(t *testing.T) {
 	if os.Geteuid() == 0 {

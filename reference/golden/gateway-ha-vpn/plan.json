@@ -153,7 +153,7 @@
       "validate": null
     },
     "/etc/hostname": {
-      "component": "network",
+      "component": "other",
       "group": "root",
       "mode": "0o644",
       "notify": [
@@ -163,8 +163,9 @@
       "validate": null
     },
     "/etc/hosts": {
-      "component": "network",
+      "component": "other",
       "group": "root",
+      "keep_lines": true,
       "mode": "0o644",
       "notify": [],
       "owner": "root",

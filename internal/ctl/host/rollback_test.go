@@ -39,8 +39,8 @@ func TestLiveRestore_RCLI64_StaticAddressesAndRoutesOnly(t *testing.T) {
 	s := liveRestore(liveAddrs, liveRoutes4, liveRoutes6)
 	for _, want := range []string{
 		"ip -4 addr flush dev enp1s0 scope global",
-		"ip addr add 203.0.113.2/29 dev enp1s0",
-		"ip addr add 2001:db8::2/64 dev enp1s0",
+		"ip addr replace 203.0.113.2/29 dev enp1s0",
+		"ip addr replace 2001:db8::2/64 dev enp1s0",
 		"ip -4 addr flush dev enp2s0 scope global", // no addresses: the migrated ones go
 		"ip route replace default via 203.0.113.1 dev enp1s0",
 		"ip route replace 10.9.0.0/16 via 203.0.113.7 dev enp1s0",
@@ -69,7 +69,7 @@ func TestLiveRestore_RCLI64_StaticIPv4NextToSLAACIsRestored(t *testing.T) {
 	routes := `[{"dst":"default","gateway":"10.77.5.1","dev":"ens18","protocol":"static"}]`
 	routes6 := `[{"dst":"default","gateway":"fe80::1","dev":"ens18","protocol":"ra"}]`
 	s := liveRestore(addrs, routes, routes6)
-	for _, want := range []string{"ip -4 addr flush dev ens18 scope global", "ip addr add 10.77.5.181/24 dev ens18", "ip route replace default via 10.77.5.1 dev ens18"} {
+	for _, want := range []string{"ip link set dev ens18 up", "ip -4 addr flush dev ens18 scope global", "ip addr replace 10.77.5.181/24 dev ens18", "ip route replace default via 10.77.5.1 dev ens18"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("restore section lacks %q:\n%s", want, s)
 		}
@@ -182,7 +182,7 @@ func TestTakeover_RCLI64_ScriptRestoresTheLiveAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	nm, addr := strings.Index(s, "enable --now NetworkManager"), strings.Index(s, "ip addr add 203.0.113.2/29 dev enp1s0")
+	nm, addr := strings.Index(s, "enable --now NetworkManager"), strings.Index(s, "ip addr replace 203.0.113.2/29 dev enp1s0")
 	if nm < 0 || addr < nm {
 		t.Errorf("the addresses are restored after the network manager is back:\n%s", s)
 	}

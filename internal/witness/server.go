@@ -71,6 +71,9 @@ type Server struct {
 	rejects  []time.Duration
 	started  time.Time
 	stopping bool
+
+	peersDirty chan struct{} // set while Serve runs: ask its writer to save the peers file
+	writeFile  func(path string, b []byte) error
 }
 
 type peerState struct {
@@ -123,7 +126,7 @@ func NewServerConfig(c Config) (*Server, error) {
 		}
 	}
 	now := time.Now()
-	s := &Server{cfg: c, NodePort: DefaultPort, Now: time.Now, Logf: log.Printf, replay: map[string]peerState{}, peers: map[string]peerInfo{}, started: now}
+	s := &Server{cfg: c, NodePort: DefaultPort, Now: time.Now, Logf: log.Printf, replay: map[string]peerState{}, peers: map[string]peerInfo{}, started: now, writeFile: lease.WriteFileAtomic}
 	s.Mono = func() time.Duration { return time.Since(now) } // time.Since uses the monotonic reading: a step of the wall clock does not move it
 	s.w = lease.NewWitness(c.L, c.G, st, 0)
 	s.w.SetStartup(c.Startup)
@@ -158,10 +161,24 @@ func loadPeers(path string) map[string]netip.Addr {
 	return out
 }
 
+// savePeers saves the addresses now, or, while Serve runs, asks its writer to: the write syncs the disk, and no answer may wait for that (report-145; a lease is 1 s).
+// The caller holds mu.
 func (s *Server) savePeers() {
 	if s.cfg.PeersPath == "" {
 		return
 	}
+	if s.peersDirty != nil {
+		select {
+		case s.peersDirty <- struct{}{}:
+		default: // a write is already asked for, and it reads the table when it starts
+		}
+		return
+	}
+	s.writePeers(s.peersJSON())
+}
+
+// peersJSON is the peers file's content. The caller holds mu.
+func (s *Server) peersJSON() []byte {
 	m := map[string]string{}
 	for n, p := range s.peers {
 		if p.Addr.IsValid() {
@@ -169,7 +186,11 @@ func (s *Server) savePeers() {
 		}
 	}
 	b, _ := json.MarshalIndent(m, "", "  ")
-	if err := lease.WriteFileAtomic(s.cfg.PeersPath, append(b, '\n')); err != nil && s.Logf != nil {
+	return append(b, '\n')
+}
+
+func (s *Server) writePeers(b []byte) {
+	if err := s.writeFile(s.cfg.PeersPath, b); err != nil && s.Logf != nil {
 		s.Logf("cannot save %s: %v", s.cfg.PeersPath, err)
 	}
 }
@@ -492,12 +513,38 @@ func WriteIntent(path string, in Intent) error {
 	return lease.WriteFileAtomic(path, append(b, '\n'))
 }
 
+// startPeersWriter saves the peers file in the background; the returned func ends it after a save that was asked for.
+func (s *Server) startPeersWriter() func() {
+	dirty, done := make(chan struct{}, 1), make(chan struct{})
+	s.mu.Lock()
+	s.peersDirty = dirty
+	s.mu.Unlock()
+	go func() {
+		defer close(done)
+		for range dirty {
+			s.mu.Lock()
+			b := s.peersJSON()
+			s.mu.Unlock()
+			s.writePeers(b)
+		}
+	}()
+	return func() {
+		s.mu.Lock()
+		s.peersDirty = nil
+		s.mu.Unlock()
+		close(dirty)
+		<-done
+	}
+}
+
 // Serve reads datagrams from pc until ctx ends, answering each in turn (one pair, two nodes, a few datagrams a second: no concurrency needed). It sends the hello
 // when it starts and, when ctx ends (SIGTERM, which also reaches a witness that is PID 1), the notice before it closes pc.
 func (s *Server) Serve(ctx context.Context, pc net.PacketConn) error {
 	if s.cfg.IntentPath != "" {
 		_ = os.Remove(s.cfg.IntentPath) // an old intent must not colour this run's stop
 	}
+	stopWriter := s.startPeersWriter()
+	defer stopWriter()
 	go s.Hello(pc)
 	go func() {
 		t := time.NewTicker(statusEvery)

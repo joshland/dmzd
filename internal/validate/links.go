@@ -30,7 +30,7 @@ func (l *links) lookup(v any) *link {
 }
 
 var linkKeys = map[string][]string{
-	"ethernet": {"name", "kind", "match", "mtu"},
+	"ethernet": {"name", "kind", "match", "mtu", "nic"},
 	"bond":     {"name", "kind", "mode", "lacp_rate", "hash", "miimon", "primary", "members", "mtu"},
 	"bridge":   {"name", "kind", "members", "stp", "vlan_filtering", "mtu"},
 	"vlan":     {"name", "kind", "parent", "id", "mtu"},
@@ -128,6 +128,9 @@ func (r *run) checkLinks(raw any) *links {
 		d, path, kind := l.d, l.path, l.kind
 		if has(d, "mtu") && !intIn(get(d, "mtu"), 68, 9216) {
 			r.err(path+".mtu", "must be an integer 68-9216")
+		}
+		if has(d, "nic") {
+			r.checkNIC(path+".nic", get(d, "nic"))
 		}
 		switch kind {
 		case "ethernet":
@@ -305,6 +308,10 @@ func (r *run) checkMaster(decl *links, l *link, masters map[[2]string]string) {
 			}
 			if nonstr(get(mm, "name")) {
 				r.err(mp+".match.name", mustBeString)
+				continue
+			}
+			if n := get(mm, "name"); truthy(n) && !matchStr(reMatchName, n) { // R-SEC-57
+				r.err(mp+".match.name", badMatchName)
 				continue
 			}
 			if has(mm, "mac") {

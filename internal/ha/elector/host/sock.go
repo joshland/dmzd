@@ -25,12 +25,13 @@ type SockTransport struct {
 
 const queueLen = 512
 
-// OpenTransport binds one socket per device on its link-local address (waiting, bounded, for DAD) and the port.
-func OpenTransport(devs []string, port int, dadWait time.Duration) (*SockTransport, error) {
+// OpenTransport binds one socket per device on self, the node's fixed link-local address there (waiting, bounded, for DAD), and the port. Never on another one the
+// device may hold: the peer sends to the fixed address and takes frames from it only (R-ELECT-21, report-147).
+func OpenTransport(devs []string, self netip.Addr, port int, dadWait time.Duration) (*SockTransport, error) {
 	t := &SockTransport{conns: map[string]*net.UDPConn{}, queue: map[string]chan Datagram{}, wake: make(chan struct{}, 1), port: port}
 	for _, dev := range devs {
-		local, err := ll.WaitLinkLocal(dev, dadWait)
-		if err != nil {
+		local := self.String()
+		if err := ll.WaitFixedLinkLocal(dev, local, dadWait); err != nil {
 			t.Close()
 			return nil, err
 		}

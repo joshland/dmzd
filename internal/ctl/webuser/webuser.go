@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package webuser is `dmzctl web user add | passwd | remove | list` (R-SEC-50): the users of the web interface, who are not Linux accounts and
+// Package webuser is `dmzctl web user add | passwd | remove | list` (R-SEC-52): the users of the web interface, who are not Linux accounts and
 // not API tokens. A password is typed on a terminal, twice, without echo; it is never an argument and never printed.
 package webuser
 
@@ -20,7 +20,7 @@ func Spec() *cli.Spec {
 	name := []*cli.Arg{{Name: "name", N: cli.One, Help: "the web user's name"}}
 	return &cli.Spec{
 		Name: "web", Root: cli.RootYes, Help: "the web interface's users (not Linux accounts, not API tokens)",
-		Desc: "dmzctl web user add | passwd | remove | list: R-SEC-50. A web user logs in to the web interface only. Roles: apply (read, plan, apply, confirm,\n" +
+		Desc: "dmzctl web user add | passwd | remove | list: R-SEC-52. A web user logs in to the web interface only. Roles: apply (read, plan, apply, confirm,\n" +
 			"roll back) and read. The password is typed twice without echo, at least 10 characters; changing it or removing the user logs them out.\n\n" +
 			"  dmzctl web user add NAME [--role apply|read]\n  dmzctl web user passwd NAME\n  dmzctl web user remove NAME\n  dmzctl web user list [--json]\n",
 		Subs: []*cli.Spec{{Name: "user", Help: "add, change, remove and list web users", Subs: []*cli.Spec{

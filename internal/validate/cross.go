@@ -312,6 +312,8 @@ func (r *run) checkBird() {
 		r.err("bird.config_file", "required when wan, lan or a vpn peer uses 'bird'")
 	} else if !isAbs(cf) {
 		r.err("bird.config_file", "must be an absolute path")
+	} else if s, _ := cf.(string); !plainPath(s) { // R-SEC-57
+		r.err("bird.config_file", "must be a cleaned path of plain file names (letters, digits and ._@+-)")
 	}
 }
 
@@ -374,6 +376,7 @@ func (r *run) checkFirewall() {
 		r.noTwice("firewall."+s.key, l, s.allowed)
 	}
 	r.checkLocalPorts(fw)
+	r.checkPublish(fw)
 	if zv := get(fw, "zones"); zv != nil {
 		known := r.knownZones()
 		zl, ok := zv.([]any)

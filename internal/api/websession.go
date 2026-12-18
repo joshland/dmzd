@@ -15,10 +15,10 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 )
 
-// SessionPath is the web login (R-SEC-51): POST logs in, GET says who, DELETE logs out.
+// SessionPath is the web login (R-SEC-53): POST logs in, GET says who, DELETE logs out.
 const SessionPath = "/v1/session"
 
-// RequireAuth is RequireToken that also takes a web session (R-API-25, R-SEC-51): a request with a bearer token is checked as before; one with the
+// RequireAuth is RequireToken that also takes a web session (R-API-25, R-SEC-53): a request with a bearer token is checked as before; one with the
 // session cookie gets its user's role as its scope and, unless it only reads, must carry the session's CSRF token. web nil: tokens only.
 func RequireAuth(tokens *Tokens, web *webauth.Auth, next http.Handler) http.Handler {
 	byToken := RequireToken(tokens, next)
@@ -76,7 +76,7 @@ func view(s *webauth.Session) sessionView {
 	return sessionView{User: s.User, Role: s.Role, Expires: s.Expires().UTC(), CSRF: s.CSRF}
 }
 
-// serveSession is the login, the who-am-I and the logout of R-SEC-51 and R-SEC-52.
+// serveSession is the login, the who-am-I and the logout of R-SEC-53 and R-SEC-54.
 func serveSession(web *webauth.Auth, w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "POST":

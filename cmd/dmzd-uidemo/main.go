@@ -54,12 +54,12 @@ func main() {
 	examples := flag.String("examples", "examples", "the examples folder")
 	uiDir := flag.String("ui", "internal/api/ui", "the page's files, read at each request")
 	user := flag.String("user", "demo", "the demo's web user")
-	role := flag.String("role", "admin", "its role: admin, apply or read (R-SEC-50)")
+	role := flag.String("role", "admin", "its role: admin, apply or read (R-SEC-52)")
 	password := flag.String("password", "demo-password", "its password (at least 10 characters)")
 	zone := flag.String("zone", distro.LocalZone(func(p string) string { return p }), "the zone the pretend box's /etc/localtime names, the TZ without time.tz (Q-TIME-2); default this machine's, \"\" for none")
 	fresh := flag.Bool("fresh", false, "start from an empty box; by default the example is applied and confirmed first, so a run shows only its own changes")
 	flag.Parse()
-	if why := refuseOnABox(os.Geteuid(), "/"); why != "" { // R-SEC-53: a development tool with a known password never runs on a firewall
+	if why := refuseOnABox(os.Geteuid(), "/"); why != "" { // R-SEC-55: a development tool with a known password never runs on a firewall
 		fmt.Fprintln(os.Stderr, "dmzd-uidemo: "+why)
 		os.Exit(1)
 	}
@@ -444,7 +444,7 @@ func logged(next http.Handler) http.Handler {
 	})
 }
 
-// refuseOnABox is R-SEC-53: the demo serves a known password over plain HTTP, so it refuses to start as root or where dmzd lives or runs (its
+// refuseOnABox is R-SEC-55: the demo serves a known password over plain HTTP, so it refuses to start as root or where dmzd lives or runs (its
 // configuration or runtime folder, or a process named dmzd), and says why. root is "/" except in tests.
 func refuseOnABox(euid int, root string) string {
 	if euid == 0 {

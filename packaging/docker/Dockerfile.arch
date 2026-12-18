@@ -6,6 +6,8 @@ FROM archlinux:latest
 RUN pacman -Syu --noconfirm --needed base-devel go zig git python && useradd -m builder
 COPY . /src
 RUN chown -R builder /src
-USER builder
 WORKDIR /src/packaging/arch
-CMD makepkg -f --nocheck --noconfirm -s && mkdir -p /out && cp *.pkg.tar.* /out/ && ls -l /out
+# makepkg refuses root, so the builder makes the packages; root copies them into /out, which is a mount owned by the host's user (run 1713:
+# the builder could not write there). -d: the image holds the makedepends (go, git, zig); the runtime depends are not needed to build, and
+# the builder has no sudo to install them.
+CMD runuser -u builder -- makepkg -f --nocheck --noconfirm -d && mkdir -p /out && cp *.pkg.tar.* /out/ && ls -l /out

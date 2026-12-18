@@ -35,10 +35,15 @@ options after writing `gateway.yml` (unless `--no-apply`); `dmzctl vpn key rotat
 | `dmz_set_owner` | true | false: no chown/chgrp (unprivileged test runs) |
 | `dmz_force_network` | false | true: allow deleting the management device (R-APPLY-16) |
 
-**R-APPLY-3** (built; TestDetect_RAPPLY3_Table, TestByOSFamily_RAPPLY3, TestPlatform_RAPPLY3_FedoraPasses, TestPlatformAndConflict, TestCheck_RAPPLY3_FedoraRows; Q-FED-1 supersedes Q-PKG-1's "Arch only" for Fedora) With package management on, the apply shall fail unless the OS family is one of the
-distribution table (`internal/distro`): `ID=arch` (or an `ID_LIKE` naming arch) is Arch Linux, `ID=fedora` is Fedora (checked on Fedora 45); the Red Hat clones are not Fedora:
-`dmz supports Arch Linux and Fedora only (set dmz_manage_packages=false to skip this check).` The same table says, per family, the package manager and the package names
+**R-APPLY-3** (built; TestDetect_RAPPLY3_Table, TestByOSFamily_RAPPLY3, TestPlatform_RAPPLY3_FedoraPasses, TestPlatformAndConflict, TestCheck_RAPPLY3_FedoraRows, TestFamilyValues_RAPPLY3_Debian, TestRender_RAPPLY3_DebianSbinPaths, TestRender_RAPPLY3_DebianFamily; Q-FED-1 supersedes Q-PKG-1's "Arch only" for Fedora; Q-PKG-9 adds Debian) With package management on, the apply shall fail unless the OS family is one of the
+distribution table (`internal/distro`): `ID=arch` (or an `ID_LIKE` naming arch) is Arch Linux, `ID=fedora` is Fedora (checked on Fedora 45), `ID=debian` is Debian (Debian 13, amd64, Q-PKG-9); the Red Hat clones are not
+Fedora and Ubuntu is not Debian: `dmz supports Arch Linux, Fedora and Debian only (set dmz_manage_packages=false to skip this check).` The same table says, per family, the package manager and the package names
 (R-APPLY-43), the packages and sockets of systemd-networkd (R-CLI-52), the directory Kea accepts for its control socket (R-DHCP-3) and the file dnsdist reads (R-DNS-1).
+Where Debian 13 differs (found on the bed, docs/dev/DEBIAN-PLAN.md) the table also says: the unit names (`kea-dhcp4-server.service` for `kea-dhcp4.service`, `chrony.service` for
+`chronyd.service`; the plan, the handlers, the drop-in directories under `/etc/systemd/system/<unit>.d/` and `dmzctl status`, `ha status` and `dhcp history` use the family's name); the
+directory of `nft`, `ethtool`, `conntrack`, `conntrackd`, `dhcpcd` and `nologin`, which the rendered files name by absolute path (`/usr/bin` on Arch and Fedora, where `/usr/sbin` is a link to
+it; `/usr/sbin` on Debian); Kea's group, validator and control socket form (R-DHCP-3); chrony's file (R-TIME-3); BIRD's main file (R-APPLY-38: `/etc/bird.conf`, Debian
+`/etc/bird/bird.conf`); and whether the distribution confines Kea and chronyd with AppArmor (R-SEC-50).
 The daemon and `dmzctl apply` read `/etc/os-release` of the host; a model with no family renders as Arch, so the goldens do not depend on the host. `dmzd render` does not
 read the host and always renders the Arch values. `dmzctl ha add` still installs on the second box with pacman and refuses a box without it: HA on Fedora is set up by hand until that is built ([not-built.md](not-built.md)).
 
@@ -286,11 +291,14 @@ handlers are skipped and the unit handlers report a change without acting.
 | # | Name | Action |
 |---|---|---|
 | 1 | `daemon-reload` | `systemctl daemon-reload` |
+| 1b | `set hostname` | `hostnamectl set-hostname <the name in /etc/hostname>` (R-CFG-64); nothing without that file. Its file is component `other`, so it runs in that component's flush, after `firewall`'s (report-144) |
+| 1a | `reload apparmor` | R-SEC-50: for `usr.sbin.kea-dhcp4` and `usr.sbin.chronyd`, where `/etc/apparmor.d/local/<profile>` and the profile exist, `apparmor_parser -r -W /etc/apparmor.d/<profile>`; nothing when `apparmor_parser` is missing or `aa-enabled -q` fails; a parser failure fails the handler (after 1; the rows below keep their numbers) |
 | 2 | `reload sysctl` | `sysctl -e -p /etc/sysctl.d/90-dmz.conf` (dmzd's own file only: report-48, TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile) |
 | 3 | `reload networkd` | `networkctl reload` |
 | 4 | `reload nftables` | `nft -f /etc/nftables.conf` (only the `inet dmz` table is replaced, atomically; the ruleset is never flushed) |
 | 5 | `restart dmz-nic-tune` | `systemctl restart dmz-nic-tune.service` |
 | 5a | `apply shaping` | `/usr/lib/dmz/shaping.sh reapply` (R-APPLY-60; between 5 and 6; the rows below keep their numbers) |
+| 5b | `restart publish`, `reload publish` | R-FW-49: `systemd-sysusers` for the proxy's account, stop `dmz-publish.service`, restart `dmz-publish.socket`, start the service; or reload the service (restart it when it is not running). Right after `reload nftables`; a restart replaces a reload; never fails the apply |
 | 6 | `restart kea` | `systemctl restart kea-dhcp4.service` |
 | 7 | `restart knot-resolver` | `systemctl restart knot-resolver.service` |
 | 8 | `restart dnsdist` | `systemctl restart dnsdist.service`; on failure print `systemctl status --no-pager -l dnsdist.service \| tail -20`, `journalctl --namespace='*' -u dnsdist.service -n 30 --no-pager`, `ss -lunp \| grep ':53 '`, `ls -ld /etc/dmz /etc/dmz/dns-*`, `runuser -u dnsdist -- dnsdist --check-config 2>&1 \| tail -20`, and fail |
@@ -345,15 +353,15 @@ directories mode 0700 (enforced on existing ones); when `/etc/dmz/wg/T/private.k
 when `public.key` is missing: `umask 022 && wg pubkey < .../private.key > .../public.key`. Existing keys are never rewritten (rotation:
 `dmzctl vpn key rotate`). Key material is never logged. Not in check mode.
 
-**R-APPLY-36** (built; 06-dns; TestConsoleKeyRestartsDnsdist_RAPPLY36) With `dns_enabled`, not in check mode: when `/etc/dmz/dns-console.key` is missing,
+**R-APPLY-36** (built; 06-dns; TestConsoleKeyRestartsDnsdist_RAPPLY36, TestConsoleKey_RAPPLY36_FamilyGroup) With `dns_enabled`, not in check mode: when `/etc/dmz/dns-console.key` is missing,
 `mkdir -p /etc/dmz && umask 077 && openssl rand -base64 32 > /etc/dmz/dns-console.key` (created once; a later apply never replaces it). Then,
-with `dmz_set_owner` and when the group `dnsdist` exists: owner root, group dnsdist, mode 0640 (dnsdist reads it at start). A key created now notifies `restart dnsdist`: `dnsdist.conf` opens the console only when the key exists as dnsdist starts, so a dnsdist that came up without the key has no console (rig run 220: a rollback had started it that way).
+with `dmz_set_owner` and when the family's dnsdist group exists (`dnsdist`; Debian `_dnsdist`, R-APPLY-3): owner root, that group, mode 0640 (dnsdist reads it at start; local KVM bed 2026-12-15: with the Arch name a Debian key stayed root-only and the next reload found no console). A key created now notifies `restart dnsdist`: `dnsdist.conf` opens the console only when the key exists as dnsdist starts, so a dnsdist that came up without the key has no console (rig run 220: a rollback had started it that way).
 
 **R-APPLY-37** (built) In the `ha` component with files, before any file is
 installed: `/run/dmz` exists, and `/run/dmz/ha.maint` is created with content `0\n`, mode 0644, only when missing (never overwritten, never
 reported as a change). `keepalived -t` exits 5 for a missing `track_file`, and `/run` is empty after a boot.
 
-**R-APPLY-38** (built; 09-bird) With `bird_config_file` `B` ≠ `/etc/bird.conf`, `B` existing,
+**R-APPLY-38** (built; 09-bird) BIRD's main file is `/etc/bird.conf` (Debian: `/etc/bird/bird.conf`, R-APPLY-3; the paths below name Arch's). With `bird_config_file` `B` ≠ `/etc/bird.conf`, `B` existing,
 and `/etc/bird.conf` not already a symlink to `B`: a regular `/etc/bird.conf` is first copied to `/etc/bird.conf.dmz-orig` (only when that does
 not exist; mode preserved), then `/etc/bird.conf` becomes a symlink to `B` (replacing what was there); notifies `reload bird`. `B` missing: nothing.
 
@@ -402,7 +410,12 @@ feature is on, except shared WAN (R-SW-12: owned only with `ha.wan.shared`); `/e
 `packages`, deduplicated; these are Arch names, and the family of the host (R-APPLY-3) maps them to its own (Fedora: `iproute2` is `iproute`, `python-yaml` is `python3-pyyaml`, `kea` is `kea` and `kea-hooks`;
 the plan and the goldens keep the Arch names). **Arch:** `pacman -T <wanted...>` (also in check mode; exit 0 or 127 accepted, anything else fails); every non-empty stripped
 output line is a missing package. In check mode: report `would install: <missing, " ">`; otherwise, when any are missing,
-`pacman -S --needed --noconfirm <missing...>` (no database refresh). **Fedora:** `rpm -q <names...>` (any exit accepted while stderr is empty: rpm exits with the number of names it did not find); each `package X is not installed` line is a missing package X;
+`pacman -S --needed --noconfirm <missing...>` (no database refresh). **Debian** (Q-PKG-9): `kea` is `kea-dhcp4-server`, `conntrack-tools` is `conntrack` and `conntrackd`, `bird` is `bird2`, `dhcpcd` is `dhcpcd-base`, `strongswan` is
+`strongswan-swanctl` and `charon-systemd`, `keepalived` also brings `iputils-arping` and `iputils-ping`, `python-yaml` is `python3-yaml`. The query is a `sh -c` loop that prints each name
+`dpkg-query` does not report as `ii` (exit 0 only); the install is a `sh -c` script: a temporary `/usr/sbin/policy-rc.d` that exits 101 (unless one exists), `apt-get -q update`, `apt-get -q -y
+-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install <missing...>` with `DEBIAN_FRONTEND=noninteractive`, then `systemctl disable` of every unit file the install
+enabled. Debian starts and enables a daemon when its package is installed; with this the services step alone decides what runs, as on the other families (TestPackages_RAPPLY43_Debian).
+**Fedora:** `rpm -q <names...>` (any exit accepted while stderr is empty: rpm exits with the number of names it did not find); each `package X is not installed` line is a missing package X;
 install with `dnf -y install <missing...>`; the report lines and the check mode are the same. A failed query or install fails the apply as `<pacman -T|pacman -S|rpm -q|dnf install> failed: <stderr>`. Per-feature packages (renderer: package):
 sysctl: `wireguard-tools`, `conntrack-tools`, `ethtool` (always); firewall: `nftables`; kea: `kea`; dnsdist: `dnsdist`; knot: `knot-resolver`;
 keepalived (HA): `keepalived`, `conntrack-tools`; conntrackd (HA): `conntrack-tools`; radvd (HA with RA): `radvd`; bird (uses bird): `bird`;

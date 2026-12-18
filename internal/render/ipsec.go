@@ -185,10 +185,10 @@ func renderIPsec(m *model.Model, p *plan.Plan) {
 	p.AddPackage("strongswan") // R-IPSEC-2: only a configuration that uses IPsec installs it
 	p.AddFile(drop, ipsecCharonConf, plan.Component("vpn"), plan.Notify("restart strongswan"))
 	p.AddFile(conf, swanctlConf(m), plan.Component("vpn"), plan.Mode(0o644), plan.Notify("reload swanctl"))
-	p.AddFile(secrets, ipsecSecrets(m), plan.Component("vpn"), plan.Mode(0o600), plan.Notify("reload swanctl"))
+	p.AddFile(secrets, ipsecSecrets(m), plan.Component("vpn"), plan.Mode(0o600), plan.Secret(), plan.Notify("reload swanctl"))
 	for _, t := range tunnels {
 		if t.IPsec.Key != "" { // swanctl reads private keys from its private directory only: the key file's content goes there at install
-			p.AddFile(privDir+"/"+ipsecPrivName(t.Name), secretToken(t.IPsec.Key), plan.Component("vpn"), plan.Mode(0o600), plan.Notify("reload swanctl"))
+			p.AddFile(privDir+"/"+ipsecPrivName(t.Name), secretToken(t.IPsec.Key), plan.Component("vpn"), plan.Mode(0o600), plan.Secret(), plan.Notify("reload swanctl"))
 		}
 	}
 	// R-IPSEC-14, R-IPSEC-15: where the tunnels' local address moves between nodes, the keepalived notify hook starts and stops charon with the role; the unit is

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 )
 
 // R-APPLY-49 (rig-fed run 1285): with the daemon's socket on the box an apply never falls back to the in-process engine, which has no rollback window.
@@ -47,6 +49,10 @@ func TestApply_RAPPLY49_ASilentSocketIsARefusalNotAnInProcessApply(t *testing.T)
 		}
 	})
 	t.Run("no socket file: the in-process engine, as before", func(t *testing.T) {
+		// as root (the CI container) the in-process apply is live and R-NET-15 waits up to 5 s for the WAN addresses: no real pause in a test
+		oldSleep := apply.Sleep
+		apply.Sleep = func(time.Duration) {}
+		t.Cleanup(func() { apply.Sleep = oldSleep })
 		cx, _, errb, _ := testCtx()
 		cx.Socket = filepath.Join(t.TempDir(), "absent.sock")
 		if _, err := os.Stat(cx.Socket); err == nil {

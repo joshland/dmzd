@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# dmzd: the AppArmor profile of the daemon (Q-PKG-9 3A, R-SEC-51). In complain mode: nothing is refused, every access the rules below do not
+# name is logged (apparmor="ALLOWED" profile="dmzd"). It is enforced only when a single rig-deb node and the pair leave no such line
+# unexplained, as the SELinux domain was (packaging/selinux). A rule is added from those lines, reviewed, never by pasting aa-logprof output.
+# dmzctl is the admin's tool and stays unconfined; package installs and the host takeover are dmzctl's (R-APPLY-64). The tools dmzd runs
+# (nft, ip, systemctl, the validators) inherit this profile (ix), as they run in dmzd_t under SELinux. attach_disconnected: the unit's PrivateTmp
+# namespace leaves paths systemctl looks at without a name (local KVM bed 2026-12-15).
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile dmzd /usr/bin/dmzd flags=(complain, attach_disconnected) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+
+  capability chown,
+  capability dac_override,
+  capability dac_read_search,
+  capability fowner,
+  capability fsetid,
+  capability kill,
+  capability net_admin,
+  capability net_bind_service,
+  capability net_raw,
+  capability setgid,
+  capability setuid,
+  capability sys_ptrace,
+  capability audit_write,
+
+  network inet,
+  network inet6,
+  network netlink,
+  network packet,
+  network unix,
+  unix,
+  signal (send),
+  ptrace (read),
+
+  /usr/bin/dmzd mr,
+
+  # dmzd's own trees
+  /etc/dmz/ r,
+  /etc/dmz/** rwlk,
+  /var/lib/dmz/ r,
+  /var/lib/dmz/** rwlk,
+  /run/dmz/ rw,
+  /run/dmz/** rwlk,
+  /var/log/dmz/ rw,
+  /var/log/dmz/** rwlk,
+  /usr/lib/dmz/** r,
+
+  # what the apply renders (the plan's paths for the Debian family), and the directories it lists
+  /etc/{systemd/network,systemd/system,systemd/system.conf.d,sysctl.d,modules-load.d,kea,dnsdist,chrony,bird,keepalived,conntrackd,swanctl,strongswan.d,apparmor.d/local,profile.d}/ r,
+  /etc/systemd/network/** rwl,
+  /etc/systemd/system/** rwl,
+  /etc/systemd/system.conf.d/** rwl,
+  /etc/nftables.conf rw,
+  /etc/sysctl.d/** rw,
+  /etc/modules-load.d/** rw,
+  /etc/kea/** rw,
+  /etc/dnsdist/** rw,
+  /etc/chrony/** rw,
+  /etc/bird/** rw,
+  /etc/keepalived/** rw,
+  /etc/conntrackd/** rw,
+  /etc/swanctl/** rw,
+  /etc/strongswan.d/** rw,
+  /etc/apparmor.d/local/** rw,
+  /etc/resolv.conf* rwl,
+  /etc/environment rw,
+  /etc/profile.d/** rw,
+  /etc/hostname rw,
+  /etc/hosts rw,
+
+  # the kernel state it reads and sets
+  @{PROC}/** r,
+  @{PROC}/sys/net/** rw,
+  @{sys}/** r,
+  /usr/share/iproute2/** r,
+  # the package query of the apply (R-APPLY-43) and chronyc's client socket
+  /var/lib/dpkg/** r,
+  # dmzctl doctor's checks through the daemon: the journal, the machine id
+  /etc/machine-id r,
+  /{run,var}/log/journal/ r,
+  /{run,var}/log/journal/** r,
+  /run/chrony/chronyc.*.sock rw,
+
+  # the tools it runs: they inherit this profile
+  /usr/{bin,sbin}/{nft,ip,ss,ethtool,sysctl,conntrack,wg,systemctl,networkctl,journalctl,systemd-run,systemd-detect-virt,udevadm,hostnamectl,logger,runuser,nsenter} ix,
+  /usr/{bin,sbin}/{kea-dhcp4,dnsdist,chronyc,bird,birdc,keepalived,conntrackd,swanctl,dhcpcd,ping,arping,apparmor_parser,aa-enabled} ix,
+  /usr/{bin,sbin}/{sh,dash,bash,cat,cp,mv,rm,ln,mkdir,chmod,chown,grep,sed,comm,sort,test,true,sleep,openssl,dpkg-query} ix,
+
+  # site-specific additions
+  include if exists <local/usr.bin.dmzd>
+}

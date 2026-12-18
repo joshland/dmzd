@@ -37,6 +37,10 @@ NAMES = {
     "rig-fedora-1b": ("fed-1b", "dut", "fedora", "rig-dut"),
     "rig-fedora-cli": ("fed-cli", "client", "fedora", "rig-client"),
     "rig-fedora-isp": ("fed-isp", "wan", "fedora", "rig-client"),
+    "rig-deb-a": ("deb-a", "dut", "debian", "rig-dut"),
+    "rig-deb-b": ("deb-b", "dut", "debian", "rig-dut"),
+    "rig-deb-cli": ("deb-cli", "client", "debian", "rig-client"),
+    "rig-deb-isp": ("deb-isp", "wan", "debian", "rig-client"),
 }
 
 

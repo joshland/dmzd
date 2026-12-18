@@ -184,7 +184,7 @@ func TestValidateFailure_RAPPLY25(t *testing.T) {
 // TestSecret_RAPPLY10_26: the placeholder is replaced before comparing and writing; the secret is checked first.
 func TestSecret_RAPPLY10_26(t *testing.T) {
 	p := &plan.Plan{}
-	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
+	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600), plan.Secret())
 	x := Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}
 	e, _, _ := newEnv(t, p, x, nil)
 	if _, err := e.Apply(context.Background()); err != nil { // a missing secret holds HA (TestSecret_RAPPLY10_MissingHoldsHAOnly)
@@ -594,8 +594,8 @@ func TestKeysAndRuntimeFiles_RAPPLY35_37(t *testing.T) {
 
 // TestPlatformAndConflict: R-APPLY-3 and R-APPLY-14.
 func TestPlatformAndConflict(t *testing.T) {
-	e, _, _ := newEnv(t, &plan.Plan{}, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = "Debian" })
-	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "dmz supports Arch Linux and Fedora only") {
+	e, _, _ := newEnv(t, &plan.Plan{}, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = "Gentoo" })
+	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "dmz supports Arch Linux, Fedora and Debian only") {
 		t.Errorf("platform: %v", err)
 	}
 	e, _, run := newEnv(t, &plan.Plan{}, Extras{}, nil)
@@ -945,7 +945,7 @@ func TestSecret_RAPPLY10_MissingHoldsHAOnly(t *testing.T) {
 		p := &plan.Plan{}
 		p.AddFile("/etc/systemd/network/10-dmz-ha0.network", "[Match]\nName=ha0\n", plan.Component("network"))
 		p.AddFile("/etc/nftables.conf", "flush ruleset\n", plan.Component("firewall"))
-		p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
+		p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600), plan.Secret())
 		p.AddService("keepalived.service", "ha", true, "started")
 		return p
 	}

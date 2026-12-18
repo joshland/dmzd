@@ -4,14 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dmzd</title>
-<!-- R-API-35: the dmzd design system (tokens, its components unchanged), then this page's layer, style.css -->
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="dmzd-ui.css">
-<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<!-- R-API-35, R-API-37: three looks over one page, one loaded at a time, the choice kept in the browser.
+     Bento (the default): the dmzd design system (tokens, its components unchanged), then this page's layer, style.css; the top rail and the swirl.
+     dmzd: the same design system with the side navigation, side.css. Classic: one sheet of its own. -->
+<link rel="stylesheet" href="tokens.css" data-look="bento dmzd">
+<link rel="stylesheet" href="dmzd-ui.css" data-look="bento dmzd">
+<link rel="stylesheet" href="style.css" data-look="bento">
+<link rel="stylesheet" href="side.css" data-look="dmzd" disabled>
+<link rel="stylesheet" href="classic.css" data-look="classic" disabled>
 </head>
 <body>
 <div id="frame" class="dz-app">
-<nav class="dz-rail" aria-label="Main">
+<!-- R-API-37: the strip at the top of the dmzd and Classic looks; the account controls move here from the rail's end -->
+<header id="top" class="top" hidden></header>
+<nav id="rail" class="dz-rail" aria-label="Main">
   <div class="dz-rail__brand"><span class="dz-rail__name">dmzd</span></div>
   <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
   <div id="tabs" class="dz-rail__tabs" hidden>
@@ -26,7 +33,9 @@
     <button class="dz-rail__tab" data-tab="system"><span class="dz-rail__n">09</span><span>System</span></button>
     <button class="dz-rail__tab" data-tab="advanced"><span class="dz-rail__n">10</span><span>Advanced</span></button>
   </div>
-  <div class="rail-end">
+  <div id="railend" class="rail-end">
+   <div id="account" class="account">
+    <label class="look">Look <select id="look"><option value="bento">Bento</option><option value="dmzd">dmzd</option><option value="classic">Classic</option></select></label>
     <span id="who" class="dz-micro"></span><button id="logout" class="sm" hidden>Log out</button>
     <details id="tokbox"><summary>API token</summary>
       <div class="tokpop">
@@ -35,9 +44,11 @@
         <button id="save">Use</button>
       </div>
     </details>
+   </div>
   </div>
 </nav>
 <section id="login" class="login" hidden>
+  <div class="brandrow"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path class="cut" d="M8 12h8M12 8v8"/></svg><span class="dz-eyebrow">dmzd</span></div>
   <div class="login__mark">dmzd</div>
   <h1>Log in</h1>
   <form id="loginform">
@@ -48,11 +59,33 @@
   <p id="loginmsg" class="tight"></p>
 </section>
 <main id="app" class="dz-sheet" hidden>
+  <!-- R-API-37: the side navigation of the dmzd and Classic looks, the same tabs grouped by area (Q-WEB-19) -->
+  <nav id="tabs-side" class="dz-nav side" aria-label="Sections" hidden>
+    <div class="dz-nav__brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path class="cut" d="M8 12h8M12 8v8"/></svg><span class="dz-nav__name">dmzd</span></div>
+    <span class="dz-ticks"></span>
+    <div class="grp"><span class="gl dz-micro">Status</span>
+      <button data-tab="overview" class="dz-nav__item"><span class="dz-nav__n">01</span><span class="nl">Overview</span></button></div>
+    <div class="grp"><span class="gl dz-micro">Firewall</span>
+      <button data-tab="forwards" class="dz-nav__item"><span class="dz-nav__n">02</span><span class="nl">Port forwards</span></button>
+      <button data-tab="between" class="dz-nav__item"><span class="dz-nav__n">03</span><span class="nl">Between networks</span></button></div>
+    <div class="grp"><span class="gl dz-micro">Network</span>
+      <button data-tab="devices" class="dz-nav__item"><span class="dz-nav__n">04</span><span class="nl">Devices</span></button>
+      <button data-tab="names" class="dz-nav__item"><span class="dz-nav__n">05</span><span class="nl">DNS names</span></button>
+      <button data-tab="ddns" class="dz-nav__item"><span class="dz-nav__n">06</span><span class="nl">Dynamic DNS</span></button></div>
+    <div class="grp"><span class="gl dz-micro">VPN</span>
+      <button data-tab="vpn" class="dz-nav__item"><span class="dz-nav__n">07</span><span class="nl">VPN</span></button></div>
+    <div class="grp"><span class="gl dz-micro">Box</span>
+      <button data-tab="node" class="dz-nav__item"><span class="dz-nav__n">08</span><span class="nl">Node</span></button>
+      <button data-tab="system" class="dz-nav__item"><span class="dz-nav__n">09</span><span class="nl">System</span></button>
+      <button data-tab="advanced" class="dz-nav__item"><span class="dz-nav__n">10</span><span class="nl">Advanced</span></button></div>
+  </nav>
+  <div id="content" class="content">
   <header class="dz-head">
     <div class="dz-head__main">
       <div class="dz-head__eyebrow" id="eyebrow">Home network</div>
       <h1 class="dz-head__title" id="pagetitle">Overview</h1>
     </div>
+    <div class="dz-head__aside"><span id="host" class="dz-head__node"></span><span id="ver" class="dz-micro"></span></div>
     <div class="dz-head__bar"></div>
   </header>
   <section id="pendingbar" class="dz-apply" hidden>
@@ -289,6 +322,7 @@
       <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
       <div id="doctor"></div>
     </section>
+  </div>
   </div>
 </main>
 </div>

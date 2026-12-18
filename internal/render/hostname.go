@@ -12,7 +12,9 @@ func init() { Register("hostname", renderHostname) }
 // The system hostname (R-CFG-64; Q-CFG-16, owner 2026-12-15: "We should cause dmzd to manage the hostname - on debian, fedora, and arch"). The static
 // hostname is the configured name as written, one label or a full name: a shell prompt's \h shows its first label, \H all of it. /etc/hosts maps
 // the name to 127.0.1.1 so that `hostname -f` and sudo resolve it on a distribution without nss-myhostname (Debian). The handler gives it to
-// systemd-hostnamed, which the daemon must ask: dmzd.service runs with ProtectHostname.
+// systemd-hostnamed, which the daemon must ask: dmzd.service runs with ProtectHostname. dmzd's part of /etc/hosts is the three lines below; the
+// apply keeps an admin's other entries (report-143). Both files are component `other`, which the apply converges after `firewall`: a new name makes
+// systemd-resolved announce it on every link, and the WAN must be silent (R-SW-17, report-144).
 const (
 	hostnameFile = "/etc/hostname"
 	hostsFile    = "/etc/hosts"
@@ -41,8 +43,8 @@ func hostsText(m *model.Model) string {
 
 func renderHostname(m *model.Model, p *plan.Plan) {
 	p.Own(hostnameFile, hostsFile, promptFile)
-	p.AddFile(hostnameFile, m.Hostname+"\n", plan.Component("network"), plan.Notify("set hostname"))
-	p.AddFile(hostsFile, hostsText(m), plan.Component("network"))
+	p.AddFile(hostnameFile, m.Hostname+"\n", plan.Component("other"), plan.Notify("set hostname"))
+	p.AddFile(hostsFile, hostsText(m), plan.Component("other"), plan.KeepLines())
 	if m.Prompt == "full" {
 		p.AddFile(promptFile, promptSh, plan.Component("network"))
 	}

@@ -81,6 +81,11 @@ class Documents(unittest.TestCase):
         self.assertNotIn("default_originate", rigcfg.bgp("hostc", MACS, default_originate=False)["routing"]["bgp"]["neighbors"][0])
         self.assertEqual(cfg["lan"]["remote_networks"], list(rigcfg.BGP_PERMITTED))   # R-NAT-7: the far networks are translated to the WAN
         self.assertEqual(len(rigcfg.bgp("hostc", MACS, scale=True)["routing"]["filters"][0]["rules"]), 3)
+        # run 1777: the zone's remote networks bound the import (R-RTG-16) and the neighbor's limit must hold them all (R-RTG-13)
+        big = rigcfg.bgp("hostc", MACS, scale=True)
+        self.assertIn("10.224.0.0/12", big["lan"]["remote_networks"])
+        self.assertGreater(big["routing"]["bgp"]["neighbors"][0]["max_prefixes"], Y.SCALE_N)
+        self.assertNotIn("10.224.0.0/12", rigcfg.bgp("hostc", MACS)["lan"]["remote_networks"])
         self.assertEqual(rigcfg.bgp("hostc", MACS, neighbor_asn=65199)["routing"]["bgp"]["neighbors"][0]["asn"], 65199)
 
     def test_documents_validate_with_the_real_validator(self):

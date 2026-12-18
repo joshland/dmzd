@@ -130,6 +130,8 @@ var fixedNames = map[string]string{
 	DirHE + "/update.secret": KeyHE, DirPeer + "/api.token": KeyPeer,
 }
 
+var plainName = regexp.MustCompile(`\A[A-Za-z0-9_][A-Za-z0-9._+-]{0,127}\z`)
+
 // Confine reports why path may not be the value of the key with the Table pattern key (R-SEC-41, Q-SEC-3): it must be an
 // absolute, cleaned path of a file directly in the key's directory (no subdirectory, no `..`), and not the file of another
 // known secret. The empty string is "fine". The text starts after the key name: "must be ...".
@@ -145,6 +147,9 @@ func Confine(key, path string) string {
 	}
 	if filepath.Dir(path) != dir || filepath.Base(path) == "." || filepath.Base(path) == "/" {
 		return "must be a file directly in " + dir + "/ (no subdirectory, no ..)"
+	}
+	if !plainName.MatchString(filepath.Base(path)) { // R-SEC-57: the path is written into other programs' files
+		return "must have a plain file name: letters, digits and . _ - +, not starting with a dot, at most 128 characters"
 	}
 	if owner, ok := fixedNames[path]; ok && owner != key {
 		return "is the file of " + owner + ": a secret file is used by one key only"

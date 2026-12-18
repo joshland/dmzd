@@ -78,10 +78,10 @@ func TestNicTune_RNET10(t *testing.T) {
 	const u = "/etc/systemd/system/dmz-nic-tune.service"
 	p := rqPlan(t, "gateway-standalone", "")
 	got := rqFile(t, p, u)
-	for _, w := range []string{"Description=dmz NIC tuning (queues, UDP GRO forwarding)\n", "Before=network.target\n",
+	for _, w := range []string{"Description=dmz NIC tuning (queues, features, rings)\n", "Before=network.target\n",
 		"After=sys-subsystem-net-devices-wan0.device sys-subsystem-net-devices-lan0.device\n", "Wants=sys-subsystem-net-devices-wan0.device sys-subsystem-net-devices-lan0.device\n",
 		"Type=oneshot\nRemainAfterExit=yes\nNoNewPrivileges=yes\nProtectHome=yes\nRestrictSUIDSGID=yes\nLockPersonality=yes\n",
-		"ExecStart=-/usr/bin/ethtool -K wan0 rx-udp-gro-forwarding on\nExecStart=-/usr/bin/ethtool -K lan0 rx-udp-gro-forwarding on\n", "[Install]\nWantedBy=multi-user.target\n"} {
+		"ExecStart=-/usr/bin/dmzctl ifconfig tune wan0 rx-udp-gro-forwarding=on\nExecStart=-/usr/bin/dmzctl ifconfig tune lan0 rx-udp-gro-forwarding=on\n", "[Install]\nWantedBy=multi-user.target\n"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q", w)
 		}
@@ -90,17 +90,43 @@ func TestNicTune_RNET10(t *testing.T) {
 		t.Error("queues set without performance.queues")
 	}
 	q := rqFile(t, rqPlan(t, "gateway-ha-vpn", "\nperformance:\n  queues: 4\n"), u)
-	rqOrder(t, "queues", q, "ethtool -L wan0 combined 4\n", "ethtool -K wan0 rx-udp-gro-forwarding on\n", "ethtool -L lan0 combined 4\n", "ethtool -K lan0 rx-udp-gro-forwarding on\n")
+	rqOrder(t, "queues", q, "ethtool -L wan0 combined 4\n", "ifconfig tune wan0 rx-udp-gro-forwarding=on\n", "ethtool -L lan0 combined 4\n", "ifconfig tune lan0 rx-udp-gro-forwarding=on\n")
 	if strings.Contains(q, "ha0") {
 		t.Error("the HA interface is tuned")
 	}
 	sw := rqFile(t, rqPlan(t, "gateway-ha-shared-wan", ""), u)
-	if !strings.Contains(sw, "ethtool -K wan0p ") || strings.Contains(sw, "ethtool -K wan0 ") {
+	if !strings.Contains(sw, "ifconfig tune wan0p ") || strings.Contains(sw, "ifconfig tune wan0 ") {
 		t.Errorf("shared WAN tunes the wrong device:\n%s", sw)
 	}
 	ml := rqFile(t, rqPlan(t, "gateway-multi-lan", ""), u)
-	rqOrder(t, "multi", ml, "ethtool -K wan0 ", "ethtool -K v20 ", "ethtool -K v30 ")
+	rqOrder(t, "multi", ml, "ifconfig tune wan0 ", "ifconfig tune v20 ", "ifconfig tune v30 ")
 	if f := p.File(u); f.Component != "network" || strings.Join(f.Notify, ",") != "daemon-reload,restart dmz-nic-tune" {
 		t.Errorf("%+v", f)
+	}
+}
+
+// R-NET-16, Q-LINK-5: performance.nic is the default of every tuned device, a declared ethernet link's nic block wins for it, and a declared link
+// with its own block is tuned even when it is no WAN or LAN device (the bond members of gateway-dns-site); the features come in the fixed list's
+// order, rx-udp-gro-forwarding stays on unless set off, then the rings.
+func TestNicTune_RNET16_Features(t *testing.T) {
+	const u = "/etc/systemd/system/dmz-nic-tune.service"
+	got := rqFile(t, rqPlan(t, "gateway-dns-site", ""), u)
+	for _, w := range []string{
+		"ExecStart=-/usr/bin/dmzctl ifconfig tune wan0 lro=off rx-udp-gro-forwarding=on\n",
+		"ExecStart=-/usr/bin/dmzctl ifconfig tune v20 lro=off rx-udp-gro-forwarding=on\n",
+		"ExecStart=-/usr/bin/dmzctl ifconfig tune eth-a tso=off lro=off rx-udp-gro-forwarding=on ring-rx=4096 ring-tx=4096\n",
+		"ExecStart=-/usr/bin/dmzctl ifconfig tune eth-b tso=off lro=off rx-udp-gro-forwarding=on\n",
+		"sys-subsystem-net-devices-eth-a.device",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "ifconfig tune bond0") {
+		t.Error("a bond is tuned: only ethernet links take a nic block")
+	}
+	off := rqFile(t, rqPlan(t, "gateway-standalone", "\nperformance:\n  nic: {rx_udp_gro_forwarding: false, gro: true}\n"), u)
+	if !strings.Contains(off, "ifconfig tune wan0 gro=on rx-udp-gro-forwarding=off\n") {
+		t.Errorf("rx_udp_gro_forwarding: false not honoured:\n%s", off)
 	}
 }

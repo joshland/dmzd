@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -258,7 +259,7 @@ func status(c *cli.Ctx, m *model.Model) error {
 	}
 	kea := ""
 	if len(m.DhcpLans()) > 0 {
-		if kea, err = unitActive(c, "kea-dhcp4"); err != nil {
+		if kea, err = unitActive(c, distro.Of(m.Distro).Unit("kea-dhcp4")); err != nil {
 			return err
 		}
 	}

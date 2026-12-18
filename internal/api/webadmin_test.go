@@ -18,8 +18,8 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 )
 
-// R-SEC-50 (Q-WEB-16): a web user of role admin may write a secret the configuration references, over TLS, write-only; a user of role apply may not.
-func TestSession_RSEC50_AdminWebUserWritesSecrets(t *testing.T) {
+// R-SEC-52 (Q-WEB-16): a web user of role admin may write a secret the configuration references, over TLS, write-only; a user of role apply may not.
+func TestSession_RSEC52_AdminWebUserWritesSecrets(t *testing.T) {
 	s, cfg := newService(t)
 	s.Root = t.TempDir() // the secret lands under the test's root, never in /etc
 	node, err1 := os.ReadFile("../../examples/home/node.yml")

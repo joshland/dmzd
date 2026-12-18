@@ -167,7 +167,7 @@ func (e *Engine) Apply(ctx context.Context) (*Report, error) {
 func (e *Engine) apply(ctx context.Context) error {
 	// 1 platform
 	if e.Opt.ManagePackages && distro.ByOSFamily(e.Opt.OSFamily) == nil { // R-APPLY-3
-		return fail("dmz supports Arch Linux and Fedora only (set dmz_manage_packages=false to skip this check).")
+		return fail("dmz supports Arch Linux, Fedora and Debian only (set dmz_manage_packages=false to skip this check).")
 	}
 	// 2 secrets (render is the caller's), stale
 	if err := e.checkSecrets(); err != nil {
@@ -248,9 +248,9 @@ func (e *Engine) apply(ctx context.Context) error {
 			}
 			// R-APPLY-19: keepalived and conntrackd only when a dropped link is one they bind; restarting the active node's keepalived
 			// moves the VIPs and restarting conntrackd empties the sync state (report-26, run 646)
-			units := []string{"kea-dhcp4.service", "knot-resolver.service", "dnsdist.service"}
-			if f := distro.ByOSFamily(e.Opt.OSFamily); f != nil && f.DnsForwardOnly { // R-DNS-31: there is no Knot Resolver unit
-				units = []string{"kea-dhcp4.service", "dnsdist.service"}
+			units := []string{e.family().Unit("kea-dhcp4.service"), "knot-resolver.service", "dnsdist.service"}
+			if e.family().DnsForwardOnly { // R-DNS-31: there is no Knot Resolver unit
+				units = []string{e.family().Unit("kea-dhcp4.service"), "dnsdist.service"}
 			}
 			if e.droppedHAInterface() {
 				units = append(units, e.electorUnit(), "conntrackd.service")
@@ -369,10 +369,7 @@ func (e *Engine) packages(ctx context.Context) error {
 			wanted = append(wanted, p)
 		}
 	}
-	fam := distro.ByOSFamily(e.Opt.OSFamily)
-	if fam == nil { // not reached with a platform check that passed; the default is the first family
-		fam = distro.Arch
-	}
+	fam := e.family()
 	wanted = fam.Names(wanted)
 	pm := fam.PM
 	r := e.run(ctx, pm.MissingArgv(wanted)...)
@@ -601,4 +598,13 @@ func InstallPackages(ctx context.Context, opt Options, run Runner, p *plan.Plan,
 		return nil, err
 	}
 	return e.report.Packages, nil
+}
+
+// family is the distribution family the apply runs as (R-APPLY-3): the one of Options.OSFamily, Arch when it names none (a platform check that
+// passed has a family; check mode and the tests may not).
+func (e *Engine) family() *distro.Family {
+	if f := distro.ByOSFamily(e.Opt.OSFamily); f != nil {
+		return f
+	}
+	return distro.Arch
 }

@@ -22,6 +22,8 @@ type File struct {
 	Notify     []string // handler names (Handlers) or `vpn:<namespace>`
 	Validate   string   // a command with %s for the new content; empty = none
 	CreateOnly bool     // R-RTG-8: written only when the file is missing; an existing file is never compared or rewritten (its owner is a runtime writer); its removal stays the apply's (Own)
+	KeepLines  bool     // R-CFG-64: the file is shared with the admin: Content is dmzd's part, and the apply keeps the lines of the present file that are not dmzd's (apply.keepHosts)
+	Secret     bool     // R-SEC-58: the content holds secret placeholders the apply fills in; in any other file they stay as they are. Not in plan.json
 }
 
 // Service is a unit to converge.
@@ -53,6 +55,12 @@ func Validate(cmd string) FileOption { return func(f *File) { f.Validate = cmd }
 
 // CreateOnly marks a file the apply only seeds (R-RTG-8, Q-RTG-5): present files are left alone, plan.json says "create_only": true.
 func CreateOnly() FileOption { return func(f *File) { f.CreateOnly = true } }
+
+// KeepLines marks a file dmzd shares with the admin (R-CFG-64, /etc/hosts): the apply writes the content and keeps the other lines; plan.json says "keep_lines": true.
+func KeepLines() FileOption { return func(f *File) { f.KeepLines = true } }
+
+// Secret marks a file whose secret placeholders the apply fills in (R-SEC-58); it must be closed to other users.
+func Secret() FileOption { return func(f *File) { f.Secret = true } }
 
 // AddFile appends a file; a newline is added to the content when it lacks one.
 func (p *Plan) AddFile(path, content string, opts ...FileOption) *File {
@@ -153,6 +161,7 @@ func contains(l []string, s string) bool {
 // Handlers are the handler names a file may notify, and the command each stands for (R-APPLY-6).
 var Handlers = map[string]string{
 	"daemon-reload":            "systemctl daemon-reload",
+	"reload apparmor":          "apparmor_parser -r -W /etc/apparmor.d/usr.sbin.kea-dhcp4 /etc/apparmor.d/usr.sbin.chronyd   (Debian: the profiles whose local file dmzd writes, R-SEC-50)",
 	"reload sysctl":            "sysctl -e -p /etc/sysctl.d/90-dmz.conf",
 	"reload networkd":          "networkctl reload",
 	"reload nftables":          "systemctl reload nftables",
@@ -173,6 +182,8 @@ var Handlers = map[string]string{
 	"restart strongswan":       "systemctl try-restart strongswan.service   (charon's own settings changed, R-IPSEC-5)",
 	"reload swanctl":           "swanctl --load-all --noprompt   (when strongswan runs: the connections and secrets are read again, after the namespaces, R-IPSEC-6)",
 	"restart chrony":           "systemctl restart chronyd.service",
+	"reload publish":           "systemctl reload dmz-publish.service   (open connections stay; started when it is not running; never fails the apply, R-FW-49)",
+	"restart publish":          "make its account, stop dmz-publish.service, restart dmz-publish.socket, start dmz-publish.service   (the ports or the unit changed, R-FW-49)",
 	"update ddns":              "systemctl start dmz-ddns-update.service   (the ddns names now, not at the next timer run; never fails the apply, R-DNS-30)",
 }
 
@@ -213,6 +224,9 @@ func (p *Plan) JSON() string {
 			fmt.Fprintf(&b, "    %s: {\n", jstr(pa))
 			fmt.Fprintf(&b, "      \"component\": %s,\n", jstr(f.Component))
 			fmt.Fprintf(&b, "      \"group\": %s,\n", jstr(f.Group))
+			if f.KeepLines {
+				b.WriteString("      \"keep_lines\": true,\n")
+			}
 			fmt.Fprintf(&b, "      \"mode\": %s,\n", jstr(fmt.Sprintf("0o%o", f.Mode)))
 			b.WriteString("      \"notify\": " + jlist(sorted(f.Notify), 6) + ",\n")
 			fmt.Fprintf(&b, "      \"owner\": %s,\n", jstr(f.Owner))

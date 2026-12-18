@@ -3,6 +3,7 @@
 package render
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,7 +67,7 @@ exit 0
 			t.Fatal(err)
 		}
 	}
-	script := strings.NewReplacer("/usr/bin/conntrackd", dir+"/conntrackd", "/run/dmz/ha.state", dir+"/ha.state", "logger ", dir+"/logger ", "sleep 0.5", "true").Replace(ctRoleScript())
+	script := strings.NewReplacer("/usr/bin/conntrackd", dir+"/conntrackd", "/run/dmz/ha.state", dir+"/ha.state", "logger ", dir+"/logger ", "sleep 0.5", "true").Replace(ctRoleScript(&model.Model{}))
 	sh := filepath.Join(dir, "role.sh")
 	if err := os.WriteFile(sh, []byte(script), 0o755); err != nil {
 		t.Fatal(err)

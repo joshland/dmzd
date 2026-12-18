@@ -138,7 +138,7 @@ rejected in pass 1 (bad kind, bad name, duplicate name) is not declared and gets
 | **R-VAL-29** | `links[<i>].mtu` | `must be an integer 68-9216` | `mtu` present and not an integer (bool refused) in 68..9216 (pass 2, first check of every kind) | links-entries |
 | **R-VAL-30** | `links[<i>].match` | `required ({mac: ...} or {name: ...})` | ethernet: `match` not a non-empty mapping. No further ethernet checks for the entry | links-entries |
 | **R-VAL-31** | `links[<i>].match.<k>` | `unknown key` | ethernet: a `match` key other than `mac`, `name` | links-entries |
-| **R-VAL-32** | `links[<i>].match.mac` | `<ex>` | ethernet: `match.mac` does not parse as a MAC (P-MAC). `match.name` is not checked | links-entries |
+| **R-VAL-32** | `links[<i>].match.mac` | `<ex>` | ethernet: `match.mac` does not parse as a MAC (P-MAC). `match.name`: R-SEC-57 | links-entries |
 | **R-VAL-33** | `links[<i>].parent` | `'<v>' is not a declared link` | vlan: `parent` is not a declared name (null prints `None`) | links-vlan, sw-links |
 | **R-VAL-34** | `links[<i>].parent` | `'<v>' is a vlan; stacking VLANs (QinQ) is not supported` | vlan: `parent` is a vlan | links-vlan |
 | **R-VAL-35** | `links[<i>].id` | `required, an integer 1-4094` | vlan: `id` not an integer (bool refused) 1..4094 | links-vlan |
@@ -564,7 +564,7 @@ The `bird` section check runs first. "Uses bird": `wan.mode` is `bird`, `lan.mod
 | **R-VAL-341** | `bird.local_asn` | `required (integer) when a vpn peer uses 'bird'` | a peer uses bird and `local_asn` not an integer 1..4294967295 | vpn-bird |
 | **R-VAL-342** | `bird.local_asn` | `must be an integer 1-4294967295` | uses bird, no peer uses bird, `local_asn` not null and invalid | bird-wan |
 | **R-VAL-343** | `bird.config_file` | `required when wan, lan or a vpn peer uses 'bird'` | uses bird, `config_file` falsy | vpn-bird, wan-dhcp-bird |
-| **R-VAL-344** | `bird.config_file` | `must be an absolute path` | `str()` does not start with `/` | bird-wan |
+| **R-VAL-344** | `bird.config_file` | `must be an absolute path` | `str()` does not start with `/` (a path that is not plain file names: R-SEC-57) | bird-wan |
 | **R-VAL-345** | `bird` | `block present but nothing (wan, lan, vpn peers) uses 'bird'` | `bird` truthy and nothing uses bird | bird-unused |
 
 ### 3.17 firewall
@@ -852,4 +852,6 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 **R-VAL-457** (built; TestTunnelLocal_RVAL457; Q-VAL-6) **The tunnel's local address belongs to the WAN.** A `wan.ipv6.tunnel.local_ipv4` that parses (R-VAL-104) shall be refused with `<path>: <ip> must be a unicast address` when it is not a global unicast address (loopback, multicast, link-local, unspecified, broadcast); and, on a static WAN without `ha`, with `<path>: <ip> is not an address of the WAN (wan.address <a> or a wan.secondary)` when it is neither. With `ha` the shared WAN address is required instead (cross check, `with ha it must be the shared WAN address`); on a DHCP WAN the address is not known and only the unicast rule applies.
 
 **R-VAL-458** (built; TestUntagged_RVAL458; Q-NET-3) **An untagged VLAN the member carries.** A valid `links[<i>].members[<j>].untagged` (R-VAL-47) whose VLAN is neither in the member's `vlans` nor its `pvid` shall be refused with `links[<i>].members[<j>].untagged: VLAN <id> is in neither vlans nor pvid of this member, so it would render nothing` (one error per such VLAN).
+
+**R-VAL-459** (built; TestPublish_RFW47_Validation; Q-FW-20) **`firewall.publish`.** Refused: schema 1; a `wan_ip` that is no WAN address of the firewall (as R-VAL-376, R-VAL-377) or is in two entries; a port outside 1-65535, 22, 80 or twice; no hosts; a name that is neither a DNS name of two labels or more nor `*.` and one, or is twice on an address (case ignored); a `to` outside the LAN (as R-VAL-374) or that is an address of the firewall (R-FW-50); a `to_port` or `acme_port` outside 1-65535; and a tcp port forward on the same address (or on every address) that covers a published port, 80 included when a host has `acme_port`, because the forward would take its traffic.
 

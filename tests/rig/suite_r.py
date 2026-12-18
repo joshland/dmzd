@@ -717,7 +717,8 @@ def z_ref(ctx):
         with open(NAMES_REF, "w") as fh:
             fh.write(mine + "\n")
     conv = L.wait_converged(d, within=120)
-    t.rec("pre.converged", "PASS" if conv[0] is not False else "FAIL", f"dmzctl converged on {ctx.node} before the reboot: {str(conv[1])[:160]}")
+    # None: a rig node runs no dmzd daemon (report-38), so the question has no answer; SKIP says that, a PASS would claim more than was checked.
+    t.rec("pre.converged", {True: "PASS", False: "FAIL"}.get(conv[0], "SKIP"), f"dmzctl converged on {ctx.node} before the reboot: {str(conv[1])[:160]}")
     kea = bootprobe.kea_state()
     t.rec("pre.kea-ha", "PASS" if kea == "hot-standby" else "FAIL", f"Kea HA state on {ctx.node} before the reboot: {kea!r}")
     out = d.dmzctl(["ha", "status"])[1]

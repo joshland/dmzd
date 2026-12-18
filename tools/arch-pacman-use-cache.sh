@@ -195,7 +195,7 @@ for s in "${FULL[@]}"; do
 	url=${base//\$repo/core}/$file
 	for try in 1 2; do
 		st=$(curl -fsS -o /dev/null -D - --max-time 120 "$url" |
-			tr -d '\r' | awk -F': ' 'tolower($1)=="x-cache-status"{print $2} tolower($1)=="x-cache"{print $2}' | head -1)
+			tr -d '\r' | awk -F': ' 'tolower($1)=="x-cache-status"{print $2} tolower($1)=="cache-status" && $2 ~ /^pkgcache/{print $2} tolower($1)=="x-cache" && $2 ~ /from pkgcache/{print $2}' | head -1)
 		echo "  fetch $try of $file: ${st:-no cache header}"
 	done
 done

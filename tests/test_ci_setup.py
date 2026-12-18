@@ -23,8 +23,8 @@ def run(*args, host=None, detected=None, env=None):
     return subprocess.run(["bash", SCRIPT, *a], capture_output=True, text=True, timeout=60, env=e)
 
 
-def listing(role):
-    r = subprocess.run(["bash", SCRIPT, "--role", role, "--list"], capture_output=True, text=True, timeout=60)
+def listing(role, os_id="arch"):
+    r = subprocess.run(["bash", SCRIPT, "--role", role, "--list"], capture_output=True, text=True, timeout=60, env=dict(os.environ, DMZD_CI_OS=os_id))
     assert r.returncode == 0, r.stderr
     return r.stdout.split()
 
@@ -39,6 +39,15 @@ class CISetup(unittest.TestCase):
     def test_a_client_has_the_load_and_probe_tools(self):
         got = set(listing("rig-client"))
         self.assertTrue({"iperf3", "hping", "nmap", "bind", "tcpdump", "python", "bird", "dhcp-helper"} <= got)
+
+    def test_debian_gets_the_same_roles_in_debian_names(self):
+        # rig-deb (Q-PKG-9): apt and Debian 13's names; no Knot Resolver (Debian has 5.7, not 6), and no Arch-only name left over
+        dut, cli = set(listing("rig-dut", "debian")), set(listing("rig-client", "debian"))
+        self.assertTrue({"python3", "python3-yaml", "conntrack", "conntrackd", "bird2", "dhcpcd-base", "kea-dhcp4-server", "bind9-dnsutils", "dnsdist", "keepalived"} <= dut)
+        self.assertTrue({"hping3", "nmap", "bind9-dnsutils", "bird2", "dhcp-helper", "iperf3"} <= cli)
+        for arch_only in ("python", "python-yaml", "conntrack-tools", "bird", "dhcpcd", "kea", "knot-resolver", "bind", "hping"):
+            self.assertNotIn(arch_only, dut | cli)
+        self.assertEqual(set(listing("rig-dut", "ubuntu debian")), dut)
 
     def test_the_runner_role_has_no_docker_unless_asked(self):
         self.assertEqual(listing("ci-runner"), ["git"])

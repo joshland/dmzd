@@ -1,0 +1,51 @@
+# dmzd on Debian 13, rig-deb-a alone (docs/dev/DEBIAN-PLAN.md work item 7, Q-PKG-9; script tests/rig/deb_stage.py). Dispatch only; never on a push.
+# One phase per dispatch (input `phase`), always on the pushed commit:
+#   probe    read-only look at the node; records the WAN facts the dead-man restores (run it first, with ifupdown in charge)
+#   install  dmzd and dmzd-features from the dmzd-testing registry, the version of this commit
+#   proof    `dmzctl host takeover` with the NIC names kept, checked, then `dmzctl host rollback`, checked: ifupdown has the node back (nothing kept)
+#   stage1   the same takeover, checked, confirmed; status, doctor, services
+#   post     the node as stage1 left it (after a reboot too)
+#   journal  read-only: the last hours of the journal about the takeover, the network and the runner, and the state now
+#   reset    back to ifupdown after a confirmed takeover (the dead-man's script, run now), so stage1 can run again
+# rig-deb-a's management address is its WAN NIC (ens18, static ifupdown). Beside the takeover's own dead-man, the script arms an external one (a transient
+# systemd timer, 20 min) that puts ifupdown and the recorded address back. Only deb-a runs; deb-b, deb-cli and deb-isp are never touched.
+# Host mode, root, plain git and shell steps, concurrency group `deb`, like rig-deb-inventory.
+name: rig-deb-a-stage
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "probe | install | proof | stage1 | post | reset | journal"
+        default: "probe"
+
+concurrency:
+  group: deb
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: rig-deb-a
+    timeout-minutes: 60
+    env:
+      PHASE: ${{ inputs.phase || 'probe' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: Phase
+        run: |
+          cd src
+          python3 -u tests/rig/deb_stage.py "$PHASE" --src "$PWD"
+      - name: Keep the logs on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/deb-stage
+          journalctl -u dmzd --no-pager -n 300 > /var/lib/deb-stage/dmzd-journal.log 2>&1 || true
+          cp /var/log/dmz/takeover-*.log /var/lib/deb-stage/ 2>/dev/null || true

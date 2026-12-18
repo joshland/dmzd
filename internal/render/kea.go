@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"strings"
 
-	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -212,23 +211,54 @@ func keaBuild(m *model.Model) jobj {
 	for i, l := range served {
 		ifaces[i] = l.Name
 	}
-	return jobj{{"Dhcp4", jobj{
+	conf := jobj{
 		{"interfaces-config", jobj{
 			{"interfaces", ifaces},
 			{"dhcp-socket-type", "raw"},
 			{"service-sockets-max-retries", keaSocketRetries(m)},
 			{"service-sockets-retry-wait-time", 5000},
 		}},
-		{"control-sockets", []any{jobj{{"socket-type", "unix"}, {"socket-name", distro.Of(m.Distro).KeaSocket()}}}},
+		keaControlSockets(m),
 		{"lease-database", jobj{{"type", "memfile"}, {"persist", true}, {"name", keaLeases}, {"lfc-interval", 3600}}},
 		{"valid-lifetime", leaseTime},
 		{"authoritative", true},
 		{"multi-threading", jobj{{"enable-multi-threading", true}, {"thread-pool-size", 4}, {"packet-queue-size", 1024}}},
 		{"hooks-libraries", hooks},
+	}
+	if classes := keaSliceClasses(m, served); len(classes) > 0 {
+		conf = append(conf, jkv{"client-classes", classes})
+	}
+	conf = append(conf, jobj{
 		{"subnet4", subs},
 		{"loggers", []any{jobj{{"name", "kea-dhcp4"}, {"severity", "INFO"}, {"debuglevel", 0},
 			{"output_options", []any{jobj{{"output", "stdout"}}}}}}},
-	}}}
+	}...)
+	return jobj{{"Dhcp4", conf}}
+}
+
+// keaSliceClasses is one class per slice and served zone in split-ha, matching exactly the queries that name the slice's VIP as their server (R-SPLIT-3, report-148).
+// Kea answers such a query only when it holds that address or finds it set on a subnet, a shared network, the globals or a class the query is in; it does not look at
+// pools and reservations, where the slices' identifiers are. The node that answers DHCP holds one slice in normal operation, so without the class it offers the other
+// slice's clients a lease and then ignores their REQUEST. A query that names a server of somebody else still matches nothing.
+func keaSliceClasses(m *model.Model, served []*model.Lan) []any {
+	if !m.Ha.IsSplit() {
+		return nil
+	}
+	var out []any
+	for _, l := range served {
+		for _, s := range m.Ha.Split.Slices {
+			v, ok := s.VipIn(l.Name)
+			if !ok {
+				continue
+			}
+			out = append(out, jobj{
+				{"name", "dmz-slice-" + s.Name + "-" + l.Name},
+				{"test", fmt.Sprintf("option[54].hex == 0x%x", v.Addr.AsSlice())},
+				{"option-data", withServerID(nil, v.Addr)},
+			})
+		}
+	}
+	return out
 }
 
 // renderKea implements R-DHCP-2 (nothing served: remove the config, stop the service) and R-DHCP-3.
@@ -236,23 +266,26 @@ func renderKea(m *model.Model, p *plan.Plan) {
 	keaOverlayDropinFile(m, p) // R-SW-43, report-13
 	if len(m.DhcpLans()) == 0 {
 		p.Own(keaConf)
-		p.AddService("kea-dhcp4.service", "dhcp", false, "stopped")
+		p.AddService(unit(m, "kea-dhcp4.service"), "dhcp", false, "stopped")
 		return
 	}
 	p.AddPackage("kea")
 	p.Own(keaConf)
 	// root:kea 0640 is what the package's tmpfiles rule sets on every boot (a root:root file would be rewritten after each boot)
 	held := keaHeldUnpaired(m)
-	opts := []plan.FileOption{plan.Component("dhcp"), plan.Owner("root", "kea"), plan.Mode(0o640), plan.Validate("kea-dhcp4 -t %s")}
+	opts := []plan.FileOption{plan.Component("dhcp"), plan.Owner("root", fam(m).KeaGroupName()), plan.Mode(0o640), plan.Validate(fam(m).KeaCheck())}
 	if !held { // a restart would start the held server for a moment
 		opts = append(opts, plan.Notify("restart kea"))
 	}
 	p.AddFile(keaConf, jsonIndent(keaBuild(m))+"\n", opts...)
+	if fam(m).AppArmor { // R-SEC-50
+		p.AddFile(apparmorKea, apparmorKeaText(), plan.Component("dhcp"), plan.Mode(0o644), plan.Notify("reload apparmor", "restart kea"))
+	}
 	if held { // R-SW-43, Q-HA-28 (Z): no listener on the standby until the pair is paired; the primary serves alone
-		p.AddService("kea-dhcp4.service", "dhcp", true, "stopped")
+		p.AddService(unit(m, "kea-dhcp4.service"), "dhcp", true, "stopped")
 		return
 	}
-	p.AddService("kea-dhcp4.service", "dhcp", true, "started")
+	p.AddService(unit(m, "kea-dhcp4.service"), "dhcp", true, "started")
 }
 
 // keaHeldUnpaired is true for the standby of a pair that is not paired yet, on a host (Overlay.Consulted): its Kea is configured but not running, so a new
@@ -307,4 +340,14 @@ func keaSocketRetries(m *model.Model) int64 {
 		return 4294967295
 	}
 	return 20
+}
+
+// keaControlSockets is the control socket entry of R-DHCP-3: Kea 3's "control-sockets" list, or the one "control-socket" map of a Kea 2.x build
+// (Debian 13's 2.6.3 refuses the list as an unexpected keyword).
+func keaControlSockets(m *model.Model) jkv {
+	s := jobj{{"socket-type", "unix"}, {"socket-name", fam(m).KeaSocket()}}
+	if fam(m).KeaOneControlSocket {
+		return jkv{"control-socket", s}
+	}
+	return jkv{"control-sockets", []any{s}}
 }

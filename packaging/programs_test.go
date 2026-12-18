@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// shipped are the programs a package or a rig build may contain; devOnly the ones under cmd/ that never ship (R-SEC-53). A new program under cmd/ goes in
+// shipped are the programs a package or a rig build may contain; devOnly the ones under cmd/ that never ship (R-SEC-55). A new program under cmd/ goes in
 // one of the two lists, so that shipping it is a decision.
 var (
 	shipped = map[string]bool{"dmzd": true, "dmzctl": true, "dmz-client": true, "dmz-setup": true, "dmz-vpn": true, "dmz-ha-guard": true,
@@ -21,9 +21,9 @@ var (
 	}
 )
 
-// R-SEC-53: every program under cmd/ is either shipped or development-only; every build list of the packages and the rig names shipped programs only; and no
+// R-SEC-55: every program under cmd/ is either shipped or development-only; every build list of the packages and the rig names shipped programs only; and no
 // packaging or rig build file names a development tool at all.
-func TestPrograms_RSEC53_DevToolsNeverShip(t *testing.T) {
+func TestPrograms_RSEC55_DevToolsNeverShip(t *testing.T) {
 	dirs, err := os.ReadDir("../cmd")
 	if err != nil {
 		t.Fatal(err)

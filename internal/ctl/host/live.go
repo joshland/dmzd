@@ -74,9 +74,10 @@ func liveRestore(addrJSON, routes4, routes6 string) string {
 				// static NIC is flushed (the takeover's addresses go)
 			}
 			restored[n.Ifname+f.extra] = true
-			fmt.Fprintf(&b, "if [ -d /sys/class/net/%s ]; then\n  ip %s addr flush dev %s scope global || RC=1\n", n.Ifname, f.flag, n.Ifname)
+			// the link up first: an ifdown on the way back (ifupdown's units restarted, R-CLI-68) can leave it down, and a route via a down link is refused
+			fmt.Fprintf(&b, "if [ -d /sys/class/net/%s ]; then\n  ip link set dev %s up || RC=1\n  ip %s addr flush dev %s scope global || RC=1\n", n.Ifname, n.Ifname, f.flag, n.Ifname)
 			for _, a := range f.adds {
-				fmt.Fprintf(&b, "  ip addr add %s dev %s || RC=1\n", a, n.Ifname)
+				fmt.Fprintf(&b, "  ip addr replace %s dev %s || RC=1\n", a, n.Ifname) // replace: ifup may have put it back already (R-CLI-68)
 			}
 			b.WriteString("fi\n")
 		}

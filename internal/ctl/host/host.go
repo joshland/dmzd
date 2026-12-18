@@ -91,7 +91,7 @@ func Rows(c *cli.Ctx, path string) []Row {
 	if fam != nil {
 		add("ok", "operating system", fam.Name)
 	} else {
-		add("FIX", "operating system", "dmzd supports Arch Linux and Fedora only")
+		add("FIX", "operating system", "dmzd supports Arch Linux, Fedora and Debian only")
 	}
 	nm, nmEn := unit(c, "is-active", "NetworkManager.service"), unit(c, "is-enabled", "NetworkManager.service")
 	switch {
@@ -392,7 +392,10 @@ func assembleRollbackScriptFor(fam *distro.Family, was, renames, live string) st
 	// right after dmzd's .link files are gone, before networkd or NetworkManager is touched: the NIC names, then the kernel settings (IPv6 back on before
 	// the network manager configures the links)
 	const linkLine = "rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link\n"
-	base = strings.Replace(base, linkLine, linkLine+renames+restoreHost, 1)
+	base = strings.Replace(base, linkLine, linkLine+restoreNetplan+renames+restoreHost, 1)
+	// ifupdown's units right after the network manager step, before the addresses are checked (R-CLI-68)
+	const nmDone = "logger -t dmzctl \"host takeover not confirmed or failed: previous network management restored\"\n"
+	base = strings.Replace(base, nmDone, restoreIfupdown+nmDone, 1)
 	// the addresses and routes right after the network manager, before the services and the firewall: nothing a service does may delay the way back
 	// to the network (rig run 760: the script stalled in the service restore and the live restore at its end never ran). The exit status of the
 	// live restore is the script's, after the status rewrite.
@@ -568,7 +571,8 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 		(len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
 		stepSuppress(c, path, a.List("keep"), &failed) && // R-CLI-68: before the apply, so dnsdist can bind
-		stepApply(c, path, a.Bool("rename"), &failed, &hint) && dropAdopt(c) &&
+		stepNetplan(c, &failed) && // R-CLI-68: netplan and cloud-init would name and configure the NICs again at the next boot
+		stepApply(c, path, a.Bool("rename"), &failed, &hint) && dropAdopt(c) && stopIfupdownClientsOK(c) &&
 		stepDNS(c, path, &failed) // R-CLI-67: dnsdist must hold port 53 now
 	if !ok {
 		// R-CLI-52 F2: a failed step rolls back at once, cancels the timer (or a retry is refused as "already waiting" and the timer would

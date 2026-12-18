@@ -182,6 +182,14 @@ Rehearsal without a rig: `python3 -m unittest tests.test_rig_suite.PhaseWT`.
 | WT11 | R-SW-29, contract 9.15 | SKIP: lost-state adoption needs a node client (slice c2); the unit tests prove the rule | sa |
 | WT2 to WT7 | R-SW-23, R-SW-28, R-SW-29, R-SW-31, Q-LEASE-6 | TODO skips: lease held by exactly one node; the epoch advances on failover; LAN split keeps exactly one WAN; witness down keeps the holder and raises AL-WIT-1/2; a stale epoch is fenced; doctor, status and metrics lines | sa |
 
+## Phase SP: split-ha with published web servers (Q-FW-20, Q-HA-48; R-FW-47 to R-FW-49, R-SPLIT-3 to R-SPLIT-6)
+
+`tests/rig/suite_sp.py`, rig 1 with both clients: hosta owns slice a (10.77.5.170, client cli1), hostb slice b (10.77.5.168, client cli3), cliw is the visitor. The same story as the bed's `S2`,
+on real NICs: the apply installs HAProxy from the mirrors.
+
+**The side path.** A split-ha node without a slice has no IPv4 address on its WAN, which on rig 1 is also the runner's NIC. Each firewall gets `rigmg0`, a macvlan on `ens18` with a spare
+address (10.77.5.166, .167), and policy rules for its own traffic to CI, the coordinator and Loki. dmzd does not know of it and no check uses it. The rollback removes it.
+
 ## Phase I: the 2.0.x features that only had unit, netns or local-bed evidence (R-NAT-8..10, R-API-18..23, R-DHCP-15, R-CLI-87, R-AI-10, R-FW-41, R-LINK-11..15)
 
 `tests/rig/suite_i.py`, written 2026-12-01, **first run pending**. The pair is phase K's shape (vip-ha on rig-1, shared-ha with manual takeback on rig-sa; hosta, hostb, cli1, cliw)

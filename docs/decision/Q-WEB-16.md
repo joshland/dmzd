@@ -26,7 +26,7 @@ Owner (2026-12-15), verbatim: "We should have a host/node.yml control dialog. Ev
 
 - Port ranges: `firewall.port_forwards[].port` already takes `"lo-hi"` (validate.ForwardPorts); the page did not say so.
 - Local Names is `dns.overrides`: DNS names the box answers itself.
-- Secrets: a web user's role is `apply` or `read`, never `admin` (R-SEC-50); `PUT /v1/secrets` needs `admin` (Q-SEC-4). Q-WEB-14 point 3 promised typed secrets through that path without saying who may write them.
+- Secrets: a web user's role is `apply` or `read`, never `admin` (R-SEC-52); `PUT /v1/secrets` needs `admin` (Q-SEC-4). Q-WEB-14 point 3 promised typed secrets through that path without saying who may write them.
 - VPN: Q-WEB-14 point 3 decided that the box generates a phone's keys and shows them once as a file and a QR code. Go's standard library has no QR encoder.
 - System: `hostname` (node.yml) and `time.servers` (dmzd.yml) are keys; dmzd does not manage the time zone. Only root on the box may have node.yml rewritten (R-CFG-60).
 - Node: the WAN keys and `ha.vip` are in node.yml, one per node; the pair sync carries only dmzd.yml sections, so a VIP edit on one node does not reach the other.
@@ -46,7 +46,7 @@ Asked in the session as choices, each with a recommendation; the owner's picks:
 
 As the answers above. In plain words:
 
-- A third web role, `admin` (R-SEC-50 amended): its session has scope `admin`, so it may write secrets (`PUT /v1/secrets`, write-only, never echoed) and edit node keys. `dmzctl web user add NAME --role admin`.
+- A third web role, `admin` (R-SEC-52 amended): its session has scope `admin`, so it may write secrets (`PUT /v1/secrets`, write-only, never echoed) and edit node keys. `dmzctl web user add NAME --role admin`.
 - The page: port forwards take a range; the tab Local names becomes DNS names; the Dynamic DNS tab offers the key to an admin user.
 - A System tab: hostname (apply users and up; the API may write node.yml for this key), `time.servers`, `time.tz` (R-TIME-17), the box's time and its sync state.
 - A Node tab: this node's interfaces (name, MAC, state, addresses, zone) read-only for everyone; the WAN section and the VIPs editable by admin users; a VIP edit on a pair goes to both nodes.
@@ -55,7 +55,7 @@ As the answers above. In plain words:
 ## Actions
 
 - [x] Port ranges and the DNS names tab (d5f2ccc5).
-- [x] R-SEC-50 amended: the admin web role; secrets from the page (43dbf5fa).
+- [x] R-SEC-52 amended: the admin web role; secrets from the page (43dbf5fa).
 - [x] Spec and build: the System tab, `time.tz` (R-API-28).
 - [x] Spec and build: the Node tab, interfaces, WAN and VIPs, both nodes of a pair (R-API-29, R-API-30; not yet run on a rig pair).
 - [x] Spec and build: the VPN tab, DEPS.md for rsc.io/qr (R-API-31).

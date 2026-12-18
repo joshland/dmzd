@@ -15,7 +15,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 )
 
-// R-API-25, R-SEC-51, R-SEC-52: the network listener takes a web session: the page loads without one, every /v1 route needs one (or a token), the
+// R-API-25, R-SEC-53, R-SEC-54: the network listener takes a web session: the page loads without one, every /v1 route needs one (or a token), the
 // session's role is its scope, a change needs the CSRF header, logout ends it, and the audit log keeps no hash of a login body.
 func TestSession_RAPI25_LoginCSRFScopeAndAudit(t *testing.T) {
 	s, _ := newService(t)

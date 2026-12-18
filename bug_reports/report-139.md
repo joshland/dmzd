@@ -1,33 +1,41 @@
-# report-139: the keepalived starvation test's case B fails intermittently in a full `make check`
+# report-139: the rollback restarts networking.service after ifup@IF, which leaves an allow-hotplug interface down: the node is unreachable
 
-**Status:** open
-**Found:** 2026-12-15, two full `make check` runs on a development host (4 CPUs, kernel 7.3) on branch `ui-dev`: `tests/test_keepalived6_bed.py::Keepalived6Bed::test_starve` failed in case B both times, and passed run alone right after
-**Area:** tests (`tests/keepalived6/starve.sh`, the ELECTOR-TORTURE layer 4 baseline)
-**Requirements:** none of dmzd's: the test measures keepalived, not dmzd
-**Severity:** low: dmzd's output is not involved; the cost is a `make check` that fails on a correct tree and has to be repeated
+**Status:** fixed in 2.1.97 (TestRollbackScript_RCLI68_RestartsIfupdown, TestLiveRestore_RCLI64_StaticIPv4NextToSLAACIsRestored; rig proof: rig-deb-a run 1758, the reset after a confirm, then probe run 1759 with ifupdown in charge)
+**Found:** 2026-12-16, rig-deb-a reset (run 1742); reproduced on the local bed
+**Area:** takeover rollback (ifupdown hosts)
+**Requirements:** R-CLI-68, R-CLI-64
+**Severity:** critical on an ifupdown host whose management link is `allow-hotplug`: the way back cuts the node off, and its own dead-man runs the same
+steps
 
 ## What happens
 
-Case B puts fa's keepalived (MASTER) at CPU weight 1 against `nproc * 2` busy loops at weight 10000 for 20 s and expects nothing to move. In the two failing runs fb also held the VIP for 7642 ms and 2435 ms (`dual`), one takeover each (`fb 1`). The other cases (A, the 0.1 % cap; C, the 2, 5 and 10 s freezes) passed in both runs. Run alone, case B passed (95 s), and it passed inside an earlier full `make check` the same day.
+The takeover records the ifupdown units that ran before it (`/var/lib/dmz/takeover-before/ifupdown.units`) in the order systemd lists them:
+`ifup@ens18.service`, then `networking.service`. The rollback restarted them in that order. networking.service's stop runs `ifdown` on every
+interface that is up, the WAN included; its start raises only the `auto` interfaces, and Debian's installer writes `allow-hotplug` for the NIC it
+installed over. The WAN stays DOWN. A later `ifup` of it fails with "Address already assigned" (the address stays on the down link), and the live
+restore's `ip route replace default` is refused ("Nexthop has invalid gateway") because the link is down.
 
-The first failing run overlapped a `go test` of two packages; the second had nothing else running beside it, so outside load is not the whole explanation: the baseline itself, a weight-1 task advertising every second under 10000-weight loops, is not reliable on this host.
+The unconfirmed rollback of the rig proof (run 1735) happened to pass; the stage's reset, which runs the same rollback script after a confirm, left
+rig-deb-a without a network (run 1742; its runner has been offline since, and the dead-man, which runs the same script, did not bring it back). The bed
+showed the same: ens3 DOWN, `ifup@ens3` failed.
 
-## Expected
+## Fix
 
-The test passes or fails on the same tree in every run.
+`restoreIfupdown` flushes the global addresses of ifupdown's interfaces and sets them up, restarts networking.service (first, whatever the record's
+order), then restarts each `ifup@IF` and waits for its ifup to end (the unit is not a oneshot: the live restore would otherwise add the address first
+and ifup fail with "Address already assigned"). The interfaces are the recorded `ifup@IF` units and those ifupdown's configuration raises
+(`ifquery --list`, allow-hotplug and auto): a unit that had failed before the takeover is not in the record. The live restore sets each restored NIC up
+and uses `ip addr replace`. The rig stage's dead-man no longer restarts `ifup@IF` a second time after the rollback script (that took the address and
+route down again), and puts back a missing default route by itself.
 
-## Reproduction
+Bed proof (2026-12-16, a guest set up like rig-deb-a, allow-hotplug static ens3): proof (takeover, rollback), stage1 (takeover, confirm), reset
+(the rollback script after a confirm), stage1, reset: every check passes, `ifup@ens3` active after each way back.
 
-`make check` on a 4-CPU host; or `python3 -m pytest -q tests/test_keepalived6_bed.py -k test_starve` repeated while another CPU-bound job runs.
+## Recovery of rig-deb-a
+
+At its console: `systemctl unmask networking.service ifup@.service; systemctl disable --now systemd-networkd.service systemd-networkd.socket;
+ip addr flush dev ens18 scope global; ip link set ens18 up; systemctl restart ifup@ens18.service`.
 
 ## Where in the code
 
-`tests/keepalived6/starve.sh` lines 110 to 116 (case B).
-
-## Fix and test
-
-Not decided. Either case B records its numbers as INFO (it is a measurement of keepalived under starvation, which ELECTOR-TORTURE layer 4 uses as a baseline) rather than a pass/fail check, or it is retried once and fails only when both attempts move the VIP.
-
-## Related decisions
-
-Q-HA-53 (the same bed's journal test).
+`internal/ctl/host/ifupdown.go` (`restoreIfupdown`), `internal/ctl/host/live.go` (`liveRestore`), `tests/rig/deb_stage.py` (`deadman_script`).

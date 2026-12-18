@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The session limits of R-SEC-51 and the failed-login limits of R-SEC-52.
+// The session limits of R-SEC-53 and the failed-login limits of R-SEC-54.
 const (
 	IdleTimeout  = 30 * time.Minute
 	MaxLifetime  = 12 * time.Hour
@@ -20,13 +20,13 @@ const (
 	MaxAddrFails = 20
 )
 
-// CookieName is the session cookie (R-SEC-51).
+// CookieName is the session cookie (R-SEC-53).
 const CookieName = "dmz_session"
 
-// CSRFHeader carries the session's CSRF token on a request that changes something (R-SEC-51).
+// CSRFHeader carries the session's CSRF token on a request that changes something (R-SEC-53).
 const CSRFHeader = "X-Dmz-CSRF"
 
-// Session is a logged-in user. Only the SHA-256 of its id is kept (R-SEC-51).
+// Session is a logged-in user. Only the SHA-256 of its id is kept (R-SEC-53).
 type Session struct {
 	User    string
 	Role    string
@@ -111,7 +111,7 @@ func (a *Auth) Login(user, pw, addr string) (LoginResult, string, *Session, time
 	return LoginOK, id, s, 0
 }
 
-// fail counts a failure under key and locks it at max within the window (R-SEC-52).
+// fail counts a failure under key and locks it at max within the window (R-SEC-54).
 func (a *Auth) fail(key string, max int, now time.Time) {
 	var keep []time.Time
 	for _, t := range a.fails[key] {
@@ -128,7 +128,7 @@ func (a *Auth) fail(key string, max int, now time.Time) {
 }
 
 // Lookup returns the live session of a cookie value and marks it seen. A session whose user is gone, whose role changed or whose password was set
-// after its start has ended (R-SEC-51).
+// after its start has ended (R-SEC-53).
 func (a *Auth) Lookup(id string) (*Session, bool) {
 	if id == "" {
 		return nil, false

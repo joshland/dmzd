@@ -2,8 +2,8 @@
 
 `dmzd-tools` is the workstation side of dmzd: `dmzctl`, `dmz-mcp` (the MCP server, [admin/MCP.md](../admin/MCP.md)), their bash completions,
 the docs and the `dmzd-gateway` skill. On these distributions it is built from the static binaries, so one package fits every release
-(amd64 and arm64). The firewall runs Arch ([INSTALL.md](INSTALL.md)) or Fedora (Q-FED-1, the second supported family): the daemon for Fedora is
-[below](#the-daemon-on-fedora); there is no daemon package for Debian, Ubuntu, CentOS or RHEL.
+(amd64 and arm64). The firewall runs Arch ([INSTALL.md](INSTALL.md)), Fedora (Q-FED-1) or Debian 13 (Q-PKG-9): the daemon for Fedora is
+[below](#the-daemon-on-fedora), for Debian 13 [after it](#the-daemon-on-debian-13); there is no daemon package for Ubuntu, Debian 12, CentOS or RHEL.
 
 **Channel.** Only `dmzd-testing` exists so far: every push to master builds it, and CI installs it on Debian 13 and 12, Ubuntu 24.04, Fedora 43
 and CentOS Stream 9 before it counts (`.forgejo/workflows/testing.yml`, jobs `tools-testing` and `tools-install`). There is no stable channel
@@ -18,6 +18,9 @@ themselves are not signed, so the dnf repository checks the index (`repo_gpgchec
 | RPM (dnf) | `B926EB9AD7F790632467930577FF839B0B7E94C2` |
 
 ## Debian and Ubuntu
+
+`tools/dmzd-setup-debian.sh` does the steps below on the box (key fingerprint checked first; `--testing` for this channel, `--package dmzd-witness`
+for a lease witness, `--dry-run` to see them); CI runs it on Debian 13 and Ubuntu 24.04 (`testing.yml`, job `debian-setup-script`). By hand:
 
     sudo apt-get install -y curl ca-certificates gpg
     sudo install -d -m 755 /etc/apt/keyrings
@@ -48,6 +51,25 @@ upstream servers, without Knot Resolver (R-DNS-31, Q-FED-3); SELinux: the `dmzd-
 domain `dmzd_t` (R-SEC-49); a single node and a VIP pair (pairing, failover, takeback, DHCP) are tested enforcing. VPN, IPsec and BGP
 are not yet proven under it: on a node that uses one of them, `semanage permissive -a dmzd_t` keeps dmzd unconfined and the rest of the system
 enforcing until they are.
+
+## The daemon on Debian 13
+
+Debian 13 (trixie), amd64, testing channel only. With the repository added as [above](#debian-and-ubuntu):
+
+    sudo apt-get install -y dmzd dmzd-features    # dmzd pulls dmzd-tools; dmzd-features every feature's packages (Kea, dnsdist, keepalived, bird2, ...)
+
+The packages are built in debian:trixie on every push to master and installed on a clean Debian 13 by CI before they count (`testing.yml`, jobs
+`debian-testing` and `debian-install`). Then go on as on Arch from the first configuration ([INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTSTRAP.md)):
+`dmzctl host adopt --write`, then `dmzctl host takeover` from the console (`--rename-links` renames the NICs to the configuration's names now). What
+differs on Debian ([dev/DEBIAN-PLAN.md](../dev/DEBIAN-PLAN.md)):
+
+- DNS is dnsdist forwarding to the upstream servers, without Knot Resolver (R-DNS-31, Q-PKG-9 2A): set `dns.upstream.servers`.
+- The takeover disables ifupdown (`networking.service`, never stopped), moves netplan's YAML aside and turns cloud-init's network stage off; the rollback
+  puts them back (R-CLI-68).
+- AppArmor: dmzd adds its lines to the local files of Kea's and chrony's profiles (R-SEC-50), and the package loads dmzd's own profile in complain mode
+  (R-SEC-51): nothing is refused, what it does not name is logged (`journalctl -k | grep 'profile="dmzd"'`).
+- Installing chrony removes systemd-timesyncd (Debian's packages conflict).
+- HA pairs: `dmzctl ha add` on Debian is by hand for now (Q-PKG-9 5A).
 
 ## Then
 

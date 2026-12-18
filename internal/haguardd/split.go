@@ -176,7 +176,8 @@ func runSplit(o Options, m *model.Model, key []byte) int {
 	for _, p := range cfg.Paths {
 		devs = append(devs, p.Dev)
 	}
-	tr, err := electorhost.OpenTransport(devs, ll.DefaultPort, 10*time.Second)
+	self, _, _ := m.SplitLL()
+	tr, err := electorhost.OpenTransport(devs, self, ll.DefaultPort, 10*time.Second)
 	if err != nil {
 		logf("heartbeat sockets: %v", err)
 		return 1

@@ -28,6 +28,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf; the daemon on Fedora 43 (dnf, testing) |
 | 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
 | 10 | [install/PRODUCTION-FIRST-PAIR.md](install/PRODUCTION-FIRST-PAIR.md) | The plan for the first production pair (shared-HA, internal BGP, relay, DNS) |
+| 11 | [install/FIREHOL-WHITEPAPER.md](install/FIREHOL-WHITEPAPER.md) | White paper: replacing a hand-built FireHOL, keepalived, conntrackd and HAProxy pair with a dmzd split-ha pair: what was wrong, how the rules translate, the swap |
 
 ## Admin guides
 
@@ -76,11 +77,13 @@ The contract is in three folders that stay where they are, because the spec gate
 | 8 | [dev/DEPS.md](dev/DEPS.md) | Go modules and why each one is there |
 | 9 | [dev/DEPENDENCIES.md](dev/DEPENDENCIES.md) | System packages by tier (generated from `packaging/deps.tsv`) |
 | 9a | [dev/FEDORA-PLAN.md](dev/FEDORA-PLAN.md) | Feasibility and plan for dmzd on Fedora and the rig-fedora nodes (proposal, with proposed decisions) |
+| 9b | [dev/DEBIAN-PLAN.md](dev/DEBIAN-PLAN.md) | Findings and ordered work for dmzd on Debian 13 and the rig-deb nodes (Q-PKG-9) |
 | 9b | [dev/WITNESS-PLAN.md](dev/WITNESS-PLAN.md) | Plan and slice list for the single-ip lease and `dmzd-witness` (R-SW-23 to R-SW-33) |
 | 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
 | 10a | [dev/design/bgp-filters.md](dev/design/bgp-filters.md) | BGP loop protection (built) and the admin filter scheme: `remote_networks` allow/deny/learn, per-neighbor accept/announce/limits, effective-set output (Q-RTG-7, planned) |
 | 10b | [dev/design/layered-state.md](dev/design/layered-state.md) | The layers of a node (OS to admin overlay), where a fault in one blocks others today, and the proposal: one state model, holds, one way forward (Q-CLI-24, decided C) |
 | 10c | [dev/design/web-home.md](dev/design/web-home.md) | A web interface for running a simple firewall at home: the configuration categories in three tiers (everyday, set up once, CLI and Terraform only) and the open points for Q-WEB-14 (draft) |
+| 10d | [dev/design/ui-transitions.md](dev/design/ui-transitions.md) | Page transitions in `/ui/`: a whirl-out and fan-in effect on tab change, its constraints (CSP, reduced motion) and the plan; parked until Kaleb's theme (draft) |
 | 11 | [dev/arch/](dev/arch/) | Architecture diagrams of the three shapes |
 | 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |
 | 13 | [dev/TODO-OBSERVABILITY.md](dev/TODO-OBSERVABILITY.md) | What observability still lacks |

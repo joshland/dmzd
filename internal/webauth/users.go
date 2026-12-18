@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package webauth holds the web interface's own users, their sessions and the limits on failed logins (Q-WEB-14; R-SEC-50 to R-SEC-52). A web user
+// Package webauth holds the web interface's own users, their sessions and the limits on failed logins (Q-WEB-14; R-SEC-52 to R-SEC-54). A web user
 // is not a Linux account and not an API token: it exists only in UsersPath and opens only the web interface.
 package webauth
 
@@ -23,19 +23,19 @@ import (
 	"time"
 )
 
-// UsersPath is the web users file (R-SEC-50): root, mode 0600.
+// UsersPath is the web users file (R-SEC-52): root, mode 0600.
 const UsersPath = "/etc/dmz/web-users.json"
 
-// Iterations is the PBKDF2-HMAC-SHA256 work factor of a stored password (R-SEC-50).
+// Iterations is the PBKDF2-HMAC-SHA256 work factor of a stored password (R-SEC-52).
 const Iterations = 600000
 
 // workFactor is what HashPassword uses: Iterations, lowered only by tests (each hash at 600000 is slow under -race).
 var workFactor = Iterations
 
-// MinPassword is the shortest password accepted (R-SEC-50).
+// MinPassword is the shortest password accepted (R-SEC-52).
 const MinPassword = 10
 
-// Roles are the scopes a web user may have (R-SEC-50): read, apply, or admin (Q-WEB-16: secrets and the node's own keys from the page).
+// Roles are the scopes a web user may have (R-SEC-52): read, apply, or admin (Q-WEB-16: secrets and the node's own keys from the page).
 var Roles = []string{"read", "apply", "admin"}
 
 var nameRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
@@ -46,7 +46,7 @@ type User struct {
 	Role    string    `json:"role"`
 	Hash    string    `json:"hash,omitempty"`
 	Created time.Time `json:"created"`
-	// Changed is when the password was last set; a session older than it has ended (R-SEC-51).
+	// Changed is when the password was last set; a session older than it has ended (R-SEC-53).
 	Changed time.Time `json:"changed"`
 }
 
@@ -56,7 +56,7 @@ type Store struct {
 	mu   sync.Mutex
 }
 
-// HashPassword returns the stored form of a password (R-SEC-50): pbkdf2-sha256$<iterations>$<salt>$<hash>, base64 without padding.
+// HashPassword returns the stored form of a password (R-SEC-52): pbkdf2-sha256$<iterations>$<salt>$<hash>, base64 without padding.
 func HashPassword(pw string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -93,7 +93,7 @@ func CheckPassword(stored, pw string) bool {
 	return err == nil && subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// dummyHash is checked for an unknown user, so that it costs what a wrong password costs (R-SEC-52); made at its first use, at the work factor then.
+// dummyHash is checked for an unknown user, so that it costs what a wrong password costs (R-SEC-54); made at its first use, at the work factor then.
 func dummyHash() string {
 	dummyOnce.Do(func() { dummy, _ = hashWith("not a password", make([]byte, 16), workFactor) })
 	return dummy
@@ -135,7 +135,7 @@ func (s *Store) save(l []User) error {
 	return os.Rename(tmp, s.Path)
 }
 
-// CheckRole refuses a role that is not a web role (R-SEC-50).
+// CheckRole refuses a role that is not a web role (R-SEC-52).
 func CheckRole(role string) error {
 	for _, r := range Roles {
 		if r == role {
@@ -145,7 +145,7 @@ func CheckRole(role string) error {
 	return fmt.Errorf("role %q: a web user is %s", role, strings.Join(Roles, " or "))
 }
 
-// CheckPasswordRule refuses a password that is too short (R-SEC-50).
+// CheckPasswordRule refuses a password that is too short (R-SEC-52).
 func CheckPasswordRule(pw string) error {
 	if len([]rune(pw)) < MinPassword {
 		return fmt.Errorf("the password needs at least %d characters", MinPassword)
@@ -182,7 +182,7 @@ func (s *Store) Add(name, role, pw string, now time.Time) error {
 	return s.save(append(l, User{Name: name, Role: role, Hash: h, Created: now.UTC(), Changed: now.UTC()}))
 }
 
-// SetPassword changes a user's password; the user's sessions end (R-SEC-51).
+// SetPassword changes a user's password; the user's sessions end (R-SEC-53).
 func (s *Store) SetPassword(name, pw string, now time.Time) error {
 	if err := CheckPasswordRule(pw); err != nil {
 		return err
@@ -194,7 +194,7 @@ func (s *Store) SetPassword(name, pw string, now time.Time) error {
 	return s.update(name, func(u *User) { u.Hash, u.Changed = h, now.UTC() })
 }
 
-// Remove deletes a user; the user's sessions end (R-SEC-51).
+// Remove deletes a user; the user's sessions end (R-SEC-53).
 func (s *Store) Remove(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -253,7 +253,7 @@ func (s *Store) Get(name string) (User, bool, error) {
 	return User{}, false, nil
 }
 
-// Verify checks a login. An unknown user costs one hash, as a wrong password does (R-SEC-52).
+// Verify checks a login. An unknown user costs one hash, as a wrong password does (R-SEC-54).
 func (s *Store) Verify(name, pw string) (User, bool) {
 	u, ok, err := s.Get(name)
 	if err != nil || !ok {

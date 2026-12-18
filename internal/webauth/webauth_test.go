@@ -12,7 +12,7 @@ import (
 
 var t0 = time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 
-// TestMain lowers the work factor: a hash at 600000 iterations takes seconds under -race. TestStore_RSEC50_HashNotPassword checks the real one.
+// TestMain lowers the work factor: a hash at 600000 iterations takes seconds under -race. TestStore_RSEC52_HashNotPassword checks the real one.
 func TestMain(m *testing.M) {
 	workFactor = 1000
 	os.Exit(m.Run())
@@ -29,8 +29,8 @@ func newAuth(t *testing.T) (*Auth, *time.Time) {
 	return a, &now
 }
 
-// R-SEC-50: the stored form is PBKDF2-SHA256 with 600000 iterations and a salt; the file never holds the password and is mode 0600.
-func TestStore_RSEC50_HashNotPassword(t *testing.T) {
+// R-SEC-52: the stored form is PBKDF2-SHA256 with 600000 iterations and a salt; the file never holds the password and is mode 0600.
+func TestStore_RSEC52_HashNotPassword(t *testing.T) {
 	workFactor = Iterations
 	defer func() { workFactor = 1000 }()
 	a, _ := newAuth(t)
@@ -59,8 +59,8 @@ func TestStore_RSEC50_HashNotPassword(t *testing.T) {
 	}
 }
 
-// R-SEC-50: a web user's role is read, apply or admin (Q-WEB-16), never another scope; a short password and a bad name are refused; a name is added once.
-func TestStore_RSEC50_Rules(t *testing.T) {
+// R-SEC-52: a web user's role is read, apply or admin (Q-WEB-16), never another scope; a short password and a bad name are refused; a name is added once.
+func TestStore_RSEC52_Rules(t *testing.T) {
 	a, _ := newAuth(t)
 	for _, c := range []struct{ name, role, pw, want string }{
 		{"sam", "capture", "long enough pw", "role"},
@@ -81,8 +81,8 @@ func TestStore_RSEC50_Rules(t *testing.T) {
 	}
 }
 
-// R-SEC-51: a session ends after 30 idle minutes or 12 hours, at logout, and when its user is removed or its password changed.
-func TestSession_RSEC51_Ends(t *testing.T) {
+// R-SEC-53: a session ends after 30 idle minutes or 12 hours, at logout, and when its user is removed or its password changed.
+func TestSession_RSEC53_Ends(t *testing.T) {
 	a, now := newAuth(t)
 	login := func() string {
 		res, id, s, _ := a.Login("alex", "correct horse battery", "192.0.2.1")
@@ -137,8 +137,8 @@ func TestSession_RSEC51_Ends(t *testing.T) {
 	}
 }
 
-// R-SEC-52: five failures lock the user name for 15 minutes, twenty lock the source address; a locked login is refused even with the right password.
-func TestLogin_RSEC52_Locks(t *testing.T) {
+// R-SEC-54: five failures lock the user name for 15 minutes, twenty lock the source address; a locked login is refused even with the right password.
+func TestLogin_RSEC54_Locks(t *testing.T) {
 	a, now := newAuth(t)
 	for i := 0; i < 5; i++ {
 		if res, _, _, _ := a.Login("alex", "wrong password", "192.0.2.1"); res != LoginRefused {

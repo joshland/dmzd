@@ -9,7 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
-// R-APPLY-3 (Q-FED-1): the table recognises Arch and Fedora from /etc/os-release and nothing else.
+// R-APPLY-3 (Q-FED-1, Q-PKG-9): the table recognises Arch, Fedora and Debian from /etc/os-release and nothing else.
 func TestDetect_RAPPLY3_Table(t *testing.T) {
 	for _, tc := range []struct {
 		name, in string
@@ -21,8 +21,8 @@ func TestDetect_RAPPLY3_Table(t *testing.T) {
 		{"fedora 45", "NAME=\"Fedora Linux\"\nVERSION_ID=45\nID=fedora\n", Fedora},
 		{"fedora quoted", "ID=\"fedora\"\n", Fedora},
 		{"a Red Hat clone has other names and repositories", "ID=rocky\nID_LIKE=\"rhel centos fedora\"\n", nil},
-		{"debian", "ID=debian\n", nil},
-		{"ubuntu", "ID=ubuntu\nID_LIKE=debian\n", nil},
+		{"debian 13", "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nVERSION_ID=\"13\"\nID=debian\n", Debian},
+		{"ubuntu is not Debian (Q-PKG-9 1A)", "ID=ubuntu\nID_LIKE=debian\n", nil},
 		{"empty", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,7 +35,7 @@ func TestDetect_RAPPLY3_Table(t *testing.T) {
 
 // R-APPLY-3: the OSFamily value of the apply options finds its family, and an unknown one finds none.
 func TestByOSFamily_RAPPLY3(t *testing.T) {
-	for name, want := range map[string]*Family{"Archlinux": Arch, "Fedora": Fedora, "Debian": nil, "other": nil, "": nil} {
+	for name, want := range map[string]*Family{"Archlinux": Arch, "Fedora": Fedora, "Debian": Debian, "Ubuntu": nil, "other": nil, "": nil} {
 		if got := ByOSFamily(name); got != want {
 			t.Errorf("ByOSFamily(%q) = %v, want %v", name, got, want)
 		}
@@ -51,6 +51,7 @@ func TestNames_RAPPLY43(t *testing.T) {
 	}{
 		{Arch, []string{"nftables", "iproute2", "python-yaml", "kea", "wireguard-tools", "conntrack-tools"}},
 		{Fedora, []string{"nftables", "iproute", "python3-pyyaml", "kea", "kea-hooks", "wireguard-tools", "conntrack-tools"}},
+		{Debian, []string{"nftables", "iproute2", "python3-yaml", "kea-dhcp4-server", "wireguard-tools", "conntrack", "conntrackd"}},
 	} {
 		if got := tc.f.Names(in); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.f.ID, got, tc.want)
@@ -104,5 +105,34 @@ func TestKeaSocket_RDHCP3(t *testing.T) {
 	}
 	if Of("") != Arch || Of("fedora") != Fedora || Of("nonsense") != Arch {
 		t.Error("Of: the default is Arch")
+	}
+}
+
+// R-APPLY-3 (Q-PKG-9): the values where Debian 13 differs, each as found on the bed; Arch and Fedora keep the Arch defaults.
+func TestFamilyValues_RAPPLY3_Debian(t *testing.T) {
+	for _, tc := range []struct{ name, got, want string }{
+		{"kea unit", Debian.Unit("kea-dhcp4.service"), "kea-dhcp4-server.service"},
+		{"kea unit, bare", Debian.Unit("kea-dhcp4"), "kea-dhcp4-server"},
+		{"chrony unit", Debian.Unit("chronyd.service"), "chrony.service"},
+		{"other units", Debian.Unit("dnsdist.service"), "dnsdist.service"},
+		{"nft", Debian.Sbin("nft"), "/usr/sbin/nft"},
+		{"kea group", Debian.KeaGroupName(), "_kea"},
+		{"kea check", Debian.KeaCheck(), "runuser -u _kea -- kea-dhcp4 -t %s"},
+		{"chrony file", Debian.ChronyFile(), "/etc/chrony/chrony.conf"},
+		{"bird main", Debian.BirdMainFile(), "/etc/bird/bird.conf"},
+		{"kea socket", Debian.KeaSocket(), "/run/kea/kea4-ctrl-socket"},
+		{"arch kea unit", Arch.Unit("kea-dhcp4.service"), "kea-dhcp4.service"},
+		{"arch nft", Arch.Sbin("nft"), "/usr/bin/nft"},
+		{"fedora nft", Fedora.Sbin("nft"), "/usr/bin/nft"},
+		{"arch kea check", Arch.KeaCheck(), "kea-dhcp4 -t %s"},
+		{"arch chrony", Arch.ChronyFile(), "/etc/chrony.conf"},
+		{"fedora bird", Fedora.BirdMainFile(), "/etc/bird.conf"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+	if !Debian.DnsForwardOnly || !Debian.KeaOneControlSocket || !Debian.AppArmor || Arch.KeaOneControlSocket || Fedora.AppArmor {
+		t.Error("flags")
 	}
 }

@@ -74,3 +74,19 @@
   --font-sans: Barlow, ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+/* Q-WEB-19: the text styles the dmzd look's layer (side.css) names, from tokens.json */
+:root {
+  --text-text-hero: 500 120px/0.9 var(--font-display); /* The product name on the login screen and the cover. Nowhere else. */
+  --text-text-title: 500 64px/60px var(--font-display); /* Page title, one per page, sitting on the heavy ink bar (dz-head). */
+  --text-text-heading: 500 30px/34px var(--font-display); /* Section headings and dialog titles. */
+  --text-text-stat: 500 48px/48px var(--font-display); /* Big numbers in stat tiles and the id box. Tabular figures. */
+  --text-text-body: 400 15px/22px var(--font-sans); /* Body copy, table cells, event lines. */
+  --text-text-strong: 600 15px/22px var(--font-sans); /* Row names, toast titles, nav labels. */
+  --text-text-section: 700 13px/16px var(--font-sans); /* Card titles and index-list titles. Always uppercase (CSS text-transform; write the source text in sentence case). */
+  --text-text-button: 700 13px/16px var(--font-sans); /* Button labels. Uppercase via CSS. */
+  --text-text-index: 700 13px/16px var(--font-sans); /* Index numbers in front of list rows, nav items and card titles. Color dz-ink-2. */
+  --text-text-micro: 700 11px/14px var(--font-sans); /* Micro labels on rules, stat labels, form labels, table headers. Uppercase via CSS. Never smaller than 11px. */
+  --text-text-caption: 500 13px/18px var(--font-sans); /* Captions, hints, relative times. Color dz-ink-2. */
+  --text-text-mono: 400 13px/20px var(--font-mono); /* IPs, ports, MAC addresses, log detail lines, countdowns. */
+}

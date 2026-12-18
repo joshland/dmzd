@@ -34,6 +34,7 @@ var order = []struct {
 	{"shaping", []string{"network"}},
 	{"admin", []string{"network"}},
 	{"firewall", []string{"hold", "firewall"}},
+	{"publish", []string{"firewall"}},
 	{"kea", []string{"dhcp"}},
 	{"dnsdist", []string{"dns"}},
 	{"knot", []string{"dns"}},

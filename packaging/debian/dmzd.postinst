@@ -7,6 +7,10 @@ case "$1" in
   configure)
     # the new units become known to systemd; nothing is enabled or started (a chroot or build image has no running systemd)
     if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
+    # R-SEC-51: the AppArmor profile of dmzd (complain mode) is loaded now where AppArmor is on; a running dmzd is confined from its next start
+    if command -v apparmor_parser >/dev/null 2>&1 && aa-enabled -q 2>/dev/null; then
+      apparmor_parser -r -W -T /etc/apparmor.d/usr.bin.dmzd || echo "dmzd: the AppArmor profile did not load (apparmor_parser above); dmzd runs unconfined" >&2
+    fi
     if [ -x /usr/bin/dmzctl ]; then
       /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
     fi

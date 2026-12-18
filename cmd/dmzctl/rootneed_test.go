@@ -95,6 +95,8 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ifconfig adopt":          cli.RootYes,
 	"ifconfig rename":         cli.RootYes,
 	"ifconfig takeover":       cli.RootYes,
+	"ifconfig tune":           cli.RootYes,
+	"ifconfig features":       cli.RootNone,
 	"ha sync status":          cli.RootYes,
 	"ha sync off":             cli.RootYes,
 	"ha sync on":              cli.RootYes,
@@ -202,7 +204,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"secret generate":         cli.RootNone,
 	"secret set":              cli.RootNone,
 	"secret check":            cli.RootConfig,
-	"web user add":            cli.RootYes, // R-SEC-50: root's 0600 web users file
+	"web user add":            cli.RootYes, // R-SEC-52: root's 0600 web users file
 	"web user passwd":         cli.RootYes,
 	"web user remove":         cli.RootYes,
 	"web user list":           cli.RootYes,

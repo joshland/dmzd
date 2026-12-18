@@ -45,11 +45,11 @@ var keySets = map[string][]string{
 	// R-CFG-23: monitor
 	"monitor": {"nflog_group", "detail", "nflog_rate"},
 	// R-CFG-24: performance
-	"performance": {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
+	"performance": {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues", "nic"},
 	// R-CFG-20: bird
 	"bird": {"router_id", "config_file", "local_asn"},
 	// R-CFG-21: firewall
-	"firewall": {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "hold_strict", "between_zones", "local_ports", "nat"},
+	"firewall": {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "hold_strict", "between_zones", "local_ports", "nat", "publish"},
 }
 
 // R-CFG-8: a match mapping has mac and/or name
@@ -85,6 +85,9 @@ func Validate(doc any) (errs []string) {
 	}()
 	if _, isMap := doc.(dict); !isMap {
 		return []string{"config must be a YAML mapping"}
+	}
+	if errs := checkText(doc); len(errs) > 0 { // R-SEC-56: before anything reads the text
+		return errs
 	}
 	var splitErrs []string
 	if doc, splitErrs = ExpandSplit(doc); len(splitErrs) > 0 { // R-SPLIT-1 to R-SPLIT-4: ha.slices, validated and desugared into ha.vip
@@ -340,6 +343,8 @@ func (r *run) ifaceRef(path string, d dict, def string) string {
 		}
 		if nonstr(get(m, "name")) {
 			r.err(path+".match.name", mustBeString)
+		} else if n := get(m, "name"); truthy(n) && !matchStr(reMatchName, n) { // R-SEC-57
+			r.err(path+".match.name", badMatchName)
 		}
 	}
 	n := getd(d, "name", def)
@@ -790,6 +795,9 @@ func (r *run) checkMonitorPerf() {
 	}
 	if q := get(perf, "queues"); q != nil && !intIn(q, 1, 64) {
 		r.err("performance.queues", "must be an integer 1-64 (NIC queue pairs)")
+	}
+	if has(perf, "nic") {
+		r.checkNIC("performance.nic", get(perf, "nic"))
 	}
 	if b, ok := get(perf, "flowtable").(bool); ok && b && r.haOn {
 		r.err("performance.flowtable", "cannot be combined with ha (offloaded flows are not kept in sync by conntrackd)")

@@ -35,8 +35,12 @@ Exact layout: golden `etc__systemd__network__10-dmz-wan.link`. The first line is
 `PermanentMACAddress=<mac>` (a bond rewrites its members' MACs, so the current MAC is not stable), or `OriginalName=<name>` for `match: {name}`. A member
 that is a declared link is matched by `Name=<link name>`. A member NIC matched in place gets **no** `.link` file and is never renamed.
 
-**R-LINK-3** (built; golden gateway-bond-bridge) A declared `ethernet` link with `mtu` shall carry `MTUBytes=<mtu>` as the last line of its `.link` `[Link]`
+**R-LINK-3** (built; golden gateway-bond-bridge, gateway-dns-site; TestLink_RLINK3_MTUInNetwork; Q-LINK-4, report-138) A declared `ethernet` link with `mtu` shall carry `MTUBytes=<mtu>` as the last line of its `.link` `[Link]`
 section. Bond, bridge and VLAN put `MTUBytes=` in their `.netdev` (R-LINK-6). Matched interface entries (`wan.match`, `lan.match`, `ha.interface.match`) have no MTU key.
+Those lines act only when udev or networkd creates the device, so the `.network` that configures a declared link with `mtu` (`10-dmz-wan.network` or
+the shared-WAN underlay's, `10-dmz-lan*.network`, `10-dmz-ha.network`, `10-dmz-link-<name>.network`) shall also end its `[Link]` section with
+`MTUBytes=<mtu>`, after `RequiredForOnline=`: networkd sets it at every reconfigure, so the apply changes a running link's MTU (Q-LINK-4 C). A bond
+or bridge member's `.network` has none: the member takes its master's MTU.
 
 **R-LINK-4** (built; TestLink_RLINK4_ExpectedNICList, TestLink_RLINK4_AllMatchedLanZones; report-07) The **expected-NIC list** (plan key `links`,
 used by the rename step and the name check) shall be, in this order, `{name, mac, match_name}` (missing MAC as `""`, missing match name as `""`) for:
@@ -283,14 +287,40 @@ takes effect at boot) shall contain `# dmzd.` and one module per line: `nf_connt
 `/etc/systemd/system/dmz-nic-tune.service` (mode 0644, component `network`, notify `daemon-reload` and `restart dmz-nic-tune`, owned, enabled and started; package
 `ethtool`) shall be a oneshot over the device list *D* = [the WAN interface name, or the underlay with `ha.wan.shared` (the shared device does not exist at boot)]
 followed by every LAN zone's interface name in file order (the HA interface is not tuned):
-- `[Unit]`: `Description=dmz NIC tuning (queues, UDP GRO forwarding)`, `Before=network.target`, `After=` and `Wants=` each listing
+- `[Unit]`: `Description=dmz NIC tuning (queues, features, rings)`, `Before=network.target`, `After=` and `Wants=` each listing
   `sys-subsystem-net-devices-<d>.device` for every `d` in *D*, space-separated.
 - `[Service]`: `Type=oneshot`, `RemainAfterExit=yes`, `NoNewPrivileges=yes`, `ProtectHome=yes`, `RestrictSUIDSGID=yes`, `LockPersonality=yes` (SR-027), then per
   device in order: `ExecStart=-/usr/bin/ethtool -L <d> combined <performance.queues>` when `performance.queues` is set, then
-  `ExecStart=-/usr/bin/ethtool -K <d> rx-udp-gro-forwarding on`.
+  `ExecStart=-/usr/bin/dmzctl ifconfig tune <d> <settings>` (R-NET-16; without a `nic:` block the settings are `rx-udp-gro-forwarding=on`).
 - `[Install]` `WantedBy=multi-user.target`.
 Every command is best effort (`-`): a NIC without the feature or with fewer queues keeps working untuned. Exact bytes: golden gateway-standalone; the `-L` lines: no golden.
 Was SPEC 3.2 (performance).
+
+**R-NET-16** (built; [Q-LINK-5](../decision/Q-LINK-5.md); golden gateway-dns-site; TestNicTune_RNET16_Features, TestTune_RNET16_ParsesEthtool,
+TestTune_RNET16_SetsAndRestores, TestTune_RNET16_Settings, TestValidate_RNET16_NICBlock, TestTune_RNET16_EveryConfiguredSettingHasAnOutcome,
+TestCheckNICTune_RNET16_RefusalsAreAlerted) **NIC hardware features.** A `nic:` block, on a declared
+`ethernet` link (beside `mtu`) and under `performance` (the default of every device R-NET-10 tunes), takes the fixed list `gro`, `gso`, `tso`, `lro`,
+`rx_checksum`, `tx_checksum`, `rx_vlan`, `tx_vlan`, `rx_udp_gro_forwarding`, each `true` or `false`, and `ring: {rx, tx}`, integers 1-65536; any other
+key, a non-boolean feature or a ring out of range is refused at validation. An absent key is not set by dmzd. The tuned devices are R-NET-10's list,
+then every declared `ethernet` link with its own block that is not in it (a bond member, a spare port), in declaration order. Each device's settings
+are `performance.nic` with the link's own block on top: the features in the list's order as `<ethtool -K name>=on|off` (`gro`, `gso`, `tso`, `lro`,
+`rx`, `tx`, `rxvlan`, `txvlan`, `rx-udp-gro-forwarding`; `rx-udp-gro-forwarding=on` unless set `false`, as dmzd always did), then `ring-rx=N`,
+`ring-tx=N`. `dmzctl ifconfig tune DEV SETTING...` (root) records the device's own values (`ethtool -k`, `ethtool -g`: the listed features, which
+are `[fixed]`, and the current rings) in `/var/lib/dmz/nic-defaults/DEV.json` the first time it meets the device (a device whose MAC differs from
+the record is met again), then sets each listed feature to its setting or, when no setting names it, back to the recorded value, and each ring
+likewise; a `[fixed]` or unreported feature is left alone, each change is one `ethtool` call, a refused one is reported and the rest go on, and the
+command exits 0. So a key removed, or an apply rolled back (R-APPLY-53 restores the unit and restarts it), gives the NIC back what it had before dmzd
+touched it (the owner's reason for B). A feature change can reset the link on some drivers, once per change.
+**What a NIC cannot do** (owner, 2026-12-16: "Not all NICs support all fatures ... we should be sure that failure from the attempted setting neither
+causes a software fault nor a silent failre"): every configured setting gets an outcome, and none of them stops the others or the unit.
+Before any change the command reads what the NIC can do: a configured feature the driver has `[fixed]` at the other value, a feature the NIC does
+not report, a ring above the NIC's maximum (`ethtool -g`, `Pre-set maximums`) or a ring on a NIC without settable rings is **refused** with that
+reason and nothing is run for it (a `[fixed]` feature already at the value is **already**); after the changes it reads the NIC again, so a change
+`ethtool` refused is **failed** with its message and one it accepted that the NIC did not keep is **not-applied**; the rest are **applied** or
+**already**. The outcomes go to the unit's output (a line ending `(AL-NET-10)` for each problem) and to `/run/dmz/nic-tune/DEV.json`, which
+`dmzctl doctor` reads: a device with a refused, failed or not-applied setting is the warning AL-NET-10 (`nic.tune DEV`), naming each setting and
+reason. `dmzctl ifconfig features [NIC...]` (no root) shows, for every physical NIC or the ones named, each listed feature's value and whether it
+can be changed, is fixed by the driver or is not on the NIC, and the rings with their maximums.
 
 ## 8. Conflicting network managers
 

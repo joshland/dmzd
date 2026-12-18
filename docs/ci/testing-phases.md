@@ -17,6 +17,7 @@ A rig run is dispatched with `phases: <letters>`, for example `phases: H K; he: 
 | **O** (`bgp4`) | **Four BGP peers in a routing zone** | rig 1 | the owner's OPNsense shape: four peers, a per-peer import filter (a leaked network is refused), the standby's path longer on every peer, a role change resets no session. Passed first time (run 586, 69 checks) | ~15 min |
 | **WT** (`witness`) | **Lease witness** | rig SA only | `dmzd-witness` on sa-cli: running, both nodes reach it with the pair's key; the lease behaviour blocks are TODO skips until the owner's answers (written 2026-12-01, not yet run) | ~25 min est. |
 | **I** (`pair`) | **2.0.x features, first real-pair evidence** | rig 1 and SA | NAT-leak guard through a failover, the pair CA and node certificates, DHCP sent to the VIP, `ha sync push` with the shared token, `firewall.local_ports`, LLDP (written 2026-12-01, not yet run) | ~55 min est. |
+| **SP** (`split`) | **split-ha with published web servers** | rig 1, both clients | each slice's client and source address, TLS by name, Let's Encrypt on port 80, the proxy confined, reload, kill, failover and failback | ~23 min (run 1802) |
 | **J** (`webbs`) | **webbs setup console** | rig 1 | two machines pair over IPv6, wrong codes, lock-out, the saved config validates | ~5 min |
 | **K** (`storm`) | **DHCP and DNS storm** | rig 1 and SA | thousands of leases and queries at once: loss, latency, memory, reloads | ~40 min |
 | **L** (`ll`) | **Link-local HA** | rig SA | the pair's signed heartbeat over IPv6 link-local | with W ~50 min |

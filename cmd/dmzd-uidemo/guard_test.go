@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// R-SEC-53: the demo starts only as an ordinary user on a machine without dmzd: not as root, not where /etc/dmz or /run/dmz exists, not beside a
+// R-SEC-55: the demo starts only as an ordinary user on a machine without dmzd: not as root, not where /etc/dmz or /run/dmz exists, not beside a
 // running dmzd; each refusal says why.
-func TestRefuseOnABox_RSEC53_RootInstalledOrRunning(t *testing.T) {
+func TestRefuseOnABox_RSEC55_RootInstalledOrRunning(t *testing.T) {
 	mk := func(t *testing.T, files ...string) string {
 		root := t.TempDir()
 		for _, f := range files {

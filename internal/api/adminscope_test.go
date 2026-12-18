@@ -35,6 +35,13 @@ func TestProtectedChanges_RSEC39(t *testing.T) {
 		{"nothing before", "", "ha: {auth_pass_file: /x}\nbird: {config_file: /y}\n", []string{"bird.config_file", "ha.auth_pass_file"}},
 		{"a list item", "routing: {ospf: {areas: [{interfaces: [{auth: {key_file: /a}}]}]}}\n", "routing: {ospf: {areas: [{interfaces: [{auth: {key_file: /b}}]}]}}\n",
 			[]string{"routing.ospf.areas[0].interfaces[0].auth.key_file"}},
+		// where a stored credential is sent: a dynamic DNS entry keeps its secret_file, the log shipper its credentials_file
+		{"dynamic DNS server", "ddns: [{provider: custom, name: a.example.net, secret_file: /s, options: {url: https://a.example/}}]\n", "ddns: [{provider: custom, name: a.example.net, secret_file: /s, options: {url: https://b.example/}}]\n",
+			[]string{"ddns[0].options.url"}},
+		{"dynamic DNS provider, the mapping form", "ddns: {enabled: true, names: [{provider: cloudflare, name: a.example.net, secret_file: /s}]}\n", "ddns: {enabled: true, names: [{provider: custom, name: a.example.net, secret_file: /s, options: {url: https://b.example/}}]}\n",
+			[]string{"ddns.names[0].options.url", "ddns.names[0].provider"}},
+		{"dynamic DNS name, ttl and switch stay with apply", "ddns: {enabled: true, names: [{provider: cloudflare, name: a.example.net, ttl: 300, secret_file: /s}]}\n", "ddns: {enabled: false, names: [{provider: cloudflare, name: b.example.net, ttl: 600, secret_file: /s}]}\n", nil},
+		{"log server", "logging: {ship: {loki: {url: https://a.example, credentials_file: /c}}}\n", "logging: {ship: {loki: {url: https://b.example, credentials_file: /c}}}\n", []string{"logging.ship.loki.url"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

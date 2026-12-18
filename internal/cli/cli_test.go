@@ -494,7 +494,7 @@ func TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon(t *testing.T) {
 	}
 	// in-process: --check, --tags, -e, a scratch root
 	n := len(d.applies)
-	scratch = t.TempDir() // report-138: the in-process apply takes its restore point here, never in this host's /var/lib/dmz
+	scratch = t.TempDir() // report-140: the in-process apply takes its restore point here, never in this host's /var/lib/dmz
 	for _, args := range [][]string{{"apply", "--check"}, {"apply", "--tags", "dns"}, {"apply", "-e", "dmz_validate=false", "--check"}} {
 		run(args...)
 	}

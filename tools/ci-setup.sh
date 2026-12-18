@@ -7,6 +7,7 @@
 #
 #   With no option the role is inferred from this machine's host name (owner, 2026-11-17: the machines are rig<N>-<role>, and so are their runner labels): rig1-hosta, rig1-hostb,
 #   rig2-host, rig-sa-a, rig-sa-b, rig1b-hosta, rig1b-hostb are rig-dut; rig1-cli, rig1-cli2, rig2-cli, rig1-isp, rig2-isp, rig-sa-cli, rig-sa-isp, rig1b-cli, rig1b-isp are rig-client;
+#   rig-deb-a, rig-deb-b are rig-dut and rig-deb-cli, rig-deb-isp rig-client (Debian 13, Q-PKG-9: apt and the Debian names, below);
 #   git-ci-* are ci-runner. The old names (hosta, dmz-testhosta ...) are accepted and mapped to the new ones.
 #   What you supply wins, in this order: --role, the environment variable DMZD_CI_ROLE, --host NAME (the name to infer from instead of this machine's), then the
 #   machine's own name. A name that maps to no role is refused: say --role.
@@ -20,7 +21,8 @@
 #                       packaging/ci/prepare-ci-node.sh). Docker is never part of a rig role, and --docker is refused on a rig node (owner, 2026-11-17: no
 #                       docker unless it is really needed)
 #   --list              print the packages of the role and stop (changes nothing, needs no root)
-#   --dry-run           check that every package exists in the repositories and show what pacman would install
+#   --dry-run           check that every package exists in the repositories and show what pacman (or apt-get) would install
+#   On Debian (rig-deb) the lists are mapped to Debian's names and installed with apt-get; the daemons a package enables are disabled again, as on Arch
 #
 # The rig probe (.forgejo/workflows/rig-1b-probe.yml) judges a new node against the rig-dut list. Add a package here when a phase needs a tool, and nowhere else.
 set -eu
@@ -75,13 +77,17 @@ rig_name() {   # any name of a rig host (the new rigN-<role> name, the short lab
     fed-1b|rig-fed-1b) echo rig-fedora-1b ;;
     fed-cli|rig-fed-cli) echo rig-fedora-cli ;;
     fed-isp|rig-fed-isp) echo rig-fedora-isp ;;
+    deb-a) echo rig-deb-a ;;
+    deb-b) echo rig-deb-b ;;
+    deb-cli) echo rig-deb-cli ;;
+    deb-isp) echo rig-deb-isp ;;
     *) echo "$1" ;;
   esac
 }
 role_of() {
   set -- "$(rig_name "$1")"
   case "$1" in
-    *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b) echo rig-dut ;;
+    *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b|rig-deb-a|rig-deb-b) echo rig-dut ;;
     *-cli|*-cli[0-9]|*-isp) echo rig-client ;;
     git-ci-*|forgejo-runner*) echo ci-runner ;;
     *) echo "" ;;
@@ -115,9 +121,72 @@ esac
 # one name once
 mapfile -t pkgs < <(printf '%s\n' "${pkgs[@]}" | awk '!seen[$0]++')
 
+# Debian (rig-deb, Q-PKG-9): the same roles in Debian's names. DMZD_CI_OS=debian|arch replaces /etc/os-release (the tests).
+os_family() {
+  local id="${DMZD_CI_OS:-}"
+  [ -n "$id" ] || id="$( (. /etc/os-release 2>/dev/null; echo "${ID:-} ${ID_LIKE:-}") || true)"
+  case " $id " in *" debian "*|*" ubuntu "*) echo debian ;; *) echo arch ;; esac
+}
+deb_names() {   # the Arch names of the lists to Debian 13's; knot-resolver is left out: Debian 13 has 5.7, not 6 (Q-PKG-9 2)
+  local p
+  for p in "$@"; do
+    case "$p" in
+      python) echo python3 ;;
+      python-yaml) echo python3-yaml ;;
+      conntrack-tools) echo conntrack; echo conntrackd ;;
+      bird) echo bird2 ;;
+      dhcpcd) echo dhcpcd-base ;;
+      kea) echo kea-dhcp4-server ;;
+      knot-resolver) ;;
+      bind) echo bind9-dnsutils ;;
+      hping) echo hping3 ;;
+      docker) echo docker.io ;;
+      *) echo "$p" ;;
+    esac
+  done
+}
+family="$(os_family)"
+[ "$family" = arch ] || mapfile -t pkgs < <(deb_names "${pkgs[@]}" | awk '!seen[$0]++')
+
 if [ "$mode" = list ]; then echo "${pkgs[*]}"; exit 0; fi
 
-command -v pacman >/dev/null 2>&1 || { echo "this script is for Arch Linux (pacman not found)" >&2; exit 1; }
+if [ "$family" = debian ]; then
+  command -v apt-get >/dev/null 2>&1 || { echo "ci-setup: Debian without apt-get?" >&2; exit 1; }
+  [ "$(id -u)" -eq 0 ] || [ "$mode" = dry ] || { echo "run it as root on the machine (apt-get install)" >&2; exit 1; }
+  [ "$(id -u)" -ne 0 ] || apt-get update -q
+  missing=()
+  for p in "${pkgs[@]}"; do apt-cache show "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "not found in the repositories: ${missing[*]} (run 'apt-get update'; if a name differs on Debian, fix deb_names in this script)" >&2
+    exit 1
+  fi
+  if [ "$mode" = dry ]; then
+    echo "== dry run: apt-get would install"
+    apt-get install -s --no-install-recommends "${pkgs[@]}" 2>/dev/null | sed -n 's/^Inst //p' || true
+    exit 0
+  fi
+  # Debian starts and enables a daemon when its package is installed; on Arch nothing runs until dmzd's apply (or a test) starts it. Keep the
+  # Arch behaviour: no start during the install (policy-rc.d), and every daemon unit that was not enabled before is disabled again afterwards.
+  daemons=(kea-dhcp4-server dnsdist keepalived radvd bird conntrackd dhcp-helper dhcpcd docker)
+  before=()
+  for u in "${daemons[@]}"; do systemctl is-enabled --quiet "$u" 2>/dev/null && before+=("$u"); done
+  echo "== installing for $role: ${pkgs[*]}"
+  prc=/usr/sbin/policy-rc.d; had_prc=0; [ -e "$prc" ] && had_prc=1
+  [ "$had_prc" = 1 ] || { printf '#!/bin/sh\nexit 101\n' >"$prc"; chmod 755 "$prc"; }
+  rc=0
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${pkgs[@]}" || rc=$?
+  [ "$had_prc" = 1 ] || rm -f "$prc"
+  [ "$rc" = 0 ] || exit "$rc"
+  for u in "${daemons[@]}"; do
+    case " ${before[*]-} " in *" $u "*) continue ;; esac
+    if systemctl is-enabled --quiet "$u" 2>/dev/null; then systemctl disable --now "$u" >/dev/null 2>&1 && echo "disabled $u (installed enabled; dmzd starts what it needs)"; fi
+  done
+  [ "$with_docker" = 0 ] || systemctl enable --now docker
+  echo "== done"
+  exit 0
+fi
+
+command -v pacman >/dev/null 2>&1 || { echo "this script is for Arch Linux and Debian (pacman not found)" >&2; exit 1; }
 missing=()
 for p in "${pkgs[@]}"; do pacman -Si "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ "${#missing[@]}" -gt 0 ]; then

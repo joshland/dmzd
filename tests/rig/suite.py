@@ -63,6 +63,7 @@ PHASE_NODES = {
     "Z": ["hosta", "hostb", "cli1", "cliw"],
     "H": ["hosta", "hostb", "cli1", "cliw"],
     "O": ["hosta", "hostb", "cli1", "cliw"],
+    "SP": ["hosta", "hostb", "cli1", "cli3", "cliw"],
     "J": ["hosta", "hostb", "cliw"],
     "I": ["hosta", "hostb", "cli1", "cliw"],
 }
@@ -349,6 +350,8 @@ def load_phase(phase):
         import suite_i as m
     elif phase == "WT":
         import suite_wt as m
+    elif phase == "SP":
+        import suite_sp as m
     elif phase == "X":
         import suite_x as m
     elif phase == "IP":
@@ -444,6 +447,9 @@ def cmd_cleanup(a):
     if a.phase == "I":
         import suite_i
         return suite_i.cleanup(a.node, t)
+    if a.phase == "SP":
+        import suite_sp
+        return suite_sp.cleanup(a.node, t)
     if a.phase == "WT":
         import suite_wt
         return suite_wt.cleanup(a.node, t)
