@@ -53,6 +53,10 @@ func TestApply_RAPPLY49_ASilentSocketIsARefusalNotAnInProcessApply(t *testing.T)
 		oldSleep := apply.Sleep
 		apply.Sleep = func(time.Duration) {}
 		t.Cleanup(func() { apply.Sleep = oldSleep })
+		// a long dial wait here: the apply itself may take longer than 300 ms on a loaded runner (run 1842), and only a wait for a daemon takes this long
+		oldWait := daemonDialWait
+		daemonDialWait = 30 * time.Second
+		t.Cleanup(func() { daemonDialWait = oldWait })
 		cx, _, errb, _ := testCtx()
 		cx.Socket = filepath.Join(t.TempDir(), "absent.sock")
 		if _, err := os.Stat(cx.Socket); err == nil {
