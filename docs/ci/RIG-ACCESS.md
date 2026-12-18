@@ -36,7 +36,7 @@ Forgejo keeps runs from 1822 on. Runs 1 to 1821 were pruned with `tools/forgejo-
 cited in the spec, a decision or a bug report below 1822 is read from the owner's archive, outside this repository (`../run_history/dmzd-archive`):
 `run-index.tsv` maps each run number to its jobs and log files (`actions_log/Firewallers/dmzd/<xx>/<task>.log.zst`, read with `zstdcat`), built from
 the database dumps in `../run_history/dmzd-backup` by `tools/forgejo-run-index.py --archive ../run_history/dmzd-archive --dumps ../run_history/dmzd-backup`
-(run it again after each purge; each purge adds its own `runs-<time>.tsv`). On 2026-12-18 it covered 509 of the run numbers the repository cites. Rig detail beyond the job logs is in Loki.
+(run it again after each purge; each purge adds its own `runs-<time>.tsv`). On 2026-12-18 it covered 509 of the run numbers the repository cites. The same day the archive itself was pruned: it keeps the logs of runs cited here, in the private audit repository or in the assistant's notes, and of every release, publish and testing-package run; the logs of 707 uncited runs and all archived artifacts (release build intermediates, whose packages are on the release pages and in the registries) were deleted. `run-index.tsv` still lists every run; its `in_archive` column says whether the log is kept. Rig detail beyond the job logs is in Loki.
 
 ## Start a run (ci-dispatch)
 
