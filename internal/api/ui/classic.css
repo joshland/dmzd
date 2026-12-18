@@ -62,6 +62,8 @@ nav.side button.on { background:var(--side-on); color:#fff; font-weight:600; }
   table.ed tr:first-child { display:none; }
   table.ed tr { border:1px solid var(--line); border-radius:var(--r-sm); padding:.4rem; margin-bottom:.5rem; }
   table.ed td { border:0; }
+  table:not(.ed) { display:block; max-width:100%; overflow-x:auto; }
+  table.ed input, table.ed select { min-width:0; max-width:none; }
 }
 
 /* Sections are cards */

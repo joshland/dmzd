@@ -189,3 +189,14 @@ svg.qr path { fill: #25373a; }
 .dz-sheet > .content { display: contents; }
 .login .brandrow, .dz-sheet .dz-head__aside { display: none; }
 @container app (max-width: 639px) { .rail-end label.look { font-size: 0; gap: 0; } }
+
+/* ---------- a phone: an edit table shows each row as a block, any other table scrolls in its tile (R-API-37, as the side looks) ---------- */
+@container app (max-width: 639px) {
+  table.ed, table.ed tbody, table.ed tr, table.ed td { display: block; width: 100%; }
+  table.ed tr:first-child { display: none; }
+  table.ed tr { padding: var(--space-2) 0; border-bottom: var(--stroke-bold) solid var(--dz-ink); }
+  table.ed td { height: auto; padding: var(--space-1) 0; border: 0; }
+  table.ed input, table.ed select { min-width: 0; max-width: none; }
+  table:not(.ed) { display: block; max-width: 100%; overflow-x: auto; }
+  .panel section { min-width: 0; }
+}

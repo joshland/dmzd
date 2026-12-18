@@ -10,7 +10,8 @@ import (
 // The look of every page is the dmzd design system: its tokens and components (dmzd-design/tokens.css and dmzd-design/components/bundle.css, copied
 // here unchanged as ui/tokens.css and ui/dmzd-ui.css), then the webbs layer (styleCSS, editCSS, flowCSS), which styles the pages' own classes from the
 // design's tokens only. It is one sheet from this origin, so the CSP of R-WEB-16 (style-src 'self') is unchanged and the pages keep no inline style
-// (R-WEB-17). The fonts fall back to the system's: the CSP has no font source and the box may have no internet.
+// (R-WEB-17). The design's fonts (Saira, Barlow, JetBrains Mono) are the API page's bundled files (R-API-35), served at /fonts/ from this origin
+// (CSP font-src 'self'), so the pages have them with no internet; the design files here and there are the same bytes.
 
 //go:embed ui/tokens.css
 var tokensCSS string

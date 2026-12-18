@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"math/big"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -341,6 +343,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /login", s.getLogin)
 	mux.HandleFunc("POST /login", s.postLogin)
 	mux.HandleFunc("GET /style.css", s.style)
+	mux.HandleFunc("GET /fonts/{name}", s.font) // R-WEB-17: the design's bundled fonts, the same files as the API's page (R-API-35)
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
 	mux.HandleFunc("GET /feature/{id}", s.guard(s.getFeature))                // R-WEB-67: any feature, at any time
 	mux.HandleFunc("POST /feature/{id}", s.guard(s.postFeature))              // the draft only, never a file
@@ -370,7 +373,7 @@ func (s *Server) routes() http.Handler {
 func (s *Server) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin") // no-referrer makes a browser send Origin: null on a form post
 		h.Set("Cache-Control", "no-store")
@@ -456,6 +459,25 @@ func (s *Server) style(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	_, _ = io.WriteString(w, styleSheet)
 }
+
+// font serves one of the design's bundled fonts (R-WEB-17), read from the API page's files so both pages carry the same ones; only a .woff2 by its
+// plain name, nothing else in that folder.
+func (s *Server) font(w http.ResponseWriter, r *http.Request) {
+	n := r.PathValue("name")
+	if !fontName.MatchString(n) {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := fs.ReadFile(api.UI(), "fonts/"+n)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "font/woff2")
+	_, _ = w.Write(b)
+}
+
+var fontName = regexp.MustCompile(`\A[a-z0-9-]+\.woff2\z`)
 
 func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {
 	if s.ownAccount(r) { // R-WEB-74: nothing to type

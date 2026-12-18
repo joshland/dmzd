@@ -445,6 +445,8 @@ details.plan > summary .mut { margin-left: var(--space-3); font-size: 11px; colo
 .hf .suf { padding-right: var(--space-3); }
 .hf input, .card .hf input, .plant .hf input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 2ch; width: 4ch; margin: 0; padding: 0 var(--space-1); font-family: var(--font-mono); font-size: 13px; }
 .plant .hf { width: 8.5em; margin-top: 0; min-height: 32px; }
+/* a phone: the network plan scrolls inside its box rather than widen the page */
+@media (max-width: 640px) { table.plant { display: block; max-width: 100%; overflow-x: auto; } }
 .pv { position: sticky; top: var(--space-5); max-height: calc(100vh - var(--space-6)); overflow: auto; }
 .pv pre { max-height: none; }
 .nics th, .nics td { font-size: 13px; }
