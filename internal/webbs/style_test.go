@@ -3,10 +3,15 @@
 package webbs
 
 import (
+	"bytes"
+	"io/fs"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 )
 
 // R-WEB-17: the pages' one style sheet is the dmzd design system (tokens, then components) and the webbs layer on top of it, and the layer keeps the
@@ -38,6 +43,39 @@ func TestStyle_RWEB17_DesignSystemSheet(t *testing.T) {
 	} {
 		if m := c.re.FindString(own); m != "" {
 			t.Errorf("the webbs layer has %s: %q", c.what, m)
+		}
+	}
+}
+
+// R-WEB-17: webbs and the API's page carry the same design files byte for byte, and the design's bundled fonts are served from this origin (the
+// CSP's font-src 'self'), a .woff2 by its plain name and nothing else.
+func TestStyle_RWEB17_SameDesignAndFontsAsTheAPIPage(t *testing.T) {
+	for _, n := range []string{"tokens.css", "dmzd-ui.css"} {
+		ours, err := os.ReadFile("ui/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, err := fs.ReadFile(api.UI(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(ours, theirs) {
+			t.Errorf("internal/webbs/ui/%s differs from internal/api/ui/%s: copy the design files together", n, n)
+		}
+	}
+	f := newFlow(t, 3)
+	if csp := f.do(http.MethodGet, "/login", nil, nil).Header().Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") {
+		t.Errorf("CSP %q does not allow the bundled fonts", csp)
+	}
+	for _, m := range regexp.MustCompile(`url\("fonts/([a-z0-9-]+\.woff2)"\)`).FindAllStringSubmatch(tokensCSS, -1) {
+		rec := f.do(http.MethodGet, "/fonts/"+m[1], nil, nil)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "font/woff2" || rec.Body.Len() < 1000 {
+			t.Errorf("/fonts/%s: %d %q, %d bytes", m[1], rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+		}
+	}
+	for _, bad := range []string{"/fonts/OFL-saira.txt", "/fonts/..%2fapp.js", "/fonts/x.woff2"} {
+		if rec := f.do(http.MethodGet, bad, nil, nil); rec.Code == http.StatusOK {
+			t.Errorf("%s: %d, want refused", bad, rec.Code)
 		}
 	}
 }
