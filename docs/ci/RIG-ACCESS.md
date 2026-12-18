@@ -30,6 +30,13 @@ Count checks in a job log with `grep " TEST .* PASS"`; line format is
 `TEST <phase>.<id> PASS|FAIL|ERROR|SKIP [node] text`. A suite job exits non-zero when any check
 fails, so all-success means zero failed checks. Use `--out` under a scratch directory, not in a repo.
 
+### Pruned runs (2026-12-18)
+
+Forgejo keeps runs from 1822 on. Runs 1 to 1821 were pruned with `tools/forgejo-purge-runs.py` (the last pass on 2026-12-18, `--before 1822`). A run number
+cited in the spec, a decision or a bug report below 1822 is read from the owner's archive, outside this repository (`../run_history/dmzd-archive`):
+`run-index.tsv` maps each run number to its jobs and log files (`actions_log/Firewallers/dmzd/<xx>/<task>.log.zst`, read with `zstdcat`), built from
+the database dumps in `../run_history/dmzd-backup`. On 2026-12-18 it covered 509 of the run numbers the repository cites. Rig detail beyond the job logs is in Loki.
+
 ## Start a run (ci-dispatch)
 
     python3 -u tests/rig/ci_run.py dispatch rig-inventory.yml          # read-only collection, ~3 min
