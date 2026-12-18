@@ -25,6 +25,13 @@ func (r *run) checkPublish(fw dict) {
 	if !schemaV2(r.cfg) {
 		r.err("firewall.publish", "needs schema_version: 2")
 	}
+	if r.haOn && len(l) > 0 && getd(r.ha, "mode", "") != SplitMode { // R-FW-50: the peer's own LAN address is a firewall address too, and only ha.peer_lan names it (a split pair has none: its LAN addresses are the slices')
+		if !truthy(get(r.ha, "peer_lan")) {
+			r.err("ha.peer_lan", "required with firewall.publish on an HA pair: the peer's own LAN address, which a published server may not be")
+		} else if !r.haShared && !truthy(get(r.lanDNS, "advertise_peer")) {
+			r.checkPeerLan() // else checked with the shared WAN or with advertise_peer
+		}
+	}
 	seenIP := map[netip.Addr]bool{}
 	for i, ev := range l {
 		p := fmt.Sprintf("firewall.publish[%d]", i)

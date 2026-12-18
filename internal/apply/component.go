@@ -19,9 +19,10 @@ import (
 
 const haPlaceholder = "@@HA_SECRET@@"
 
-// secretToken is a file's reference to another file whose content goes into it when it is installed (R-IPSEC-11): @@SECRET:<absolute path>@@. The plan holds the
-// token, never the secret; the file that carries it is mode 0600.
-var secretToken = regexp.MustCompile(`@@SECRET:([^@\s]+)@@`)
+// secretToken is a file's reference to another file whose content goes into it when it is installed (R-IPSEC-11): @@SECRET:<absolute path>@@, the content
+// as it is, or @@PSK:<absolute path>@@, an IPsec pre-shared key written as strongSwan's `0s<base64>` (R-SEC-59). The plan holds the token, never the
+// secret; the file that carries it is mode 0600.
+var secretToken = regexp.MustCompile(`@@(?:SECRET|PSK):([^@\s]+)@@`)
 
 // hasHASecret and hasSecret are true only for a file the renderer marked (R-SEC-58): text of the configuration never turns another file into one that holds a secret.
 func hasHASecret(f *plan.File) bool { return f.Secret && strings.Contains(f.Content, haPlaceholder) }
@@ -279,6 +280,9 @@ func (e *Engine) content(f *plan.File) []byte {
 		b, _, err := e.FS.ReadSecret(p)
 		if err != nil {
 			return ""
+		}
+		if strings.HasPrefix(tok, "@@PSK:") { // R-SEC-59
+			return secretfiles.PSKValue(string(b))
 		}
 		return strings.TrimSpace(string(b))
 	})

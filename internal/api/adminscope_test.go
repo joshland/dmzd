@@ -42,6 +42,9 @@ func TestProtectedChanges_RSEC39(t *testing.T) {
 			[]string{"ddns.names[0].options.url", "ddns.names[0].provider"}},
 		{"dynamic DNS name, ttl and switch stay with apply", "ddns: {enabled: true, names: [{provider: cloudflare, name: a.example.net, ttl: 300, secret_file: /s}]}\n", "ddns: {enabled: false, names: [{provider: cloudflare, name: b.example.net, ttl: 600, secret_file: /s}]}\n", nil},
 		{"log server", "logging: {ship: {loki: {url: https://a.example, credentials_file: /c}}}\n", "logging: {ship: {loki: {url: https://b.example, credentials_file: /c}}}\n", []string{"logging.ship.loki.url"}},
+		{"kernel settings that override the renderer (R-SEC-60)", "sysctl: {dangerous: {vm.swappiness: 10}}\n", "sysctl: {dangerous: {vm.swappiness: 20}}\n", []string{"sysctl.dangerous.vm.swappiness"}},
+		{"IPsec peer and remote id (A17-N5)", "ipsec: {tunnels: [{name: hq, peer: 198.51.100.1, remote_id: hq.example.net, ike: default}]}\n", "ipsec: {tunnels: [{name: hq, peer: 198.51.100.9, remote_id: x.example.net, ike: x}]}\n",
+			[]string{"ipsec.tunnels[0].peer", "ipsec.tunnels[0].remote_id"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

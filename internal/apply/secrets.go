@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // joinHint is the way to the pair's secrets on a node that has none: the join pulls them from the primary, over the LAN when the HA link is not up yet.
@@ -172,6 +173,12 @@ func (e *Engine) warnUnsetSecrets() {
 			why = "unreadable (" + err.Error() + ")"
 		case len(strings.TrimSpace(string(b))) == 0:
 			why = "empty"
+		case r.Key == secretfiles.KeyIPsecPSK && secretfiles.PSKMeaningChanged(string(b)):
+			// R-SEC-59: before 2.5.8 strongSwan read this key differently (cut at a #, spaces joined); now it gets every character.
+			e.report.NonFatal = append(e.report.NonFatal, fmt.Sprintf("warning: the pre-shared key in %s contains # { } \" or more than one space in a row: "+
+				"since dmzd 2.5.8 the tunnel uses the whole key as written, where before strongSwan used only part of it. If the tunnel does not come up, "+
+				"set the same key on both ends with: dmzctl secret set %s (R-SEC-59)", r.Path, r.Path))
+			continue
 		default:
 			continue
 		}

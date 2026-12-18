@@ -37,6 +37,9 @@ func ipsecPrivName(name string) string { return "dmzd-" + name + ".pem" }
 // secretToken is the reference to a secret file that the apply replaces with the file's content when it installs the file (R-IPSEC-11).
 func secretToken(path string) string { return "@@SECRET:" + path + "@@" }
 
+// pskToken is the same for a pre-shared key: the apply writes the file's content as `0s<base64>` (R-SEC-59), so no byte of it is read as swanctl syntax.
+func pskToken(path string) string { return "@@PSK:" + path + "@@" }
+
 // swanctlConf is the connections of the document (R-IPSEC-5). It holds no secret.
 func swanctlConf(m *model.Model) string {
 	var b strings.Builder
@@ -159,7 +162,7 @@ func ipsecSecrets(m *model.Model) string {
 		if id := ipsecRemoteID(s); id != "" {
 			fmt.Fprintf(&b, "        id-remote = %s\n", id)
 		}
-		fmt.Fprintf(&b, "        secret = %s\n    }\n", secretToken(s.PSKFile))
+		fmt.Fprintf(&b, "        secret = %s\n    }\n", pskToken(s.PSKFile))
 	}
 	b.WriteString("}\n")
 	return b.String()

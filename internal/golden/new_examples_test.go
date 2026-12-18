@@ -39,7 +39,7 @@ func TestGolden_NewExamples_ShowTheirProperty(t *testing.T) {
 			[]string{"if_id_in = ", "if_id_out = ", "remote_addrs = 198.51.100.7"}, nil},
 		// R-IPSEC-11: the rendered secrets file names the secret file and never holds the secret.
 		{"RIPSEC11_NoSecretText", "gateway-ipsec", "/etc/swanctl/conf.d/dmzd-secrets.conf",
-			[]string{"@@SECRET:/etc/dmz/ipsec/hq.psk@@"}, nil},
+			[]string{"@@PSK:/etc/dmz/ipsec/hq.psk@@"}, nil},
 		// R-IPSEC-15: on a VIP pair the role change starts and stops strongswan.
 		{"RIPSEC15_NotifyDrivesStrongswan", "gateway-ipsec-ha", "/usr/lib/dmz/ha/notify.sh",
 			[]string{"strongswan"}, nil},

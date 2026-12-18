@@ -27,7 +27,7 @@ sudo dmzctl secret set /etc/dmz/ipsec/hq.psk       # paste the key; the file is 
 sudo dmzctl apply
 ```
 
-The secret is a file, never part of `dmzd.yml`. It must be under `/etc/dmz/ipsec/`. If the file is missing at apply you get a warning and the tunnel does not come up until you create it; a file readable by anyone but root is refused.
+The secret is a file, never part of `dmzd.yml`. It must be under `/etc/dmz/ipsec/`. The key may not contain `{`, `}`, `#`, `"` or control characters; dmzd writes it to strongSwan encoded (`0s` and base64), and a key you give already as `0x…` (hex) or `0s…` (base64) is passed on as strongSwan reads it. Since 2.5.8 a key that holds `#`, or a tab or several spaces in a row, means the whole key as written: if the apply warns about it, set the same key on both ends. If the file is missing at apply you get a warning and the tunnel does not come up until you create it; a file readable by anyone but root is refused.
 
 What dmzd does for you:
 

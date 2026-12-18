@@ -26,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-17 | [Q-SEC-10](../decision/Q-SEC-10.md) | What follows from the review of the 2.5.7 fixes? | Fix all of it in 2.5.8: secret file contents are encoded, an HA pair that publishes names its peer, and the remaining credential targets need admin |
 | 2026-12-17 | [Q-SEC-9](../decision/Q-SEC-9.md) | Is every text of a document bounded by a character class? | Yes: no control characters anywhere, a class per rendered field, secrets only in marked files; where a credential is sent needs admin |
 | 2026-12-17 | [Q-PKG-10](../decision/Q-PKG-10.md) | Which channel do field units follow? | Testing, for the foreseeable future; 2.5.7 is to be published as a stable release as well |
 | 2026-12-16 | [Q-FW-20](../decision/Q-FW-20.md) | Publishing several host names on one WAN address: does dmzd run HAProxy? | Yes: contained, on the firewall, TLS passthrough by SNI; port 80 only for Let's Encrypt checks and the redirect to HTTPS |

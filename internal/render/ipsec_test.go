@@ -134,7 +134,7 @@ func TestIPsec_RIPSEC6_NamespacesAndTransit(t *testing.T) {
 func TestIPsec_RIPSEC11_SecretsOnlyInTheOwnerFile(t *testing.T) {
 	_, p := renderShapingCase(t, "ipsec-single")
 	for _, f := range p.Files {
-		has := strings.Contains(f.Content, "@@SECRET:")
+		has := strings.Contains(f.Content, "@@SECRET:") || strings.Contains(f.Content, "@@PSK:")
 		secretFile := f.Path == swanSecr || f.Path == swanPriv
 		switch {
 		case has && !secretFile:
@@ -146,7 +146,7 @@ func TestIPsec_RIPSEC11_SecretsOnlyInTheOwnerFile(t *testing.T) {
 		}
 	}
 	s, _ := fileText(p, swanSecr)
-	for _, want := range []string{"ike-hq {", "secret = @@SECRET:/etc/dmz/ipsec/hq.psk@@", "ike-cloud {", "secret = @@SECRET:/etc/dmz/ipsec/cloud.psk@@", "id-remote = 198.51.100.7"} {
+	for _, want := range []string{"ike-hq {", "secret = @@PSK:/etc/dmz/ipsec/hq.psk@@", "ike-cloud {", "secret = @@PSK:/etc/dmz/ipsec/cloud.psk@@", "id-remote = 198.51.100.7"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("secrets file has no %q:\n%s", want, s)
 		}
@@ -532,5 +532,28 @@ func TestRender_RSEC58_EveryPlaceholderIsInAMarkedFile(t *testing.T) {
 	}
 	if marked < 5 {
 		t.Errorf("only %d marked files in %d examples", marked, len(files))
+	}
+}
+
+// R-SEC-59 (A17-N1). TestRender_RSEC59_EveryPSKIsAKeyToken: every `secret =` of the IPsec secrets file takes the PSK token, which the apply writes as strongSwan's
+// `0s<base64>`, never the raw token that would paste the file's text into swanctl syntax.
+func TestRender_RSEC59_EveryPSKIsAKeyToken(t *testing.T) {
+	files, _ := filepath.Glob("../../reference/examples/*.yml")
+	n := 0
+	for _, f := range files {
+		p := renderExample(t, strings.TrimSuffix(filepath.Base(f), ".yml"))
+		for _, pf := range p.Files {
+			for _, line := range strings.Split(pf.Content, "\n") {
+				if v, ok := strings.CutPrefix(strings.TrimSpace(line), "secret = "); ok && strings.HasSuffix(pf.Path, "dmzd-secrets.conf") {
+					n++
+					if !strings.HasPrefix(v, "@@PSK:/etc/dmz/ipsec/") || !strings.HasSuffix(v, ".psk@@") {
+						t.Errorf("%s: %s: %q", filepath.Base(f), pf.Path, line)
+					}
+				}
+			}
+		}
+	}
+	if n < 3 {
+		t.Errorf("only %d PSK lines", n)
 	}
 }

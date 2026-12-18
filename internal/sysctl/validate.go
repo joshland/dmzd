@@ -4,6 +4,7 @@ package sysctl
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -150,7 +151,11 @@ func Validate(s Section, known func(ifname string) bool) Result {
 			}
 		}
 	}
-	for k := range s.Dangerous {
+	for k, v := range s.Dangerous {
+		if m := dangerousRefused(k, v); m != "" { // R-SEC-60
+			add(Finding{"sysctl.dangerous", k, "sysctl.dangerous: " + m, "R-SEC-60", SevError})
+			continue
+		}
 		e, _, ok := Lookup(k)
 		if ok && (e.Group == Critical || e.Core) {
 			add(Finding{"sysctl.dangerous", k, fmt.Sprintf("sysctl.dangerous: %s alters a core feature (%s)", k, e.Requirement), e.Requirement, SevCritical})
@@ -232,4 +237,28 @@ func Effective(s Section, overrides map[string]any) []Setting {
 func keyInCatalogue(k string) bool {
 	_, _, ok := Lookup(strings.TrimPrefix(k, "-"))
 	return ok
+}
+
+// R-SEC-60: what sysctl.dangerous may hold. It is written as `-key = value` to a sysctl.d file. A key names one setting (no glob, no `=`, no space); a text
+// value is numbers and words; and the kernel settings that make the kernel run a program or write a file as root are never set from the document.
+var (
+	dangerousKey   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:/-]{0,127}$`)
+	dangerousValue = regexp.MustCompile(`^[A-Za-z0-9_.,:+-]+( [A-Za-z0-9_.,:+-]+)*$`)
+	// runsAProgram are the settings whose value the kernel runs or writes to as root (a crash or a module request is enough).
+	runsAProgram = map[string]bool{"kernel.core_pattern": true, "kernel.modprobe": true, "kernel.hotplug": true, "kernel.poweroff_cmd": true,
+		"kernel.usermodehelper.bset": true, "kernel.usermodehelper.inheritable": true}
+)
+
+func dangerousRefused(k string, v any) string {
+	key := strings.ReplaceAll(strings.TrimPrefix(k, "-"), "/", ".")
+	switch {
+	case !dangerousKey.MatchString(strings.TrimPrefix(k, "-")):
+		return "a key is one kernel setting: letters, digits and _ . : / - (no glob, no space)"
+	case runsAProgram[key]:
+		return key + " makes the kernel run a program or write a file as root: dmzd never sets it"
+	}
+	if t, ok := v.(string); ok && (len(t) > 256 || !dangerousValue.MatchString(t)) {
+		return k + ": a text value is numbers and words (letters, digits and _ . , : + -, separated by single spaces)"
+	}
+	return ""
 }

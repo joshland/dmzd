@@ -138,3 +138,7 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-150](report-150.md) | Secret placeholders are filled in in every rendered file | fixed in 2.5.7 |
 | [report-151](report-151.md) | The apply role can change where a stored credential is sent | fixed in 2.5.7 |
 | [report-152](report-152.md) | `firewall.publish` accepts an address of the firewall itself | fixed in 2.5.7 |
+| [report-153](report-153.md) | Secret file contents reach the IPsec configuration as syntax | fixed in 2.5.8 |
+| [report-154](report-154.md) | `firewall.publish` accepts the HA peer's own LAN address on a VIP pair | fixed in 2.5.8 |
+| [report-155](report-155.md) | Smaller items of the review of 2.5.7 | fixed in 2.5.8 |
+| [report-156](report-156.md) | `sysctl.dangerous` accepts kernel settings that run programs | fixed in 2.5.8 |

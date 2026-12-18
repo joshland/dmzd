@@ -24,6 +24,9 @@ func Write(key, logical, real string, value []byte, force bool) error {
 	if len(value) == 0 {
 		return fmt.Errorf("%s: the value is empty", logical)
 	}
+	if why := CheckValue(key, value); why != "" { // R-SEC-59
+		return fmt.Errorf("%s: %s", logical, why)
+	}
 	dir := filepath.Dir(real)
 	if err := PrepareDir(dir); err != nil { // R-SEC-41: 0700, /etc/dmz/ha 0750 group systemd-network
 		return fmt.Errorf("cannot create %s: %v", dir, err)

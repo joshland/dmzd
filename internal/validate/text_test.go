@@ -3,6 +3,7 @@
 package validate
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,7 +18,7 @@ var listIndex = regexp.MustCompile(`\[\d+\]`)
 // freeText are the fields that take some of the characters `";{}#'$` + "`" + `\ %` or a space (R-SEC-57), each with what makes that safe. A field that is not here and takes
 // one fails injectText: give it a character class in the validator, or write here how its renderer quotes it.
 var freeText = map[string]string{
-	"ipsec.tunnels[].ike[]":              "a space, % or ' ends nothing in swanctl.conf (reProposal)",
+	"ipsec.tunnels[].ike[]":              "a space or a comma ends nothing in swanctl.conf (reProposal)",
 	"ipsec.tunnels[].esp[]":              "as ike",
 	"ipsec.tunnels[].ike":                "as ike",
 	"ipsec.tunnels[].esp":                "as ike",
@@ -28,8 +29,23 @@ var freeText = map[string]string{
 	"firewall.local_ports[].comment":     "fwQuote",
 	"routes[].name":                      "shown, never written",
 	"sync.reason":                        "shown, never written",
-	"logging.ship.loki.url":              "a TOML string (%q); a quote and a backslash are refused",
+	"logging.ship.loki.url":              "a TOML string (%q); a quote, a backslash, $ and SECRET[ are refused (Vector expands them)",
 	"logging.ship.loki.credentials_file": "as the url",
+	"sysctl.dangerous.*":                 "a sysctl.d value: words and numbers separated by single spaces (dangerousValue, R-SEC-60); only a line break ends it",
+}
+
+// isFreeText is a field of freeText; `x.*` stands for every key of the mapping x.
+func isFreeText(at string) bool {
+	at = listIndex.ReplaceAllString(at, "[]")
+	if _, ok := freeText[at]; ok {
+		return true
+	}
+	for k := range freeText {
+		if strings.HasSuffix(k, ".*") && strings.HasPrefix(at, strings.TrimSuffix(k, "*")) {
+			return true
+		}
+	}
+	return false
 }
 
 // injectText changes every string of a valid document, one at a time, and checks R-SEC-56 (nothing with a line break, a NUL or a secret placeholder validates)
@@ -57,7 +73,7 @@ func injectText(t *testing.T, doc any) {
 					t.Errorf("%s: takes %q", at, pay)
 				}
 			}
-			if _, ok := freeText[listIndex.ReplaceAllString(at, "[]")]; !ok {
+			if !isFreeText(at) {
 				for _, pay := range listed {
 					set(x + pay)
 					if len(Validate(doc)) == 0 {
@@ -71,12 +87,13 @@ func injectText(t *testing.T, doc any) {
 	walk("", doc, nil)
 }
 
-// TestText_RSEC56_RSEC57_NothingInjects runs injectText over every example; TestSnippets_RCFG63_AllValidate runs it over every snippet.
+// TestText_RSEC56_RSEC57_NothingInjects runs injectText over every example and every other test document (testDocs); TestSnippets_RCFG63_AllValidate runs it over every snippet.
 func TestText_RSEC56_RSEC57_NothingInjects(t *testing.T) {
 	files, _ := filepath.Glob("../../reference/examples/*.yml")
 	if len(files) < 20 {
 		t.Fatalf("only %d examples", len(files))
 	}
+	files = append(files, testDocs(t)...) // A17-N6: the features no example shows
 	for _, f := range files {
 		t.Run(filepath.Base(f), func(t *testing.T) {
 			b, err := os.ReadFile(f)
@@ -129,6 +146,176 @@ func TestText_RSEC57_FieldForms(t *testing.T) {
 			if tc.re.MatchString(s) {
 				t.Errorf("%s takes %q", tc.re, s)
 			}
+		}
+	}
+}
+
+// R-SEC-57 (A17-N4). TestText_RSEC57_LokiURLExpandsNothing: Vector expands ${VAR}, $VAR and SECRET[backend.key] in its configuration text before it reads the
+// TOML, so the Loki URL takes none of them.
+func TestText_RSEC57_LokiURLExpandsNothing(t *testing.T) {
+	base := "schema_version: 2\nhostname: fw\nwan: {match: {name: eth0}, name: wan0, address: 203.0.113.2/29, gateway: 203.0.113.1}\n" +
+		"lan: {match: {name: eth1}, name: lan0, address: 10.20.0.2/24}\nlogging: {ship: {loki: {url: \"URL\", credentials_file: /etc/dmz/loki/creds}}}\n"
+	for url, ok := range map[string]bool{
+		"https://loki.example.net/loki/api/v1/push": true, "https://loki.example.net:3100/a?b=c&d=e": true,
+		"https://${HOME}.example.net": false, "https://$HOME.example.net": false, "https://SECRET[file.x].example.net": false,
+	} {
+		d, err := config.Parse([]byte(strings.Replace(base, "URL", url, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(Validate(d), "; ")
+		if refused := strings.Contains(got, "logging.ship.loki.url"); refused == ok {
+			t.Errorf("%s: %s", url, got)
+		}
+	}
+}
+
+// testDocs are the complete documents of other packages' tests: they show features no example does (relay subnets, remote networks, shaping, split-ha, ...).
+func testDocs(t *testing.T) []string {
+	var out []string
+	for _, g := range []string{"../render/testdata/*/gateway.yml", "../diagram/testdata/*.yml", "../webbs/testdata/*.yml", "testdata/fields/*.yml"} {
+		m, _ := filepath.Glob(g)
+		out = append(out, m...)
+	}
+	if len(out) < 10 {
+		t.Fatalf("only %d test documents", len(out))
+	}
+	return out
+}
+
+// notShown are the schema's text fields that no example, snippet or test document holds, so injectText never tries them (A17-N6). Each has a character class or
+// a type check in the validator; give a new field a snippet rather than a line here.
+var notShown = map[string]string{
+	"doctor.mtu_target[]":           "an address or a host name (doctor only, never written to a file)",
+	"ha.peer_key":                   "a WireGuard key, base64 of 32 bytes",
+	"ha.witness_lease.address":      "an address and port",
+	"ha.witness_lease.key_file":     "a *_file key: Confine and the plain-name rule",
+	"ha.witness_lease.revert_after": "a duration",
+	"lan.dhcp.ntp_servers[]":        "an IPv4 address",
+	"lan.remote_networks.allow[]":   "a zone name",
+	"lan.remote_networks.deny[]":    "a zone name",
+	"prompt":                        "a fixed word set",
+	"wan.monitor.down_after":        "a duration",
+	"wan.monitor.interval":          "a duration",
+	"wan.monitor.targets[]":         "an IPv4 address",
+}
+
+// R-SEC-57 (A17-N6). TestText_RSEC57_EveryFieldIsTried: every text field of the schema is in an example, a snippet or a test document, so injectText tries it,
+// or it is in notShown with its reason; an entry of notShown that a document now holds is removed.
+func TestText_RSEC57_EveryFieldIsTried(t *testing.T) {
+	raw, err := os.ReadFile("../config/schema_v2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sch map[string]any
+	if err := json.Unmarshal(raw, &sch); err != nil {
+		t.Fatal(err)
+	}
+	defs, _ := sch["$defs"].(map[string]any)
+	leaves := map[string]bool{}
+	var schema func(n map[string]any, at string, depth int)
+	schema = func(n map[string]any, at string, depth int) {
+		for depth < 30 {
+			ref, ok := n["$ref"].(string)
+			if !ok {
+				break
+			}
+			n, _ = defs[ref[strings.LastIndexByte(ref, '/')+1:]].(map[string]any)
+			depth++
+		}
+		if n == nil || depth >= 30 {
+			return
+		}
+		for _, k := range []string{"anyOf", "oneOf", "allOf"} {
+			alts, _ := n[k].([]any)
+			for _, a := range alts {
+				if m, ok := a.(map[string]any); ok {
+					schema(m, at, depth+1)
+				}
+			}
+		}
+		types := map[string]bool{}
+		switch ty := n["type"].(type) {
+		case string:
+			types[ty] = true
+		case []any:
+			for _, x := range ty {
+				if s, ok := x.(string); ok {
+					types[s] = true
+				}
+			}
+		}
+		props, _ := n["properties"].(map[string]any)
+		for k, v := range props {
+			if m, ok := v.(map[string]any); ok {
+				schema(m, strings.TrimPrefix(at+"."+k, "."), depth+1)
+			}
+		}
+		if ap, ok := n["additionalProperties"].(map[string]any); ok {
+			schema(ap, at+".*", depth+1)
+		}
+		if it, ok := n["items"].(map[string]any); ok && types["array"] {
+			schema(it, at+"[]", depth+1)
+		}
+		if types["string"] {
+			leaves[at] = true
+		}
+	}
+	schema(sch, "", 0)
+	seen := map[string]bool{}
+	var walk func(at string, v any)
+	walk = func(at string, v any) {
+		switch x := v.(type) {
+		case dict:
+			for _, k := range x.Keys() {
+				e, _ := x.Get(k)
+				walk(strings.TrimPrefix(at+"."+pystr(k), "."), e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(at+"[]", e)
+			}
+		case string:
+			seen[strings.Replace(at, "lan[].", "lan.", 1)] = true // a list of zones or one zone: the same fields
+		}
+	}
+	files, _ := filepath.Glob("../../reference/examples/*.yml")
+	snips, _ := filepath.Glob("../../docs/snippets/*.yml")
+	for _, f := range append(append(files, snips...), testDocs(t)...) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := config.Parse(b)
+		if err != nil {
+			t.Fatal(f, err)
+		}
+		walk("", doc)
+	}
+	covered := func(leaf string) bool {
+		re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(leaf), `\*`, `.+`) + "$") // a mapping's keys may hold dots (sysctl names)
+		for s := range seen {
+			if re.MatchString(s) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(leaves) < 40 {
+		t.Fatalf("only %d text fields in the schema", len(leaves))
+	}
+	for leaf := range leaves {
+		_, listed := notShown[leaf]
+		switch c := covered(leaf); {
+		case !c && !listed:
+			t.Errorf("%s: no example, snippet or test document holds it, so injectText never tries it: add it to a snippet", leaf)
+		case c && listed:
+			t.Errorf("%s: a document holds it now; remove it from notShown", leaf)
+		}
+	}
+	for leaf := range notShown {
+		if !leaves[leaf] {
+			t.Errorf("%s: in notShown but not in the schema", leaf)
 		}
 	}
 }

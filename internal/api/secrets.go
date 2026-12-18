@@ -121,6 +121,10 @@ func secretRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int, 
 			reply(w, http.StatusForbidden, map[string]any{"error": ref.Key + " " + why})
 			return
 		}
+		if why := secretfiles.CheckValue(ref.Pattern, []byte(value)); why != "" { // R-SEC-59
+			reply(w, http.StatusBadRequest, map[string]any{"error": ref.Key + ": " + why})
+			return
+		}
 		real := s.realSecretPath(ref.Path)
 		_, statErr := os.Lstat(real)
 		err := secretfiles.Write(ref.Pattern, ref.Path, real, []byte(value), req.Force)

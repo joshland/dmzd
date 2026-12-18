@@ -12,6 +12,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // TestExamplesApply_RAPPLY47 renders every example, applies it twice to an empty in-memory host and requires: every planned file installed
@@ -73,7 +74,11 @@ func TestExamplesApply_RAPPLY47(t *testing.T) {
 					want = strings.ReplaceAll(want, "@@HA_SECRET@@", "pw1234")
 				}
 				want = secretToken.ReplaceAllStringFunc(want, func(tok string) string {
-					return "secret-of-" + filepath.Base(secretToken.FindStringSubmatch(tok)[1])
+					v := "secret-of-" + filepath.Base(secretToken.FindStringSubmatch(tok)[1])
+					if strings.HasPrefix(tok, "@@PSK:") { // R-SEC-59
+						v = secretfiles.PSKValue(v)
+					}
+					return v
 				})
 				if got != want {
 					t.Errorf("%s differs from the plan", pf.Path)

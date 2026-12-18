@@ -1,0 +1,48 @@
+# R-SEC-57 (A17-N6): text fields that no example, snippet or render test shows, so injectText tries them too (TestText_RSEC56_RSEC57_NothingInjects).
+schema_version: 2
+hostname: fw-fields
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.20.0.1/24
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.199
+    relay_subnets:
+      - subnet: 10.201.0.0/24
+        range: 10.201.0.10 - 10.201.0.200
+        via: 10.20.0.10
+        gateway: 10.201.0.254
+        options:
+          dns_servers: [10.20.0.1]
+          ntp_servers: [10.20.0.123]
+          domain: branch.example.net
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+sysctl:
+  dangerous:
+    net.ipv4.tcp_congestion_control: bbr
+ipsec:
+  tunnels:
+    - name: one
+      peer: 198.51.100.7
+      auth: {psk_file: /etc/dmz/ipsec/one.psk}
+      local_networks: [10.20.0.0/24]
+      peer_networks: [10.40.0.0/24]
+      esp: aes256gcm16-ecp384
+    - name: two
+      peer: 198.51.100.8
+      auth: {psk_file: /etc/dmz/ipsec/two.psk}
+      local_networks: [10.20.0.0/24]
+      peer_networks: [10.50.0.0/24]
+      esp: [aes256gcm16-ecp384, aes128gcm16-ecp256]

@@ -45,6 +45,8 @@ func (r *run) checkLogging() {
 	u, isS := get(lk, "url").(string)
 	if !isS || !(strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")) || len(u) < 9 || strings.ContainsAny(u, "\"\\\n\r \t") {
 		r.err("logging.ship.loki.url", "required: an http:// or https:// URL")
+	} else if strings.ContainsRune(u, '$') || strings.Contains(u, "SECRET[") { // R-SEC-57: Vector expands ${VAR}, $VAR and SECRET[..] in its config text
+		r.err("logging.ship.loki.url", "may not contain $ or SECRET[ (the log shipper would expand them)")
 	}
 	if has(lk, "credentials_file") {
 		c, ok := get(lk, "credentials_file").(string)

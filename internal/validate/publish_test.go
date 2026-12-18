@@ -83,3 +83,41 @@ func TestPublish_RFW50_NeverTheFirewallItself(t *testing.T) {
 		}
 	}
 }
+
+// TestPublish_RFW50_HAPairNamesItsPeer: a VIP pair that publishes names the peer's own LAN address (ha.peer_lan), so it can be refused as a server (A
+// published name to the peer would put its API on the internet); a wrong ha.peer_lan is refused as with advertise_peer. A split pair has no node LAN address
+// and needs none.
+func TestPublish_RFW50_HAPairNamesItsPeer(t *testing.T) {
+	vip := func(peerLan string) string {
+		pl := ""
+		if peerLan != "" {
+			pl = "  peer_lan: " + peerLan + "\n"
+		}
+		return "schema_version: 2\nhostname: fw\nwan: {match: {name: eth0}, name: wan0, address: 203.0.113.2/29, gateway: 203.0.113.1}\n" +
+			"lan: {match: {name: eth1}, name: lan0, address: 10.20.0.2/24, dhcp: {enabled: false}}\n" +
+			"ha:\n  enabled: true\n  role: primary\n  interface: {match: {name: eth3}, name: ha0, address: 10.255.0.1/30}\n  peer: 10.255.0.2\n" + pl +
+			"  vip: {lan: 10.20.0.1/24, wan: 203.0.113.4/29}\n  vrid: 51\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  sync_key_file: /etc/dmz/ha/sync.key\n" +
+			"firewall: {publish: [{wan_ip: 203.0.113.4, hosts: [{name: app.example.org, to: 10.20.0.10}]}]}\n"
+	}
+	split := strings.Replace(splitDoc, "  lan_to_wan: allow\n", "  lan_to_wan: allow\n  publish: [{wan_ip: 203.0.113.3, hosts: [{name: app.example.org, to: 10.30.0.20}]}]\n", 1)
+	for _, c := range []struct{ name, doc, want string }{
+		{"vip pair without peer_lan", vip(""), "ha.peer_lan: required with firewall.publish"},
+		{"vip pair with peer_lan", vip("10.20.0.3"), ""},
+		{"peer_lan outside the LAN", vip("10.99.0.3"), "ha.peer_lan: 10.99.0.3 is outside the LAN"},
+		{"peer_lan is this node", vip("10.20.0.2"), "ha.peer_lan: same as this node's lan.address"},
+		{"peer_lan is the VIP", vip("10.20.0.1"), "ha.peer_lan: same as ha.vip.lan"},
+		{"split pair", split, ""},
+	} {
+		d, err := config.Parse([]byte(c.doc))
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		got := strings.Join(Validate(d), "; ")
+		switch {
+		case c.want == "" && got != "":
+			t.Errorf("%s: want no error, got %s", c.name, got)
+		case c.want != "" && !strings.Contains(got, c.want):
+			t.Errorf("%s: want %q, got %s", c.name, c.want, got)
+		}
+	}
+}

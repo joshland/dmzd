@@ -268,7 +268,7 @@ An empty `ha: {}` or `ha.enabled` false means standalone; then only the `ha` key
 | `auth_pass_file` | string | non-empty; required; a file directly in `/etc/dmz/ha/` (R-SEC-41) | 10 | path of the VRRP password file (`/etc/dmz/ha/vrrp.secret`) |
 | `preempt` | boolean | default true | 10 | |
 | `wan` | mapping (R-CFG-19) | default: not shared | 11 | |
-| `peer_lan` | string | IP4; only and required with `ha.wan.shared` | 11 | |
+| `peer_lan` | string | IP4, the peer's own LAN address; required with `ha.wan.shared`; schema 2 also takes it on a VIP pair, where `lan.dns.advertise_peer` and `firewall.publish` require it (R-DNSN-6, R-FW-50) | 11 | |
 | `witness` | string | IP4; only with `ha.wan.shared`; default none | 11 | |
 | `witness_lease` | mapping `{address, port, key_file, on_unreachable, revert_after}` | schema 2 only; needs `ha.enabled`, `ha.wan.shared`; `address` an IPv4 or IPv6 unicast address, `port` 1024-65535 (default 7947), `key_file` the witness's own key in /etc/dmz/ha (default `/etc/dmz/ha/witness.key`, a common secret, R-SEC-47), `on_unreachable` `block` (default) or `revert`, `revert_after` a duration from 1m to 24h (default 10m, only with `revert`: after that long without an answer the pair takes the faulted path, cause `unreachable-timeout`); R-SW-29 (the lease witness, `dmzd-witness`; the guard does not use it yet) | 11 | |
 | `takeback` | mapping (R-CFG-19) | only with `ha.wan.shared` | 11 | |
@@ -283,7 +283,7 @@ inside `lan.ipv6.prefix`; required when the LAN has `ipv6`), `secondary` (list o
 
 | Key | Type | Allowed / default | Notes |
 |---|---|---|---|
-| `ha.wan.shared` | boolean | default false | every other `ha.wan` key and `peer_lan`, `witness`, `takeback`, `sync_port`, `sync_key_file` need it true |
+| `ha.wan.shared` | boolean | default false | every other `ha.wan` key and `peer_lan` (schema 1), `witness`, `takeback`, `sync_port`, `sync_key_file` need it true |
 | `ha.wan.mac` | string | unicast, not all zeros, not a NIC's MAC; default `02:dd:7a:00:<vrid>:01` (R-CFG-38) | |
 | `ha.wan.underlay_name` | string | IFNAME, not `wan.name`; default `<wan.name>p` | |
 | `ha.wan.underlay_address` | string | CIDR4; default none | lab/management only |

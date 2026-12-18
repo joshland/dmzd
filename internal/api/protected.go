@@ -21,7 +21,7 @@ type ScopeError struct {
 }
 
 func (e *ScopeError) Error() string {
-	return fmt.Sprintf("the scope %s may not change %s: a change to the HA peer, the overlay peer keys and endpoints, the tunnel broker URL, the Loki URL, the provider or options of a dynamic DNS name, or a *_file key needs the admin scope", e.Scope, strings.Join(e.Keys, ", "))
+	return fmt.Sprintf("the scope %s may not change %s: a change to the HA peer, the overlay peer keys and endpoints, the tunnel broker URL, the Loki URL, the peer or remote_id of an IPsec tunnel, sysctl.dangerous, the provider or options of a dynamic DNS name, or a *_file key needs the admin scope", e.Scope, strings.Join(e.Keys, ", "))
 }
 
 // NodeWriteError is an apply that asked for node.yml to be rewritten from anywhere but root on the box (R-CFG-60).
@@ -43,6 +43,10 @@ func isProtected(path string) bool {
 	case path == "ha.peer" || path == "ha.peer_key":
 		return true
 	case path == "wan.ipv6.tunnel.update.url", path == "logging.ship.loki.url": // where a stored credential is sent
+		return true
+	case path == "sysctl.dangerous" || strings.HasPrefix(path, "sysctl.dangerous."): // R-SEC-60: kernel settings that override the renderer
+		return true
+	case strings.HasPrefix(path, "ipsec.tunnels[") && (strings.HasSuffix(path, "].peer") || strings.HasSuffix(path, "].remote_id")): // R-SEC-39: where a tunnel's key is offered
 		return true
 	case (strings.HasPrefix(path, "ddns[") || strings.HasPrefix(path, "ddns.")) && (strings.HasSuffix(path, ".provider") || strings.Contains(path, ".options")):
 		return true // where the entry's credential is sent

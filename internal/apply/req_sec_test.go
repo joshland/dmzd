@@ -4,11 +4,13 @@ package apply
 
 import (
 	"context"
+	"encoding/base64"
 	"sort"
 	"strings"
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // R-SEC-21. TestSEC_RSEC21_NoBackupOfTheOldVersion: replacing a rendered file keeps no copy of the previous version (a keepalived.conf backup would keep the old VRRP secret).
@@ -86,6 +88,39 @@ func TestSEC_RSEC58_PlaceholdersOnlyInMarkedFiles(t *testing.T) {
 			got, _ := fsys.Content("/etc/dmz/x.conf")
 			if (err != nil) != (tc.want == "") || got != tc.want {
 				t.Errorf("err=%v, content %q, want %q", err, got, tc.want)
+			}
+		})
+	}
+}
+
+// R-SEC-59 (A17-N1, A17-N3). TestSEC_RSEC59_PSKIsWrittenEncoded: a pre-shared key goes into swanctl.conf as `0s<base64>`, so a key that holds swanctl syntax
+// (a `}` that closes the section and opens a connection, a `#` that cuts the key short) stays one opaque value; strongSwan's own encoded forms stay as they
+// are, so their meaning does not change; a key the old raw form read differently is named in a warning.
+func TestSEC_RSEC59_PSKIsWrittenEncoded(t *testing.T) {
+	evil := "abcdefgh } } connections { evil { remote_addrs = 192.0.2.66 } }"
+	for _, tc := range []struct {
+		name, key, want string
+		warn            bool
+	}{
+		{"swanctl syntax in the key", evil, "secret = 0s" + base64.StdEncoding.EncodeToString([]byte(evil)) + "\n", true},
+		{"a # in the key", "first#second", "secret = 0sZmlyc3Qjc2Vjb25k\n", true},
+		{"a plain key", "correct horse battery staple", "secret = 0sY29ycmVjdCBob3JzZSBiYXR0ZXJ5IHN0YXBsZQ==\n", false},
+		{"strongSwan's hex form", "0x00ff10ab", "secret = 0x00ff10ab\n", false},
+		{"strongSwan's base64 form", "0sc2VjcmV0", "secret = 0sc2VjcmV0\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &plan.Plan{}
+			p.AddFile("/etc/swanctl/conf.d/dmzd-secrets.conf", "secret = @@PSK:/etc/dmz/ipsec/a.psk@@\n", plan.Mode(0o600), plan.Secret(), plan.Component("vpn"))
+			e, fsys, _ := newEnv(t, p, Extras{Secrets: []secretfiles.Ref{{Key: secretfiles.KeyIPsecPSK, Path: "/etc/dmz/ipsec/a.psk"}}}, nil)
+			fsys.Put("/etc/dmz/ipsec/a.psk", tc.key+"\n", 0o600)
+			rep, err := e.Apply(context.Background())
+			got, _ := fsys.Content("/etc/swanctl/conf.d/dmzd-secrets.conf")
+			if err != nil || got != tc.want {
+				t.Errorf("err=%v, content %q, want %q", err, got, tc.want)
+			}
+			warned := rep != nil && strings.Contains(strings.Join(rep.NonFatal, "\n"), "R-SEC-59")
+			if warned != tc.warn {
+				t.Errorf("warning=%v, want %v: %v", warned, tc.warn, rep)
 			}
 		})
 	}

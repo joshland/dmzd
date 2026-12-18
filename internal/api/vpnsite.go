@@ -216,6 +216,8 @@ func (s *Service) VPNSite(ctx context.Context, req VPNSiteRequest, secretOK func
 			return nil, &VPNRequestError{fmt.Sprintf("the key must be at least %d characters", MinSitePSK)}
 		case len(psk) > MaxSecretValue || strings.ContainsAny(psk, "\r\n\x00"):
 			return nil, &VPNRequestError{"the key must be one line of at most 4096 characters"}
+		case secretfiles.CheckValue(secretfiles.KeyIPsecPSK, []byte(psk)) != "": // R-SEC-59
+			return nil, &VPNRequestError{secretfiles.CheckValue(secretfiles.KeyIPsecPSK, []byte(psk))}
 		}
 		if err := secretOK(); err != nil {
 			return nil, err

@@ -35,6 +35,11 @@ func (r *run) checkAdvertisePeer() {
 	if r.haShared { // ha.peer_lan was checked with the shared WAN
 		return
 	}
+	r.checkPeerLan()
+}
+
+// checkPeerLan checks ha.peer_lan of a VIP pair (R-DNSN-6, R-FW-50) the way the shared-WAN check does: an address of the LAN, neither this node's nor the VIP.
+func (r *run) checkPeerLan() {
 	pl, ok := chk(r, "ha.peer_lan", parseIP4(get(r.ha, "peer_lan")))
 	if !ok || r.lanAddr == nil {
 		return

@@ -251,3 +251,38 @@ func TestEffective_QCFG4_OrderDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// R-SEC-60. TestDangerous_RSEC60_NoProgramAndPlainValues: sysctl.dangerous never sets a kernel setting that runs a program or writes a file as root, a key is
+// one setting, and a text value is numbers and words.
+func TestDangerous_RSEC60_NoProgramAndPlainValues(t *testing.T) {
+	for _, tc := range []struct {
+		key string
+		val any
+		ok  bool
+	}{
+		{"net.ipv4.tcp_congestion_control", "bbr", true},
+		{"net.ipv4.tcp_rmem", "4096 87380 6291456", true},
+		{"vm.swappiness", 10, true},
+		{"-net.ipv4.conf.eth0/100.rp_filter", 2, true},
+		{"kernel.core_pattern", "|/usr/bin/x", false},
+		{"kernel.core_pattern", "core", false},
+		{"kernel.modprobe", "/tmp/x", false},
+		{"kernel/modprobe", "/tmp/x", false},
+		{"kernel.poweroff_cmd", "x", false},
+		{"kernel.usermodehelper.bset", "4294967295 4294967295", false},
+		{"net.*.rp_filter", 2, false},
+		{"a = b", 1, false},
+		{"net.ipv4.tcp_congestion_control", "bbr; x", false},
+		{"net.ipv4.tcp_congestion_control", "a  b", false},
+		{"net.ipv4.tcp_congestion_control", "/x", false},
+	} {
+		r := Validate(Section{Dangerous: map[string]any{tc.key: tc.val}}, nil)
+		refused := false
+		for _, f := range r.Errors {
+			refused = refused || f.Requirement == "R-SEC-60"
+		}
+		if refused == tc.ok {
+			t.Errorf("%s = %v: refused=%v, want %v (%v)", tc.key, tc.val, refused, !tc.ok, r.Errors)
+		}
+	}
+}
