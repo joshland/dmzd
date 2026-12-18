@@ -128,6 +128,13 @@ func TestUI_RAPI37_ThreeLooks(t *testing.T) {
 			}
 		})
 	}
+	// The stored look is applied after every top-level declaration: setLook shows the tab, which reads state declared further down, and a call
+	// before it threw at load (a let read before its line), leaving the page on the login with an error.
+	call := strings.Index(js, "\nsetLook((")
+	decl := regexp.MustCompile(`(?m)^(let|const) `).FindAllStringIndex(js, -1)
+	if call < 0 || len(decl) == 0 || call < decl[len(decl)-1][0] {
+		t.Errorf("the first setLook call (%d) comes before the last top-level declaration (%d)", call, decl[len(decl)-1][0])
+	}
 	if strings.Index(page, `href="tokens.css"`) > strings.Index(page, `href="dmzd-ui.css"`) || strings.Index(page, `href="dmzd-ui.css"`) > strings.Index(page, `href="style.css"`) {
 		t.Error("the dmzd sheets load tokens, then components, then the layer")
 	}
