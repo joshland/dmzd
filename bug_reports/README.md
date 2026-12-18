@@ -142,3 +142,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-154](report-154.md) | `firewall.publish` accepts the HA peer's own LAN address on a VIP pair | fixed in 2.5.8 |
 | [report-155](report-155.md) | Smaller items of the review of 2.5.7 | fixed in 2.5.8 |
 | [report-156](report-156.md) | `sysctl.dangerous` accepts kernel settings that run programs | fixed in 2.5.8 |
+| [report-157](report-157.md) | `ci_run.py wait` finishes a run early when other runs overlap it | open |
