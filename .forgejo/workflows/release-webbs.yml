@@ -10,6 +10,7 @@ on:
     inputs:
       tag:
         description: "an existing tag to (re)build, for example webbs-v1.40.31"
+        type: string
         required: true
 concurrency:
   group: release-webbs-${{ github.ref }}

@@ -13,6 +13,7 @@ on:
     inputs:
       tag:
         description: "an existing tag to (re)build, for example v1.13.0"
+        type: string
         required: true
 concurrency:
   group: release-${{ github.ref }}

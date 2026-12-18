@@ -60,8 +60,8 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 ## 4. The `release: published` trigger
 
 - **What / why:** `publish.yml` starts when you publish the draft, so the registries fill by themselves.
-- **Where / verify:** nothing to set; check it once: publish a throw-away rc release (the smoke test below) and look for a `publish` run in Actions. (unsure whether this Forgejo version delivers the event)
-- **If it does not start:** run it by hand: Actions > publish > Run workflow, input `tag` = the tag. The same steps run. Nothing else changes.
+- **Where / verify:** nothing to set. Seen once: publishing v2.5.9 on Forgejo 17.0.2 (2026-12-17) started no `publish` run (report-159), so count on running it by hand.
+- **If it does not start:** run it by hand: Actions > publish > Run workflow, **branch `master`** (a tag older than the report-159 fix has a form with no input field), input `tag` = the tag. The same steps run, on the tag's files. Nothing else changes.
 - **Breaks without it:** the registries stay empty until you dispatch `publish` yourself.
 
 ## 5. Protected tags `v*`
@@ -170,4 +170,6 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 | Network from the Arch container | proxy.golang.org and vuln.go.dev answer (200). `make vuln` works. |
 | Is `git-ci-0` a host runner with Docker? | Yes: user `forgejo-runner` in the `docker` group, Docker 29.9.2 client and server, can pull `archlinux:base-20261101.0.620205` in about 11 s, 4 CPUs, 16 GB, 26 GB free. It has no node (JavaScript actions cannot run there: use plain `git fetch`, as `release.yml` does) and no Go. |
 | Cache server for `actions/cache` | `ACTIONS_CACHE_URL` is set on the runner (not yet used by our workflows). |
-| `release: published` event delivery, Arch registry upload path, attachment limits | Still unverified: needs the release smoke test below. |
+| `release: published` event delivery | Not delivered: publishing v2.5.9 (Forgejo 17.0.2, 2026-12-17) started no `publish` run (report-159). Dispatch it by hand. |
+| `workflow_dispatch` inputs in the web form | Each input needs `type:` (`string`, `choice`, ...); without it the form says "Invalid input type" and has no field (report-159). |
+| Arch registry upload path, attachment limits | Still unverified: needs the release smoke test below. |

@@ -15,6 +15,7 @@ on:
     inputs:
       l2_seconds:
         description: "L2 beacon window in seconds (0 = skip)"
+        type: string
         default: "90"
 
 concurrency:

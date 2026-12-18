@@ -11,12 +11,15 @@ on:
     inputs:
       domain:
         description: "dmzd_t: enforcing (the module as committed) or permissive (an evidence round: every denial of the pair's paths is logged, none stops it)"
+        type: string
         default: "enforcing"
       dontaudit:
         description: "SELinux dontaudit rules while the steps run: off (hidden denials are logged; the evidence rounds) or on (the policy as shipped)"
+        type: string
         default: "off"
       features:
         description: "what the pair serves beside VRRP, comma-separated: empty, dhcp (kea on the LAN; fed-cli takes a lease), ipsec (a tunnel from the WAN VIP to rig-fed-isp)"
+        type: string
         default: ""
 
 concurrency:

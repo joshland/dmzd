@@ -8,6 +8,7 @@ on:
     inputs:
       node:
         description: "the rig 1b node (its runner label) that rig-1b-provision rebooted: rig1b-hostb or rig1b-hosta"
+        type: string
         required: false
         default: rig1b-hostb
 

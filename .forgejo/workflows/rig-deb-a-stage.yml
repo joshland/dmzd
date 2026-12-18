@@ -16,6 +16,7 @@ on:
     inputs:
       phase:
         description: "probe | install | proof | stage1 | post | reset | journal"
+        type: string
         default: "probe"
 
 concurrency:

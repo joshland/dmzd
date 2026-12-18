@@ -11,10 +11,12 @@ on:
     inputs:
       node:
         description: "the rig 1b node (its runner label): rig1b-hostb or rig1b-hosta"
+        type: string
         required: false
         default: rig1b-hostb
       reboot:
         description: "yes: keep a confirmed takeover and reboot the node at the end (M2; announce it first); no (default): restore the node and stop"
+        type: string
         required: false
         default: "no"
 

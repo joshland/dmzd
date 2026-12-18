@@ -1,6 +1,7 @@
 # Publish: when the owner publishes the draft release, copy its files into the Firewallers package registries (Arch and generic) and print the
-# install and download lines. Whether this Forgejo delivers the `release: published` event to Actions is UNVERIFIED (docs/ci/FORGEJO-SETUP.md has the
-# check); if it does not, run this workflow by hand (Actions > publish > Run workflow, with the tag): the steps are the same.
+# install and download lines. Publishing v2.5.9 (2026-12-17, Forgejo 17.0.2) started NO run: the `release: published` event did not reach Actions
+# (report-159). Run this workflow by hand (Actions > publish > Run workflow, branch master, input the tag): the steps are the same. Each input needs a
+# `type:`, or Forgejo's form shows "Invalid input type" and no field (report-159).
 # SIGNED RELEASES ONLY: the owner signs the draft on their own machine (packaging/ci/sign-release.sh, docs/ci/signing/README.md) before clicking Publish. The job
 # refuses to touch a registry unless SHA256SUMS.asc and every package's .sig verify against the owner's release key, whose PRIMARY fingerprint is the
 # org secret DMZD_RELEASE_FPR (kept out of the repository on purpose). Without that secret, or with an unsigned release, the job stops before any upload.
@@ -13,6 +14,7 @@ on:
     inputs:
       tag:
         description: "the published release's tag, for example v1.13.0"
+        type: string
         required: true
 concurrency:
   group: publish

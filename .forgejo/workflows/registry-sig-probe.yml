@@ -10,9 +10,11 @@ on:
     inputs:
       variants:
         description: "comma list of variants, or all (arch-pkg-only, arch-sig-after, arch-sig-named-path, arch-sig-octet, arch-multipart, generic, release-asset)"
+        type: string
         default: all
       repo:
         description: "scratch Arch registry group (never dmzd or dmzd-testing)"
+        type: string
         default: dmzd-sigprobe
 concurrency:
   group: registry-sig-probe

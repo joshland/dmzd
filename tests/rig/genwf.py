@@ -80,6 +80,7 @@ on:
     inputs:
       suite:
         description: "replaces tests/rig/SUITE for this run: lines separated by ;  (e.g. phases: V; he: off). Empty = the committed file"
+        type: string
         default: ""
       impl:
         description: "what the suites run against: dmzd (the Go build of this repository; formula is no longer in this tree)"
@@ -88,6 +89,7 @@ on:
         default: dmzd
       dmzd_ref:
         description: "branch, tag or sha of this repository to build (letters, digits and . _ / - only); empty = the dispatched commit"
+        type: string
         default: ""
 
 concurrency:

@@ -14,15 +14,19 @@ on:
     inputs:
       phase:
         description: "probe | proof | stage1 | reboot | stage2"
+        type: string
         default: "probe"
       blocks:
         description: "stage2 blocks, joined with -: time-dhcp-dns-routing"
+        type: string
         default: "time-dhcp-dns-routing"
       wan_prefix:
         description: "force the WAN prefix length in the document (empty: as the NIC has it)"
+        type: string
         default: ""
       dontaudit:
         description: "SELinux dontaudit rules while the phase runs: off (hidden denials are logged; the evidence rounds) or on (the policy as shipped)"
+        type: string
         default: "off"
 
 concurrency:

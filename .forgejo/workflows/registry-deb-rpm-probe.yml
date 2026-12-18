@@ -11,9 +11,11 @@ on:
     inputs:
       variants:
         description: "comma list of variants, or all (deb, rpm, keys)"
+        type: string
         default: all
       suffix:
         description: "scratch name: distribution <suffix>-deb, component <suffix>, rpm group <suffix>/el9 (lowercase letters, digits, hyphen)"
+        type: string
         default: sigprobe
 concurrency:
   group: registry-deb-rpm-probe

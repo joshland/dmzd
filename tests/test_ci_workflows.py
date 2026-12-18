@@ -218,6 +218,15 @@ class Workflows(unittest.TestCase):
             self.assertIn(sub, t)
         self.assertLess(t.index("release.sh fetch"), t.index("release.sh registry"))
 
+    def test_every_dispatch_input_has_a_type(self):
+        # report-159: Forgejo 17 draws a Run workflow input from its `type`; without one the form shows "Invalid input type" and no field, so
+        # publish could not be run by hand from the web page
+        for f in sorted(glob.glob(os.path.join(WF, "*.yml"))):
+            d = load(os.path.basename(f)[:-4])
+            wd = (d["on"] or {}).get("workflow_dispatch") if isinstance(d["on"], dict) else None
+            for k, v in ((wd or {}).get("inputs") or {}).items():
+                self.assertIn((v or {}).get("type"), ("string", "choice", "boolean", "number"), f"{os.path.basename(f)} input {k}")
+
     def test_the_secret_is_the_one_name_and_never_echoed(self):
         for n in NEW:
             t = raw(n)
