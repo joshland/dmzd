@@ -56,6 +56,8 @@ nav.side .dz-nav__item.is-active { background: var(--dz-ink); color: var(--dz-on
   table.ed tr:first-child { display: none; }
   table.ed tr { border-bottom: var(--stroke-bold) solid var(--dz-ink); padding: var(--space-2) 0; }
   table.ed td { border: 0; padding: var(--space-1) 0; }
+  table:not(.ed) { display:block; max-width:100%; overflow-x:auto; }
+  table.ed input, table.ed select { min-width:0; max-width:none; }
 }
 
 /* sections are the design's card: a flat tinted block, its title a caps line on a hairline with a square at the end */
