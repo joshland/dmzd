@@ -114,15 +114,9 @@ func (s *Service) Home() (*HomeView, error) {
 	}
 	ids := append([]string(nil), homeFixed...)
 	lans, _ := root.Get("lan")
-	list, _ := lans.([]any)
-	for _, e := range list {
-		m, _ := e.(*config.Map)
-		if m == nil {
-			continue
-		}
-		name, _ := m.Get("name")
+	for _, m := range homeLans(lans) {
 		addr, _ := m.Get("address")
-		n, _ := name.(string)
+		n := homeZoneName(m)
 		a, _ := addr.(string)
 		if !homeLanDHCP.MatchString("lan[" + n + "].dhcp") {
 			continue
@@ -138,10 +132,59 @@ func (s *Service) Home() (*HomeView, error) {
 	return out, nil
 }
 
+// homeLans are the zones of a lan value: the one mapping of the v1 form, or each mapping of the list (R-CFG-12's two forms).
+func homeLans(v any) []*config.Map {
+	if m, _ := v.(*config.Map); m != nil {
+		return []*config.Map{m}
+	}
+	l, _ := v.([]any)
+	var out []*config.Map
+	for _, e := range l {
+		if m, _ := e.(*config.Map); m != nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// homeZoneName is the name the model gives a lan zone (R-CFG-62): its name, else its link, else lan0. A lan with no name (the v1 mapping, or a
+// zone named by its link) is a network of the page all the same.
+func homeZoneName(m *config.Map) string {
+	for _, k := range []string{"name", "link"} {
+		if v, _ := m.Get(k); v != nil {
+			if s, _ := v.(string); s != "" {
+				return s
+			}
+		}
+	}
+	return "lan0"
+}
+
+// yamlZoneName is homeZoneName on a YAML node.
+func yamlZoneName(e *yaml.Node) string {
+	for _, k := range []string{"name", "link"} {
+		if v := keyNode(e, k); v != nil && v.Value != "" {
+			return v.Value
+		}
+	}
+	return "lan0"
+}
+
 func valueAt(v any, steps []string) any {
-	for _, st := range steps {
+	for i, st := range steps {
 		if name, ok := strings.CutPrefix(st, "["); ok {
 			name = strings.TrimSuffix(name, "]")
+			if i > 0 && steps[i-1] == "lan" { // a zone, in either form of lan, by the model's name
+				var hit any
+				for _, m := range homeLans(v) {
+					if homeZoneName(m) == name {
+						hit = m
+						break
+					}
+				}
+				v = hit
+				continue
+			}
 			l, _ := v.([]any)
 			v = nil
 			for _, e := range l {
@@ -309,13 +352,22 @@ func spliceAt(m *yaml.Node, steps []string, nv *yaml.Node) error {
 		last := i == len(steps)-1
 		if name, ok := strings.CutPrefix(st, "["); ok {
 			name = strings.TrimSuffix(name, "]")
+			zone := i > 0 && steps[i-1] == "lan" // a zone, by the model's name, in either form of lan
+			if zone && m.Kind == yaml.MappingNode {
+				if yamlZoneName(m) != name {
+					return fmt.Errorf("no network named %s", name)
+				}
+				continue
+			}
 			if m.Kind != yaml.SequenceNode {
 				return errors.New("not a list")
 			}
 			var hit *yaml.Node
 			for _, e := range m.Content {
 				if e.Kind == yaml.MappingNode {
-					if v := keyNode(e, "name"); v != nil && v.Value == name {
+					if zone && yamlZoneName(e) == name {
+						hit = e
+					} else if v := keyNode(e, "name"); !zone && v != nil && v.Value == name {
 						hit = e
 					}
 				}

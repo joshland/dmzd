@@ -98,7 +98,7 @@ func TestUI_RAPI35_DesignSystemAndBento(t *testing.T) {
 		t.Fatalf("the Overview is not a bento")
 	}
 	last := -1
-	for _, tile := range []string{"status", "node", "scans", "inet", "act", "devs", "box", "svc", "traf", "ticket"} {
+	for _, tile := range []string{"status", "node", "scans", "inet", "svc", "traf", "act", "devs", "box", "ticket"} {
 		at := strings.Index(ov, `data-tile="`+tile+`"`)
 		if at < 0 {
 			t.Errorf("the Overview has no %s tile", tile)

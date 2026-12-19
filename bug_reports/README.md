@@ -146,3 +146,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-158](report-158.md) | A release holds one set of `.deb` files, from Debian or from Ubuntu, without saying which | open |
 | [report-159](report-159.md) | `publish` did not start when v2.5.9 was published, and its Run workflow form had no field for the tag | form fixed; dispatch by hand |
 | [report-160](report-160.md) | `dmzctl validate --peer` reads the peer's dmzd.yml without its node.yml | fixed |
+| [report-161](report-161.md) | The Overview shows no network on a box whose `lan` is one mapping ("Networks on 00", "Fixed addresses 0") | fixed |

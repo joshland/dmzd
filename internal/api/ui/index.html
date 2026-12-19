@@ -141,8 +141,17 @@
         <div id="ovinet" class="dz-tile__value">–</div>
         <div id="ovinetcap" class="dz-tile__caption"></div>
       </section>
+      <section class="dz-tile" data-tile="svc">
+        <div class="dz-tile__head"><span class="dz-tile__n">01.</span><h2 class="dz-tile__title">Networks</h2></div>
+        <div id="ovnets"></div>
+      </section>
+      <section class="dz-tile" data-tile="traf">
+        <div class="dz-tile__head"><span class="dz-tile__n">02.</span><h2 class="dz-tile__title">Traffic by network</h2></div>
+        <div id="ovzones" class="dz-bars"><span class="mut">…</span></div>
+        <p class="mut small tight">Into the home ↓ and out ↑ now. The box samples every 10 seconds and keeps the last hour in memory; Prometheus and Grafana keep the long history.</p>
+      </section>
       <section class="dz-tile" data-tile="act">
-        <div class="dz-tile__head"><span class="dz-tile__n">01.</span><h2 class="dz-tile__title">Alerts</h2><button id="alerts-refresh" class="ghost sm">Refresh</button></div>
+        <div class="dz-tile__head"><span class="dz-tile__n">03.</span><h2 class="dz-tile__title">Alerts</h2><button id="alerts-refresh" class="ghost sm">Refresh</button></div>
         <label class="mut small"><input id="alerts-all" type="checkbox"> include resolved</label>
         <div id="alerts" class="mut">…</div>
         <div class="dz-dots dz-tile__fill" aria-hidden="true"></div>
@@ -153,17 +162,8 @@
         <div id="ovfixedcap" class="dz-tile__caption"></div>
       </section>
       <section class="dz-tile" data-tile="box">
-        <div class="dz-tile__head"><span class="dz-tile__n">02.</span><h2 class="dz-tile__title">CPU, memory and storage</h2></div>
+        <div class="dz-tile__head"><span class="dz-tile__n">04.</span><h2 class="dz-tile__title">CPU, memory and storage</h2></div>
         <div id="ovhost" class="dz-meters"></div>
-      </section>
-      <section class="dz-tile" data-tile="svc">
-        <div class="dz-tile__head"><span class="dz-tile__n">03.</span><h2 class="dz-tile__title">Networks</h2></div>
-        <div id="ovnets"></div>
-      </section>
-      <section class="dz-tile" data-tile="traf">
-        <div class="dz-tile__head"><span class="dz-tile__n">04.</span><h2 class="dz-tile__title">Traffic by network</h2></div>
-        <div id="ovzones" class="dz-bars"><span class="mut">…</span></div>
-        <p class="mut small tight">Into the home ↓ and out ↑ now. The box samples every 10 seconds and keeps the last hour in memory; Prometheus and Grafana keep the long history.</p>
       </section>
       <div class="dz-ticket" data-tile="ticket">
         <div class="dz-ticket__cell"><span class="dz-ticket__k">Node</span><span id="tkhost" class="dz-ticket__v">–</span></div>

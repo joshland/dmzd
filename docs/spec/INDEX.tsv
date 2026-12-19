@@ -70,7 +70,7 @@ R-API-31	API	built, gap	The VPN tab. The page shall offer a VPN tab with the ...
 R-API-32	API	built, gap	Sites on the VPN tab. The VPN tab shall list the site-to-site ...	Q-SEC-4,Q-WEB-17	2,TestVPNSite_RAPI32_WireGuardSite,TestVPNSite_RAPI32_IPsecSiteStoresTheKeyFirst	unit	6,cmd/dmzd-uidemo/main.go,internal/api/auth.go,internal/api/server.go,internal/api/ui/app.js,internal/api/vpnsite.go,internal/enrol/site.go
 R-API-33	API	built, gap	The other end. GET /v1/vpn/site/{name} (scope read) shall answer {kind, name, remote} ...	Q-WEB-17	1,TestVPNSite_RAPI33_TheOtherEnd	unit	3,internal/api/server.go,internal/api/ui/app.js,internal/api/vpnsite.go
 R-API-34	API	built, gap	The Advanced tab edits dmzd.yml. When the page loads, and after a ...	Q-WEB-18	1,TestConfigFiles_RAPI34_SplitAndOneFile	unit	4,cmd/dmzd-uidemo/main.go,internal/api/configfiles.go,internal/api/server.go,internal/api/ui/app.js
-R-API-35	API	built, gap	The page's look is the dmzd design system. The web UI shall ...	Q-WEB-14	2,TestUI_RAPI35_DesignSystemAndBento,TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode	unit	3,internal/api/ui/app.js,internal/webbs/server.go,internal/webbs/style.go
+R-API-35	API	built, gap	The page's look is the dmzd design system. The web UI shall ...	Q-WEB-14	3,TestUI_RAPI35_DesignSystemAndBento,TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode,TestHome_RAPI26_EveryFormOfLanIsANetwork	unit	3,internal/api/ui/app.js,internal/webbs/server.go,internal/webbs/style.go
 R-API-36	API	built, gap	A tab change whirls and fans. When the page changes tab in ...		1,TestUI_RAPI36_TabSwirl	unit	1,internal/api/ui/app.js
 R-API-37	API	built, gap	Three looks over one page. The page shall offer three looks, one ...	Q-WEB-19	3,TestUI_RAPI37_ThreeLooks,TestUI_RAPI37_SideLayoutGroupsEveryTab,TestUI_RAPI35_TheShieldIsTheTabIcon	unit	1,internal/api/ui/app.js
 R-APPLY-1	APPLY	built	dmzctl apply [--check] [--tags T] [--force-network] shall run the apply engine in ...		0	none	2,internal/apply/env.go,internal/apply/options.go
@@ -161,7 +161,7 @@ R-CFG-8	CFG	built	A match mapping (schema.MATCH_KEYS) is non-empty and has mac (
 R-CFG-9	CFG	built	wan (schema.KEYS["wan"]):		0	none	1,internal/validate/validate.go
 R-CFG-10	CFG	built	wan.ipv6:		0	unit	1,internal/validate/validate.go
 R-CFG-11	CFG	built	wan.ipv6.tunnel (07 R-HE):		2,TestRouted_RVAL445to448,TestAssign_RV615_RendersAsTheExplicitPrefix	unit	1,internal/validate/validate.go
-R-CFG-12	CFG	built, gap	lan is either one mapping (the v1 form) or a non-empty list ...		0	none	1,internal/validate/validate.go
+R-CFG-12	CFG	built, gap	lan is either one mapping (the v1 form) or a non-empty list ...		0	unit	2,internal/api/home.go,internal/validate/validate.go
 R-CFG-13	CFG	built	A LAN entry (schema.KEYS["lan"]):		0	none	1,internal/validate/validate.go
 R-CFG-14	CFG	built	lan.dhcp (05):		0	unit	1,internal/validate/validate.go
 R-CFG-15	CFG	built	lan.dns (06):		0	unit	1,internal/validate/validate.go

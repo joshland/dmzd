@@ -189,3 +189,60 @@ func TestHome_RAPI26_StringsStayStrings(t *testing.T) {
 		t.Errorf("name %#v address %#v:\n%s", name, addr, b.String())
 	}
 }
+
+// R-API-26, R-CFG-12, R-CFG-62: a lan of either form is the page's networks, each named as the model names it (its name, else its link, else lan0),
+// its dhcp read through the zones of dmzd.yml and spliced back to the same zone. A lan written as one mapping (the v1 form, as `dmzctl provision`
+// writes a one-network box) once gave the page no network at all: "Networks on 00", an empty table and "Fixed addresses 0" on a box serving DHCP.
+func TestHome_RAPI26_EveryFormOfLanIsANetwork(t *testing.T) {
+	const dhcp = "    dhcp:\n      enabled: true\n      range: 10.9.0.100-10.9.0.199\n      reservations:\n" +
+		"        - {name: nas, mac: \"aa:bb:cc:dd:ee:10\", ip: 10.9.0.10}\n        - {name: tv, mac: \"aa:bb:cc:dd:ee:11\", ip: 10.9.0.11}\n"
+	for _, c := range []struct {
+		name, lan, zones, want string
+	}{
+		{"mapping named by its link", "lan:\n  link: lan0\n  address: 10.9.0.1/24\n",
+			"links:\n  - {name: lan0, kind: ethernet, match: {mac: \"aa:bb:cc:dd:ee:02\"}}\nzones:\n  lan0:\n" + dhcp, "lan0"},
+		{"mapping with no name or link", "lan:\n  match: {mac: \"aa:bb:cc:dd:ee:02\"}\n  address: 10.9.0.1/24\n", "zones:\n  lan0:\n" + dhcp, "lan0"},
+		{"list with names", "lan:\n  - name: home\n    match: {mac: \"aa:bb:cc:dd:ee:02\"}\n    address: 10.9.0.1/24\n", "zones:\n  home:\n" + dhcp, "home"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			node := "schema_version: 2\nhostname: fw\nwan:\n  match: {mac: \"aa:bb:cc:dd:ee:01\"}\n  address: dhcp\n" + c.lan
+			if err := os.WriteFile(filepath.Join(dir, "node.yml"), []byte(node), 0o640); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "dmzd.yml"), []byte("schema_version: 2\n"+c.zones), 0o640); err != nil {
+				t.Fatal(err)
+			}
+			s := &Service{ConfigPath: filepath.Join(dir, "dmzd.yml"), Root: dir, Version: "test"}
+			v, err := s.Home()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(v.Networks) != 1 || v.Networks[0].Name != c.want || v.Networks[0].Address != "10.9.0.1/24" {
+				t.Fatalf("networks %+v, want one named %s at 10.9.0.1/24", v.Networks, c.want)
+			}
+			var d struct {
+				Enabled      bool             `json:"enabled"`
+				Reservations []map[string]any `json:"reservations"`
+			}
+			id := "lan[" + c.want + "].dhcp"
+			if err := json.Unmarshal(v.Sections[id], &d); err != nil || !d.Enabled || len(d.Reservations) != 2 {
+				t.Fatalf("%s = %s (%v), want enabled with 2 reservations", id, v.Sections[id], err)
+			}
+			doc, err := config.ReadFile(s.ConfigPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := HomeSplice(doc, map[string]json.RawMessage{id: json.RawMessage(`{"enabled":true,"range":"10.9.0.50-10.9.0.60"}`)})
+			if err != nil {
+				t.Fatalf("splice %s: %v", id, err)
+			}
+			if !strings.Contains(string(out), "10.9.0.50-10.9.0.60") || strings.Contains(string(out), "10.9.0.100-10.9.0.199") {
+				t.Fatalf("the splice did not replace the zone's dhcp:\n%s", out)
+			}
+			if _, err := HomeSplice(doc, map[string]json.RawMessage{"lan[nosuch].dhcp": json.RawMessage(`{"enabled":true}`)}); err == nil {
+				t.Fatal("a zone the document has not was spliced")
+			}
+		})
+	}
+}
