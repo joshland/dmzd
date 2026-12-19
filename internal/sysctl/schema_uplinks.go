@@ -48,3 +48,22 @@ func WanMemberSchemaFragment() map[string]any {
 		"check": checkSchema(),
 	}
 }
+
+// InterfacesSchemaFragment is the v2 schema of `interfaces` (R-NET-17, Q-NET-11): plain interfaces with addresses and routes and no role.
+func InterfacesSchemaFragment() map[string]any {
+	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
+	return map[string]any{
+		"type": "array", "minItems": 1,
+		"description": "Plain interfaces (R-NET-17, Q-NET-11): NICs with addresses and no role; the firewall drops everything to and through them until a rule names them (R-FW-51). Set with dmzctl ifconfig set.",
+		"items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"addresses"},
+			"properties": map[string]any{
+				"name":  str("The interface name (IFNAME), unless link names it."),
+				"match": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"mac"}, "properties": map[string]any{"mac": map[string]any{"type": "string"}}},
+				"link":  str("A declared link (links:) that carries the addresses."),
+				"addresses": map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "items": map[string]any{"type": "string"},
+					"description": "CIDR4 or CIDR6 with host bits."},
+				"routes": map[string]any{"type": "array", "maxItems": 16, "items": map[string]any{"type": "object", "additionalProperties": false,
+					"required": []string{"to", "via"}, "properties": map[string]any{"to": map[string]any{"type": "string"}, "via": map[string]any{"type": "string"}}}},
+			}},
+	}
+}

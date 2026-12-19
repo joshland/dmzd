@@ -32,11 +32,13 @@ func IfconfigSpec() *cli.Spec {
 			"  dmzctl ifconfig                       every device: link, speed, driver, MAC, the role it holds and the name it gets\n" +
 			"  dmzctl ifconfig adopt ens18 lan       the device ens18 now holds the lan role (its MAC is written to node.yml, then applied)\n" +
 			"  dmzctl ifconfig rename ens18 lan      the same as adopt\n" +
-			"  dmzctl ifconfig takeover ens18        give the adopted device its role's name now, so dmzd's configuration applies to it\n\n" +
+			"  dmzctl ifconfig takeover ens18        give the adopted device its role's name now, so dmzd's configuration applies to it\n" +
+			"  dmzctl ifconfig set ens21 10.20.0.1/24   addresses on a device that holds no role (closed by the firewall until a rule names it)\n" +
+			"  dmzctl ifconfig unset ens21           remove them again\n\n" +
 			"A role is wan, lan (a zone's name when there are several) or ha. On a box dmzd does not manage yet, takeover hands every\n" +
 			"device to dmzd at once (dmzctl host takeover --rename-links, under the dead-man timer). Run takeover from the console: each link drops briefly.\n",
 		Run: runShow,
-		Subs: []*cli.Spec{
+		Subs: append([]*cli.Spec{
 			{Name: "show", Root: cli.RootConfig, Help: "every device with its link, speed, driver, MAC and role (the default)", Run: runShow},
 			adopt("adopt", "the device takes the role (its MAC is written to node.yml)"),
 			adopt("rename", "the same as adopt"),
@@ -47,7 +49,7 @@ func IfconfigSpec() *cli.Spec {
 				Run:  runIfTakeover},
 			tuneSpec(),
 			featuresSpec(),
-		},
+		}, setSpecs()...),
 	}
 }
 

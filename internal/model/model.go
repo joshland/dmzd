@@ -880,8 +880,9 @@ type Model struct {
 	Hostname      string       `json:"hostname"`         // one label or a full name (R-VAL-20, Q-CFG-16)
 	Prompt        string       `json:"prompt,omitempty"` // "full": the login prompt shows the full name (R-CFG-65); "" or "short": the distribution's
 	Wan           *Wan         `json:"wan"`
-	Uplinks       []*Uplink    `json:"uplinks,omitempty"` // R-MWAN-1
-	Lans          []*Lan       `json:"lans"`              // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
+	Uplinks       []*Uplink    `json:"uplinks,omitempty"`    // R-MWAN-1
+	Interfaces    []*Interface `json:"interfaces,omitempty"` // R-NET-17
+	Lans          []*Lan       `json:"lans"`                 // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
 	Ha            *Ha          `json:"ha"`
 	Bird          *Bird        `json:"bird"`
 	Firewall      Firewall     `json:"firewall"`

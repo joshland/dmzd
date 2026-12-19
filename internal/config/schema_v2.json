@@ -404,6 +404,69 @@
       },
       "type": "object"
     },
+    "interfaces": {
+      "description": "Plain interfaces (R-NET-17, Q-NET-11): NICs with addresses and no role; the firewall drops everything to and through them until a rule names them (R-FW-51). Set with dmzctl ifconfig set.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "description": "CIDR4 or CIDR6 with host bits.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array"
+          },
+          "link": {
+            "description": "A declared link (links:) that carries the addresses.",
+            "type": "string"
+          },
+          "match": {
+            "additionalProperties": false,
+            "properties": {
+              "mac": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mac"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "description": "The interface name (IFNAME), unless link names it.",
+            "type": "string"
+          },
+          "routes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "to": {
+                  "type": "string"
+                },
+                "via": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "to",
+                "via"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "addresses"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
     "ipsec": {
       "additionalProperties": false,
       "description": "IPsec tunnels (schema_version 2 only; R-IPSEC-3, Q-VPN-3). Top level, not under vpn (whose keys are namespace names).",

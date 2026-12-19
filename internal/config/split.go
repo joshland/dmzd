@@ -24,7 +24,7 @@ const (
 )
 
 // NodeKeys are the top-level keys that belong to node.yml (R-CFG-58). Everything else belongs to dmzd.yml. schema_version is in both.
-var NodeKeys = []string{"hostname", "prompt", "wan", "uplinks", "lan", "ha"} // prompt: per node (R-CFG-65, Q-CFG-16)
+var NodeKeys = []string{"hostname", "prompt", "wan", "uplinks", "interfaces", "lan", "ha"} // prompt: per node (R-CFG-65, Q-CFG-16)
 
 func isNodeKey(k string) bool {
 	for _, n := range NodeKeys {

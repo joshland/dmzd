@@ -37,3 +37,32 @@ func TestSchemaV2_RMWAN1_Uplinks(t *testing.T) {
 		})
 	}
 }
+
+// TestSchemaV2_RNET17_Interfaces: schema_v2.json accepts `interfaces` with addresses and routes, and refuses an unknown key, a route without `via`, no
+// addresses and an empty list (R-NET-17).
+func TestSchemaV2_RNET17_Interfaces(t *testing.T) {
+	s, err := jsonschema.NewCompiler().Compile("schema_v2.json")
+	if err != nil {
+		t.Fatalf("compile schema_v2.json: %v", err)
+	}
+	for _, tc := range []struct {
+		name, doc string
+		ok        bool
+	}{
+		{"addresses and routes", "interfaces: [{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 10.30.0.0/16, via: 10.20.0.254}]}, {link: v40, addresses: ['2001:db8::1/64']}]\n", true},
+		{"unknown key", "interfaces: [{name: ens21, addresses: [10.20.0.1/24], dhcp: true}]\n", false},
+		{"route without via", "interfaces: [{name: ens21, addresses: [10.20.0.1/24], routes: [{to: 10.30.0.0/16}]}]\n", false},
+		{"no addresses", "interfaces: [{name: ens21}]\n", false},
+		{"empty", "interfaces: []\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			j, err := toJSON(mustParse(t, tc.doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.Validate(j) == nil; got != tc.ok {
+				t.Errorf("valid = %v, want %v", got, tc.ok)
+			}
+		})
+	}
+}

@@ -147,6 +147,14 @@ func rolesOf(cfg *config.Map) []role {
 	if ha := ctlnet.MapAt(cfg, "ha"); ha != nil {
 		add("ha", ctlnet.MapAt(ha, "interface"))
 	}
+	for _, kind := range []string{"uplinks", "interfaces"} { // R-MWAN-1, R-NET-17 (R-CLI-117): an uplink's NIC and a plain interface's are held too
+		l, _ := get(cfg, kind).([]any)
+		for _, e := range l {
+			if z, _ := e.(*config.Map); z != nil {
+				add(map[string]string{"uplinks": "uplink", "interfaces": "interface"}[kind], z)
+			}
+		}
+	}
 	return out
 }
 

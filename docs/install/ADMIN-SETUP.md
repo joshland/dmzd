@@ -50,6 +50,9 @@ Both end in the same bootstrap document and the same check.
   connected), for the WAN, every zone and the HA link: no MAC is typed or copied. On the node `dmzctl config import FILE` or
   `dmzctl host takeover` binds each name to its NIC's MAC. `dmzctl ifconfig` shows the node's devices in one table;
   `dmzctl ifconfig adopt ens18 lan` moves a role to a device and `dmzctl ifconfig takeover ens18` gives it its role's name (R-CLI-116).
+  A device that needs addresses but no role (a storage or management network the box only reaches out to) gets them from
+  `dmzctl ifconfig set ens21 10.20.0.1/24` on a managed node: the firewall admits nothing from it (R-CLI-117, R-NET-17, R-FW-51;
+  docs/snippets/node-interfaces.yml).
 
 ## 3. The bootstrap document
 

@@ -268,6 +268,7 @@ func resolve(cfg dict) *Model {
 	}
 	m.Wan.Tier, m.Wan.Check = mwan.WanTier, mwan.DefaultCheck()
 	m.Uplinks = resolveUplinks(cfg, m.Wan) // R-MWAN-1
+	m.Interfaces = resolveInterfaces(cfg)  // R-NET-17
 	if m.V2 {
 		m.Time = resolveTime(cfg)
 	}
