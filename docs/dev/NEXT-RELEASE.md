@@ -9,6 +9,7 @@ Status words: **build** (decided, to be built), **decide** (waits for the owner)
 
 | Date | From | Request | Note |
 |---|---|---|---|
+| 2026-12-18 | owner | The core features of OPNsense/pfSense: general filter rules, aliases, every NAT type (port forward with source and ranges and reflection, outbound, 1:1, NPTv6), static routes, schedules, URL and GeoIP tables, multi-WAN ("I need to find a way to use the same core features of -sense"; "Most of this is mission critical") | Scope all in; rules anchored to interfaces; no raw nftables; today's keys become presets. Sketch and open points in [Q-FW-21](../decision/Q-FW-21.md); multi-WAN and its test bed in [Q-RT-3](../decision/Q-RT-3.md) |
 | 2026-11-21 | audit | webbs reduced to producing a validated `gateway.yml` that hands off to the golden path | M5 |
 | 2026-11-21 | audit | Terraform and MCP integration tests (phase T on a field-like box, `dmz-mcp` validate and plan against hostc) | M5; both labelled experimental until then |
 | 2026-11-21 | audit | Shared-WAN HA field pair (the lease area's planned items built or cut) | after M4 |

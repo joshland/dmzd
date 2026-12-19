@@ -11,6 +11,8 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-FW-21](../decision/Q-FW-21.md) | needs-discussion | A general rule model (filter rules, aliases, every NAT type) with today's keys as presets | The owner reviews the sketch in the record: presets, chain order, interface anchoring, GeoIP/URL-table points |
+| [Q-RT-3](../decision/Q-RT-3.md) | open | Multi-WAN (gateways, groups, policy routing) and its test bed | The bed: the KVM bed with two WANs first, then rig-sa (recommended), or a new rig |
 
 ## Work lists that are not decisions
 
