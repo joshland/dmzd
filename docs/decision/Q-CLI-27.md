@@ -44,5 +44,5 @@ and routes intact).
 
 ## Actions
 
-- [ ] R-CLI-118 built: `config export --anonymize`, its test, the leak check.
-- [x] R-CLI-104's bindings cover `uplinks` and `interfaces` (found while answering this question).
+- [x] R-CLI-118 built: `config export --anonymize`, its test, the leak check.
+- [x] R-CLI-104's bindings cover `uplinks` and `interfaces` (found while answering this question; c4f641b5).

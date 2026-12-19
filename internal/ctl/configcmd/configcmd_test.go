@@ -217,3 +217,74 @@ func TestImport_QWEB13_DeviceNamesBindWithoutPrompts(t *testing.T) {
 		})
 	}
 }
+
+// TestExport_RCLI118_Anonymized: `config export --anonymize` of the standalone example and of the home example (VPN peers, reservations, DNS names):
+// no identifying value is left (host names, domains, reservation names and MACs, the public WAN address, peer names and keys, comments), structure and
+// settings stay, the map file (0600) reads the names back, and the anonymized standalone export imports and validates on a fresh box. The flags of
+// --anonymize are refused without it.
+func TestExport_RCLI118_Anonymized(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		node, main string // "" for the standalone example newEnv writes
+		gone, kept []string
+	}{
+		{name: "standalone", gone: []string{"fw-a", "lan.example.net", "example.net", "printer", "aa:bb:cc:00:00:01", "203.0.113.2"},
+			kept: []string{"name: wan0", "name: lan0", "lan_to_wan: allow", "lease_time: 3600", "port: 443"}},
+		{name: "home", node: "../../../examples/home/node.yml", main: "../../../examples/home/dmzd.yml",
+			gone: []string{"alex-phone", "sam-laptop", "home.example.net", "nas.home.arpa", "camera-door", "aa:bb:cc:00:10:20",
+				"K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA=", "the family's phones"},
+			kept: []string{"name: phones", "action: nxdomain", "secret_file: /etc/dmz/ddns/cloudflare"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			if tc.node != "" {
+				for src, dst := range map[string]string{tc.node: config.NodeFile, tc.main: config.MainFile} {
+					b, err := os.ReadFile(src)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(e.root, "etc/dmz", dst), b, 0o640); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			dir := t.TempDir()
+			exp, km := filepath.Join(dir, "anon.yml"), filepath.Join(dir, "map.tsv")
+			if rc := e.ctl(Spec(), "config", "export", "--anonymize", "--keep-map", km, exp); rc != 0 {
+				t.Fatalf("export: %d %s", rc, e.err)
+			}
+			if strings.Contains(e.err.String(), "invalid") {
+				t.Errorf("anonymizing made it invalid: %s", e.err)
+			}
+			b, _ := os.ReadFile(exp)
+			low := strings.ToLower(string(b))
+			for _, g := range tc.gone {
+				if strings.Contains(low, strings.ToLower(g)) {
+					t.Errorf("%q is in the anonymized export", g)
+				}
+			}
+			for _, k := range tc.kept {
+				if !strings.Contains(string(b), k) {
+					t.Errorf("%q is not kept", k)
+				}
+			}
+			st, err := os.Stat(km)
+			if err != nil || st.Mode().Perm() != 0o600 {
+				t.Fatalf("the map file: %v %v", err, st)
+			}
+			m, _ := os.ReadFile(km)
+			if !strings.Contains(string(m), "\t"+tc.gone[1]+"\n") && !strings.Contains(string(m), "\t"+tc.gone[0]+"\n") {
+				t.Errorf("the map does not read the names back:\n%s", m)
+			}
+			if tc.node == "" { // it imports on a fresh box, which validates it
+				if rc := e.ctl(Spec(), "config", "import", exp, "--no-secrets", "--zone", "wan0=enp1s0", "--zone", "lan0=enp2s0"); rc != 0 {
+					t.Fatalf("the anonymized export does not import: %d %s\n%s", rc, e.err, b)
+				}
+			}
+		})
+	}
+	e := newEnv(t)
+	if rc := e.ctl(Spec(), "config", "export", "--keep-map", "/dev/null"); rc == 0 || !strings.Contains(e.err.String(), "go with --anonymize") {
+		t.Errorf("--keep-map without --anonymize: %d %s", rc, e.err)
+	}
+}
