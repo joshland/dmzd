@@ -78,7 +78,8 @@ func TestSysctl_RMWAN4_LooseOnEveryMember(t *testing.T) {
 }
 
 // TestFirewall_RMWAN5_WanSideAndChains: every WAN-side rule names the uplinks too, a DHCP uplink admits its server, and the three chains come last with
-// the inbound marks, the socket and own-address marks and the rendered pick.
+// the inbound marks, the socket mark, the own-address pins in their own chain and the rendered pick; the box's own connection that leaves by another
+// member is masqueraded.
 func TestFirewall_RMWAN5_WanSideAndChains(t *testing.T) {
 	nft := string(mwanDoc(t)["etc__dmz__nftables.nft"])
 	for _, want := range []string{
@@ -89,6 +90,7 @@ func TestFirewall_RMWAN5_WanSideAndChains(t *testing.T) {
 		`iifname { "wan0", "wan1", "wan2" } tcp dport 443 counter dnat ip to 10.10.0.10:443`,
 		`oifname { "wan0", "wan1", "wan2" } ip saddr @lan_nets counter masquerade comment "lan -> wan"`,
 		`oifname { "wan0", "wan1", "wan2" } ip saddr @lan_nets counter name nat_leak drop`,
+		`oifname { "wan0", "wan1", "wan2" } fib saddr type local fib saddr . oif type != local counter masquerade comment "the box's own connection leaves by another member: its address"`,
 		"    chain mwan_pre {\n        type filter hook prerouting priority mangle; policy accept;\n" +
 			`        iifname "wan0" ct state new ct mark set 0x100 comment "wan0: inbound stays on it"` + "\n" +
 			`        iifname "wan1" ct state new ct mark set 0x101 comment "wan1: inbound stays on it"` + "\n" +
@@ -96,9 +98,11 @@ func TestFirewall_RMWAN5_WanSideAndChains(t *testing.T) {
 			"        ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick\n        meta mark set ct mark\n    }\n" +
 			"    chain mwan_out {\n        type route hook output priority mangle; policy accept;\n" +
 			`        ct state new meta mark != 0 ct mark set meta mark comment "a socket's own mark wins (the uplink checks)"` + "\n" +
-			`        ct state new ip saddr 203.0.113.2 ct mark set 0x100 comment "wan0: its own address leaves by it"` + "\n" +
-			`        ct state new ip saddr 198.51.100.2 ct mark set 0x101 comment "wan1: its own address leaves by it"` + "\n" +
+			"        ct state new ct mark 0 jump mwan_own\n" +
 			"        ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick\n        meta mark set ct mark\n    }\n" +
+			"    chain mwan_own {\n" +
+			`        ct state new ip saddr 203.0.113.2 ct mark set 0x100 comment "wan0: its own address leaves by it"` + "\n" +
+			`        ct state new ip saddr 198.51.100.2 ct mark set 0x101 comment "wan1: its own address leaves by it"` + "\n    }\n" +
 			"    chain mwan_pick {\n" + `        ct mark set 0x100 comment "uplink pick: wan0 (rendered)"` + "\n    }\n}\n",
 	} {
 		if !strings.Contains(nft, want) {

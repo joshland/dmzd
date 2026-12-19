@@ -67,16 +67,22 @@ func (o OS) LeaseDNS(dev string) []netip.Addr {
 	return out
 }
 
-func (o OS) ReadPick(ctx context.Context) ([]uint32, error) {
-	r := o.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "list", "chain", "inet", "dmz", "mwan_pick"}})
-	if !r.OK() {
-		return nil, fmt.Errorf("nft list chain: %s", strings.TrimSpace(r.Stderr))
+func (o OS) ReadChains(ctx context.Context) (pick, own []uint32, err error) {
+	for _, c := range []struct {
+		name string
+		to   *[]uint32
+	}{{"mwan_pick", &pick}, {"mwan_own", &own}} {
+		r := o.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "list", "chain", "inet", "dmz", c.name}})
+		if !r.OK() {
+			return nil, nil, fmt.Errorf("nft list chain %s: %s", c.name, strings.TrimSpace(r.Stderr))
+		}
+		*c.to = PickMarks(r.Stdout)
 	}
-	return PickMarks(r.Stdout), nil
+	return pick, own, nil
 }
 
-func (o OS) WritePick(ctx context.Context, rule string) error {
-	r := o.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "-f", "-"}, Stdin: "flush chain inet dmz mwan_pick\nadd rule inet dmz mwan_pick " + rule + "\n"})
+func (o OS) WriteChains(ctx context.Context, c Chains) error {
+	r := o.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "-f", "-"}, Stdin: c.Script()})
 	if !r.OK() {
 		return fmt.Errorf("nft: %s", strings.TrimSpace(r.Stderr))
 	}

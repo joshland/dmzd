@@ -21,6 +21,8 @@ type fake struct {
 	answers map[string]bool
 	carrier map[string]bool
 	pick    []uint32
+	own     []uint32
+	owns    [][]string // mwan_own at each write
 	writes  []string
 	forgot  []uint32
 	logs    []string
@@ -40,16 +42,16 @@ func (f *fake) Probe(dev string, _ uint32, _ netip.Addr, _ uint16, _ time.Durati
 }
 func (f *fake) Gateway(table int) (netip.Addr, bool) { return netip.MustParseAddr("192.0.2.1"), true }
 func (f *fake) LeaseDNS(string) []netip.Addr         { return nil }
-func (f *fake) ReadPick(context.Context) ([]uint32, error) {
+func (f *fake) ReadChains(context.Context) ([]uint32, []uint32, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]uint32(nil), f.pick...), nil
+	return append([]uint32(nil), f.pick...), append([]uint32(nil), f.own...), nil
 }
-func (f *fake) WritePick(_ context.Context, rule string) error {
+func (f *fake) WriteChains(_ context.Context, c Chains) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.writes = append(f.writes, rule)
-	f.pick = PickMarks(rule)
+	f.writes, f.owns = append(f.writes, c.Pick), append(f.owns, c.Own)
+	f.pick, f.own = PickMarks(c.Pick), PickMarks(strings.Join(c.Own, "\n"))
 	return nil
 }
 func (f *fake) ForgetMark(_ context.Context, m uint32) error {
@@ -68,7 +70,7 @@ func targets() []Target {
 	c := mwan.Check{Targets: []string{"gateway"}, Interval: time.Second, DownAfter: 3 * time.Second, UpAfter: 10 * time.Second}
 	gw := netip.MustParseAddr("203.0.113.1")
 	return []Target{
-		{Member: mwan.Member{Name: "wan0", Tier: 1, Mark: 0x100}, Index: 0, Table: 200, Check: c, Gw: &gw},
+		{Member: mwan.Member{Name: "wan0", Tier: 1, Mark: 0x100}, Index: 0, Table: 200, Check: c, Gw: &gw, Addr: "203.0.113.2"},
 		{Member: mwan.Member{Name: "wan1", Tier: 2, Mark: 0x101}, Index: 1, Table: 201, Check: c},
 	}
 }
@@ -154,5 +156,33 @@ func TestPickMarks_RMWAN7(t *testing.T) {
 	}
 	if got := fmt.Sprint(PickMarks("\t\tct mark set 0x00000100 comment \"x\"\n")); got != "[256]" {
 		t.Errorf("got %s", got)
+	}
+}
+
+// TestSelector_RMWAN7_OwnPinsFollowTheState: a static member's address is pinned in mwan_own while it is up and taken out while it is down, so the box's
+// unbound connections (which the first route lookup gives the WAN's address) follow the pick; a ruleset load that puts the pin back is undone.
+func TestSelector_RMWAN7_OwnPinsFollowTheState(t *testing.T) {
+	f := &fake{now: time.Unix(0, 0), answers: map[string]bool{"wan0": true, "wan1": true}}
+	s := New(f)
+	s.SetTargets(targets())
+	step(f, s)
+	pin := `ct state new ip saddr 203.0.113.2 ct mark set 0x100 comment "wan0: its own address leaves by it"`
+	if len(f.owns) != 1 || fmt.Sprint(f.owns[0]) != "["+pin+"]" {
+		t.Fatalf("pins at the start: %q", f.owns)
+	}
+	f.carrier = map[string]bool{"wan0": false}
+	step(f, s)
+	if len(f.owns) != 2 || len(f.owns[1]) != 0 || !strings.HasPrefix(f.writes[1], "ct mark set 0x101 ") {
+		t.Fatalf("wan0 lost its carrier: pins %q pick %q", f.owns, f.writes)
+	}
+	f.own = []uint32{0x100} // an apply loaded the rendered pins; the pick stayed
+	f.pick = []uint32{0x101}
+	s.Verify(context.Background())
+	if len(f.owns) != 3 || len(f.owns[2]) != 0 {
+		t.Fatalf("the rendered pin was not taken out again: %q", f.owns)
+	}
+	if got := (Chains{Pick: "ct mark set 0x101", Own: []string{pin}}).Script(); got != "flush chain inet dmz mwan_own\nadd rule inet dmz mwan_own "+pin+
+		"\nflush chain inet dmz mwan_pick\nadd rule inet dmz mwan_pick ct mark set 0x101\n" {
+		t.Errorf("script:\n%s", got)
 	}
 }

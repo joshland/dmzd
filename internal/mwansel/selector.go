@@ -27,6 +27,24 @@ type Target struct {
 	Table int
 	Check mwan.Check
 	Gw    *netip.Addr // a static member's gateway; nil: read it from the member's table
+	Addr  string      // a static member's address, pinned in mwan_own while it is up; "" with DHCP
+}
+
+// Chains is what the selector writes (R-MWAN-7): the rule of mwan_pick and the rules of mwan_own, the pins of the static members that count as up.
+type Chains struct {
+	Pick string
+	Own  []string
+}
+
+// Script is both chains in one nft transaction.
+func (c Chains) Script() string {
+	var b strings.Builder
+	b.WriteString("flush chain inet dmz mwan_own\n")
+	for _, r := range c.Own {
+		b.WriteString("add rule inet dmz mwan_own " + r + "\n")
+	}
+	b.WriteString("flush chain inet dmz mwan_pick\nadd rule inet dmz mwan_pick " + c.Pick + "\n")
+	return b.String()
 }
 
 // Targets are the members of a model; nil without uplinks.
@@ -36,7 +54,11 @@ func Targets(m *model.Model) []Target {
 	}
 	var out []Target
 	for _, x := range m.Members() {
-		out = append(out, Target{Member: mwan.Member{Name: x.Name, Tier: x.Tier, Mark: x.Mark()}, Index: x.Index, Table: x.Table(), Check: x.Check, Gw: x.Gw})
+		t := Target{Member: mwan.Member{Name: x.Name, Tier: x.Tier, Mark: x.Mark()}, Index: x.Index, Table: x.Table(), Check: x.Check, Gw: x.Gw}
+		if x.Addr != nil {
+			t.Addr = x.Addr.Addr.String()
+		}
+		out = append(out, t)
 	}
 	return out
 }
@@ -48,15 +70,16 @@ type Env interface {
 	Probe(dev string, mark uint32, dst netip.Addr, seq uint16, timeout time.Duration) (bool, time.Duration)
 	Gateway(table int) (netip.Addr, bool)
 	LeaseDNS(dev string) []netip.Addr
-	ReadPick(ctx context.Context) ([]uint32, error)    // the marks the live mwan_pick sets
-	WritePick(ctx context.Context, rule string) error  // flush mwan_pick and add rule, one transaction
-	ForgetMark(ctx context.Context, mark uint32) error // delete the conntrack entries that carry mark
-	Logf(format string, args ...any)                   // one journal line
+	ReadChains(ctx context.Context) (pick, own []uint32, err error) // the marks the live mwan_pick and mwan_own set
+	WriteChains(ctx context.Context, c Chains) error                // both chains, one transaction
+	ForgetMark(ctx context.Context, mark uint32) error              // delete the conntrack entries that carry mark
+	Logf(format string, args ...any)                                // one journal line
 }
 
 // Status is one member as `dmzctl status uplinks` shows it (multiwan.md section 4).
 type Status struct {
 	Name   string        `json:"name"`
+	Index  int           `json:"index"` // 0 is the WAN
 	Tier   int           `json:"tier"`
 	State  mwan.State    `json:"state"`
 	Active bool          `json:"active"`
@@ -75,6 +98,8 @@ type Selector struct {
 	rtt      []time.Duration
 	hist     [][]bool
 	active   []mwan.Member
+	own      []uint32 // the marks pinned in mwan_own, sorted
+	written  bool     // the chains have been written once
 	switches int
 	seq      uint16
 }
@@ -90,7 +115,7 @@ func (s *Selector) SetTargets(ts []Target) bool {
 		return false
 	}
 	now := s.env.Now()
-	s.targets, s.trackers, s.rtt, s.hist, s.active = ts, make([]*mwan.Tracker, len(ts)), make([]time.Duration, len(ts)), make([][]bool, len(ts)), nil
+	s.targets, s.trackers, s.rtt, s.hist, s.active, s.own, s.written = ts, make([]*mwan.Tracker, len(ts)), make([]time.Duration, len(ts)), make([][]bool, len(ts)), nil, nil, false
 	for i, t := range ts {
 		s.trackers[i] = mwan.NewTracker(t.Check, now)
 	}
@@ -169,8 +194,9 @@ func (s *Selector) Round(i int) {
 	}
 }
 
-// Decide computes the active set and, when it differs from the last one, writes it (R-MWAN-7): one transaction, a journal line with the members before
-// and after and why, and the conntrack entries of each member that went down are deleted so their clients reconnect through the new choice.
+// Decide computes the active set and the pins and, when either differs from what was written, writes both (R-MWAN-7): one transaction; a change of the
+// active set gets a journal line with the members before and after and why, and the conntrack entries of each member that went down are deleted so their
+// clients reconnect through the new choice.
 func (s *Selector) Decide(ctx context.Context) {
 	s.decide.Lock()
 	defer s.decide.Unlock()
@@ -187,6 +213,8 @@ func (s *Selector) Decide(ctx context.Context) {
 		}
 	}
 	next := mwan.Choose(ms, up)
+	c := s.chains(next, up)
+	nextOwn := ownMarks(s.targets, up)
 	before := s.active
 	changed := names(next) != names(before)
 	if changed {
@@ -200,48 +228,82 @@ func (s *Selector) Decide(ctx context.Context) {
 			}
 		}
 	}
+	pins := fmt.Sprint(nextOwn) != fmt.Sprint(s.own) || !s.written
 	s.mu.Unlock()
-	if !changed {
+	if !changed && !pins {
 		return
 	}
-	if err := s.env.WritePick(ctx, mwan.PickRule(next, "selector")); err != nil {
+	if err := s.env.WriteChains(ctx, c); err != nil {
 		s.env.Logf("mwan: the pick %s could not be written: %v", names(next), err)
 		return
 	}
-	why := "every member up"
-	if len(downs) > 0 {
-		why = "down: " + strings.Join(downs, ", ")
-	}
-	from := names(before)
-	if from == "" {
-		from = "(start)"
-	}
-	s.env.Logf("mwan: new connections leave by %s (was %s; %s)", names(next), from, why)
-	for _, mk := range downMarks {
-		if err := s.env.ForgetMark(ctx, mk); err != nil {
-			s.env.Logf("mwan: the connections of mark 0x%x could not be deleted: %v", mk, err)
+	if changed {
+		why := "every member up"
+		if len(downs) > 0 {
+			why = "down: " + strings.Join(downs, ", ")
+		}
+		from := names(before)
+		if from == "" {
+			from = "(start)"
+		}
+		s.env.Logf("mwan: new connections leave by %s (was %s; %s)", names(next), from, why)
+		for _, mk := range downMarks {
+			if err := s.env.ForgetMark(ctx, mk); err != nil {
+				s.env.Logf("mwan: the connections of mark 0x%x could not be deleted: %v", mk, err)
+			}
 		}
 	}
 	s.mu.Lock()
-	s.active = next
-	if len(before) > 0 {
+	if changed && len(before) > 0 {
 		s.switches++
 	}
+	s.active, s.own, s.written = next, nextOwn, true
 	s.mu.Unlock()
 }
 
-// Verify reads the live mwan_pick and writes the active set again when it differs: an apply, a rollback or a restart of nftables.service loads the
-// rendered choice (R-MWAN-7).
+// chains are the rules for an active set and the members' up states (s.mu held).
+func (s *Selector) chains(active []mwan.Member, up []bool) Chains {
+	c := Chains{Pick: mwan.PickRule(active, "selector")}
+	for i, t := range s.targets {
+		if t.Addr != "" && up[i] {
+			c.Own = append(c.Own, mwan.OwnRule(t.Name, t.Addr, t.Mark))
+		}
+	}
+	return c
+}
+
+// ownMarks are the marks mwan_own pins: the static members that count as up, sorted.
+func ownMarks(ts []Target, up []bool) []uint32 {
+	var out []uint32
+	for i, t := range ts {
+		if t.Addr != "" && up[i] {
+			out = append(out, t.Mark)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// Verify reads the live mwan_pick and mwan_own and writes them again when they differ: an apply, a rollback or a restart of nftables.service loads the
+// rendered chains (R-MWAN-7).
 func (s *Selector) Verify(ctx context.Context) {
 	s.decide.Lock()
 	defer s.decide.Unlock()
 	s.mu.Lock()
-	active := append([]mwan.Member(nil), s.active...)
-	s.mu.Unlock()
-	if len(active) == 0 {
+	if !s.written {
+		s.mu.Unlock()
 		return
 	}
-	live, err := s.env.ReadPick(ctx)
+	active := append([]mwan.Member(nil), s.active...)
+	own := append([]uint32(nil), s.own...)
+	up := make([]bool, len(s.targets))
+	for i, t := range s.targets {
+		st, _ := s.trackers[i].State()
+		up[i] = mwan.Counts(st, t.Index)
+	}
+	c := s.chains(active, up)
+	s.mu.Unlock()
+	livePick, liveOwn, err := s.env.ReadChains(ctx)
 	if err != nil {
 		return // no ruleset yet, or not this one: the next round tries again
 	}
@@ -249,12 +311,15 @@ func (s *Selector) Verify(ctx context.Context) {
 	for i, a := range active {
 		want[i] = a.Mark
 	}
-	sort.Slice(live, func(i, j int) bool { return live[i] < live[j] })
-	sort.Slice(want, func(i, j int) bool { return want[i] < want[j] })
-	if fmt.Sprint(live) == fmt.Sprint(want) {
+	sorted := func(v []uint32) string {
+		v = append([]uint32(nil), v...)
+		sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+		return fmt.Sprint(v)
+	}
+	if sorted(livePick) == sorted(want) && sorted(liveOwn) == sorted(own) {
 		return
 	}
-	if err := s.env.WritePick(ctx, mwan.PickRule(active, "selector")); err == nil {
+	if err := s.env.WriteChains(ctx, c); err == nil {
 		s.env.Logf("mwan: the loaded ruleset had reset the pick; new connections leave by %s again", names(active))
 	}
 }
@@ -276,7 +341,7 @@ func (s *Selector) Status() ([]Status, int) {
 		if n := len(s.hist[i]); n > 0 {
 			loss = float64(lost) / float64(n)
 		}
-		out[i] = Status{Name: t.Name, Tier: t.Tier, State: st, Active: contains(s.active, t.Member), RTT: s.rtt[i], Loss: loss, Since: since}
+		out[i] = Status{Name: t.Name, Index: t.Index, Tier: t.Tier, State: st, Active: contains(s.active, t.Member), RTT: s.rtt[i], Loss: loss, Since: since}
 	}
 	return out, s.switches
 }
@@ -348,7 +413,7 @@ var (
 	pickSeed = regexp.MustCompile(`seed 0x[0-9a-f]+`)
 )
 
-// PickMarks reads the marks out of `nft list chain inet dmz mwan_pick` (nft writes them as 0x00000101).
+// PickMarks reads the marks out of `nft list chain inet dmz mwan_pick` or `mwan_own` (nft writes them as 0x00000101).
 func PickMarks(listing string) []uint32 {
 	var out []uint32
 	for _, line := range strings.Split(listing, "\n") {

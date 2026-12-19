@@ -26,7 +26,7 @@ import (
 )
 
 func init() {
-	cli.Register(&cli.Spec{Name: "status", Root: cli.RootPartial, Help: "one-screen overview of links, services, HA, VPN", Run: Run, Subs: []*cli.Spec{lldpSpec()}})
+	cli.Register(&cli.Spec{Name: "status", Root: cli.RootPartial, Help: "one-screen overview of links, services, HA, VPN", Run: Run, Subs: []*cli.Spec{lldpSpec(), uplinksSpec()}})
 }
 
 // Recent is how old a WireGuard handshake may be for the peer to count as connected (R-CLI-12).

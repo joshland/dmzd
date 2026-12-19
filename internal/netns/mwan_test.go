@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwansel"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
@@ -57,7 +58,8 @@ func (l *lab) pick(mark string) {
 
 // TestNetns_RMWAN5_PickInboundAndOwnAddress: the rendered ruleset loads beside two uplinks; a new LAN connection leaves by the member mwan_pick names
 // and is masqueraded to that member's address; a connection that arrives on a member is answered through it whatever the pick (a port forward on
-// each); a socket bound to a member's address leaves by that member.
+// each); a socket bound to a member's address leaves by that member; an unbound socket of the box stays on the wan while its pin holds and, once the
+// selector has taken the pin out, leaves by the pick with that member's address.
 func TestNetns_RMWAN5_PickInboundAndOwnAddress(t *testing.T) {
 	l, isp0, isp1, lan := mwanLab(t)
 	t.Run("rendered pick: the wan", func(t *testing.T) {
@@ -76,6 +78,23 @@ func TestNetns_RMWAN5_PickInboundAndOwnAddress(t *testing.T) {
 	t.Run("pick the uplink", func(t *testing.T) {
 		saw, err := l.probe(lan, "tcp", "10.10.0.50", "198.51.100.10:80")
 		expect(t, "lan -> internet by wan1", saw, err, true, "remote=192.0.2.2")
+	})
+	t.Run("the wan's pin holds while it is up", func(t *testing.T) {
+		// the rendered mwan_own pins wan0's address: the first route lookup gives an unbound socket that address, so it stays on wan0
+		saw, err := l.probe(l.router, "tcp", "0.0.0.0", "198.51.100.10:80")
+		expect(t, "box unbound -> internet by wan0 (pinned)", saw, err, true, "remote=203.0.113.2")
+	})
+	t.Run("the box's own connection follows the pick while the wan is down", func(t *testing.T) {
+		// R-MWAN-7: the selector writes the chains without wan0's pin; R-MWAN-5: the connection leaves by wan1 masqueraded to wan1's address
+		cmd := exec.Command("ip", "netns", "exec", l.router, "nft", "-f", "-")
+		cmd.Stdin = strings.NewReader(mwansel.Chains{Pick: "ct mark set 0x101", Own: []string{mwan.OwnRule("wan1", "192.0.2.2", 0x101)}}.Script())
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("the selector's chains: %v\n%s", err, out)
+		}
+		saw, err := l.probe(l.router, "tcp", "0.0.0.0", "198.51.100.10:80")
+		expect(t, "box unbound -> internet by wan1", saw, err, true, "remote=192.0.2.2")
+		saw, err = l.probe(l.router, "tcp", "192.0.2.2", "198.51.100.10:80")
+		expect(t, "box from wan1's address -> by wan1, unchanged", saw, err, true, "remote=192.0.2.2")
 	})
 	t.Run("inbound on the wan stays on it", func(t *testing.T) {
 		saw, err := l.probe(isp0, "tcp", "198.51.100.10", "203.0.113.2:443")

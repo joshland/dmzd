@@ -132,9 +132,10 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn := s.Metrics.Collect(ctx)
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	sn.Samples = append(sn.Samples, s.uplink.Samples()...)
+	sn.Samples = append(sn.Samples, s.multiWANSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), alerts.LLDPNoNeighbour(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.uplinkRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
+			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), alerts.LLDPNoNeighbour(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.uplinkRule(), s.multiWANRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
 			if v := m.DhcpVips(); len(v) > 0 { // R-DHCP-15: an HA node with DHCP counts what is sent to its LAN VIPs
 				rules = append(rules, alerts.DHCPToVIP(alerts.DHCPVIPAddresses(v)))
 			}

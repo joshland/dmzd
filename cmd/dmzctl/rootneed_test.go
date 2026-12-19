@@ -32,6 +32,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"setup":                   cli.RootYes,
 	"status":                  cli.RootPartial,
 	"status lldp":             cli.RootNone, // R-LINK-15: networkctl lldp, read only
+	"status uplinks":          cli.RootYes,  // R-MWAN-8: GET /v1/uplinks on the root-only socket
 	"monitor":                 cli.RootYes,
 	"monitor status":          cli.RootYes,
 	"monitor on":              cli.RootYes,

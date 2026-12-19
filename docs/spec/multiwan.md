@@ -21,7 +21,7 @@ shall refuse, naming Q-RT-3: `uplinks` in a schema 1 document; with `ha`; with `
 marks); an empty list; an uplink address that overlaps the WAN's, another uplink's, a zone's, a route's or the HA link's network; more than 15 members.
 `uplinks` belongs to node.yml (R-CFG-58: what is true of this node).
 
-**R-MWAN-2** (built, gap; TestDecodeCheck_RMWAN2; gap: nothing runs the check until R-MWAN-6 is built) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
+**R-MWAN-2** (built, gap; TestDecodeCheck_RMWAN2, TestSelector_RMWAN7_FailoverAndBack; gap: as R-MWAN-6) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
 IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`), `down_after` (duration, at least two intervals, default `5s`),
 `up_after` (duration, at least `down_after`, default `30s`). `wan.monitor` (the alert-only pinger) is unchanged and independent.
 
@@ -44,7 +44,7 @@ Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`,
 **R-MWAN-4** (built, gap; TestSysctl_RMWAN4_LooseOnEveryMember; gap: as R-MWAN-3) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
 not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
-**R-MWAN-5** (built, gap; TestFirewall_RMWAN5_WanSideAndChains, TestNetns_RMWAN5_PickInboundAndOwnAddress (a real kernel: two ISPs, the pick moved, inbound and own-address marks, a control); gap: refused at validation until the selector is built (R-MWAN-1); `snat[].wan_ip`, `port_forwards[].wan_ip` and a `firewall.nat` `address` still accept only the WAN's addresses, so the rules that name one stay on the WAN; the hash pick of R-MWAN-7 has not been loaded by a kernel yet (the netns tier skips it where `nft_hash` cannot be loaded)) **nftables.** With `uplinks`, the table `inet dmz` gains:
+**R-MWAN-5** (built, gap; TestFirewall_RMWAN5_WanSideAndChains, TestNetns_RMWAN5_PickInboundAndOwnAddress (a real kernel: two ISPs, the pick moved, inbound and own-address marks, the box's unbound connection pinned and then following the pick, a control); gap: refused at validation until the selector is built (R-MWAN-1); `snat[].wan_ip`, `port_forwards[].wan_ip` and a `firewall.nat` `address` still accept only the WAN's addresses, so the rules that name one stay on the WAN; the hash pick of R-MWAN-7 has not been loaded by a kernel yet (the netns tier skips it where `nft_hash` cannot be loaded)) **nftables.** With `uplinks`, the table `inet dmz` gains:
 - the **wan group** (firewall.md) holds every member, so every rule written for the WAN side (input from the WAN, R-FW-42 metering, `lan -> wan`, the
   masquerade, the port forwards, R-FW-28, R-FW-45) covers every uplink. `snat[].wan_ip`, `port_forwards[].wan_ip` and `firewall.nat` `address` may name an
   uplink's static address; that rule then names that uplink's interface. A DHCP uplink gets the WAN's DHCP-client input rule on its own interface.
@@ -52,11 +52,18 @@ not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
   `uplink <d>: inbound stays`), then `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, then `meta mark set ct mark`.
 - chain `mwan_out` `type route hook output priority mangle; policy accept;`: `ct state new meta mark != 0 ct mark set meta mark` (a socket's own mark,
   the checks of R-MWAN-6, wins), `ct state new ip protocol 41 ct mark set 0x100` when a 6in4 tunnel exists (the tunnel's local address is the WAN's), per
-  member with a static address `ct state new ip saddr <address> ct mark set <mark>` (a socket bound to it leaves by it),
-  `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, `meta mark set ct mark`.
+  `ct state new ct mark 0 jump mwan_own`, `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, `meta mark set ct mark`.
+- chain `mwan_own` (regular): per member with a static address `ct state new ip saddr <address> ct mark set <mark>` (comment `<d>: its own address
+  leaves by it`): a socket bound to it leaves by it. As rendered it holds every static member; the selector keeps only the members that count as up
+  (R-MWAN-7), because the first route lookup gives an unbound socket of the box the WAN's address, and the WAN's pin would keep the box's own
+  connections (DNS forwarding, NTP, updates) on a WAN that is down.
+- in the nat `postrouting` chain, after the LAN masquerade: `oifname <wan group> fib saddr type local fib saddr . oif type != local counter masquerade`
+  (comment `the box's own connection leaves by another member: its address`): a connection of the box whose source is not an address of the member it
+  leaves by takes that member's address. A DHCP member's address has no pin: a socket bound to it follows the pick like an unbound one.
 - chain `mwan_pick` (regular): exactly one rule, the selector's choice (R-MWAN-7). As rendered it is the boot choice, R-MWAN-7's choice with every member
   up (the lowest tier): `ct mark set 0x100` (comment `uplink pick: wan0 (rendered)`) when the WAN is alone in tier 1.
-- the per-member rule of `mwan_pre` has the comment `<d>: inbound stays on it`. The chains come last in the table, after every other chain.
+- the per-member rule of `mwan_pre` has the comment `<d>: inbound stays on it`. The chains come last in the table, after every other chain, in the order
+  `mwan_pre`, `mwan_out`, `mwan_own`, `mwan_pick`.
 
 ## 3. The selector
 
@@ -67,20 +74,24 @@ goes `up` after answers for `up_after` without a gap longer than `down_after`. A
 is `unknown` (counted as up for the WAN and down for the uplinks); its first answer makes it `up`, and `down_after` without one makes it `down`. The
 probes of one round go to every target at once, each with a timeout of the interval or one second, whichever is shorter.
 
-**R-MWAN-7** (built, gap; TestChoose_RMWAN7, TestPickRule_RMWAN7, TestSelector_RMWAN7_FailoverAndBack, TestSelector_RMWAN7_VerifyRewritesAReset, TestPickMarks_RMWAN7; gap: as R-MWAN-6; the hash pick for a tier of several members has not been loaded by a kernel (R-MWAN-5)) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
+**R-MWAN-7** (built, gap; TestChoose_RMWAN7, TestPickRule_RMWAN7, TestSelector_RMWAN7_FailoverAndBack, TestSelector_RMWAN7_VerifyRewritesAReset, TestSelector_RMWAN7_OwnPinsFollowTheState, TestPickMarks_RMWAN7; gap: as R-MWAN-6; the hash pick for a tier of several members has not been loaded by a kernel (R-MWAN-5)) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
 box keeps trying). One member active: `mwan_pick` is `ct mark set <mark>`. Several: `ct mark set jhash ip saddr mod <n> map { 0 : <mark>, ... }`, one
-client's connections on one member. dmzd shall write the chain with `flush chain inet dmz mwan_pick` and the new rule in one `nft -f -` transaction, only
-when the set changes; and every 5 seconds it shall read the live chain and write the set again when the marks differ, because every load of the main
-ruleset (an apply, a rollback, a restart of nftables.service) puts back the rendered choice. One journal line per change: `mwan: new connections leave
+client's connections on one member. `mwan_own` holds the pins (R-MWAN-5) of the static members that count as up. dmzd shall write both chains
+(`flush chain inet dmz mwan_own`, its rules, `flush chain inet dmz mwan_pick`, the new rule) in one `nft -f -` transaction, only when the set or the pins
+change; and every 5 seconds it shall read the live chains and write them again when the marks differ, because every load of the main ruleset (an apply, a
+rollback, a restart of nftables.service) puts back the rendered chains. One journal line per change: `mwan: new connections leave
 by <members> (was <members>; down: <members>)`. Existing connections keep their member (sticky); when a member goes down, dmzd shall delete the conntrack entries that carry its mark, so their
 clients reconnect at once through the new choice.
 
 ## 4. Observing
 
-**R-MWAN-8** (planned) **Status, metrics, alerts.** `dmzctl status uplinks` prints one row per member (`NAME TIER STATE ACTIVE RTT LOSS SINCE`) from the
-daemon (root need: no); metrics `dmz_uplink_up{uplink}`, `dmz_uplink_active{uplink}`, `dmz_uplink_rtt_seconds{uplink}`, `dmz_uplink_switches_total`;
-alerts (ids in [ALERT-CATALOGUE](../admin/ALERT-CATALOGUE.md)): a member down (warning), traffic on a tier other than the lowest configured (warning),
-every member down (critical). Each change of the active set is one journal line with the members before and after and the reason.
+**R-MWAN-8** (built, gap; TestFormatUplinks_RMWAN8, TestMultiWANConds_RMWAN8, TestSelector_RMWAN7_FailoverAndBack (the journal line); gap: as R-MWAN-6)
+**Status, metrics, alerts.** `dmzctl status uplinks` prints one row per member (`MEMBER TIER STATE RTT LOSS SINCE`, a `*` before each member that
+carries new connections, then the number of switches) from the daemon's `GET /v1/uplinks` on its root-only socket (root need: yes; the API's read scope serves the same answer); metrics `dmz_uplink_up{uplink,tier}`,
+`dmz_uplink_active{uplink,tier}`, `dmz_uplink_rtt_seconds{uplink,tier}`, `dmz_uplink_switches_total`; alerts (ids in
+[ALERT-CATALOGUE](../admin/ALERT-CATALOGUE.md)): a member down (AL-MWAN-1, warning), new connections on a tier other than the lowest configured
+(AL-MWAN-3, warning), every member down (AL-MWAN-2, critical). Each change of the active set is one journal line with the members before and after and the
+reason (R-MWAN-7).
 
 ## 5. Proof
 

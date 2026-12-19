@@ -1313,6 +1313,12 @@ func buildFirewall(m *model.Model) string {
 		}
 		post.add(fmt.Sprintf(`oifname %s ip saddr @lan_nets counter %s`, sideIfs, nat), "lan -> wan")
 	}
+	if len(m.Members()) > 0 {
+		// R-MWAN-5: the box's own connection got its source address from the first route lookup, before mwan_out marked it for another member; it
+		// leaves with that member's address. A source that is already an address of the way out (a socket bound to it) is left alone.
+		post.add(fmt.Sprintf(`oifname %s fib saddr type local fib saddr . oif type != local counter masquerade`, sideIfs),
+			"the box's own connection leaves by another member: its address")
+	}
 
 	var chains []*fwChain
 	if len(asp.rules) > 0 {
@@ -1613,13 +1619,15 @@ func mwanChains(m *model.Model, tunnel bool) []*fwChain {
 	if tunnel {
 		out.add(fmt.Sprintf("ct state new ip protocol 41 ct mark set 0x%x", members[0].Mark()), "the 6in4 tunnel leaves by the wan")
 	}
-	for _, x := range members { // a socket bound to a member's static address leaves by that member
-		if x.Addr != nil {
-			out.add(fmt.Sprintf("ct state new ip saddr %s ct mark set 0x%x", x.Addr.Addr, x.Mark()), x.Name+": its own address leaves by it")
-		}
-	}
+	out.add("ct state new ct mark 0 jump mwan_own")
 	out.add("ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick")
 	out.add("meta mark set ct mark")
+	own := newChain("mwan_own", "", true) // R-MWAN-7: the selector keeps only the pins of members that are up
+	for _, x := range members {
+		if x.Addr != nil {
+			own.rules = append(own.rules, mwan.OwnRule(x.Name, x.Addr.Addr.String(), x.Mark()))
+		}
+	}
 	pick := newChain("mwan_pick", "", true)
 	ms := m.PickMembers()
 	up := make([]bool, len(ms))
@@ -1627,5 +1635,5 @@ func mwanChains(m *model.Model, tunnel bool) []*fwChain {
 		up[i] = true
 	}
 	pick.rules = append(pick.rules, mwan.PickRule(mwan.Choose(ms, up), "rendered"))
-	return []*fwChain{pre, out, pick}
+	return []*fwChain{pre, out, own, pick}
 }

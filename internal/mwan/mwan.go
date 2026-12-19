@@ -154,3 +154,10 @@ func PickRule(active []Member, why string) string {
 	}
 	return fmt.Sprintf("ct mark set jhash ip saddr mod %d map { %s }", len(active), strings.Join(parts, ", ")) + comment
 }
+
+// OwnRule is a rule of the mwan_own chain (R-MWAN-5): a connection of the box from a member's static address leaves by that member. The chain holds it
+// only while the member counts as up (R-MWAN-7): the first route lookup gives an unbound socket the WAN's address, and a pin then would keep the box's own
+// connections on a member that is down.
+func OwnRule(name, addr string, mark uint32) string {
+	return fmt.Sprintf(`ct state new ip saddr %s ct mark set 0x%x comment "%s: its own address leaves by it"`, addr, mark, name)
+}
