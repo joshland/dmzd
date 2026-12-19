@@ -24,7 +24,7 @@
   <div id="tabs" class="dz-rail__tabs" hidden>
     <button class="dz-rail__tab" data-tab="overview"><span class="dz-rail__n">01</span><span>Overview</span></button>
     <button class="dz-rail__tab" data-tab="forwards"><span class="dz-rail__n">02</span><span>Port forwards</span></button>
-    <button class="dz-rail__tab" data-tab="between"><span class="dz-rail__n">03</span><span>Between networks</span></button>
+    <button class="dz-rail__tab" data-tab="between"><span class="dz-rail__n">03</span><span>Zones</span></button>
     <button class="dz-rail__tab" data-tab="devices"><span class="dz-rail__n">04</span><span>Devices</span></button>
     <button class="dz-rail__tab" data-tab="names"><span class="dz-rail__n">05</span><span>DNS names</span></button>
     <button class="dz-rail__tab" data-tab="ddns"><span class="dz-rail__n">06</span><span>Dynamic DNS</span></button>
@@ -67,7 +67,7 @@
       <button data-tab="overview" class="dz-nav__item"><span class="dz-nav__n">01</span><span class="nl">Overview</span></button></div>
     <div class="grp"><span class="gl dz-micro">Firewall</span>
       <button data-tab="forwards" class="dz-nav__item"><span class="dz-nav__n">02</span><span class="nl">Port forwards</span></button>
-      <button data-tab="between" class="dz-nav__item"><span class="dz-nav__n">03</span><span class="nl">Between networks</span></button></div>
+      <button data-tab="between" class="dz-nav__item"><span class="dz-nav__n">03</span><span class="nl">Zones</span></button></div>
     <div class="grp"><span class="gl dz-micro">Network</span>
       <button data-tab="devices" class="dz-nav__item"><span class="dz-nav__n">04</span><span class="nl">Devices</span></button>
       <button data-tab="names" class="dz-nav__item"><span class="dz-nav__n">05</span><span class="nl">DNS names</span></button>
@@ -127,7 +127,7 @@
       <section class="dz-tile dz-tile--line" data-tile="node" aria-label="This node">
         <div class="dz-node">
           <span id="ovnets-n" class="dz-node__id">–</span>
-          <div><div class="dz-tile__label">Networks on</div><div id="ovhostname" class="dz-node__name">–</div></div>
+          <div><div class="dz-tile__label">Zones on</div><div id="ovhostname" class="dz-node__name">–</div></div>
         </div>
         <dl id="ovfacts" class="dz-facts"></dl>
       </section>
@@ -142,11 +142,11 @@
         <div id="ovinetcap" class="dz-tile__caption"></div>
       </section>
       <section class="dz-tile" data-tile="svc">
-        <div class="dz-tile__head"><span class="dz-tile__n">01.</span><h2 class="dz-tile__title">Networks</h2></div>
+        <div class="dz-tile__head"><span class="dz-tile__n">01.</span><h2 class="dz-tile__title">Zones</h2></div>
         <div id="ovnets"></div>
       </section>
       <section class="dz-tile" data-tile="traf">
-        <div class="dz-tile__head"><span class="dz-tile__n">02.</span><h2 class="dz-tile__title">Traffic by network</h2></div>
+        <div class="dz-tile__head"><span class="dz-tile__n">02.</span><h2 class="dz-tile__title">Traffic by zone</h2></div>
         <div id="ovzones" class="dz-bars"><span class="mut">…</span></div>
         <p class="mut small tight">Into the home ↓ and out ↑ now. The box samples every 10 seconds and keeps the last hour in memory; Prometheus and Grafana keep the long history.</p>
       </section>
@@ -184,8 +184,8 @@
 
   <div class="panel" id="tab-between" hidden>
     <section>
-      <h2>Between networks</h2>
-      <p class="mut tight">Networks reach the internet, but not each other unless a rule here allows it. The first rule that matches wins.</p>
+      <h2>Between zones</h2>
+      <p class="mut tight">Zones reach the internet, but not each other unless a rule here allows it. The first rule that matches wins.</p>
       <div id="ed-between"></div>
     </section>
   </div>
