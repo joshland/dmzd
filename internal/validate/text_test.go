@@ -89,7 +89,6 @@ func injectText(t *testing.T, doc any) {
 
 // TestText_RSEC56_RSEC57_NothingInjects runs injectText over every example and every other test document (testDocs); TestSnippets_RCFG63_AllValidate runs it over every snippet.
 func TestText_RSEC56_RSEC57_NothingInjects(t *testing.T) {
-	builtUplinks(t) // testdata/fields/uplinks.yml: multi-WAN is refused until it is built (R-MWAN-1)
 	files, _ := filepath.Glob("../../reference/examples/*.yml")
 	if len(files) < 20 {
 		t.Fatalf("only %d examples", len(files))

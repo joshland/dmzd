@@ -8,14 +8,11 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
-	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 // TestExtras_RMWAN3_UplinkNICIsNamed: an uplink's NIC is in the apply's link list after the LAN zones, so it is renamed like the others and never
 // gets the unused-NIC file of R-NET-13.
 func TestExtras_RMWAN3_UplinkNICIsNamed(t *testing.T) {
-	validate.UplinksBuilt = true
-	t.Cleanup(func() { validate.UplinksBuilt = false })
 	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
 	if err != nil {
 		t.Fatal(err)

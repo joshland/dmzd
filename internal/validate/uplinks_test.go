@@ -23,15 +23,8 @@ func uplinksDoc(t *testing.T, wanExtra, tail string) []string {
 	return Validate(doc)
 }
 
-func builtUplinks(t *testing.T) {
-	old := UplinksBuilt
-	UplinksBuilt = true
-	t.Cleanup(func() { UplinksBuilt = old })
-}
-
 // TestUplinks_RMWAN1_Validation covers the `uplinks` section and the WAN's tier and check: what is accepted and every refusal of R-MWAN-1.
 func TestUplinks_RMWAN1_Validation(t *testing.T) {
-	builtUplinks(t)
 	for _, tc := range []struct{ name, wan, tail, want string }{
 		{"static uplink", "", "uplinks:\n  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:03'}, address: 198.51.100.2/30, gateway: 198.51.100.1}\n", ""},
 		{"dhcp uplink, tier and check", "", "uplinks:\n  - {name: wan1, match: {name: enp3s0}, address: dhcp, tier: 1, dhcp_servers: [192.0.2.1], check: {targets: [gateway, public], interval: 500ms, down_after: 2s, up_after: 10s}}\n", ""},
@@ -75,7 +68,6 @@ func TestUplinks_RMWAN1_Validation(t *testing.T) {
 
 // TestUplinks_RMWAN1_RefusedWithBirdAndV1 covers the refusals that need another part of the document changed: wan.mode bird and schema 1.
 func TestUplinks_RMWAN1_RefusedWithBirdAndV1(t *testing.T) {
-	builtUplinks(t)
 	up := "uplinks:\n  - {name: wan1, match: {name: enp3s0}, address: dhcp}\n"
 	base := strings.Replace(routesBase(t), "  mode: gateway\n", "  mode: bird\n", 1)
 	base = strings.Replace(base, "  gateway: 203.0.113.1\n", "", 1)
@@ -95,10 +87,9 @@ func TestUplinks_RMWAN1_RefusedWithBirdAndV1(t *testing.T) {
 	}
 }
 
-// TestUplinks_RMWAN1_NotBuiltIsRefused: until the renderer and the selector are built, a document with uplinks is refused, never accepted and ignored.
-func TestUplinks_RMWAN1_NotBuiltIsRefused(t *testing.T) {
-	got := strings.Join(uplinksDoc(t, "", "uplinks:\n  - {name: wan1, match: {name: enp3s0}, address: dhcp}\n"), "; ")
-	if !strings.Contains(got, "uplinks: multi-WAN is not built yet") {
-		t.Errorf("got %q", got)
+// TestUplinks_RMWAN1_Accepted: a document with an uplink validates; multi-WAN is built (the KVM bed, V30) and no longer refused.
+func TestUplinks_RMWAN1_Accepted(t *testing.T) {
+	if got := uplinksDoc(t, "", "uplinks:\n  - {name: wan1, match: {name: enp3s0}, address: dhcp}\n"); len(got) != 0 {
+		t.Errorf("refused: %q", got)
 	}
 }

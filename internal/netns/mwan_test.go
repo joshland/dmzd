@@ -10,15 +10,12 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
 	"git.ashbyte.com/Firewallers/dmzd/internal/mwansel"
-	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 // mwanLab is the standalone example with an uplink wan1 (192.0.2.2/30 via 192.0.2.1), wired to two ISP hosts that each hold the same far server
 // 198.51.100.10, so the server's answer ("remote=<addr>") says which uplink a connection used. The router gets by hand what networkd renders
-// (R-MWAN-3: the tables, the four rules) and what sysctl renders (R-MWAN-4), then the rendered ruleset.
+// (R-MWAN-3: the tables, the mark and fallback rules) and what sysctl renders (R-MWAN-4), then the rendered ruleset.
 func mwanLab(t *testing.T) (l *lab, isp0, isp1, lan string) {
-	validate.UplinksBuilt = true
-	t.Cleanup(func() { validate.UplinksBuilt = false })
 	l = newLab(t)
 	isp0 = l.wire(seg{name: "isp0", rif: "wan0", raddr: "203.0.113.2/29", addrs: []string{"203.0.113.1/29"}, lo: []string{"198.51.100.10/32"}})
 	isp1 = l.wire(seg{name: "isp1", rif: "wan1", raddr: "192.0.2.2/30", addrs: []string{"192.0.2.1/30"}, lo: []string{"198.51.100.10/32"}})
@@ -30,6 +27,7 @@ func mwanLab(t *testing.T) (l *lab, isp0, isp1, lan string) {
 		{"rule", "add", "pref", "1000", "fwmark", "256", "lookup", "200"},
 		{"rule", "add", "pref", "1001", "fwmark", "257", "lookup", "201"},
 		{"rule", "add", "pref", "32000", "lookup", "200"},
+		{"rule", "add", "pref", "32001", "lookup", "201"},
 	} {
 		l.run(append([]string{"ip", "-n", l.router}, c...)...)
 	}
@@ -128,6 +126,17 @@ func TestNetns_RMWAN5_PickInboundAndOwnAddress(t *testing.T) {
 		l.in(l.router, "nft", "flush", "chain", "inet", "dmz", "mwan_pre")
 		_, err = l.probe(isp1, "tcp", "198.51.100.10", "192.0.2.2:443")
 		expect(t, "isp1 -> wan1 unmarked: the answer takes table 200 and never reaches isp1", "", err, false, "")
+	})
+	t.Run("the wan's table is empty: the box's own connection finds the uplink", func(t *testing.T) {
+		// R-MWAN-3: networkd removes a DHCP lease's routes with the carrier; the first lookup falls through to rule 32001 and table 201
+		cmd := exec.Command("ip", "netns", "exec", l.router, "nft", "-f", "-")
+		cmd.Stdin = strings.NewReader(mwansel.Chains{Pick: "ct mark set 0x101", Own: []string{mwan.OwnRule("wan1", "192.0.2.2", 0x101)}}.Script())
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("the selector's chains: %v\n%s", err, out)
+		}
+		l.run("ip", "-n", l.router, "route", "del", "default", "table", "200")
+		saw, err := l.probe(l.router, "tcp", "0.0.0.0", "198.51.100.10:80")
+		expect(t, "box unbound, table 200 empty -> by wan1", saw, err, true, "remote=192.0.2.2")
 	})
 }
 

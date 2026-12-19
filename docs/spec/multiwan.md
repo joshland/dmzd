@@ -13,7 +13,7 @@ choice rewrites one nftables chain in one transaction; nothing else moves. A doc
 
 ## 1. Configuration
 
-**R-MWAN-1** (built, gap; TestUplinks_RMWAN1_Validation, TestUplinks_RMWAN1_RefusedWithBirdAndV1, TestUplinks_RMWAN1_NotBuiltIsRefused, TestMembers_RMWAN1_OrderTiersAndChecks, TestSchemaV2_RMWAN1_Uplinks; gap: until R-MWAN-3 to R-MWAN-7 are built validation refuses every document with `uplinks` (`uplinks: multi-WAN is not built yet`), so no field unit accepts a key that would be ignored) **`uplinks` (schema 2, node.yml).** A list of further WANs, each a mapping with the closed key set: `name` (IFNAME, not RESERVED,
+**R-MWAN-1** (built, gap; TestUplinks_RMWAN1_Validation, TestUplinks_RMWAN1_RefusedWithBirdAndV1, TestUplinks_RMWAN1_Accepted, TestMembers_RMWAN1_OrderTiersAndChecks, TestSchemaV2_RMWAN1_Uplinks, bed `tests/vm/flow.py V30`; gap: one node only (HA with uplinks is refused); not yet run on a rig (R-MWAN-9)) **`uplinks` (schema 2, node.yml).** A list of further WANs, each a mapping with the closed key set: `name` (IFNAME, not RESERVED,
 unique among every interface name of the document; required), `match` or `link` (as for `wan`, [config.md](config.md); exactly one), `address` (`dhcp` or a
 CIDR4, required), `gateway` (IP4 inside the address's network; required with a static address, refused with `dhcp`), `tier` (integer 1-9, default 2),
 `check` (R-MWAN-2), `dhcp_servers` (as `wan.dhcp_servers`). `wan` takes `tier` (default 1) and `check` too, only in a document with `uplinks`. Validation
@@ -21,7 +21,7 @@ shall refuse, naming Q-RT-3: `uplinks` in a schema 1 document; with `ha`; with `
 marks); an empty list; an uplink address that overlaps the WAN's, another uplink's, a zone's, a route's or the HA link's network; more than 15 members.
 `uplinks` belongs to node.yml (R-CFG-58: what is true of this node).
 
-**R-MWAN-2** (built, gap; TestDecodeCheck_RMWAN2, TestSelector_RMWAN7_FailoverAndBack; gap: as R-MWAN-6) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
+**R-MWAN-2** (built; TestDecodeCheck_RMWAN2, TestSelector_RMWAN7_FailoverAndBack, bed `tests/vm/flow.py V30`) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
 IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`), `down_after` (duration, at least two intervals, default `5s`),
 `up_after` (duration, at least `down_after`, default `30s`). `wan.monitor` (the alert-only pinger) is unchanged and independent.
 
@@ -29,22 +29,28 @@ IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`
 
 Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`, mark `0x100+i` (decimal in the networkd files, `256+i`; hex in nftables).
 
-**R-MWAN-3** (built, gap; TestNetwork_RMWAN3_TablesAndRules, TestNetwork_RMWAN3_DHCPWanTakesItsTable, TestExtras_RMWAN3_UplinkNICIsNamed, TestNumbering_RMWAN3; gap: refused at validation with the rest of multi-WAN until the selector is built (R-MWAN-1); not yet loaded by a real networkd (the bed, R-MWAN-9); an uplink is not in the NIC tuning list of R-NET-10 nor shown as a role by `dmzctl ifconfig`) **networkd.** With `uplinks`:
+**R-MWAN-3** (built, gap; TestNetwork_RMWAN3_TablesAndRules, TestNetwork_RMWAN3_DHCPWanTakesItsTable, TestExtras_RMWAN3_UplinkNICIsNamed, TestNumbering_RMWAN3, TestNetns_RMWAN5_PickInboundAndOwnAddress (the WAN's table emptied), bed `tests/vm/flow.py V30` (a real networkd: the tables, the rules kept through the WAN's carrier loss); gap: an uplink is not in the NIC tuning list of R-NET-10 nor shown as a role by `dmzctl ifconfig`) **networkd.** With `uplinks`:
 - The WAN's `10-dmz-wan.network` renders its default route into table 200: static `[Route]` `Gateway=<g>` `Table=200` in place of `Gateway=` in
   `[Network]`; DHCP `[DHCPv4]` `RouteTable=200`. Everything else in the file is unchanged (R-NET-3).
 - Each uplink gets `10-dmz-uplink-<name>.link` (a `match`) and `10-dmz-uplink-<name>.network`: `[Match] Name=<name>`; `[Network]` `Address=<a>` or
-  `DHCP=ipv4`, `LinkLocalAddressing=no`, `IPv6AcceptRA=no`, then the LLDP lines as for the WAN (R-LINK-14) and the lines of a carrying link; static `[Route]` `Gateway=<g>` `Table=<200+i>`; DHCP `[DHCPv4]`
+  `DHCP=ipv4`, `LinkLocalAddressing=no`, `IPv6AcceptRA=no`, then the LLDP lines as for the WAN (R-LINK-14), `IgnoreCarrierLoss=yes` and the lines of a
+  carrying link; static `[Route]` `Gateway=<g>` `Table=<200+i>`; DHCP `[DHCPv4]`
   `RouteTable=<200+i>` `UseDNS=no` `UseNTP=no` `UseHostname=no`; `[Link]` `RequiredForOnline=no` (a backup uplink that is down must not hold the boot).
 - Policy rules, each `[RoutingPolicyRule]` in the file of its member, after its `[Route]`: in the WAN's file first `Table=main` `SuppressPrefixLength=0`
   `Priority=100` (every non-default route of the main table, zones, routes, BIRD, the VPN hosts, wins first); in each member's file `FirewallMark=<256+i>`
-  `Table=<200+i>` `Priority=<1000+i>`; last in the WAN's file `Table=200` `Priority=32000` (an unmarked packet leaves by the WAN, also before dmzd runs).
+  `Table=<200+i>` `Priority=<1000+i>`; last in each member's file `Table=<200+i>` `Priority=<32000+i>`: an unmarked packet's first lookup takes the WAN's table, also before dmzd runs, and
+  falls through to the next member's when that table is empty (a DHCP lease that ended), so the box's own connection still gets a route and a source
+  address; `mwan_out` then routes it by the pick (R-MWAN-5).
+- Every member's `[Network]`, the WAN's included, gets `IgnoreCarrierLoss=yes` (after the LLDP lines): networkd removes a link's rules with its carrier
+  otherwise, and the WAN's carrier loss would take the rule at priority 100 with it, so every marked packet, the replies to the LAN and to the box
+  included, would follow the uplink's table (found on the bed, V30). The selector reads the carrier itself (R-MWAN-6).
 - An uplink's NIC is in the apply's link list after the LAN zones (named, renamed, never given the unused-NIC file of R-NET-13).
 - The main table then has no IPv4 default route. IPv6 is the WAN's alone (`wan.ipv6`, unchanged); uplinks have no IPv6 in this stage.
 
-**R-MWAN-4** (built, gap; TestSysctl_RMWAN4_LooseOnEveryMember; gap: as R-MWAN-3) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
+**R-MWAN-4** (built; TestSysctl_RMWAN4_LooseOnEveryMember, bed `tests/vm/flow.py V30`) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
 not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
-**R-MWAN-5** (built, gap; TestFirewall_RMWAN5_WanSideAndChains, TestNetns_RMWAN5_PickInboundAndOwnAddress (a real kernel: two ISPs, the pick moved, inbound and own-address marks, the box's unbound connection pinned and then following the pick, a control); gap: refused at validation until the selector is built (R-MWAN-1); `snat[].wan_ip`, `port_forwards[].wan_ip` and a `firewall.nat` `address` still accept only the WAN's addresses, so the rules that name one stay on the WAN; the hash pick of R-MWAN-7 has not been loaded by a kernel yet (the netns tier skips it where `nft_hash` cannot be loaded)) **nftables.** With `uplinks`, the table `inet dmz` gains:
+**R-MWAN-5** (built, gap; TestFirewall_RMWAN5_WanSideAndChains, TestNetns_RMWAN5_PickInboundAndOwnAddress (a real kernel: two ISPs, the pick moved, inbound and own-address marks, the box's unbound connection pinned and then following the pick, a control), bed `tests/vm/flow.py V30` (a LAN client's and the box's own connections on the picked member, after a carrier loss and a silent WAN); gap: `snat[].wan_ip`, `port_forwards[].wan_ip` and a `firewall.nat` `address` still accept only the WAN's addresses, so the rules that name one stay on the WAN; the hash pick of R-MWAN-7 has not been loaded by a kernel yet (the netns tier skips it where `nft_hash` cannot be loaded)) **nftables.** With `uplinks`, the table `inet dmz` gains:
 - the **wan group** (firewall.md) holds every member, so every rule written for the WAN side (input from the WAN, R-FW-42 metering, `lan -> wan`, the
   masquerade, the port forwards, R-FW-28, R-FW-45) covers every uplink. `snat[].wan_ip`, `port_forwards[].wan_ip` and `firewall.nat` `address` may name an
   uplink's static address; that rule then names that uplink's interface. A DHCP uplink gets the WAN's DHCP-client input rule on its own interface.
@@ -67,14 +73,14 @@ not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
 ## 3. The selector
 
-**R-MWAN-6** (built, gap; TestTracker_RMWAN6, TestNetns_RMWAN6_ProbeAndGateway (a real kernel: the probe through a member's mark and table, the gateway read over netlink, a cut link); gap: refused at validation until the bed has run it (R-MWAN-1, R-MWAN-9)) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
+**R-MWAN-6** (built, gap; TestTracker_RMWAN6, TestNetns_RMWAN6_ProbeAndGateway (a real kernel: the probe through a member's mark and table, the gateway read over netlink, a cut link), bed `tests/vm/flow.py V30` (down at once without carrier, down after `down_after` with carrier and no answer, up after `up_after`)) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
 the member's mark and `SO_BINDTODEVICE` to its interface (no started tool: [Q-HA-43](../decision/Q-HA-43.md)), and read `gateway` from the member's own
 table (netlink, not `ip`). A member is `up` while any target answered within `down_after`; it goes `down` when none has for `down_after`; a `down` member
 goes `up` after answers for `up_after` without a gap longer than `down_after`. A member with no carrier is `down` at once. Before the first verdict a member
 is `unknown` (counted as up for the WAN and down for the uplinks); its first answer makes it `up`, and `down_after` without one makes it `down`. The
 probes of one round go to every target at once, each with a timeout of the interval or one second, whichever is shorter.
 
-**R-MWAN-7** (built, gap; TestChoose_RMWAN7, TestPickRule_RMWAN7, TestSelector_RMWAN7_FailoverAndBack, TestSelector_RMWAN7_VerifyRewritesAReset, TestSelector_RMWAN7_OwnPinsFollowTheState, TestPickMarks_RMWAN7; gap: as R-MWAN-6; the hash pick for a tier of several members has not been loaded by a kernel (R-MWAN-5)) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
+**R-MWAN-7** (built, gap; TestChoose_RMWAN7, TestPickRule_RMWAN7, TestSelector_RMWAN7_FailoverAndBack, TestSelector_RMWAN7_VerifyRewritesAReset, TestSelector_RMWAN7_OwnPinsFollowTheState, TestPickMarks_RMWAN7, bed `tests/vm/flow.py V30` (the switch, the journal line, the pick written again after a ruleset load); gap: the hash pick for a tier of several members has not been loaded by a kernel (R-MWAN-5)) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
 box keeps trying). One member active: `mwan_pick` is `ct mark set <mark>`. Several: `ct mark set jhash ip saddr mod <n> map { 0 : <mark>, ... }`, one
 client's connections on one member. `mwan_own` holds the pins (R-MWAN-5) of the static members that count as up. dmzd shall write both chains
 (`flush chain inet dmz mwan_own`, its rules, `flush chain inet dmz mwan_pick`, the new rule) in one `nft -f -` transaction, only when the set or the pins
@@ -85,7 +91,7 @@ clients reconnect at once through the new choice.
 
 ## 4. Observing
 
-**R-MWAN-8** (built, gap; TestFormatUplinks_RMWAN8, TestMultiWANConds_RMWAN8, TestSelector_RMWAN7_FailoverAndBack (the journal line); gap: as R-MWAN-6)
+**R-MWAN-8** (built, gap; TestFormatUplinks_RMWAN8, TestMultiWANConds_RMWAN8, TestSelector_RMWAN7_FailoverAndBack (the journal line), bed `tests/vm/flow.py V30` (`dmzctl status uplinks`, AL-MWAN-1 and AL-MWAN-3 firing))
 **Status, metrics, alerts.** `dmzctl status uplinks` prints one row per member (`MEMBER TIER STATE RTT LOSS SINCE`, a `*` before each member that
 carries new connections, then the number of switches) from the daemon's `GET /v1/uplinks` on its root-only socket (root need: yes; the API's read scope serves the same answer); metrics `dmz_uplink_up{uplink,tier}`,
 `dmz_uplink_active{uplink,tier}`, `dmz_uplink_rtt_seconds{uplink,tier}`, `dmz_uplink_switches_total`; alerts (ids in
@@ -95,10 +101,13 @@ reason (R-MWAN-7).
 
 ## 5. Proof
 
-**R-MWAN-9** (planned) **The bed.** `tests/vm` gains a second WAN (a second qemu user network, `10.0.3.0/24`) and scenarios: failover (the WAN cut with
-QMP `set_link`, new connections leave by the uplink within `down_after` plus one interval), failback (after `up_after`), sticky (a long connection stays on
-the uplink after failback), inbound on the uplink (a port forward through the uplink answers through it while the WAN is active). Then one rig-sa block
-with a second ISP network on sa-isp.
+**R-MWAN-9** (built, gap; bed `tests/vm/flow.py V30`; gap: sticky and inbound-on-the-uplink are proved in the netns tier only (TestNetns_RMWAN5_PickInboundAndOwnAddress); the
+rig-sa block is not written) **The bed.** `tests/vm` has a second WAN (`vm.start(..., uplink=True)`: a second qemu user network, `10.0.3.0/24`, as `eth2`)
+and V30: the takeover, the uplink applied, both members up in `dmzctl status uplinks`, the tables and rules; a LAN client's and the box's connections on
+the WAN; the WAN's carrier cut with QMP `set_link` (the uplink carries new connections within `down_after` plus one interval, the rules stay, the LAN
+reaches the box, both connections leave by the uplink, the journal line, AL-MWAN-1 and AL-MWAN-3); failback after `up_after`; the WAN silent with its
+carrier up (its echo requests dropped), both connections on the uplink while the WAN's table still holds its route; a ruleset load undone by the
+selector. Then one rig-sa block with a second ISP network on sa-isp.
 
 ## Not in this stage
 

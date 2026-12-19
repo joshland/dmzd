@@ -27,7 +27,7 @@ def p(name, ext):
     return os.path.join(HERE, f"{name}.{ext}")
 
 
-def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans=(12345,), wan=True, host_mtu=0):
+def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans=(12345,), wan=True, host_mtu=0, uplink=False):
     img = p(name, "qcow2")
     if fresh and os.path.exists(img):
         os.remove(img)
@@ -41,7 +41,7 @@ def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans
     cmd = [Q + "/usr/bin/qemu-system-x86_64", "-L", Q + "/usr/share/qemu", "-enable-kvm", "-cpu", "host", "-m", mem, "-smp", "2",
            "-name", name, "-daemonize", "-pidfile", p(name, "pid"), "-display", "none",
            "-drive", f"file={img},if=virtio,format=qcow2",
-           *nics(idx, hostfwd, lans, wan, host_mtu),
+           *nics(idx, hostfwd, lans, wan, host_mtu, uplink),
            "-chardev", f"socket,path={p(name, 'qga')},server=on,wait=off,id=qga0", "-device", "virtio-serial",
            "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
            "-qmp", f"unix:{p(name, 'qmp')},server=on,wait=off",
@@ -51,9 +51,11 @@ def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans
     print(f"{name}: started (console {p(name, 'console')})")
 
 
-def nics(idx, hostfwd, lans, wan, host_mtu=0):
+def nics(idx, hostfwd, lans, wan, host_mtu=0, uplink=False):
     """NIC 1: the WAN, qemu user networking (hostfwd: "tcp:127.0.0.1:HOSTPORT-:GUESTPORT" entries), or with wan=False a hub like the others; then one
-    NIC per LAN hub (a multicast socket per port: guests with the same port share a segment). MACs: 52:54:00:aa:00:IDX for the first NIC, then bb, cc..."""
+    NIC per LAN hub (a multicast socket per port: guests with the same port share a segment). MACs: 52:54:00:aa:00:IDX for the first NIC, then bb, cc...
+    uplink=True adds a last NIC on a second user network (10.0.3.0/24, MAC 52:54:00:ff:00:IDX), a second provider for multi-WAN (R-MWAN-9). The netdev
+    ids are wan and wan1: qmp(name, "set_link", name="wan1", up=False) takes the NIC's carrier away."""
     out = []
     off = int(os.environ.get("DMZVM_HUB_OFFSET", "0"))  # every hub's port moves by this: away from the guests another session left on the default ones
     if wan:
@@ -63,6 +65,8 @@ def nics(idx, hostfwd, lans, wan, host_mtu=0):
     for i, port in enumerate(lans):
         mac = "52:54:00:%s:00:%02x" % (["aa", "bb", "cc", "dd", "ee"][i + (1 if wan else 0)], idx)
         out += ["-netdev", f"socket,id=lan{i},mcast=230.0.0.1:{port + off},localaddr=127.0.0.1", "-device", f"virtio-net-pci,netdev=lan{i},mac={mac}"]
+    if uplink:
+        out += ["-netdev", "user,id=wan1,net=10.0.3.0/24", "-device", "virtio-net-pci,netdev=wan1,mac=52:54:00:ff:00:%02x" % idx]
     return out
 
 
@@ -174,11 +178,11 @@ def put(name, local, remote):
     g.close()
 
 
-def qmp(name, cmd, **args):
+def qmp(vmname, cmd, **args):
     """One QMP command on a guest's monitor; returns its "return" value (raises on an error reply). Events before the reply are skipped."""
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(10)
-    s.connect(p(name, "qmp"))
+    s.connect(p(vmname, "qmp"))
     f = s.makefile("rwb")
     f.readline()
     try:

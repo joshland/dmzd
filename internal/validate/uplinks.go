@@ -11,10 +11,6 @@ import (
 // uplinkKeys is the closed key set of an `uplinks` entry (R-MWAN-1).
 var uplinkKeys = []string{"name", "match", "link", "address", "gateway", "tier", "check", "dhcp_servers"}
 
-// UplinksBuilt lets a document with `uplinks` through. It stays false until the renderer and the selector are built (multiwan.md sections 2 and 3), so a
-// field unit that follows testing never accepts a key that would be ignored; the tests turn it on.
-var UplinksBuilt = false
-
 // checkUplinks validates `uplinks` and the WAN's `tier` and `check` (R-MWAN-1, R-MWAN-2; Q-RT-3). It stands beside the single- and multi-LAN checks
 // and reads the rest of the document itself, as checkRoutes does.
 func checkUplinks(cfg dict) []string {
@@ -29,9 +25,6 @@ func checkUplinks(cfg dict) []string {
 			}
 		}
 		return errs
-	}
-	if !UplinksBuilt {
-		err("uplinks", "multi-WAN is not built yet (docs/spec/multiwan.md, Q-RT-3)")
 	}
 	if !isV2(cfg) {
 		err("uplinks", "needs schema_version: 2 (Q-RT-3)")

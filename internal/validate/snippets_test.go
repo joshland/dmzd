@@ -94,6 +94,8 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"address: 203.0.113.2/29", "secondary: [203.0.113.3/29]"}},
 		{"node-wan-dhcp.yml R-CFG-58", "gateway-ipsec.yml", []snippetPart{{"node-wan-dhcp.yml", true, []string{"hostname", "wan", "lan"}}},
 			[]string{"address: dhcp"}},
+		{"node-multiwan.yml R-MWAN-1 R-MWAN-2", "gateway-ipsec.yml", []snippetPart{{"node-multiwan.yml", true, []string{"hostname", "wan", "lan"}}},
+			[]string{"uplinks:", "tier: 2", "targets: [gateway, dhcp_dns]"}},
 		{"node-ha-vip.yml R-CFG-58", "gateway-ipsec-ha.yml", []snippetPart{{"node-ha-vip.yml", true, []string{"ha"}}},
 			[]string{"vip:", "lan: 10.10.0.254/24", "preempt: true"}},
 		{"node-ha-split.yml R-SPLIT-1 R-SPLIT-2", "gateway-ipsec-ha.yml", []snippetPart{{"node-ha-split.yml", true, []string{"wan", "lan", "ha"}}, {"dhcp-zone.yml", false, []string{"zones", "ipsec"}}},

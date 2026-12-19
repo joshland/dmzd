@@ -8,14 +8,11 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
-	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 // TestMembers_RMWAN1_OrderTiersAndChecks: the WAN is member 0 with tier 1, the uplinks follow in file order with tier 2 unless set, each with its table
 // and mark; a document without uplinks has no members.
 func TestMembers_RMWAN1_OrderTiersAndChecks(t *testing.T) {
-	validate.UplinksBuilt = true
-	t.Cleanup(func() { validate.UplinksBuilt = false })
 	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
 	if err != nil {
 		t.Fatal(err)

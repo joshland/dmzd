@@ -338,9 +338,12 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 		net = append(net, dhcp)
 	}
 	net = append(append(net, ll, ra), networkLLDP(m, w.Link, true)...)
+	members := m.Members()
+	if members != nil {
+		net = append(net, memberKeepsConfig)
+	}
 	kids, extra := carried(w.Via)
 	text := fmt.Sprintf("# dmzd (wan).\n[Match]\nName=%s\n\n", w.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
-	members := m.Members()
 	if w.DHCP {
 		text += "\n[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\n"
 		if members != nil {
@@ -365,9 +368,14 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	add("10-dmz-wan.network", text, "")
 }
 
+// memberKeepsConfig is in every multi-WAN member's [Network] (R-MWAN-3): networkd keeps the member's rules, routes and lease through a carrier loss.
+// Without it the WAN's carrier loss takes the suppress rule (priority 100) with it, and every marked packet, the replies to the LAN included, follows the
+// uplink's table (the bed, V30). The selector sees the carrier itself (R-MWAN-6).
+const memberKeepsConfig = "IgnoreCarrierLoss=yes"
+
 // networkMemberRoutes are a multi-WAN member's routing sections (R-MWAN-3): its default route in its own table (a static member; a DHCP one has
 // RouteTable= in [DHCPv4]) and its mark rule; the WAN's file also holds the rule that lets the main table's specific routes win and the one that
-// sends an unmarked packet out by the WAN. networkd owns every route and rule; marks are decimal here.
+// sends an unmarked packet out by the WAN; every member's file holds its fallback rule (32000 plus its index). networkd owns every route and rule; marks are decimal here.
 func networkMemberRoutes(x model.UplinkMember, wan bool) string {
 	text := ""
 	if !x.DHCP && x.Gw != nil {
@@ -377,9 +385,9 @@ func networkMemberRoutes(x model.UplinkMember, wan bool) string {
 		text += "\n[RoutingPolicyRule]\nTable=main\nSuppressPrefixLength=0\nPriority=100\n"
 	}
 	text += fmt.Sprintf("\n[RoutingPolicyRule]\nFirewallMark=%d\nTable=%d\nPriority=%d\n", x.Mark(), x.Table(), 1000+x.Index)
-	if wan {
-		text += fmt.Sprintf("\n[RoutingPolicyRule]\nTable=%d\nPriority=32000\n", x.Table())
-	}
+	// an unmarked packet's first lookup: the members' tables in order, so the box's own connection finds a route (and a source address) when the WAN's
+	// table is empty (networkd removes a DHCP lease's routes with the carrier); mwan_out then routes it by the pick
+	text += fmt.Sprintf("\n[RoutingPolicyRule]\nTable=%d\nPriority=%d\n", x.Table(), 32000+x.Index)
 	return text
 }
 
@@ -398,7 +406,7 @@ func networkUplinks(m *model.Model, add func(string, string, string), carried fu
 		} else {
 			net = append(net, "Address="+networkIface(u.Addr))
 		}
-		net = append(append(net, "LinkLocalAddressing=no", "IPv6AcceptRA=no"), networkLLDP(m, u.Link, true)...)
+		net = append(append(append(net, "LinkLocalAddressing=no", "IPv6AcceptRA=no"), networkLLDP(m, u.Link, true)...), memberKeepsConfig)
 		kids, extra := carried(u.Via)
 		text := fmt.Sprintf("# dmzd (uplink %s).\n[Match]\nName=%s\n\n", u.Name, u.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
 		if u.DHCP {

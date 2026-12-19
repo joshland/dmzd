@@ -88,6 +88,7 @@ Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests 
 """
 import traceback
 import json
+import re
 import os
 import subprocess
 import sys
@@ -2747,6 +2748,110 @@ def v24_links(p, a, b, c, i):
     stop_(c, b, a, i)
 
 
+
+def mwan_by(n, cl, dst):
+    """R-MWAN-9: which member a new connection to dst left by, from the box's conntrack entry: the reply goes to the member's address after the
+    masquerade (10.0.2.15 wan0, 10.0.3.15 wan1). cl is the guest that connects (the box itself or a LAN client)."""
+    sh(n, f"conntrack -D -d {dst} >/dev/null 2>&1")
+    sh(cl, f"curl -s -m 8 -o /dev/null http://{dst}/")
+    _, out = sh(n, f"conntrack -L -d {dst} -p tcp 2>/dev/null | head -1")
+    m = re.findall(r"dst=(\S+)", out)
+    return {"10.0.2.15": "wan0", "10.0.3.15": "wan1"}.get(m[1] if len(m) > 1 else "", "none: " + out.strip()[:200])
+
+
+def mwan_active(n):
+    _, out = sh(n, "dmzctl status uplinks 2>&1")
+    return [l.split()[1] for l in out.splitlines() if l.startswith("* ") and len(l.split()) > 2 and l.split()[1].startswith("wan")], out
+
+
+def mwan_wait(n, want, tries):
+    got, out = [], ""
+    for _ in range(tries):
+        got, out = mwan_active(n)
+        if got == want:
+            break
+        time.sleep(1)
+    return got, out
+
+
+def v30():
+    """Q-RT-3, R-MWAN-9: multi-WAN on one node. eth0 (qemu user network 10.0.2.0/24) is the WAN, eth2 (a second user network, 10.0.3.0/24) the uplink
+    wan1, both DHCP. Failover when the WAN loses its carrier (QMP set_link) and when it stops answering with carrier up (its ICMP dropped), failback after
+    up_after, a LAN client's and the box's own connections on the picked member, and the pick put back after a ruleset load."""
+    boot("v30", uplink=True)
+    rc, out = takeover("v30")
+    _, st = sh("v30", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V30.confirmed", st.strip() == "confirmed", f"state={st.strip()!r} {out[-300:]!r}"):
+        return
+    sh("v30", "cat >> /etc/dmz/node.yml <<'X'\nuplinks:\n  - name: wan1\n    match: {mac: \"52:54:00:ff:00:01\"}\n    address: dhcp\n"
+              "    check: {targets: [gateway], interval: 1s, down_after: 3s, up_after: 10s}\nX\n")
+    rc, out = sh("v30", "dmzctl apply 2>&1 && dmzctl confirm 2>&1", 600)
+    if not rec("V30.apply", rc == 0, "uplinks applied and confirmed" if rc == 0 else out[-600:]):
+        return
+    got, out, up = [], "", False
+    for _ in range(90):  # the apply restarted the leases: each member is up once its gateway is in its table and it has answered for up_after
+        got, out = mwan_active("v30")
+        up = all(re.search(rf"\b{w}\s+\d+\s+up\b", out) for w in ("wan0", "wan1"))
+        if got == ["wan0"] and up:
+            break
+        time.sleep(1)
+    rec("V30.status", got == ["wan0"] and up, "dmzctl status uplinks: both up, wan0 carries new connections" if got == ["wan0"] and up else out)
+    _, r = sh("v30", "ip rule; ip route show table 201")
+    ok = "fwmark 0x101 lookup 201" in r and "32001:\tfrom all lookup 201" in r and "default via 10.0.3.2 dev wan1" in r
+    rec("V30.tables", ok, "the mark and fallback rules and wan1's DHCP default route in table 201 (R-MWAN-3)" if ok else r)
+    boot("v30c", idx=2, push=False)
+    # the takeover's document serves no DHCP on the LAN (V5 covers that): the client gets a static address
+    sh("v30c", "ip link set eth0 down; rm -f /etc/systemd/network/20-wan.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=192.168.177.50/24\\nGateway=192.168.177.1\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd")
+    addr = ""
+    for _ in range(20):
+        addr = sh("v30c", "ip -4 -br addr show eth1")[1]
+        if "192.168.177.50" in addr:
+            break
+        time.sleep(2)
+    rec("V30.lan", "192.168.177.50" in addr, f"the LAN client: {addr.strip()!r}")
+    lan, box = mwan_by("v30", "v30c", "1.1.1.1"), mwan_by("v30", "v30", "1.0.0.1")
+    rec("V30.lan-wan0", lan == "wan0", f"a LAN client's connection leaves by {lan}")
+    rec("V30.box-wan0", box == "wan0", f"the box's own connection leaves by {box}")
+    t0 = time.time()
+    vm.qmp("v30", "set_link", name="wan", up=False)
+    got, out = mwan_wait("v30", ["wan1"], 20)
+    rec("V30.carrier", got == ["wan1"], f"wan0 lost its carrier: wan1 carries new connections after {time.time() - t0:.1f}s" if got == ["wan1"] else out)
+    _, r = sh("v30", "ip rule")
+    rc, _ = sh("v30c", "ping -c2 -W1 192.168.177.1")
+    rec("V30.rules-kept", "100:\tfrom all lookup main suppress_prefixlength 0" in r and rc == 0,
+        "wan0's rules outlive its carrier (IgnoreCarrierLoss) and the LAN client still reaches the box" if rc == 0 else r)
+    lan, box = mwan_by("v30", "v30c", "1.1.1.1"), mwan_by("v30", "v30", "1.0.0.1")
+    rec("V30.lan-wan1", lan == "wan1", f"a LAN client's new connection leaves by {lan}")
+    rec("V30.box-wan1", box == "wan1", f"the box's own new connection leaves by {box} (its pin taken out, masqueraded to wan1's address)")
+    _, j = sh("v30", "journalctl -u dmzd --since -2min | grep 'mwan: new connections leave by wan1 (was wan0; down: wan0)'")
+    rec("V30.journal", j.strip() != "", "one journal line names the switch and why")
+    al = alerts_firing("v30")
+    rec("V30.alerts", ("AL-MWAN-1", "wan0") in al and ("AL-MWAN-3", "uplinks") in al, f"firing: {al}")
+    t0 = time.time()
+    vm.qmp("v30", "set_link", name="wan", up=True)
+    got, out = mwan_wait("v30", ["wan0"], 60)
+    el = time.time() - t0
+    rec("V30.failback", got == ["wan0"] and el >= 30, f"wan0 is back after {el:.1f}s (the WAN's default up_after, 30s)" if got == ["wan0"] else out)
+    sh("v30", "nft add table inet v30; nft add chain inet v30 o '{ type filter hook output priority 0; }'; "
+              "nft add rule inet v30 o oifname wan0 icmp type echo-request drop")
+    t0 = time.time()
+    got, out = mwan_wait("v30", ["wan1"], 20)
+    rec("V30.silent", got == ["wan1"], f"wan0 has carrier but does not answer: wan1 after {time.time() - t0:.1f}s (the WAN's default down_after, 5s)" if got == ["wan1"] else out)
+    lan, box = mwan_by("v30", "v30c", "1.1.1.1"), mwan_by("v30", "v30", "1.0.0.1")
+    rec("V30.silent-traffic", lan == "wan1" and box == "wan1",
+        f"table 200 still has its route: the LAN client leaves by {lan}, the box by {box} (masqueraded to wan1's address, R-MWAN-5)")
+    sh("v30", "nft -f /etc/dmz/nftables.nft")  # a ruleset load puts back the rendered chains
+    time.sleep(7)
+    _, pk = sh("v30", "nft list chain inet dmz mwan_pick; nft list chain inet dmz mwan_own")
+    ok = "0x00000101" in pk and "10.0.2.15" not in pk
+    rec("V30.reload", ok, "the selector wrote its pick again after the ruleset load (R-MWAN-7)" if ok else pk)
+    sh("v30", "nft delete table inet v30")
+    got, out = mwan_wait("v30", ["wan0"], 40)
+    rec("V30.back", got == ["wan0"], "wan0 answers again and carries new connections" if got == ["wan0"] else out)
+    stop_("v30c")
+
 def main(argv):
     global KEEP
     unknown = [a for a in argv[1:] if a.startswith("-") and a != "--keep"]
@@ -2765,7 +2870,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

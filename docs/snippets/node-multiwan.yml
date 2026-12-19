@@ -1,0 +1,24 @@
+# node.yml part: multi-WAN (R-MWAN-1, R-MWAN-2): a static WAN on tier 1 and a DHCP backup line on tier 2; new connections move to the backup when the WAN stops answering. Starts, in the real file, with schema_version: 2 and the hostname.
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+  tier: 1                               # the default for the WAN; the lowest tier with a member up carries new connections
+  check: {targets: [gateway, public], interval: 1s, down_after: 5s, up_after: 30s}   # every value here is the default but targets
+uplinks:                                # the backup lines, in order; each gets routing table 200+n and mark 0x100+n
+  - name: wan1
+    match: {mac: "aa:bb:cc:dd:ee:03"}
+    address: dhcp                       # or a CIDR with `gateway:`
+    tier: 2                             # the default for an uplink; give it tier 1 to share new connections with the WAN by client address
+    check: {targets: [gateway, dhcp_dns]}
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.10.0.1/24
+  domain: lan.example.net
+  dns: {enabled: true}
