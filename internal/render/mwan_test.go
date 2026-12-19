@@ -6,6 +6,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 // mwanDoc is the standalone example (WAN wan0 203.0.113.2/29 via 203.0.113.1) with a static uplink wan1 and a DHCP uplink wan2 on tier 3.
@@ -113,5 +116,52 @@ func TestFirewall_RMWAN5_WanSideAndChains(t *testing.T) {
 	}
 	if strings.Contains(string(b), "mwan") || strings.Contains(string(b), "ct mark") {
 		t.Error("the single-WAN golden has multi-WAN rules")
+	}
+}
+
+// TestNicTune_RNET10_Uplinks: the NIC tuning unit tunes every uplink after the WAN and the LAN, and waits for its device.
+func TestNicTune_RNET10_Uplinks(t *testing.T) {
+	u := string(mwanDoc(t)["etc__systemd__system__dmz-nic-tune.service"])
+	for _, want := range []string{
+		"After=sys-subsystem-net-devices-wan0.device sys-subsystem-net-devices-lan0.device sys-subsystem-net-devices-wan1.device sys-subsystem-net-devices-wan2.device\n",
+		"ExecStart=-/usr/bin/dmzctl ifconfig tune lan0 rx-udp-gro-forwarding=on\nExecStart=-/usr/bin/dmzctl ifconfig tune wan1 rx-udp-gro-forwarding=on\nExecStart=-/usr/bin/dmzctl ifconfig tune wan2 rx-udp-gro-forwarding=on\n",
+	} {
+		if !strings.Contains(u, want) {
+			t.Errorf("missing %q in:\n%s", want, u)
+		}
+	}
+}
+
+// TestFirewall_RMWAN5_UplinkAddressRules: a SNAT pin, a `firewall.nat` snat and a port forward that name an uplink's static address are accepted and
+// put on that uplink's interface; a pin on the WAN's address stays on the WAN, and a forward on it keeps every member as before.
+func TestFirewall_RMWAN5_UplinkAddressRules(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := strings.Replace(string(b), "    - {proto: tcp, port: 443, to: 10.10.0.10, to_port: 443}\n",
+		"    - {proto: tcp, port: 443, to: 10.10.0.10, to_port: 443}\n    - {proto: tcp, port: 8443, to: 10.10.0.11, to_port: 443, wan_ip: 198.51.100.2}\n"+
+			"    - {proto: tcp, port: 8444, to: 10.10.0.12, to_port: 443, wan_ip: 203.0.113.2}\n"+
+			"  snat:\n    - {from: 10.10.0.20, wan_ip: 198.51.100.2}\n    - {from: 10.10.0.21, wan_ip: 203.0.113.2}\n"+
+			"  nat:\n    - {from: 10.10.0.64/26, to: wan, action: snat, address: 198.51.100.2}\n", 1)
+	doc += "schema_version: 2\nuplinks:\n  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:03'}, address: 198.51.100.2/30, gateway: 198.51.100.1}\n"
+	parsed, err := config.Parse([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validate.Validate(parsed); len(errs) > 0 {
+		t.Fatalf("refused: %v", errs)
+	}
+	nft := string(renderDoc(t, doc)["etc__dmz__nftables.nft"])
+	for _, want := range []string{
+		`iifname "wan1" ip daddr 198.51.100.2 tcp dport 8443 counter dnat ip to 10.10.0.11:443`,
+		`iifname { "wan0", "wan1" } ip daddr 203.0.113.2 tcp dport 8444 counter dnat ip to 10.10.0.12:443`,
+		`oifname "wan1" ip saddr 10.10.0.20/32 counter snat ip to 198.51.100.2`,
+		`oifname "wan0" ip saddr 10.10.0.21/32 counter snat ip to 203.0.113.2`,
+		`oifname "wan1" ip saddr { 10.10.0.64/26 } counter snat ip to 198.51.100.2`,
+	} {
+		if !strings.Contains(nft, want) {
+			t.Errorf("missing %q", want)
+		}
 	}
 }

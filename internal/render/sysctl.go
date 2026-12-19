@@ -241,6 +241,9 @@ func sysctlNicTune(m *model.Model, p *plan.Plan) {
 	for _, l := range m.Lans {
 		devs = append(devs, l.Name)
 	}
+	for _, u := range m.Uplinks { // R-NET-10, R-MWAN-3: an uplink forwards like the WAN
+		devs = append(devs, u.Name)
+	}
 	// R-NET-16: a declared ethernet link with its own nic block is tuned too (a bond member, a spare port), after the WAN and LAN devices
 	own := map[string]*model.NIC{}
 	for i := range m.Links {

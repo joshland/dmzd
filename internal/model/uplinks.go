@@ -2,7 +2,11 @@
 
 package model
 
-import "git.ashbyte.com/Firewallers/dmzd/internal/mwan"
+import (
+	"net/netip"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
+)
 
 // resolveUplinks reads `uplinks` and the WAN's `tier` and `check` from a validated document (R-MWAN-1, R-MWAN-2); nil without uplinks.
 func resolveUplinks(cfg dict, wan *Wan) []*Uplink {
@@ -28,4 +32,14 @@ func resolveUplinks(cfg dict, wan *Wan) []*Uplink {
 		out = append(out, u)
 	}
 	return out
+}
+
+// AddrIface is the interface a rule naming a WAN-side address belongs on (R-MWAN-5): the uplink whose static address it is, otherwise wan.
+func (m *Model) AddrIface(a netip.Addr, wan string) string {
+	for _, u := range m.Uplinks {
+		if u.Addr != nil && u.Addr.Addr == a {
+			return u.Name
+		}
+	}
+	return wan
 }

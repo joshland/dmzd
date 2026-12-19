@@ -146,6 +146,13 @@ func (r *run) checkSecondaries() {
 		lanNets = append(lanNets, c.net)
 		r.claims = append(r.claims, c)
 	}
+	for _, e := range listOf(get(r.cfg, "uplinks")) { // R-MWAN-5: an uplink's static address may be named like the WAN's (its rule then names that uplink)
+		if d, ok := e.(dict); ok {
+			if res := parseIface4(get(d, "address")); res.err == "" {
+				wanIPs[res.v.ip] = true
+			}
+		}
+	}
 	r.lanNets, r.wanIPs, r.sharedWanIPs = lanNets, wanIPs, shared
 }
 

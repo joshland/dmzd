@@ -283,10 +283,10 @@ takes effect at boot) shall contain `# dmzd.` and one module per line: `nf_connt
 
 ## 7. NIC tuning: `dmz-nic-tune.service`
 
-**R-NET-10** (built; goldens `etc__systemd__system__dmz-nic-tune.service`; rig D8) The unit
+**R-NET-10** (built; goldens `etc__systemd__system__dmz-nic-tune.service`; rig D8; TestNicTune_RNET10_Uplinks) The unit
 `/etc/systemd/system/dmz-nic-tune.service` (mode 0644, component `network`, notify `daemon-reload` and `restart dmz-nic-tune`, owned, enabled and started; package
 `ethtool`) shall be a oneshot over the device list *D* = [the WAN interface name, or the underlay with `ha.wan.shared` (the shared device does not exist at boot)]
-followed by every LAN zone's interface name in file order (the HA interface is not tuned):
+followed by every LAN zone's interface name in file order, then every uplink's (R-MWAN-1) in file order (the HA interface and plain interfaces, R-NET-17, are not tuned):
 - `[Unit]`: `Description=dmz NIC tuning (queues, features, rings)`, `Before=network.target`, `After=` and `Wants=` each listing
   `sys-subsystem-net-devices-<d>.device` for every `d` in *D*, space-separated.
 - `[Service]`: `Type=oneshot`, `RemainAfterExit=yes`, `NoNewPrivileges=yes`, `ProtectHome=yes`, `RestrictSUIDSGID=yes`, `LockPersonality=yes` (SR-027), then per
