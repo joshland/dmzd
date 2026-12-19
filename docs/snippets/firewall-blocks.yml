@@ -1,0 +1,26 @@
+# dmzd.yml part: block and reject rules for common cases (R-FW-54, R-FW-55; Q-FW-21 phase 1). Schema 2.
+# block drops silently; reject answers (a TCP reset, or ICMP administratively prohibited), so a client fails at once instead of waiting.
+# A block before the presets takes away what a preset allows: here the zones keep lan_to_wan: allow, and the rules carve out of it. With any
+# enabled rule, ssh and the API from the zones that allow them in to_local are kept ahead of every rule (the lock-out guard, R-FW-56);
+# allow_lockout: true removes that guard.
+firewall:
+  lan_to_wan: allow
+  aliases:
+    - {name: rfc1918, type: network, items: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]}
+    - {name: mail_server, type: host, items: [10.20.0.25]}
+    - {name: bad_nets, type: network, items: [198.18.0.0/15, 192.0.2.128/25, "2001:db8:bad::/48"], comment: networks that only attack us}
+    - {name: smtp, type: port, items: [25, 465, 587]}
+  rules:
+    # guests reach the internet, never a private network (the office, the modem's 192.168.x, a neighbour's VPN)
+    - {id: r-no-priv, interface: guest, action: reject, to: rfc1918, comment: guests stay on the internet}
+    # outbound mail only from the mail server: the pass comes first, then the reject for everyone else (first match wins)
+    - {id: r-mail-ok, interface: office, action: pass, proto: tcp, from: mail_server, ports: smtp}
+    - {id: r-mail-no, interface: [office, guest], action: reject, proto: tcp, ports: smtp, log: true, comment: no direct mail from desktops}
+    # a known-bad network is dropped on the way in, before anything the presets or port forwards would allow
+    - {id: r-bad-in, interface: wan0, action: block, from: bad_nets, log: true}
+    # and nobody inside talks to it
+    - {id: r-bad-out, interface: [office, guest], action: block, to: bad_nets}
+    # one desktop is quarantined: everything it sends is refused, except to the box (the guard keeps ssh; dns is the preset)
+    - {id: r-quarantine, interface: office, action: reject, from: 10.20.0.66, to: "!10.20.0.1", comment: ticket 4711}
+    # a rule kept for later: written, not loaded
+    - {id: r-later, interface: office, action: block, proto: udp, ports: 443, comment: QUIC off, enabled: false}
