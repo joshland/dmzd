@@ -14,6 +14,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwansel"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"strings"
@@ -33,6 +34,8 @@ import (
 
 // Service is what the handlers call. ConfigPath is the document on disk; Mgr runs plans and applies.
 type Service struct {
+	// Uplinks is the multi-WAN selector (multiwan.md section 3); nil in a process that does not run it.
+	Uplinks    *mwansel.Selector
 	Mgr        *apply.Manager
 	ConfigPath string
 	// ResolveConfig, when set, names the document at each use instead of ConfigPath: a daemon started without --config follows the layout on disk, so

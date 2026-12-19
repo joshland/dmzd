@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 )
 
@@ -394,6 +396,22 @@ func helperMain(mode string, a []string) int {
 			}
 			fmt.Print(string(buf[:n]))
 		}
+		return 0
+	case "mwan-probe": // R-MWAN-6: dev, mark (decimal), target
+		mark, _ := strconv.ParseUint(a[1], 10, 32)
+		ok, rtt, err := mwan.Probe(a[0], uint32(mark), netip.MustParseAddr(a[2]), 1, wait)
+		if err != nil || !ok {
+			return fail(fmt.Errorf("no answer from %s on %s: %v", a[2], a[0], err))
+		}
+		fmt.Printf("answered in %s\n", rtt.Round(time.Microsecond))
+		return 0
+	case "mwan-gw": // R-MWAN-6: the default gateway of a table, over netlink
+		table, _ := strconv.Atoi(a[0])
+		gw, ok := mwan.TableGateway(table)
+		if !ok {
+			return fail(fmt.Errorf("no default route in table %d", table))
+		}
+		fmt.Println(gw)
 		return 0
 	case "ping":
 		if err := echo(a[0], a[1], wait); err != nil {

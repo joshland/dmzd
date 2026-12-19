@@ -60,17 +60,19 @@ not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
 ## 3. The selector
 
-**R-MWAN-6** (planned) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
+**R-MWAN-6** (built, gap; TestTracker_RMWAN6, TestNetns_RMWAN6_ProbeAndGateway (a real kernel: the probe through a member's mark and table, the gateway read over netlink, a cut link); gap: refused at validation until the bed has run it (R-MWAN-1, R-MWAN-9)) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
 the member's mark and `SO_BINDTODEVICE` to its interface (no started tool: [Q-HA-43](../decision/Q-HA-43.md)), and read `gateway` from the member's own
 table (netlink, not `ip`). A member is `up` while any target answered within `down_after`; it goes `down` when none has for `down_after`; a `down` member
 goes `up` after answers for `up_after` without a gap longer than `down_after`. A member with no carrier is `down` at once. Before the first verdict a member
-is `unknown`, counted as up for the WAN and down for the uplinks.
+is `unknown` (counted as up for the WAN and down for the uplinks); its first answer makes it `up`, and `down_after` without one makes it `down`. The
+probes of one round go to every target at once, each with a timeout of the interval or one second, whichever is shorter.
 
-**R-MWAN-7** (planned) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
+**R-MWAN-7** (built, gap; TestChoose_RMWAN7, TestPickRule_RMWAN7, TestSelector_RMWAN7_FailoverAndBack, TestSelector_RMWAN7_VerifyRewritesAReset, TestPickMarks_RMWAN7; gap: as R-MWAN-6; the hash pick for a tier of several members has not been loaded by a kernel (R-MWAN-5)) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
 box keeps trying). One member active: `mwan_pick` is `ct mark set <mark>`. Several: `ct mark set jhash ip saddr mod <n> map { 0 : <mark>, ... }`, one
 client's connections on one member. dmzd shall write the chain with `flush chain inet dmz mwan_pick` and the new rule in one `nft -f -` transaction, only
-when the set changes, and again after every load of the main ruleset (an apply, a rollback, a restart of nftables.service), which puts back the rendered
-choice. Existing connections keep their member (sticky); when a member goes down, dmzd shall delete the conntrack entries that carry its mark, so their
+when the set changes; and every 5 seconds it shall read the live chain and write the set again when the marks differ, because every load of the main
+ruleset (an apply, a rollback, a restart of nftables.service) puts back the rendered choice. One journal line per change: `mwan: new connections leave
+by <members> (was <members>; down: <members>)`. Existing connections keep their member (sticky); when a member goes down, dmzd shall delete the conntrack entries that carry its mark, so their
 clients reconnect at once through the new choice.
 
 ## 4. Observing

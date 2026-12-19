@@ -18,6 +18,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
 	"git.ashbyte.com/Firewallers/dmzd/internal/garp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/halog"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwansel"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"net"
@@ -227,6 +228,9 @@ func cmdServe(args []string, stderr *os.File) int {
 			}
 			fmt.Fprintf(stderr, "dmzd: announced %v on %s with gratuitous ARP (carrier up, R-NET-15)\n", t.Addrs, t.Dev)
 		}, time.Second, 30*time.Second)
+	// multiwan.md section 3 (Q-RT-3): the selector checks each member and writes the active set into mwan_pick; with no uplinks it does nothing
+	svc.Uplinks = mwansel.New(mwansel.OS{Run: apply.OSRunner{}, Root: os.Getenv("DMZ_ROOT"), Log: func(f string, a ...any) { fmt.Fprintf(stderr, "dmzd: "+f+"\n", a...) }})
+	go svc.Uplinks.Run(ctx, svc.UplinkTargets, 10*time.Second, 5*time.Second)
 	go svc.CheckBoot(ctx, apply.OSRunner{}, api.BootTime()) // R-ALERT-9: once per boot, after it has finished
 	// R-CLI-38: runtime switches with --for are reverted by `dmzctl expire run`, which this loop starts when a deadline has passed (also the first thing after a restart)
 	go expiry.Loop(ctx, &expiry.Store{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ExpiryFile)}, dmzctlPath(), 30*time.Second, time.Now, nil,

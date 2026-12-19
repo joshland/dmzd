@@ -111,3 +111,30 @@ func TestNetns_RMWAN5_PickInboundAndOwnAddress(t *testing.T) {
 		expect(t, "isp1 -> wan1 unmarked: the answer takes table 200 and never reaches isp1", "", err, false, "")
 	})
 }
+
+// TestNetns_RMWAN6_ProbeAndGateway: the in-process probe, bound to a member and carrying its mark, reaches the member's gateway and a server beyond it
+// through the member's own table while the main table has no default route; the gateway of a member's table is read over netlink; a cut link answers
+// nothing.
+func TestNetns_RMWAN6_ProbeAndGateway(t *testing.T) {
+	l, _, isp1, _ := mwanLab(t)
+	run := func(mode string, args ...string) (string, error) {
+		out, err := l.helper(l.router, mode, args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	if out, err := run("mwan-gw", "201"); err != nil || out != "192.0.2.1" {
+		t.Fatalf("table 201 gateway: %q %v", out, err)
+	}
+	if out, err := run("mwan-probe", "wan1", "257", "192.0.2.1"); err != nil {
+		t.Errorf("the uplink's gateway: %s", out)
+	}
+	if out, err := run("mwan-probe", "wan1", "257", "198.51.100.10"); err != nil {
+		t.Errorf("a server beyond the uplink: %s", out)
+	}
+	if out, err := run("mwan-probe", "wan0", "256", "198.51.100.10"); err != nil {
+		t.Errorf("a server beyond the wan: %s", out)
+	}
+	l.run("ip", "-n", isp1, "link", "set", "eth0", "down")
+	if out, err := run("mwan-probe", "wan1", "257", "198.51.100.10"); err == nil {
+		t.Errorf("the uplink is cut but the probe was answered: %s", out)
+	}
+}
