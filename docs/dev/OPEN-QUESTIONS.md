@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-WEB-20](../decision/Q-WEB-20.md) | open | Zones on the page; a VPN tab of Remote Access and Sites; tunnels with zone policies | Point 3: how a tunnel gets a zone policy (A page only, B `firewall.zones` names tunnels, C a policy target names a zone; C recommended) |
 
 ## Work lists that are not decisions
 
