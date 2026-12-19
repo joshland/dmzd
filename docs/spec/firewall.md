@@ -537,7 +537,7 @@ denies.
 right before the first rule, `iifname <zones with ssh in lan_to_local> tcp dport 22 accept` (comment `lock-out guard: ssh from the LAN`) and, with
 the `api` service, the same for the API port (comment `lock-out guard: dmzd api`). No rule can come before it, so no rule locks the admin out.
 
-**R-FW-57** (planned; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
+**R-FW-57** (built, gap; TestRules_RFW57_OneListPerInterface; gap: the web UI does not show the lists yet; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
 each plain interface), its address line and a table `#  ACTION  PROTO  FROM  TO  PORTS  HITS  ORIGIN`: the fixed rules that concern the interface
 (`-`, origin `fixed: <what>`), the user rules that name it (numbered, origin `rule <id>`, a group shown as `group <name> (a, b)`, `[disabled]`),
 the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, `wan_to_local`, `lan_to_wan`, `zones`, `between_zones`,

@@ -28,10 +28,11 @@ func Spec() *cli.Spec {
 	}
 	edit := func(fl ...*cli.Flag) []*cli.Flag { return append(fl, cli.EditFlags()...) }
 	return &cli.Spec{
-		Name: "fw", Root: cli.RootYes, Help: "firewall: show, counters, port forwards",
+		Name: "fw", Root: cli.RootYes, Help: "firewall: show, rules, counters, port forwards",
 		Subs: []*cli.Spec{
 			{Name: "show", Help: "print the loaded nftables ruleset (table inet dmz)",
 				Flags: []*cli.Flag{{Names: []string{"--all"}, Dest: "all", Kind: cli.Bool, Help: "also the NAT table"}}, Run: runShow},
+			rulesSpec(),
 			{Name: "counters", Help: "per-rule packet/byte counters, busiest first",
 				Flags: []*cli.Flag{{Names: []string{"--nonzero"}, Dest: "nonzero", Kind: cli.Bool}, {Names: []string{"--chain"}, Dest: "chain", Kind: cli.String}},
 				Run:   runCounters},

@@ -67,6 +67,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"addr rm":                 cli.RootYes,
 	"fw show":                 cli.RootYes,
 	"fw counters":             cli.RootYes,
+	"fw rules":                cli.RootConfig,
 	"fw snat list":            cli.RootConfig,
 	"fw snat add":             cli.RootYes,
 	"fw snat rm":              cli.RootYes,
