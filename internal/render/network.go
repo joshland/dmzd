@@ -258,6 +258,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 	} else {
 		networkWan(m, add, carried)
 	}
+	networkUplinks(m, add, carried)
 	networkLans(m, add, carried)
 	networkHaLink(m, add, carried)
 	networkWaitOnline(m, p)
@@ -305,7 +306,7 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 		for _, s := range w.Secondary {
 			net = append(net, "Address="+s.String())
 		}
-		if w.Mode == "gateway" && w.Gateway != nil {
+		if w.Mode == "gateway" && w.Gateway != nil && m.Members() == nil { // R-MWAN-3: with uplinks the default route goes into the WAN's table
 			net = append(net, "Gateway="+w.Gateway.String())
 		}
 	}
@@ -339,14 +340,21 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	net = append(append(net, ll, ra), networkLLDP(m, w.Link, true)...)
 	kids, extra := carried(w.Via)
 	text := fmt.Sprintf("# dmzd (wan).\n[Match]\nName=%s\n\n", w.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
+	members := m.Members()
 	if w.DHCP {
 		text += "\n[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\n"
+		if members != nil {
+			text += fmt.Sprintf("RouteTable=%d\n", members[0].Table())
+		}
 	}
 	if v6 != nil && v6.Mode == "slaac" {
 		text += "\n[IPv6AcceptRA]\nUseDNS=no\n"
 	}
 	if m.PD != nil {
 		text += "\n[IPv6AcceptRA]\nUseDNS=no\nDHCPv6Client=always\n\n[DHCPv6]\nUseDNS=no\nUseNTP=no\nPrefixDelegationHint=::/" + strconv.FormatInt(m.PD.Hint, 10) + "\n"
+	}
+	if members != nil {
+		text += networkMemberRoutes(members[0], true)
 	}
 	online := "routable"
 	if m.SplitLive() && w.Gateway != nil {
@@ -355,6 +363,51 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	}
 	text += "\n[Link]\nRequiredForOnline=" + online + "\n" + linkMTU(m, w.Name)
 	add("10-dmz-wan.network", text, "")
+}
+
+// networkMemberRoutes are a multi-WAN member's routing sections (R-MWAN-3): its default route in its own table (a static member; a DHCP one has
+// RouteTable= in [DHCPv4]) and its mark rule; the WAN's file also holds the rule that lets the main table's specific routes win and the one that
+// sends an unmarked packet out by the WAN. networkd owns every route and rule; marks are decimal here.
+func networkMemberRoutes(x model.UplinkMember, wan bool) string {
+	text := ""
+	if !x.DHCP && x.Gw != nil {
+		text += fmt.Sprintf("\n[Route]\nGateway=%s\nTable=%d\n", x.Gw, x.Table())
+	}
+	if wan {
+		text += "\n[RoutingPolicyRule]\nTable=main\nSuppressPrefixLength=0\nPriority=100\n"
+	}
+	text += fmt.Sprintf("\n[RoutingPolicyRule]\nFirewallMark=%d\nTable=%d\nPriority=%d\n", x.Mark(), x.Table(), 1000+x.Index)
+	if wan {
+		text += fmt.Sprintf("\n[RoutingPolicyRule]\nTable=%d\nPriority=32000\n", x.Table())
+	}
+	return text
+}
+
+// networkUplinks are the files of each uplink (R-MWAN-3): a .link for a matched NIC and a .network with its address, its default route in its own
+// table and its mark rule; never required for online, so a backup that is down does not hold the boot.
+func networkUplinks(m *model.Model, add func(string, string, string), carried func(*string) ([]string, string)) {
+	members := m.Members()
+	for i, u := range m.Uplinks {
+		x := members[i+1]
+		if !networkSet(u.Via) {
+			add("10-dmz-uplink-"+u.Name+".link", networkLinkFile(u.Link, "uplink "+u.Name), "")
+		}
+		net := []string{"[Network]"}
+		if u.DHCP {
+			net = append(net, "DHCP=ipv4")
+		} else {
+			net = append(net, "Address="+networkIface(u.Addr))
+		}
+		net = append(append(net, "LinkLocalAddressing=no", "IPv6AcceptRA=no"), networkLLDP(m, u.Link, true)...)
+		kids, extra := carried(u.Via)
+		text := fmt.Sprintf("# dmzd (uplink %s).\n[Match]\nName=%s\n\n", u.Name, u.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
+		if u.DHCP {
+			text += fmt.Sprintf("\n[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\nRouteTable=%d\n", x.Table())
+		}
+		text += networkMemberRoutes(x, false)
+		text += "\n[Link]\nRequiredForOnline=no\n" + linkMTU(m, u.Name)
+		add("10-dmz-uplink-"+u.Name+".network", text, "")
+	}
 }
 
 // networkLLDP are the [Network] lines of LLDP for a physical NIC (R-LINK-14, Q-LINK-2): `LLDP=yes` where reception is enabled, `EmitLLDP=nearest-bridge`

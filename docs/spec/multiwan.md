@@ -27,20 +27,21 @@ IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`
 
 ## 2. What is rendered
 
-Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`, mark `0x100+i` (written `0x00000100` style by nft as it lists them).
+Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`, mark `0x100+i` (decimal in the networkd files, `256+i`; hex in nftables).
 
-**R-MWAN-3** (planned) **networkd.** With `uplinks`:
+**R-MWAN-3** (built, gap; TestNetwork_RMWAN3_TablesAndRules, TestNetwork_RMWAN3_DHCPWanTakesItsTable, TestExtras_RMWAN3_UplinkNICIsNamed, TestNumbering_RMWAN3; gap: refused at validation with the rest of multi-WAN until the selector is built (R-MWAN-1); not yet loaded by a real networkd (the bed, R-MWAN-9); an uplink is not in the NIC tuning list of R-NET-10 nor shown as a role by `dmzctl ifconfig`) **networkd.** With `uplinks`:
 - The WAN's `10-dmz-wan.network` renders its default route into table 200: static `[Route]` `Gateway=<g>` `Table=200` in place of `Gateway=` in
   `[Network]`; DHCP `[DHCPv4]` `RouteTable=200`. Everything else in the file is unchanged (R-NET-3).
 - Each uplink gets `10-dmz-uplink-<name>.link` (a `match`) and `10-dmz-uplink-<name>.network`: `[Match] Name=<name>`; `[Network]` `Address=<a>` or
-  `DHCP=ipv4`, `LinkLocalAddressing=no`, `IPv6AcceptRA=no`, `LLDP=no`, `EmitLLDP=no`; static `[Route]` `Gateway=<g>` `Table=<200+i>`; DHCP `[DHCPv4]`
+  `DHCP=ipv4`, `LinkLocalAddressing=no`, `IPv6AcceptRA=no`, then the LLDP lines as for the WAN (R-LINK-14) and the lines of a carrying link; static `[Route]` `Gateway=<g>` `Table=<200+i>`; DHCP `[DHCPv4]`
   `RouteTable=<200+i>` `UseDNS=no` `UseNTP=no` `UseHostname=no`; `[Link]` `RequiredForOnline=no` (a backup uplink that is down must not hold the boot).
-- Policy rules, each `[RoutingPolicyRule]` in the file of its member: in the WAN's file `Table=main` `SuppressPrefixLength=0` `Priority=100` (every
-  non-default route of the main table, zones, routes, BIRD, the VPN hosts, wins first), and `Table=200` `Priority=32000` (an unmarked packet leaves by the
-  WAN, also before dmzd runs); in each member's file `FirewallMark=<0x100+i>` `Table=<200+i>` `Priority=<1000+i>`.
+- Policy rules, each `[RoutingPolicyRule]` in the file of its member, after its `[Route]`: in the WAN's file first `Table=main` `SuppressPrefixLength=0`
+  `Priority=100` (every non-default route of the main table, zones, routes, BIRD, the VPN hosts, wins first); in each member's file `FirewallMark=<256+i>`
+  `Table=<200+i>` `Priority=<1000+i>`; last in the WAN's file `Table=200` `Priority=32000` (an unmarked packet leaves by the WAN, also before dmzd runs).
+- An uplink's NIC is in the apply's link list after the LAN zones (named, renamed, never given the unused-NIC file of R-NET-13).
 - The main table then has no IPv4 default route. IPv6 is the WAN's alone (`wan.ipv6`, unchanged); uplinks have no IPv6 in this stage.
 
-**R-MWAN-4** (planned) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
+**R-MWAN-4** (built, gap; TestSysctl_RMWAN4_LooseOnEveryMember; gap: as R-MWAN-3) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
 not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
 **R-MWAN-5** (planned) **nftables.** With `uplinks`, the table `inet dmz` gains:

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+)
+
+// mwanDoc is the standalone example (WAN wan0 203.0.113.2/29 via 203.0.113.1) with a static uplink wan1 and a DHCP uplink wan2 on tier 3.
+func mwanDoc(t *testing.T) map[string][]byte {
+	t.Helper()
+	validate.UplinksBuilt = true
+	t.Cleanup(func() { validate.UplinksBuilt = false })
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return renderDoc(t, string(b)+"schema_version: 2\nuplinks:\n"+
+		"  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:03'}, address: 198.51.100.2/30, gateway: 198.51.100.1}\n"+
+		"  - {name: wan2, match: {name: enp4s0}, address: dhcp, tier: 3}\n")
+}
+
+// TestNetwork_RMWAN3_TablesAndRules: with uplinks each member's default route is in its own table (a static route there, RouteTable= for DHCP), each has
+// its mark rule, the WAN's file carries the main-table rule first and the unmarked fallback last, and an uplink never holds the boot.
+func TestNetwork_RMWAN3_TablesAndRules(t *testing.T) {
+	f := mwanDoc(t)
+	for name, want := range map[string]string{
+		"10-dmz-wan.network": "# dmzd (wan).\n[Match]\nName=wan0\n\n[Network]\nAddress=203.0.113.2/29\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n\n" +
+			"[Route]\nGateway=203.0.113.1\nTable=200\n\n[RoutingPolicyRule]\nTable=main\nSuppressPrefixLength=0\nPriority=100\n\n" +
+			"[RoutingPolicyRule]\nFirewallMark=256\nTable=200\nPriority=1000\n\n[RoutingPolicyRule]\nTable=200\nPriority=32000\n\n[Link]\nRequiredForOnline=routable\n",
+		"10-dmz-uplink-wan1.link": "# dmzd (uplink wan1).\n[Match]\nMACAddress=aa:bb:cc:dd:ee:03\nType=!vlan bridge bond\n\n[Link]\nName=wan1\n",
+		"10-dmz-uplink-wan1.network": "# dmzd (uplink wan1).\n[Match]\nName=wan1\n\n[Network]\nAddress=198.51.100.2/30\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n\n" +
+			"[Route]\nGateway=198.51.100.1\nTable=201\n\n[RoutingPolicyRule]\nFirewallMark=257\nTable=201\nPriority=1001\n\n[Link]\nRequiredForOnline=no\n",
+		"10-dmz-uplink-wan2.link": "# dmzd (uplink wan2).\n[Match]\nOriginalName=enp4s0\n\n[Link]\nName=wan2\n",
+		"10-dmz-uplink-wan2.network": "# dmzd (uplink wan2).\n[Match]\nName=wan2\n\n[Network]\nDHCP=ipv4\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n\n" +
+			"[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\nRouteTable=202\n\n[RoutingPolicyRule]\nFirewallMark=258\nTable=202\nPriority=1002\n\n[Link]\nRequiredForOnline=no\n",
+	} {
+		if got := string(f["etc__systemd__network__"+name]); got != want {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, got, want)
+		}
+	}
+}
+
+// TestNetwork_RMWAN3_DHCPWanTakesItsTable: a DHCP WAN beside uplinks puts its lease's routes in table 200.
+func TestNetwork_RMWAN3_DHCPWanTakesItsTable(t *testing.T) {
+	validate.UplinksBuilt = true
+	t.Cleanup(func() { validate.UplinksBuilt = false })
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := strings.Replace(string(b), "  address: 203.0.113.2/29\n  gateway: 203.0.113.1\n", "  address: dhcp\n", 1)
+	f := renderDoc(t, doc+"schema_version: 2\nuplinks:\n  - {name: wan1, match: {name: enp4s0}, address: dhcp}\n")
+	got := string(f["etc__systemd__network__10-dmz-wan.network"])
+	if !strings.Contains(got, "[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\nRouteTable=200\n") || strings.Contains(got, "Gateway=") {
+		t.Errorf("wan:\n%s", got)
+	}
+}
+
+// TestSysctl_RMWAN4_LooseOnEveryMember: src_valid_mark on, and rp_filter loose on each member only; nothing of it without uplinks.
+func TestSysctl_RMWAN4_LooseOnEveryMember(t *testing.T) {
+	got := string(mwanDoc(t)["etc__sysctl.d__90-dmz.conf"])
+	if !strings.Contains(got, "net.ipv4.conf.all.src_valid_mark = 1\n-net.ipv4.conf.wan0.rp_filter = 2\n-net.ipv4.conf.wan1.rp_filter = 2\n-net.ipv4.conf.wan2.rp_filter = 2") ||
+		!strings.Contains(got, "net.ipv4.conf.all.rp_filter = 1\n") {
+		t.Errorf("sysctl:\n%s", got)
+	}
+	b, err := os.ReadFile("../../reference/golden/gateway-standalone/etc__sysctl.d__90-dmz.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "src_valid_mark") {
+		t.Error("the single-WAN golden has multi-WAN sysctl lines")
+	}
+}

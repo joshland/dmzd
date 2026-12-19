@@ -119,6 +119,14 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 				fmt.Sprintf("-net.ipv4.conf.%s.arp_filter = 1", d))
 		}
 	}
+	if members := m.Members(); members != nil { // R-MWAN-4
+		lines = append(lines,
+			"# multi-WAN: a reply pinned to another uplink is no spoof, and the reverse-path lookup uses the packet's mark",
+			"net.ipv4.conf.all.src_valid_mark = 1")
+		for _, x := range members {
+			lines = append(lines, fmt.Sprintf("-net.ipv4.conf.%s.rp_filter = 2", x.Name))
+		}
+	}
 	lines = sysctlSection(m, lines)
 	p.AddFile("/etc/sysctl.d/90-dmz.conf", strings.Join(lines, "\n"), plan.Component("network"), plan.Notify("reload sysctl"))
 	mods := []string{"nf_conntrack", "nf_nat", "nft_log", "nfnetlink_log"}

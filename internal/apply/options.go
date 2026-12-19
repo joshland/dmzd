@@ -94,7 +94,7 @@ type Log = io.Writer
 // ExtrasFromModel computes the R-APPLY-8 keys from the model.
 func ExtrasFromModel(m *model.Model) Extras {
 	x := Extras{HAIPv6: m.Ha != nil && m.IPv6On(), HASiteNS: m.HASiteNamespaces(), BirdConfigFile: "", WanDNS: []string{}}
-	// links: the WAN (the underlay name with a shared WAN), each LAN zone, the HA link, each without `link:`, then the ethernet links.
+	// links: the WAN (the underlay name with a shared WAN), each LAN zone, each uplink, the HA link, each without `link:`, then the ethernet links.
 	wanName := m.Wan.Name
 	if m.Ha != nil && m.Ha.Shared != nil {
 		wanName = m.Ha.Shared.Underlay
@@ -112,6 +112,9 @@ func ExtrasFromModel(m *model.Model) Extras {
 	add(m.Wan.Link, wanName)
 	for _, l := range m.Lans { // R-LINK-4, report-07: every matched LAN zone, in file order (a zone on a declared link is skipped by add)
 		add(l.Link, l.Name)
+	}
+	for _, u := range m.Uplinks { // R-MWAN-3: an uplink's NIC is named, renamed and never "unused"
+		add(u.Link, u.Name)
 	}
 	if m.Ha != nil {
 		add(m.Ha.Link, m.Ha.Link.Name)
