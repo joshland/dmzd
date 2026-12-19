@@ -1,0 +1,90 @@
+# Multi-WAN: uplinks, health checks, tiers (area MWAN)
+
+Decided by [Q-RT-3](../decision/Q-RT-3.md) (owner, 2026-12-18: "you can proceed with multi-wan"): single-node first, proved on the local KVM bed with two
+WANs ([tests/vm](../../tests/vm/README.md)), then one rig-sa block, before any field use. Policy routing by rule (a rule that names a gateway) waits for
+[Q-FW-21](../decision/Q-FW-21.md); HA multi-WAN is a later decision.
+
+**The design in one paragraph.** `wan` stays what it is; `uplinks:` adds more WANs beside it. Every member (the WAN and each uplink) has a routing table
+and a packet mark of its own. networkd owns every route and every policy rule (it removes foreign ones: `ManageForeignRoutes=` and
+`ManageForeignRoutingPolicyRules=` default to yes), so dmzd never adds a route at runtime. A connection is pinned to one member by its conntrack mark: a
+connection that arrives on a member keeps that member (replies leave where the request came in), and a new outbound connection takes the mark the
+selector chooses. The selector is dmzd: an in-process ICMP check per member, a state per member, and the lowest tier with a member up wins. Changing the
+choice rewrites one nftables chain in one transaction; nothing else moves. A document without `uplinks` renders byte for byte as before.
+
+## 1. Configuration
+
+**R-MWAN-1** (planned) **`uplinks` (schema 2, node.yml).** A list of further WANs, each a mapping with the closed key set: `name` (IFNAME, not RESERVED,
+unique among every interface name of the document; required), `match` or `link` (as for `wan`, [config.md](config.md); exactly one), `address` (`dhcp` or a
+CIDR4, required), `gateway` (IP4 inside the address's network; required with a static address, refused with `dhcp`), `tier` (integer 1-9, default 2),
+`check` (R-MWAN-2), `dhcp_servers` (as `wan.dhcp_servers`). `wan` takes `tier` (default 1) and `check` too, only in a document with `uplinks`. Validation
+shall refuse, naming Q-RT-3: `uplinks` in a schema 1 document; with `ha`; with `wan.mode: bird`; with `performance.flowtable: true` (offloaded flows skip the
+marks); an empty list; an uplink address that overlaps the WAN's, another uplink's, a zone's, a route's or the HA link's network; more than 15 members.
+`uplinks` belongs to node.yml (R-CFG-58: what is true of this node).
+
+**R-MWAN-2** (planned) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
+IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`), `down_after` (duration, at least two intervals, default `5s`),
+`up_after` (duration, at least `down_after`, default `30s`). `wan.monitor` (the alert-only pinger) is unchanged and independent.
+
+## 2. What is rendered
+
+Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`, mark `0x100+i` (written `0x00000100` style by nft as it lists them).
+
+**R-MWAN-3** (planned) **networkd.** With `uplinks`:
+- The WAN's `10-dmz-wan.network` renders its default route into table 200: static `[Route]` `Gateway=<g>` `Table=200` in place of `Gateway=` in
+  `[Network]`; DHCP `[DHCPv4]` `RouteTable=200`. Everything else in the file is unchanged (R-NET-3).
+- Each uplink gets `10-dmz-uplink-<name>.link` (a `match`) and `10-dmz-uplink-<name>.network`: `[Match] Name=<name>`; `[Network]` `Address=<a>` or
+  `DHCP=ipv4`, `LinkLocalAddressing=no`, `IPv6AcceptRA=no`, `LLDP=no`, `EmitLLDP=no`; static `[Route]` `Gateway=<g>` `Table=<200+i>`; DHCP `[DHCPv4]`
+  `RouteTable=<200+i>` `UseDNS=no` `UseNTP=no` `UseHostname=no`; `[Link]` `RequiredForOnline=no` (a backup uplink that is down must not hold the boot).
+- Policy rules, each `[RoutingPolicyRule]` in the file of its member: in the WAN's file `Table=main` `SuppressPrefixLength=0` `Priority=100` (every
+  non-default route of the main table, zones, routes, BIRD, the VPN hosts, wins first), and `Table=200` `Priority=32000` (an unmarked packet leaves by the
+  WAN, also before dmzd runs); in each member's file `FirewallMark=<0x100+i>` `Table=<200+i>` `Priority=<1000+i>`.
+- The main table then has no IPv4 default route. IPv6 is the WAN's alone (`wan.ipv6`, unchanged); uplinks have no IPv6 in this stage.
+
+**R-MWAN-4** (planned) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
+not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
+
+**R-MWAN-5** (planned) **nftables.** With `uplinks`, the table `inet dmz` gains:
+- the **wan group** (firewall.md) holds every member, so every rule written for the WAN side (input from the WAN, R-FW-42 metering, `lan -> wan`, the
+  masquerade, the port forwards, R-FW-28, R-FW-45) covers every uplink. `snat[].wan_ip`, `port_forwards[].wan_ip` and `firewall.nat` `address` may name an
+  uplink's static address; that rule then names that uplink's interface. A DHCP uplink gets the WAN's DHCP-client input rule on its own interface.
+- chain `mwan_pre` `type filter hook prerouting priority mangle; policy accept;`: per member `iifname "<d>" ct state new ct mark set <mark>` (comment
+  `uplink <d>: inbound stays`), then `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, then `meta mark set ct mark`.
+- chain `mwan_out` `type route hook output priority mangle; policy accept;`: `ct state new meta mark != 0 ct mark set meta mark` (a socket's own mark,
+  the checks of R-MWAN-6, wins), `ct state new ip protocol 41 ct mark set 0x100` when a 6in4 tunnel exists (the tunnel's local address is the WAN's),
+  `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, `meta mark set ct mark`.
+- chain `mwan_pick` (regular): exactly one rule, the selector's choice (R-MWAN-7). As rendered it is the boot choice: `ct mark set 0x100` (comment
+  `uplink pick: wan0 (rendered)`).
+
+## 3. The selector
+
+**R-MWAN-6** (planned) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
+the member's mark and `SO_BINDTODEVICE` to its interface (no started tool: [Q-HA-43](../decision/Q-HA-43.md)), and read `gateway` from the member's own
+table (netlink, not `ip`). A member is `up` while any target answered within `down_after`; it goes `down` when none has for `down_after`; a `down` member
+goes `up` after answers for `up_after` without a gap longer than `down_after`. A member with no carrier is `down` at once. Before the first verdict a member
+is `unknown`, counted as up for the WAN and down for the uplinks.
+
+**R-MWAN-7** (planned) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
+box keeps trying). One member active: `mwan_pick` is `ct mark set <mark>`. Several: `ct mark set jhash ip saddr mod <n> map { 0 : <mark>, ... }`, one
+client's connections on one member. dmzd shall write the chain with `flush chain inet dmz mwan_pick` and the new rule in one `nft -f -` transaction, only
+when the set changes, and again after every load of the main ruleset (an apply, a rollback, a restart of nftables.service), which puts back the rendered
+choice. Existing connections keep their member (sticky); when a member goes down, dmzd shall delete the conntrack entries that carry its mark, so their
+clients reconnect at once through the new choice.
+
+## 4. Observing
+
+**R-MWAN-8** (planned) **Status, metrics, alerts.** `dmzctl status uplinks` prints one row per member (`NAME TIER STATE ACTIVE RTT LOSS SINCE`) from the
+daemon (root need: no); metrics `dmz_uplink_up{uplink}`, `dmz_uplink_active{uplink}`, `dmz_uplink_rtt_seconds{uplink}`, `dmz_uplink_switches_total`;
+alerts (ids in [ALERT-CATALOGUE](../admin/ALERT-CATALOGUE.md)): a member down (warning), traffic on a tier other than the lowest configured (warning),
+every member down (critical). Each change of the active set is one journal line with the members before and after and the reason.
+
+## 5. Proof
+
+**R-MWAN-9** (planned) **The bed.** `tests/vm` gains a second WAN (a second qemu user network, `10.0.3.0/24`) and scenarios: failover (the WAN cut with
+QMP `set_link`, new connections leave by the uplink within `down_after` plus one interval), failback (after `up_after`), sticky (a long connection stays on
+the uplink after failback), inbound on the uplink (a port forward through the uplink answers through it while the WAN is active). Then one rig-sa block
+with a second ISP network on sa-isp.
+
+## Not in this stage
+
+HA with uplinks; IPv6 on uplinks; a rule that names a gateway (Q-FW-21); weights within a tier; DDNS for an uplink (the `ddns:` entries follow the WAN only);
+shaping on an uplink; the migrator mapping *Sense gateway groups (reported *not migrated*).

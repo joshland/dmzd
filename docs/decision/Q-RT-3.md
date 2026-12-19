@@ -52,4 +52,5 @@ The recommendation stands: single-node multi-WAN (WAN list, gateways with in-pro
 ## Actions
 
 - [x] Owner chose (2026-12-18): proceed, as recommended.
-- [ ] Spec: routing.md (gateways, groups, health), firewall.md (policy routing marks), network.md (WAN list).
+- [x] Spec: docs/spec/multiwan.md (R-MWAN-1 to 9, planned), 2026-12-18.
+- [ ] Build: config and validation, networkd and sysctl, nftables, the selector, status and alerts, the bed scenarios, a rig-sa block.

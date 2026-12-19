@@ -46,6 +46,7 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 | ALERT (the alert engine; the ids are in [../ALERT-CATALOGUE.md](../admin/ALERT-CATALOGUE.md)) | [alerts.md](alerts.md) | |
 | DOC (`dmzctl doctor`: the MTU checks, link and path probes, the internet probe) | [doctor.md](doctor.md) | |
 | RT, RTG (static routes, internal routing with BIRD/OSPF) | [routing.md](routing.md) | |
+| MWAN (multi-WAN: uplinks, health checks, tiers; planned) | [multiwan.md](multiwan.md) | |
 | AI (the skill, `dmz-mcp`, `dmzctl secret`, `dmzctl diagram`) | [ai.md](ai.md) | |
 | MIG (the OPNsense migrator) | [migrate.md](migrate.md) | |
 | WEB (the web bootstrap, `dmzd-webbs`: the browser form, its shapes, the install) | [webbs.md](webbs.md) | |
