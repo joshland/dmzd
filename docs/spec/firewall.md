@@ -544,14 +544,18 @@ the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, 
 `port_forwards`, `inbound`, `local_ports`, `publish`), and the default (`-`, `default (drop_log)`). HITS reads the rule's named counter when the
 ruleset is loaded, `-` otherwise. `--json` prints the same rows.
 
-**R-FW-58** (planned; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset key by the user rules it
-stands for, appended after the existing rules, and removes the key (or the zone's entry), through the edit path (R-VAL-14, the confirm). The
-expanded rules accept exactly what the preset accepted (a test compares the two rulesets on the same flows).
+**R-FW-58** (planned; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
+stands for, appended after the existing rules, through the edit path (R-VAL-14, the confirm). The expanded rules accept exactly what the preset
+accepted (a test compares the two rulesets on the same flows), so only what a phase 1 rule expresses exactly expands: `local_ports` (every entry,
+or the zone's), and the `dhcp`, `dns`, `api` and `ntp` parts of a zone's `lan_to_local` (written as the zone's own `to_local` without them). Refused,
+with the reason: `ssh` in `lan_to_local` (it is what the lock-out guard and R-FW-38 read), `icmp` (the preset accepts four ICMP types, a rule all of
+them), `wan_to_local` `ssh` (the per-source meter), and `lan_to_wan`, `zones` and `between_zones` (they match the outgoing interface, which a phase 1
+rule cannot). Those wait for the rule model to grow ICMP types, rate limits and an outgoing interface (a later decision).
 
-**R-FW-59** (planned; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
+**R-FW-59** (built, gap; TestConvert_RFW59_FilterRulesInPlace, TestConvert_RMIG6_PortForwards, TestConvert_RMIG6_Report53_LegacyFilterRules, TestConvert_RealExports; gap: `dmzctl migrate check` still lists each filter rule as BY HAND instead of comparing the migrated rules by id; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
 into a rule in the same position, its aliases into aliases (nested ones flattened) and its interface groups into groups. A field with no exact
 meaning in R-FW-54 (a schedule, a gateway, a state type, a tag, an OS fingerprint, a limiter) gives `enabled: false` and the reason in the report;
-a floating rule, and a rule on an interface the migration does not map, is listed as not migrated.
+a floating rule, an out rule, a rule on an interface the migration does not map, and an IPv6 rule on a zone without IPv6 (it matches nothing) are listed as not migrated. The stock "LAN to any" rule still becomes `lan_to_wan: allow` only when no later rule on its interface could be decided before it (a rule of the other family, a floating or an out rule does not count); otherwise it is a rule in its place.
 
 **R-FW-60** (planned; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is an edit
 of the document through the same validation and confirm as the CLI ([docs/contracts/](../contracts/)).

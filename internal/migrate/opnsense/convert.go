@@ -92,22 +92,25 @@ type iface struct {
 }
 
 type conv struct {
-	root     *Node
-	opt      Options
-	rep      Report
-	aliases  map[string]*Node
-	ifaces   []*iface
-	byKey    map[string]*iface
-	vlans    map[string]vlan // by vlanif name
-	links    []any
-	named    map[string]string // device -> its name on the new host (nameFor)
-	linked   map[string]bool
-	macUsed  map[string]bool
-	lanNets  []netip.Prefix
-	wanOwn   map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
-	haOn     bool
-	consumed map[*Node]bool // filter rules already expressed in gateway.yml
-	zones    []zoneNet      // the LAN zones written, for the route checks (routes.go)
+	root      *Node
+	opt       Options
+	rep       Report
+	aliases   map[string]*Node
+	ifNames   map[string]string       // *Sense interface key -> dmzd interface name (R-FW-59)
+	ifStatics map[string]netip.Prefix // *Sense interface key -> its static IPv4 address
+	ifV6      map[string]bool         // dmzd zone name -> it has an IPv6 network
+	ifaces    []*iface
+	byKey     map[string]*iface
+	vlans     map[string]vlan // by vlanif name
+	links     []any
+	named     map[string]string // device -> its name on the new host (nameFor)
+	linked    map[string]bool
+	macUsed   map[string]bool
+	lanNets   []netip.Prefix
+	wanOwn    map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
+	haOn      bool
+	consumed  map[*Node]bool // filter rules already expressed in gateway.yml
+	zones     []zoneNet      // the LAN zones written, for the route checks (routes.go)
 	// routeNets are the destinations of the routes written (R-MIG-10): a port forward may target one (R-MIG-6).
 	routeNets []netip.Prefix
 	// what the overview shows beside the file (R-WEB-37): the static routes with their fate, the HE tunnels, and the WAN's IPv4 gateway
@@ -237,6 +240,7 @@ func (c *conv) build() pyyaml.Map {
 	if rt := c.bgp(); rt != nil { // R-RTG-9
 		out = append(out, pyyaml.KV{K: "routing", V: rt})
 	}
+	c.ifNames, c.ifStatics, c.ifV6 = ifaceNames(wanIf, wan, lanIfs, lans) // R-FW-59
 	out = append(out, pyyaml.KV{K: "firewall", V: c.firewall(wanIf, lanIfs, lans)})
 	if d := c.dns(); d != nil {
 		out = append(out, pyyaml.KV{K: "dns", V: d})

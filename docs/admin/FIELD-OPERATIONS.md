@@ -196,8 +196,9 @@ Proved: the tools list, status, validate, plan, apply by the plan's hash and con
     less ./cutover/migration-report.md       # mapped / to review / not migrated, item by item
 
 What is converted: interfaces and zones, the WAN, DHCP ranges and static maps, static routes, BGP neighbors and route maps, port forwards, Unbound
-host overrides, the HE tunnel. What is **not**, and must be redone by hand: individual filter rules (dmzd's firewall is a zone matrix with
-services, port forwards and pinholes), outbound NAT with static ports, IPv6 pinholes, OpenVPN/IPsec/WireGuard, HAProxy, DNS-over-TLS, blocklists,
+host overrides, the HE tunnel, and the filter rules that are in on an interface (`firewall.rules` in their order, with their aliases and interface
+groups; a rule with a schedule, a gateway, a URL or GeoIP alias or another field dmzd has no exact meaning for is written with `enabled: false`
+and the reason in the report: review those). What is **not**, and must be redone by hand: floating and outbound filter rules, outbound NAT with static ports, IPv6 pinholes, OpenVPN/IPsec/WireGuard, HAProxy, DNS-over-TLS, blocklists,
 dynamic DNS and every plugin.
 
 The command writes two files and prints their addresses side by side with the export's (R-MIG-19):

@@ -116,13 +116,8 @@ func TestConvert_RMIG6_Report53_LegacyFilterRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rules string
-	for _, it := range res.Report.Items {
-		if it.Area == "filter rules" {
-			rules = it.Text
-		}
-	}
-	if !strings.Contains(rules, "1 enabled rule(s) (wan 1)") || !strings.Contains(rules, "wan block tcp: no ssh") || strings.Contains(rules, "off") {
-		t.Errorf("filter rules item: %q", rules)
+	// R-FW-59: the legacy rule is a rule in its place (its destination the WAN's static address); the disabled one is not read
+	if !strings.Contains(res.YAML, "action: block\n    proto: tcp\n    to: ") || !strings.Contains(res.YAML, "ports: 22\n    comment: no ssh") || strings.Contains(res.YAML, "comment: off") {
+		t.Errorf("the legacy rule:\n%s", res.YAML)
 	}
 }
