@@ -77,6 +77,7 @@ var freeText = map[string]bool{"descr": true, "description": true, "notes": true
 // a user or login name.
 var nameNames = map[string]bool{"hostname": true, "domain": true, "host": true, "fqdn": true, "domainname": true, "dnsdomain": true,
 	"searchdomain": true, "commonname": true, "cn": true}
+
 func isNameField(local string) bool {
 	return nameNames[local] || strings.Contains(local, "domain") || strings.Contains(local, "hostname")
 }
