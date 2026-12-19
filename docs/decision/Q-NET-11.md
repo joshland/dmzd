@@ -1,9 +1,9 @@
 ---
 id: Q-NET-11
 title: "dmzctl ifconfig sets addresses on any interface, not only on the NICs a role holds"
-status: open
+status: decided
 raised: 2026-12-18
-decided:
+decided: 2026-12-18
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md, docs/spec/network.md, docs/spec/firewall.md, docs/spec/config.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-NET-11: dmzctl ifconfig sets addresses on any interface, not only on the NICs a role holds
 
-Decision: Not decided.
+Decision: A: a plain interface in node.yml set by `dmzctl ifconfig set`; the apply renders its .network; the firewall drops it until a rule names it.
 
 ## Question
 
@@ -49,9 +49,11 @@ interface named in the firewall, and nothing reachable by accident; Q-FW-21 rule
 
 ## Decision
 
-Not decided.
+Owner (2026-12-18), verbatim: "you can proceed with multi-wan.  dmzctl ifconfig set is fine as you reocmmend. Takeover will migrate us to systemd-networkd, which is a suitable step, and if they are running network manager, they can cofnigure the machine prior to operations already."
+
+Option A as recommended. The address lives in node.yml and the apply writes the `.network` file (the takeover already moves the box to systemd-networkd); `dmzctl ifconfig set DEV address CIDR` and `unset` edit it with the confirm window. A box still on NetworkManager is configured by its admin before dmzd operates it; dmzd does not manage NetworkManager (R-NET-11 still refuses it at apply).
 
 ## Actions
 
-- [ ] Owner chooses.
+- [x] Owner chose (2026-12-18): A.
 - [ ] Spec: config.md (the key), network.md (the file), cli.md (R-CLI-116 `set`, `unset`), firewall.md (the interface in the drop rules).

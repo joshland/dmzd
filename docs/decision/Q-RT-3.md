@@ -1,9 +1,9 @@
 ---
 id: Q-RT-3
 title: "Multi-WAN (gateways, gateway groups, policy routing) and where it is tested"
-status: open
+status: decided
 raised: 2026-12-18
-decided:
+decided: 2026-12-18
 decider: owner
 blocks: []
 spec: [docs/spec/routing.md, docs/spec/firewall.md, docs/spec/network.md, docs/spec/ha.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-RT-3: Multi-WAN (gateways, gateway groups, policy routing) and where it is tested
 
-Decision: Not decided.
+Decision: Proceed: multi-WAN single-node first, proved on the KVM bed with two WANs, then one rig-sa block before field use.
 
 ## Question
 
@@ -45,9 +45,11 @@ A first, for every scenario; then B for one rig block before any field use. Sing
 
 ## Decision
 
-Not decided.
+Owner (2026-12-18), verbatim: "you can proceed with multi-wan.  dmzctl ifconfig set is fine as you reocmmend. Takeover will migrate us to systemd-networkd, which is a suitable step, and if they are running network manager, they can cofnigure the machine prior to operations already."
+
+The recommendation stands: single-node multi-WAN (WAN list, gateways with in-process health checks, gateway groups by tier, policy routing by Q-FW-21 rules) built and proved on tests/vm with a second WAN cut over QMP, then a rig-sa block with a second ISP network on sa-isp. HA multi-WAN is a later decision.
 
 ## Actions
 
-- [ ] Owner chooses the bed and the first scope.
+- [x] Owner chose (2026-12-18): proceed, as recommended.
 - [ ] Spec: routing.md (gateways, groups, health), firewall.md (policy routing marks), network.md (WAN list).
