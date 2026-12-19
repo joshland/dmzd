@@ -35,6 +35,13 @@ class Pure(unittest.TestCase):
         self.assertIn("  address: 192.168.96.1/24\n", out)
         self.assertIn("  address: 10.77.9.41/24\n", out)
 
+    def test_keep_zone_opens_wan_ssh(self):
+        draft = "firewall:\n  lan_to_wan: allow\n  wan_to_local: [icmp]\n  lan_to_local: [ssh, dhcp, dns, icmp]\nzones:\n  lan0: {}\n"
+        out = D.keep_zone(draft)
+        self.assertIn("  wan_to_local: [icmp, ssh]\n", out)
+        self.assertIn("firewall:\n  hold_ssh: all\n", out)
+        self.assertEqual(D.keep_zone(out).count("hold_ssh"), 1)
+
     def test_keep_zone(self):
         out = D.keep_zone("schema_version: 2\nzones:\n  lan0:\n    dhcp: {range: \"x\"}\n", upstream=["9.9.9.9"])
         doc = yaml.safe_load(out)

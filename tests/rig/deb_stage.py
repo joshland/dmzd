@@ -93,6 +93,11 @@ def keep_zone(dmzd_yml, lan=LAN, upstream=()):
     out = re.sub(r"(?m)^  lan0:", f"  {lan}:", dmzd_yml)
     net = ".".join(LAN_CIDR.split("/")[0].split(".")[:3]) + "."
     out = out.replace("192.168.1.", net)      # adopt's DHCP range follows the stage's LAN address (keep_names)
+    # the management path is the WAN NIC and the runner's session is not an SSH session, so adopt writes wan_to_local [icmp]: the admin's ssh from the
+    # bastion would be dropped after the takeover (owner, 2026-12-19: deb-a reachable only after `nft flush ruleset`). Open ssh on the WAN, and in the hold.
+    out = re.sub(r"(?m)^(  wan_to_local:\s*)\[icmp\][^\n]*$", r"\g<1>[icmp, ssh]", out)
+    if re.search(r"(?m)^firewall:", out) and not re.search(r"(?m)^  hold_ssh:", out):
+        out = re.sub(r"(?m)^firewall:\n", "firewall:\n  hold_ssh: all\n", out, count=1)
     if upstream and not re.search(r"(?m)^dns:", out):
         out = out.rstrip("\n") + "\ndns:\n  upstream:\n    mode: forward\n    servers: [" + ", ".join(upstream) + "]\n"
     return out
