@@ -82,7 +82,7 @@ func Build(sensePath, cfgPath string, live Live) (*Report, error) {
 	for _, r := range rows {
 		rep.add(r)
 	}
-	for _, r := range ruleRows(root, dep) {
+	for _, r := range ruleRows(root, exp, dep, res.Rules) {
 		rep.add(r)
 	}
 	for _, r := range migratorRows(res.Report) {

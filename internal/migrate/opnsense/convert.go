@@ -78,6 +78,16 @@ type Result struct {
 	Overview Overview
 	// Secrets is filled only when Options.ImportSecrets is set (R-MIG-2 exception). The values are in no other output.
 	Secrets []Secret `json:"-"`
+	// Rules is the fate of each enabled filter rule, in the export's order (MVC rules, then the legacy list): what `dmzctl migrate check`
+	// compares by id (R-FW-59).
+	Rules []RuleFate `json:"-"`
+}
+
+// RuleFate is what the migration did with one enabled filter rule.
+type RuleFate struct {
+	Fate string // rule (written), disabled (written with enabled: false), preset (lan_to_wan: allow), not migrated
+	ID   string // the rule's id in firewall.rules (rule, disabled)
+	Why  string // the reason (disabled, not migrated)
 }
 
 // MACPlaceholder is written where a MAC is missing (R-MIG-3): it fails validation, so the file cannot be applied by accident.
@@ -92,6 +102,7 @@ type iface struct {
 }
 
 type conv struct {
+	ruleFates []RuleFate // R-FW-59
 	root      *Node
 	opt       Options
 	rep       Report
@@ -149,7 +160,7 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	} else {
 		c.rep.Errors = validate.Validate(parsed)
 	}
-	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c), Secrets: c.secrets}, nil
+	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c), Secrets: c.secrets, Rules: c.ruleFates}, nil
 }
 
 // setLinks puts links as the `links` key of out: replaces it when there, else inserts it at index at.

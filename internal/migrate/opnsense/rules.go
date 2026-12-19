@@ -84,35 +84,43 @@ func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Pr
 	usedGroups := map[string]bool{}
 	for _, r := range c.filterRules() {
 		if c.consumed[r.n] {
+			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "preset"})
 			continue
 		}
 		label := fmt.Sprintf("%s %s %s: %s", r.iface, r.action, orAny(r.proto), r.descr)
 		if r.floating {
 			skipped = append(skipped, label+" (a floating rule, Q-FW-21 decision 3)")
+			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "not migrated", Why: "a floating rule, Q-FW-21 decision 3"})
 			continue
 		}
 		if r.dir == "out" {
 			skipped = append(skipped, label+" (direction out)")
+			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "not migrated", Why: "direction out"})
 			continue
 		}
 		ifc, grp, why := m.iface(r.iface)
 		if why != "" {
 			skipped = append(skipped, label+" ("+why+")")
+			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "not migrated", Why: why})
 			continue
 		}
 		rule, reasons, none := m.rule(r)
 		if none != "" {
 			skipped = append(skipped, label+" ("+none+")")
+			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "not migrated", Why: none})
 			continue
 		}
 		rule = append(pyyaml.Map{{K: "id", V: m.id(r)}, {K: "interface", V: ifc}}, rule...)
 		if grp != "" {
 			usedGroups[grp] = true
 		}
+		fate := RuleFate{Fate: "rule", ID: fmt.Sprint(rule[0].V)}
 		if len(reasons) > 0 {
 			rule = append(rule, pyyaml.KV{K: "enabled", V: false})
 			off = append(off, label+": "+strings.Join(reasons, ", "))
+			fate.Fate, fate.Why = "disabled", strings.Join(reasons, ", ")
 		}
+		c.ruleFates = append(c.ruleFates, fate)
 		moved = append(moved, label)
 		rules = append(rules, rule)
 	}

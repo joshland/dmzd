@@ -60,15 +60,14 @@ Status 2026-12-19 (local, not pushed; `git log origin/master..master`):
 | Model, validation, aliases as named sets, rules rendered, a counter each, the lock-out guard (R-FW-52 to R-FW-56) | built; goldens unchanged | 067d25f8 |
 | First match and the guard on a real kernel | netns test passes | fa02e8cd |
 | `dmzctl fw rules` (R-FW-57) | built; gap: the web UI | 83e77650 |
-| Migration of *Sense filter rules (R-FW-59) | built; gap: `migrate check` still lists rules as BY HAND | c8da3f12 |
+| Migration of *Sense filter rules (R-FW-59) | built; `migrate check` compares them by id (aliases and groups not yet) | c8da3f12, this commit |
 | `dmzctl fw preset expand` (R-FW-58) | built for `local_ports` and the `dns` of `lan_to_local` only; the rest refused with the reason (other components read them); gap: the web UI | 4bf8c90f |
 | API by id (R-FW-60, contracts/firewall-rules-api.md) | built; gap: the web UI | 1f110eeb |
 | `explain` naming the rule | dropped from phase 1: dmzd has no firewall-wide flow explainer (only `vpn explain`); one would be a new requirement, raised with a decision when wanted | |
 | Bed scenario V32 (a block rule on a LAN client's flow, the hit count, the lock-out guard, the rollback window) | 12/12 on the local bed | this commit |
 | Rig block | not run (rides on the M-A rig run) | |
 
-Next in M-C: `migrate check` comparing rules by id, then
-the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
+Next in M-C: the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
 
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
 
