@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-NET-11](../decision/Q-NET-11.md) | open | `dmzctl ifconfig` sets addresses on any interface, not only role NICs | Where the address lives and what the firewall does with a NIC that is no zone: A, a plain interface kind in node.yml, dropped until a rule names it (recommended) |
-| [Q-LINK-6](../decision/Q-LINK-6.md) | open | `dmzctl iftune`: every interface hardware setting | Model-backed (recommended) or runtime-only; which ethtool groups (offloads, queues, rings, coalescing, pause, RSS, EEE, link) in the first build |
 | [Q-FW-21](../decision/Q-FW-21.md) | needs-discussion | A general rule model (filter rules, aliases, every NAT type) with today's keys as presets | The owner reviews the sketch in the record: presets, chain order, interface anchoring, GeoIP/URL-table points |
 | [Q-RT-3](../decision/Q-RT-3.md) | open | Multi-WAN (gateways, groups, policy routing) and its test bed | The bed: the KVM bed with two WANs first, then rig-sa (recommended), or a new rig |
 
@@ -30,6 +29,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-18 | [Q-LINK-6](../decision/Q-LINK-6.md) | A `dmzctl iftune` for every interface hardware setting | No: `dmzctl ifconfig tune` and the `nic:` block (R-NET-16) are what the owner wanted |
 | 2026-12-17 | [Q-SEC-10](../decision/Q-SEC-10.md) | What follows from the review of the 2.5.7 fixes? | Fix all of it in 2.5.8: secret file contents are encoded, an HA pair that publishes names its peer, and the remaining credential targets need admin |
 | 2026-12-17 | [Q-SEC-9](../decision/Q-SEC-9.md) | Is every text of a document bounded by a character class? | Yes: no control characters anywhere, a class per rendered field, secrets only in marked files; where a credential is sent needs admin |
 | 2026-12-17 | [Q-PKG-10](../decision/Q-PKG-10.md) | Which channel do field units follow? | Testing, for the foreseeable future; 2.5.7 is to be published as a stable release as well |

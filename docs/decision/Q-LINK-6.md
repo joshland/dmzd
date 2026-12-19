@@ -1,9 +1,9 @@
 ---
 id: Q-LINK-6
 title: "dmzctl iftune: one command for every interface hardware setting (queues, offloads, checksums, rings, coalescing, ...)"
-status: open
+status: decided
 raised: 2026-12-18
-decided:
+decided: 2026-12-18
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md, docs/spec/network.md, docs/spec/config.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-LINK-6: dmzctl iftune: one command for every interface hardware setting
 
-Decision: Not decided.
+Decision: No iftune: `dmzctl ifconfig tune` and the `nic:` block (R-NET-16) are what the owner wanted; nothing changes.
 
 ## Question
 
@@ -58,9 +58,10 @@ with a refusal on the NIC that carries the admin's session, as `iface rename` re
 
 ## Decision
 
-Not decided.
+Owner (2026-12-18), verbatim: "ok, dmzctl ifconfig tune is already what I wanted. We're good."
+
+No new command and no new keys: `dmzctl ifconfig tune` and the `nic:` block of R-NET-16 stay as built. The proposal above is not built.
 
 ## Actions
 
-- [ ] Owner chooses, and which groups are in the first build.
-- [ ] Spec: network.md (R-NET-16 extended), config.md (`nic:` keys), cli.md (`iftune`).
+- [x] Owner chose (2026-12-18): nothing to build.
