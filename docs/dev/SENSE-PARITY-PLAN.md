@@ -27,8 +27,9 @@ milestone (the commit that changes the state changes this file).
   - Story as V30: a LAN client's flow and the box's own flow on the WAN; isp2 cuts its link (carrier) and the pick moves; isp2 silent with the
     carrier up and the pick moves; failback after `up_after`; AL-MWAN alerts; the journal line; the pick rewritten after a ruleset reload.
   - Needs: isp2 in `tests/rig/sa/network.json`, the inventory workflow, the block's workflow job; one push (the multi-WAN milestone).
-- Remaining gaps after the rig: uplinks in the R-NET-10 tuning list and the `dmzctl ifconfig` roles; `wan_ip` / `firewall.nat` `address` on an
-  uplink's address; the hash pick on a kernel with `nft_hash`; sticky and inbound-on-uplink on the bed. Multi-WAN on an HA pair is not
+- Closed 2026-12-19: uplinks in the R-NET-10 tuning list and the `dmzctl ifconfig` roles; `wan_ip` / `firewall.nat` `address` on an uplink's
+  address (5c0f8330, 184f499f).
+- Remaining gaps after the rig: a test for `publish[].wan_ip` on an uplink; the hash pick on a kernel with `nft_hash`; sticky and inbound-on-uplink on the bed. Multi-WAN on an HA pair is not
   specified yet (the ens21 bridge reaches sa-b for it).
 
 ### M-B. `dmzctl ifconfig set/unset` (Q-NET-11 A): built (184f499f), bed-proved (V31 10/10), push with M-A
