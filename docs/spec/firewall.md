@@ -483,6 +483,79 @@ hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in p
 
 **R-FW-50** (built, gap; TestPublish_RFW50_NeverTheFirewallItself, TestPublish_RFW50_HAPairNamesItsPeer; Q-SEC-9, Q-SEC-10, report-152, report-154) **A published server is never the firewall.** A `to` of `firewall.publish` that is an address the document gives to this node, its peer or the pair (every zone's address and secondaries, the HA link, `ha.peer`, `ha.peer_lan`, every VIP), or a LAN network's own or broadcast address, shall be refused: the proxy connects from the firewall itself, so the API, the web page and ssh, which no rule opens from the WAN (R-API-8), would be reachable from the internet. An HA pair with `firewall.publish` (not split-ha, whose LAN addresses are all slices of the document) shall name the peer's own LAN address in `ha.peer_lan`, checked as for `lan.dns.advertise_peer`. Gap: the peer's addresses in the other LAN zones of a VIP pair are in no document and are not refused.
 
+## 15. Rules, aliases and groups (Q-FW-21, phase 1)
+
+One rule model anchored on interfaces ([Q-FW-21](../decision/Q-FW-21.md) A, owner 2026-12-19: "Approve A, phased (Recommended)"). Phase 1 is
+aliases of addresses and ports, interface groups, filter rules *in on an interface*, the lock-out guard, today's keys shown as presets in the same
+list, and the migration of *Sense filter rules. Schedules, URL and GeoIP aliases are phase 3; `gateway` (policy routing) is phase 4; *Sense
+floating out-rules are not migrated (decision point 3). A document without `firewall.rules`, `firewall.aliases` and `firewall.groups` renders
+byte for byte as before: no golden changes.
+
+**R-FW-52** (planned; Q-FW-21 A) **Aliases.** `firewall.aliases` (schema 2, dmzd.yml) is a list of `{name, type, items, comment}`: `name`
+`^[a-z][a-z0-9_]{0,30}$`, unique among aliases, groups and the document's interface names, not one of `any`, `self`, `wan`, `lan`, `local`;
+`type` `host` (addresses), `network` (networks and addresses) or `port` (ports 1 to 65535 and ranges `a-b`, a < b); `items` 1 to 4096 entries
+of the type, IPv4 and IPv6 mixed freely in `host`/`network` (a network with host bits is refused); an alias names no other alias (the migrator
+flattens nested *Sense aliases); `comment` optional. An alias no rule uses is kept and rendered. Each alias renders as nft named sets in
+`table inet dmz`, after the sets of R-FW-10: `al_<name>_4` (`type ipv4_addr; flags interval; auto-merge;`) when it has an IPv4 item,
+`al_<name>_6` (`ipv6_addr`) when it has an IPv6 item, `al_<name>_p` (`type inet_service; flags interval;`) for a port alias, elements as R-FW-10
+writes them.
+
+**R-FW-53** (planned; Q-FW-21 A) **Groups.** `firewall.groups` is a mapping of a group name (the alias name rule, unique among aliases, groups and
+interface names) to a list of 2 to 32 interface names. A rule's interface may be a group; every place that shows the rule (`dmzctl fw rules`,
+`explain`, the UI) shows the group with its members.
+
+**R-FW-54** (planned; Q-FW-21 A) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
+- `id` (optional; `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`, unique): stable across reorders. `dmzctl`, the UI and the migrator write `r-` and eight hex
+  digits when they add a rule; a rule without `id` is counted by its position.
+- `interface` (required): an interface name, a list of them or a group. The names a rule may name are the WAN, every LAN zone, every uplink
+  (R-MWAN-1) and every plain interface (R-NET-17, which opens it, R-FW-51); not the HA link, the underlay or a tunnel.
+- `action` (required): `pass`, `block` (dropped silently) or `reject` (`tcp reset` for `proto: tcp`, otherwise ICMP administratively prohibited).
+- `proto`: `any` (default), `tcp`, `udp`, `tcp/udp`, `icmp` (IPv4 only), `ipv6-icmp` (IPv6 only).
+- `from`, `to`: `any` (default), or one value or a list of: an address or network of either family, an alias of type `host` or `network`, an
+  interface name (its configured networks: a zone's networks and prefix, a static WAN's or uplink's network, a plain interface's networks; an
+  interface whose network is only learnt from DHCP is refused). `to` also takes `self` (the box). A single value may start with `!` (not).
+- `ports` (destination) and `from_ports` (source): a port, a range `a-b`, a list, or a port alias; only with `tcp`, `udp` or `tcp/udp`.
+- `log` (default false), `enabled` (default true; a disabled rule is validated and not rendered), `comment` (optional).
+- `schedule` and `gateway` are refused with the phase that brings them (Q-FW-21 phases 3 and 4).
+Validation refuses an unknown key, an undefined alias or group, an alias of the wrong type, `self` in `from`, `self` with `!`, and a rule whose
+`from`, `to` and `proto` have no address family in common.
+
+**R-FW-55** (planned; Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
+destination match; every other rule renders in the input chain and in the forward chain with the same match, so that a destination that holds one
+of the box's addresses matches there as in *Sense. Per family the rule has (IPv4 when `from`, `to` and `proto` admit IPv4, the same for IPv6):
+`iifname <ifs> [ip|ip6 saddr [!=] <set>] [ip|ip6 daddr [!=] <set>] [meta l4proto <p> | meta l4proto { tcp, udp }] [th sport <ports>]
+[th dport <ports>] counter name "rule_<id>" [log prefix "dmz-rule <id> " level info] <verdict>` with comment `rule <id>[: <comment>]`; a rule with
+`from: any`, `to: any` and `proto: any` renders once with no family match. A `<set>` is `@al_<name>_4|6` for an alias and an inline list (R-FW-12)
+otherwise; a negated value whose family has no element adds no match. `<verdict>` is `accept`, `drop`, or the reject of R-FW-54. A position-counted
+rule's counter is `rule_n<position>`. Every rule counter is declared as a named counter object in `table inet dmz`.
+Placement: input chain after item 7 of R-FW-17 (the HA peer rules) and the lock-out guard (R-FW-56); forward chain after item 7 of R-FW-23 (the
+VPN jumps). Everything before them (invalid drop, flood limits, established, ICMPv6, HA peers, anti-spoof, MSS clamp, VPN jumps) is fixed and no
+rule precedes it. The presets follow (items 8 onward), then `drop_log`. A user rule can therefore block what a preset allows and allow what it
+denies.
+
+**R-FW-56** (planned; Q-FW-21 A) **The lock-out guard.** With at least one enabled rule, unless `firewall.allow_lockout: true`, the input chain holds,
+right before the first rule, `iifname <zones with ssh in lan_to_local> tcp dport 22 accept` (comment `lock-out guard: ssh from the LAN`) and, with
+the `api` service, the same for the API port (comment `lock-out guard: dmzd api`). No rule can come before it, so no rule locks the admin out.
+
+**R-FW-57** (planned; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
+each plain interface), its address line and a table `#  ACTION  PROTO  FROM  TO  PORTS  HITS  ORIGIN`: the fixed rules that concern the interface
+(`-`, origin `fixed: <what>`), the user rules that name it (numbered, origin `rule <id>`, a group shown as `group <name> (a, b)`, `[disabled]`),
+the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, `wan_to_local`, `lan_to_wan`, `zones`, `between_zones`,
+`port_forwards`, `inbound`, `local_ports`, `publish`), and the default (`-`, `default (drop_log)`). HITS reads the rule's named counter when the
+ruleset is loaded, `-` otherwise. `--json` prints the same rows.
+
+**R-FW-58** (planned; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset key by the user rules it
+stands for, appended after the existing rules, and removes the key (or the zone's entry), through the edit path (R-VAL-14, the confirm). The
+expanded rules accept exactly what the preset accepted (a test compares the two rulesets on the same flows).
+
+**R-FW-59** (planned; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
+into a rule in the same position, its aliases into aliases (nested ones flattened) and its interface groups into groups. A field with no exact
+meaning in R-FW-54 (a schedule, a gateway, a state type, a tag, an OS fingerprint, a limiter) gives `enabled: false` and the reason in the report;
+a floating rule, and a rule on an interface the migration does not map, is listed as not migrated.
+
+**R-FW-60** (planned; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is an edit
+of the document through the same validation and confirm as the CLI ([docs/contracts/](../contracts/)).
+
 ## Old-ID map
 
 | Old | New |

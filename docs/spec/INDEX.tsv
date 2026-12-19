@@ -495,6 +495,15 @@ R-FW-48	FW	built, gap	The proxy is contained. HAProxy parses what anyone on the 
 R-FW-49	FW	built	Applying it. The apply shall install the haproxy package, check the new ...	Q-FW-20	3,TestPublish_RFW49_HandlersAndOrder,TestPublish_RFW49_FailureIsAWarning,TestPublish_RFW49_RemovedStopsTheUnits	rig+bed+unit	6,internal/apply/component.go,internal/apply/handlers.go,internal/apply/impact.go,internal/apply/services.go,internal/plan/plan.go,internal/render/publish.go
 R-FW-50	FW	built, gap	A published server is never the firewall. A to of firewall.publish that ...	Q-SEC-9,Q-SEC-10	2,TestPublish_RFW50_NeverTheFirewallItself,TestPublish_RFW50_HAPairNamesItsPeer	unit	3,internal/validate/advertise.go,internal/validate/publish.go,internal/validate/text.go
 R-FW-51	FW	built	A plain interface is closed. No rule of the ruleset accepts a ...	Q-FW-21,Q-NET-11	1,TestFirewall_RFW51_PlainInterfaceIsClosed	bed+unit	3,internal/render/hold_sources.go,internal/render/network.go,internal/sysctl/schema_uplinks.go
+R-FW-52	FW	planned	Aliases. firewall.aliases (schema 2, dmzd.yml) is a list of {name, type, items, ...	Q-FW-21	0	none	0
+R-FW-53	FW	planned	Groups. firewall.groups is a mapping of a group name (the alias name ...	Q-FW-21	0	none	0
+R-FW-54	FW	planned	Rules. firewall.rules is a list of mappings, first match wins per interface, ...	Q-FW-21	0	none	0
+R-FW-55	FW	planned	Rendering. A rule is *in on its interfaces*. One with to: self ...	Q-FW-21	0	none	0
+R-FW-56	FW	planned	The lock-out guard. With at least one enabled rule, unless firewall.allow_lockout: true, ...	Q-FW-21	0	none	0
+R-FW-57	FW	planned	One list per interface. dmzctl fw rules [INTERFACE] prints, per interface (the ...	Q-FW-21	0	none	0
+R-FW-58	FW	planned	Expanding a preset. dmzctl fw preset expand KEY [--zone ZONE] replaces a ...	Q-FW-21	0	none	0
+R-FW-59	FW	planned	Migration. The OPNsense and pfSense migrators turn each filter rule that is ...	Q-FW-21	0	none	0
+R-FW-60	FW	planned	API. The API serves the rules and aliases by id: list, read, ...	Q-FW-21	0	none	0
 R-HA-1	HA	built	ha.enabled: true turns HA on. Keys: role (primary | secondary, required), interface ...		1,TestHA_RHA1_RHA2_Refused	unit	3,internal/render/keepalived.go,internal/secretfiles/psk.go,internal/validate/text.go
 R-HA-2	HA	built	The following are refused with HA (texts in validation.md): - several LAN ...		1,TestHA_RHA1_RHA2_Refused	unit	2,internal/ctl/ha/convert.go,internal/render/keepalived.go
 R-HA-3	HA	built	With HA the plan shall have packages keepalived and conntrack-tools, services keepalived.service ...		1,TestHA_RHA3_StandaloneEmitsNothing	unit	6,internal/ha/damping.go,internal/haguardd/split.go,internal/model/model.go,internal/render/conntrackd.go,internal/render/keepalived.go,internal/validate/hawancheck.go
