@@ -561,8 +561,8 @@ into a rule in the same position, its aliases into aliases (nested ones flattene
 meaning in R-FW-54 (a schedule, a gateway, a state type, a tag, an OS fingerprint, a limiter) gives `enabled: false` and the reason in the report;
 a floating rule, an out rule, a rule on an interface the migration does not map, and an IPv6 rule on a zone without IPv6 (it matches nothing) are listed as not migrated. The stock "LAN to any" rule still becomes `lan_to_wan: allow` only when no later rule on its interface could be decided before it (a rule of the other family, a floating or an out rule does not count); otherwise it is a rule in its place.
 
-**R-FW-60** (planned; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is an edit
-of the document through the same validation and confirm as the CLI ([docs/contracts/](../contracts/)).
+**R-FW-60** (built, gap; TestFwRules_RFW60_ByID; gap: the web UI does not call it yet; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is a review of
+the edited document (validated and planned), applied through the same apply and confirm as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
 
 ## Old-ID map
 

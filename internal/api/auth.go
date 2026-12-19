@@ -362,7 +362,7 @@ func needScope(method, path string) string {
 		return "plan"
 	case path == "/v1/apply" || path == "/v1/confirm" || path == "/v1/rollback":
 		return "apply"
-	case path == "/v1/plan" || path == "/v1/validate" || path == HomePlanPath || path == VPNClientPath || (path == VPNSitePath && method == "POST"): // R-API-26, R-API-31, R-API-32: a review needs what a plan needs
+	case path == "/v1/plan" || path == "/v1/validate" || path == HomePlanPath || path == VPNClientPath || path == FwEditPath || (path == VPNSitePath && method == "POST"): // R-API-26, R-API-31, R-API-32, R-FW-60: a review needs what a plan needs
 		return "plan"
 	case strings.HasPrefix(path, "/v1/tokens") || strings.HasPrefix(path, "/v1/audit"):
 		return "admin"

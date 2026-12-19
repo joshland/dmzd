@@ -507,6 +507,7 @@ func build(s *Service) (http.Handler, []string) {
 	uplinkRoutes(mux, s, reply)                 // R-MWAN-8
 	peerVIPRoutes(mux, s, reply, body, fail)    // R-API-30
 	vpnRoutes(mux, s, reply, body, fail)        // R-API-31
+	fwRoutes(mux, s, reply, body, fail)         // R-FW-60
 	vpnSiteRoutes(mux, s, reply, body, fail)    // R-API-32, R-API-33
 	configFileRoutes(mux, s, reply, body, fail) // R-API-34
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
