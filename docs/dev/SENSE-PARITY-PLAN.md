@@ -52,6 +52,23 @@ milestone (the commit that changes the state changes this file).
 - A document without `rules` renders byte-for-byte as today: the goldens do not change (a test says so).
 - Proof: unit and golden tests, the netns tier for first-match order, a bed scenario, then a rig block. One push.
 
+Status 2026-12-19 (local, not pushed; `git log origin/master..master`):
+
+| Piece | State | Commit |
+|---|---|---|
+| Spec R-FW-52 to R-FW-60 (firewall.md section 15) | written | 37e2e078 |
+| Model, validation, aliases as named sets, rules rendered, a counter each, the lock-out guard (R-FW-52 to R-FW-56) | built; goldens unchanged | 067d25f8 |
+| First match and the guard on a real kernel | netns test passes | fa02e8cd |
+| `dmzctl fw rules` (R-FW-57) | built; gap: the web UI | 83e77650 |
+| Migration of *Sense filter rules (R-FW-59) | built; gap: `migrate check` still lists rules as BY HAND | c8da3f12 |
+| `dmzctl fw preset expand` (R-FW-58) | built for `local_ports` and the `dns` of `lan_to_local` only; the rest refused with the reason (other components read them); gap: the web UI | 4bf8c90f |
+| API by id (R-FW-60, contracts/firewall-rules-api.md) | built; gap: the web UI | 1f110eeb |
+| `explain` naming the rule | not built | |
+| Bed scenario, rig block | not run | |
+
+Next in M-C: `explain`, a bed scenario (rules applied through dmzctl, a block taking effect, rollback), `migrate check` comparing rules by id, then
+the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
+
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
 
 ### M-E. Phase 3: schedules (nft meta day/hour), URL tables (fetch, refresh, keep the last set on failure, alert), GeoIP (DB-IP lite; DEPS.md row)
