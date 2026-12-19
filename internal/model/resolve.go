@@ -4,6 +4,7 @@ package model
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
 	"math/big"
 	"net/netip"
 	"strings"
@@ -265,6 +266,8 @@ func resolve(cfg dict) *Model {
 	if w, _ := get(cfg, "wan").(dict); w != nil {
 		m.Wan.SuppressGarp = truthy(get(w, "suppress_garp")) // R-NET-15
 	}
+	m.Wan.Tier, m.Wan.Check = mwan.WanTier, mwan.DefaultCheck()
+	m.Uplinks = resolveUplinks(cfg, m.Wan) // R-MWAN-1
 	if m.V2 {
 		m.Time = resolveTime(cfg)
 	}

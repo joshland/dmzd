@@ -1,0 +1,26 @@
+# R-SEC-57: the text fields of multi-WAN (R-MWAN-1, R-MWAN-2), which no snippet shows while multi-WAN is not built, so injectText tries them too.
+schema_version: 2
+hostname: fw-uplinks
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  tier: 1
+  check: {targets: [gateway, 9.9.9.9], interval: 1s, down_after: 5s, up_after: 30s}
+uplinks:
+  - name: wan1
+    match: {mac: "aa:bb:cc:dd:ee:03", name: enp3s0}
+    address: 198.51.100.2/30
+    gateway: 198.51.100.1
+    check: {targets: [public], interval: 1s, down_after: 5s, up_after: 30s}
+  - link: wan2
+    address: dhcp
+    dhcp_servers: [192.0.2.1]
+links:
+  - {name: wan2, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:04"}}
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.10.0.1/24
+  dhcp: {enabled: false}

@@ -13,7 +13,7 @@ choice rewrites one nftables chain in one transaction; nothing else moves. A doc
 
 ## 1. Configuration
 
-**R-MWAN-1** (planned) **`uplinks` (schema 2, node.yml).** A list of further WANs, each a mapping with the closed key set: `name` (IFNAME, not RESERVED,
+**R-MWAN-1** (built, gap; TestUplinks_RMWAN1_Validation, TestUplinks_RMWAN1_RefusedWithBirdAndV1, TestUplinks_RMWAN1_NotBuiltIsRefused, TestMembers_RMWAN1_OrderTiersAndChecks, TestSchemaV2_RMWAN1_Uplinks; gap: until R-MWAN-3 to R-MWAN-7 are built validation refuses every document with `uplinks` (`uplinks: multi-WAN is not built yet`), so no field unit accepts a key that would be ignored) **`uplinks` (schema 2, node.yml).** A list of further WANs, each a mapping with the closed key set: `name` (IFNAME, not RESERVED,
 unique among every interface name of the document; required), `match` or `link` (as for `wan`, [config.md](config.md); exactly one), `address` (`dhcp` or a
 CIDR4, required), `gateway` (IP4 inside the address's network; required with a static address, refused with `dhcp`), `tier` (integer 1-9, default 2),
 `check` (R-MWAN-2), `dhcp_servers` (as `wan.dhcp_servers`). `wan` takes `tier` (default 1) and `check` too, only in a document with `uplinks`. Validation
@@ -21,7 +21,7 @@ shall refuse, naming Q-RT-3: `uplinks` in a schema 1 document; with `ha`; with `
 marks); an empty list; an uplink address that overlaps the WAN's, another uplink's, a zone's, a route's or the HA link's network; more than 15 members.
 `uplinks` belongs to node.yml (R-CFG-58: what is true of this node).
 
-**R-MWAN-2** (planned) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
+**R-MWAN-2** (built, gap; TestDecodeCheck_RMWAN2; gap: nothing runs the check until R-MWAN-6 is built) **`check`.** Keys: `targets` (1 to 8 of the classes and addresses of `wan.monitor`, R-ALERT-14: `gateway`, `dhcp_dns`, `public`, an
 IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`), `down_after` (duration, at least two intervals, default `5s`),
 `up_after` (duration, at least `down_after`, default `30s`). `wan.monitor` (the alert-only pinger) is unchanged and independent.
 

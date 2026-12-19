@@ -80,9 +80,15 @@ func Decode(v any) (*Config, []string) {
 }
 
 func decodeTargets(x any, errs []string) ([]string, []string) {
+	return DecodeTargets("wan.monitor", x, errs)
+}
+
+// DecodeTargets reads a target list (the classes and IPv4 addresses of `wan.monitor`); path names the section in each error. The multi-WAN checks
+// (R-MWAN-2) take the same list.
+func DecodeTargets(path string, x any, errs []string) ([]string, []string) {
 	l, ok := x.([]any)
 	if !ok || len(l) == 0 || len(l) > MaxTargets {
-		return nil, append(errs, fmt.Sprintf("wan.monitor.targets: must be a list of 1 to %d entries: gateway, dhcp_dns, public or an IPv4 address", MaxTargets))
+		return nil, append(errs, fmt.Sprintf(path+".targets: must be a list of 1 to %d entries: gateway, dhcp_dns, public or an IPv4 address", MaxTargets))
 	}
 	var out []string
 	seen := map[string]bool{}
@@ -90,18 +96,18 @@ func decodeTargets(x any, errs []string) ([]string, []string) {
 		s, ok := e.(string)
 		switch {
 		case !ok:
-			errs = append(errs, fmt.Sprintf("wan.monitor.targets: %v is not a string", e))
+			errs = append(errs, fmt.Sprintf(path+".targets: %v is not a string", e))
 			continue
 		case s == Gateway || s == DHCPDNS || s == Public:
 		default:
 			a, err := netip.ParseAddr(s)
 			if err != nil || !a.Is4() || a.IsUnspecified() || a.IsLoopback() || a.IsMulticast() || a.String() != s {
-				errs = append(errs, fmt.Sprintf("wan.monitor.targets: %q is not gateway, dhcp_dns, public or a unicast IPv4 address", s))
+				errs = append(errs, fmt.Sprintf(path+".targets: %q is not gateway, dhcp_dns, public or a unicast IPv4 address", s))
 				continue
 			}
 		}
 		if seen[s] {
-			errs = append(errs, fmt.Sprintf("wan.monitor.targets: %q is listed twice", s))
+			errs = append(errs, fmt.Sprintf(path+".targets: %q is listed twice", s))
 			continue
 		}
 		seen[s] = true

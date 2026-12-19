@@ -1049,9 +1049,136 @@
       },
       "type": "object"
     },
+    "uplinks": {
+      "description": "Further WANs beside wan (R-MWAN-1, Q-RT-3): each has its own routing table and mark; new connections take the lowest tier with a member up. Not with ha, wan.mode bird or performance.flowtable.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "dhcp or a static CIDR4.",
+            "type": "string"
+          },
+          "check": {
+            "additionalProperties": false,
+            "description": "The member's health check (R-MWAN-2): one ICMP echo per target every interval, in-process, through the member's own table.",
+            "properties": {
+              "down_after": {
+                "default": "5s",
+                "description": "No answer from any target this long takes the member down; at least twice the interval.",
+                "type": "string"
+              },
+              "interval": {
+                "default": "1s",
+                "description": "Between probes, 200ms to 1m.",
+                "type": "string"
+              },
+              "targets": {
+                "default": [
+                  "gateway"
+                ],
+                "description": "gateway (the member's gateway), dhcp_dns, public (1.1.1.1 and 8.8.8.8) or an IPv4 address.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "up_after": {
+                "default": "30s",
+                "description": "Answers this long bring a down member back; at least down_after.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "dhcp_servers": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "gateway": {
+            "description": "The next hop, inside the address's network; static only.",
+            "type": "string"
+          },
+          "link": {
+            "description": "A declared link (links:) that carries the uplink.",
+            "type": "string"
+          },
+          "match": {
+            "additionalProperties": false,
+            "properties": {
+              "mac": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "name": {
+            "description": "The interface name (with match); not with link.",
+            "type": "string"
+          },
+          "tier": {
+            "default": 2,
+            "description": "1 is used first; members of one tier share the load by client.",
+            "maximum": 9,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
+      "maxItems": 14,
+      "minItems": 1,
+      "type": "array"
+    },
     "wan": {
       "description": "Keys added to the v1 wan section.",
       "properties": {
+        "check": {
+          "additionalProperties": false,
+          "description": "The member's health check (R-MWAN-2): one ICMP echo per target every interval, in-process, through the member's own table.",
+          "properties": {
+            "down_after": {
+              "default": "5s",
+              "description": "No answer from any target this long takes the member down; at least twice the interval.",
+              "type": "string"
+            },
+            "interval": {
+              "default": "1s",
+              "description": "Between probes, 200ms to 1m.",
+              "type": "string"
+            },
+            "targets": {
+              "default": [
+                "gateway"
+              ],
+              "description": "gateway (the member's gateway), dhcp_dns, public (1.1.1.1 and 8.8.8.8) or an IPv4 address.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "up_after": {
+              "default": "30s",
+              "description": "Answers this long bring a down member back; at least down_after.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "lldp": {
           "additionalProperties": false,
           "description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",
@@ -1171,6 +1298,13 @@
           "default": false,
           "description": "R-NET-15, Q-NET-10: do not announce the static WAN addresses with gratuitous ARP (dmzd announces each one an apply adds, and all of them when the WAN's carrier comes up).",
           "type": "boolean"
+        },
+        "tier": {
+          "default": 1,
+          "description": "The WAN's tier as a multi-WAN member (only with uplinks).",
+          "maximum": 9,
+          "minimum": 1,
+          "type": "integer"
         }
       },
       "type": "object"

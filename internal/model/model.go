@@ -7,6 +7,7 @@ package model
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -267,6 +268,46 @@ type Wan struct {
 	TunnelOff bool `json:"tunnel_off,omitempty"`
 	// SuppressGarp is `wan.suppress_garp` (R-NET-15, Q-NET-10): dmzd does not announce the static WAN addresses.
 	SuppressGarp bool `json:"suppress_garp,omitempty"`
+	// Tier and Check are the WAN's as a multi-WAN member (R-MWAN-1, R-MWAN-2); meaningful only with uplinks.
+	Tier  int        `json:"tier,omitempty"`
+	Check mwan.Check `json:"check"`
+}
+
+// Uplink is one `uplinks` entry (R-MWAN-1, Q-RT-3): a further WAN beside the WAN. Its member index is its position plus one (mwan.Table, mwan.Mark).
+type Uplink struct {
+	Link
+	DHCP        bool         `json:"dhcp"`
+	Gateway     *netip.Addr  `json:"gateway"` // nil with DHCP
+	DHCPServers []netip.Addr `json:"dhcp_servers"`
+	Tier        int          `json:"tier"`
+	Check       mwan.Check   `json:"check"`
+}
+
+// UplinkMember is one member of a multi-WAN box (multiwan.md section 2): the WAN (index 0) or an uplink.
+type UplinkMember struct {
+	Index int
+	Name  string // the interface
+	Tier  int
+	Check mwan.Check
+	DHCP  bool
+	Addr  *Iface      // the static address; nil with DHCP
+	Gw    *netip.Addr // the static gateway; nil with DHCP
+}
+
+// Table is the member's routing table; Mark its packet and conntrack mark (multiwan.md section 2).
+func (x UplinkMember) Table() int   { return mwan.Table(x.Index) }
+func (x UplinkMember) Mark() uint32 { return mwan.Mark(x.Index) }
+
+// Members are the WAN and the uplinks in member order; nil without `uplinks` (one WAN: nothing of multi-WAN is rendered).
+func (m *Model) Members() []UplinkMember {
+	if len(m.Uplinks) == 0 || m.Wan == nil {
+		return nil
+	}
+	out := []UplinkMember{{Index: 0, Name: m.Wan.Name, Tier: m.Wan.Tier, Check: m.Wan.Check, DHCP: m.Wan.DHCP, Addr: m.Wan.Addr, Gw: m.Wan.Gateway}}
+	for i, u := range m.Uplinks {
+		out = append(out, UplinkMember{Index: i + 1, Name: u.Name, Tier: u.Tier, Check: u.Check, DHCP: u.DHCP, Addr: u.Addr, Gw: u.Gateway})
+	}
+	return out
 }
 
 // AnnounceAddrs are the WAN addresses dmzd announces with gratuitous ARP (R-NET-15, Q-NET-10): the static IPv4 address and every secondary. None for a DHCP WAN
@@ -830,7 +871,8 @@ type Model struct {
 	Hostname      string       `json:"hostname"`         // one label or a full name (R-VAL-20, Q-CFG-16)
 	Prompt        string       `json:"prompt,omitempty"` // "full": the login prompt shows the full name (R-CFG-65); "" or "short": the distribution's
 	Wan           *Wan         `json:"wan"`
-	Lans          []*Lan       `json:"lans"` // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
+	Uplinks       []*Uplink    `json:"uplinks,omitempty"` // R-MWAN-1
+	Lans          []*Lan       `json:"lans"`              // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
 	Ha            *Ha          `json:"ha"`
 	Bird          *Bird        `json:"bird"`
 	Firewall      Firewall     `json:"firewall"`

@@ -123,6 +123,7 @@ var Excluded = map[string]string{
 	"hostname":        "identity, not a feature",
 	"prompt":          "how the login prompt shows the hostname (R-CFG-65), not a feature",
 	"links":           "NIC plumbing every gateway has",
+	"uplinks":         "multi-WAN (R-MWAN-1) is refused until it is built; it becomes a feature then",
 	"v2":              "the schema marker; the features it enables are listed on their own",
 	"ddns_off":        "the switch of ddns (Q-DNS-13), read by the ddns feature through DDNSOn",
 	"nflog_group":     "logging internals",
