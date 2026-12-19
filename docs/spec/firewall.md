@@ -544,13 +544,17 @@ the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, 
 `port_forwards`, `inbound`, `local_ports`, `publish`), and the default (`-`, `default (drop_log)`). HITS reads the rule's named counter when the
 ruleset is loaded, `-` otherwise. `--json` prints the same rows.
 
-**R-FW-58** (planned; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
+**R-FW-58** (built, gap; TestExpand_RFW58_ExactPresets, TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows; gap: the web UI has no expand button yet; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
 stands for, appended after the existing rules, through the edit path (R-VAL-14, the confirm). The expanded rules accept exactly what the preset
-accepted (a test compares the two rulesets on the same flows), so only what a phase 1 rule expresses exactly expands: `local_ports` (every entry,
-or the zone's), and the `dhcp`, `dns`, `api` and `ntp` parts of a zone's `lan_to_local` (written as the zone's own `to_local` without them). Refused,
-with the reason: `ssh` in `lan_to_local` (it is what the lock-out guard and R-FW-38 read), `icmp` (the preset accepts four ICMP types, a rule all of
-them), `wan_to_local` `ssh` (the per-source meter), and `lan_to_wan`, `zones` and `between_zones` (they match the outgoing interface, which a phase 1
-rule cannot). Those wait for the rule model to grow ICMP types, rate limits and an outgoing interface (a later decision).
+accepted (a test probes the same flows on a real kernel before and after), and nothing but the firewall reads what is taken out, so only two
+expand: `local_ports` (every entry, or the entries that apply to the zone; an entry that also applies to other zones keeps those), one pass rule to
+`self` per entry with its `from`, protocol and ports; and the `dns` part of `lan_to_local` (every zone's, or the zone's), one `tcp/udp` port 53
+rule to `self`, the zone's `to_local` written without `dns` (the R-VAL-13 note about a zone that serves DNS without `dns` counts such a rule).
+Refused, with the reason: `ssh` and `api` (the lock-out guard keeps them ahead of the rules, R-FW-56, and R-FW-38 reads `ssh`), `dhcp` (Kea
+answers only the zones that list it, R-SEC-23), `ntp` (it is the zone's `ntp.enabled`, which chrony and the DHCP time option read too), `icmp`
+(the preset accepts four ICMP types, a rule all of them), `wan_to_local` (its `ssh` is metered per source), and `lan_to_wan`, `zones` and
+`between_zones` (they match the outgoing interface, which a phase 1 rule cannot). Those wait for the rule model to grow ICMP types, rate limits
+and an outgoing interface (a later decision).
 
 **R-FW-59** (built, gap; TestConvert_RFW59_FilterRulesInPlace, TestConvert_RMIG6_PortForwards, TestConvert_RMIG6_Report53_LegacyFilterRules, TestConvert_RealExports; gap: `dmzctl migrate check` still lists each filter rule as BY HAND instead of comparing the migrated rules by id; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
 into a rule in the same position, its aliases into aliases (nested ones flattened) and its interface groups into groups. A field with no exact

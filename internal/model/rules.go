@@ -5,6 +5,7 @@ package model
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -281,4 +282,29 @@ func rulePrefix(s string) (netip.Prefix, bool) {
 		return netip.Prefix{}, false
 	}
 	return p.Masked(), true
+}
+
+// RuleOpens says whether an enabled pass rule accepts proto/port to the box from anyone on zone l's interface (R-FW-58: an expanded preset is a
+// rule, and a note about the preset must count it).
+func (m *Model) RuleOpens(l *Lan, proto string, port int) bool {
+	for _, r := range m.Firewall.Rules {
+		if !r.Enabled || r.Action != "pass" || !slices.Contains(r.Ifaces, l.Name) || !r.From.Any || !(r.To.Self || r.To.Any) || len(r.To.Items) > 0 {
+			continue
+		}
+		if r.Proto != "any" && r.Proto != proto && r.Proto != "tcp/udp" {
+			continue
+		}
+		if r.Proto == "any" || (r.Ports.Empty() && r.FromPorts.Empty()) {
+			return true
+		}
+		if r.Ports.Alias != "" || !r.FromPorts.Empty() {
+			continue
+		}
+		for _, p := range r.Ports.Ranges {
+			if p.Lo <= port && port <= p.Hi {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -436,7 +436,7 @@ func Warnings(m *model.Model) []string {
 	}
 	for _, l := range m.Lans {
 		kea := l.Dhcp.Enabled && has(svc(l), "dhcp")
-		if l.Dns.Enabled && !has(svc(l), "dns") {
+		if l.Dns.Enabled && !has(svc(l), "dns") && !m.RuleOpens(l, "udp", 53) { // R-FW-58: an expanded dns preset is a rule
 			out = append(out, fmt.Sprintf("zone '%s': dns is enabled but 'dns' is not in its to_local services, so its clients cannot reach the resolver (they would be handed its address by DHCP)", l.Zone))
 		}
 		if l.Dns.RegisterLeases && !kea {

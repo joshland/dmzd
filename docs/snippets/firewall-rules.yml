@@ -3,6 +3,8 @@
 # (invalid, established, ICMPv6 errors, anti-spoof, the HA peer rules, the lock-out guard) and before the presets (lan_to_local, lan_to_wan, zones,
 # port_forwards ...), so a rule can block what a preset allows and allow what it denies. `to: self` is the box itself; any other destination
 # also matches the box's own addresses, as in *Sense. Each rule counts its hits in a named counter (dmzctl fw counters).
+# `dmzctl fw rules [INTERFACE]` shows each interface's list in the order it is decided, with the hits. `dmzctl fw preset expand local_ports`
+# (or `lan_to_local`, for its dns part; `--zone ZONE` for one zone) turns a preset into the rules it stands for, after these (R-FW-58).
 firewall:
   aliases:                                       # each becomes an nft named set (al_<name>_4, _6, _p)
     - {name: web_servers, type: host, items: [10.10.0.20, 10.10.0.21, "2001:db8:10::20"]}
