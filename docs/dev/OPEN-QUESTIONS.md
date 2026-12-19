@@ -11,6 +11,8 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-NET-11](../decision/Q-NET-11.md) | open | `dmzctl ifconfig` sets addresses on any interface, not only role NICs | Where the address lives and what the firewall does with a NIC that is no zone: A, a plain interface kind in node.yml, dropped until a rule names it (recommended) |
+| [Q-LINK-6](../decision/Q-LINK-6.md) | open | `dmzctl iftune`: every interface hardware setting | Model-backed (recommended) or runtime-only; which ethtool groups (offloads, queues, rings, coalescing, pause, RSS, EEE, link) in the first build |
 | [Q-FW-21](../decision/Q-FW-21.md) | needs-discussion | A general rule model (filter rules, aliases, every NAT type) with today's keys as presets | The owner reviews the sketch in the record: presets, chain order, interface anchoring, GeoIP/URL-table points |
 | [Q-RT-3](../decision/Q-RT-3.md) | open | Multi-WAN (gateways, groups, policy routing) and its test bed | The bed: the KVM bed with two WANs first, then rig-sa (recommended), or a new rig |
 
