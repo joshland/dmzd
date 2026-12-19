@@ -520,7 +520,7 @@ interface names) to a list of 2 to 32 interface names. A rule's interface may be
 Validation refuses an unknown key, an undefined alias or group, an alias of the wrong type, `self` in `from`, `self` with `!`, and a rule whose
 `from`, `to` and `proto` have no address family in common.
 
-**R-FW-55** (built; TestFirewall_RFW52_RFW55_RFW56_Rules (nft -c on the whole ruleset); Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
+**R-FW-55** (built; TestFirewall_RFW52_RFW55_RFW56_Rules (nft -c on the whole ruleset), TestNetns_RFW55_RFW56_RulesComeFirstAndFirstMatchWins (a real kernel: a rule before the preset, first match, a pass to self); Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
 destination match; every other rule renders in the input chain and in the forward chain with the same match, so that a destination that holds one
 of the box's addresses matches there as in *Sense. Per family the rule has (IPv4 when `from`, `to` and `proto` admit IPv4, the same for IPv6):
 `iifname <ifs> [ip|ip6 saddr [!=] <set>] [ip|ip6 daddr [!=] <set>] [meta l4proto <p> | meta l4proto { tcp, udp }] [th sport <ports>]
@@ -533,7 +533,7 @@ VPN jumps). Everything before them (invalid drop, flood limits, established, ICM
 rule precedes it. The presets follow (items 8 onward), then `drop_log`. A user rule can therefore block what a preset allows and allow what it
 denies.
 
-**R-FW-56** (built; TestFirewall_RFW52_RFW55_RFW56_Rules, TestFirewall_RFW56_GuardOnlyWithRules; Q-FW-21 A) **The lock-out guard.** With at least one enabled rule, unless `firewall.allow_lockout: true`, the input chain holds,
+**R-FW-56** (built; TestFirewall_RFW52_RFW55_RFW56_Rules, TestFirewall_RFW56_GuardOnlyWithRules, TestNetns_RFW55_RFW56_RulesComeFirstAndFirstMatchWins; Q-FW-21 A) **The lock-out guard.** With at least one enabled rule, unless `firewall.allow_lockout: true`, the input chain holds,
 right before the first rule, `iifname <zones with ssh in lan_to_local> tcp dport 22 accept` (comment `lock-out guard: ssh from the LAN`) and, with
 the `api` service, the same for the API port (comment `lock-out guard: dmzd api`). No rule can come before it, so no rule locks the admin out.
 
