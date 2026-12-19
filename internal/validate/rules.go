@@ -15,7 +15,7 @@ import (
 var (
 	reAliasName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`)
 	reRuleID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`)
-	fwRuleKeys    = []string{"id", "interface", "action", "proto", "from", "to", "ports", "from_ports", "log", "enabled", "comment"}
+	fwRuleKeys  = []string{"id", "interface", "action", "proto", "from", "to", "ports", "from_ports", "log", "enabled", "comment"}
 	ruleLater   = map[string]string{"schedule": "phase 3", "gateway": "phase 4"}
 	aliasWords  = map[string]bool{"any": true, "self": true, "wan": true, "lan": true, "local": true}
 )
