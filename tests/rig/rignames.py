@@ -21,6 +21,7 @@ NODES = {
     "sa-b": ("rig-sa-b", "dut", "shared-ha"),
     "sa-cli": ("rig-sa-cli", "client", "shared-ha"),
     "sa-isp": ("rig-sa-isp", "wan", "shared-ha"),
+    "sa-isp2": ("rig-sa-isp2", "wan", "shared-ha"),   # the second ISP of phase MW (owner, 2026-12-19; docs/ci/RIG-NETWORK.md)
     "hosta-2": ("rig1b-hosta", "dut", "rig-1b"),
     "hostb-2": ("rig1b-hostb", "dut", "rig-1b"),
     "cli1-2": ("rig1b-cli", "client", "rig-1b"),

@@ -102,12 +102,15 @@ reason (R-MWAN-7).
 ## 5. Proof
 
 **R-MWAN-9** (built, gap; bed `tests/vm/flow.py V30`; gap: sticky and inbound-on-the-uplink are proved in the netns tier only (TestNetns_RMWAN5_PickInboundAndOwnAddress); the
-rig-sa block is not written) **The bed.** `tests/vm` has a second WAN (`vm.start(..., uplink=True)`: a second qemu user network, `10.0.3.0/24`, as `eth2`)
+rig-sa block, phase MW, is written (`tests/test_rig_suite.py` PhaseMW) and not yet run) **The bed.** `tests/vm` has a second WAN (`vm.start(..., uplink=True)`: a second qemu user network, `10.0.3.0/24`, as `eth2`)
 and V30: the takeover, the uplink applied, both members up in `dmzctl status uplinks`, the tables and rules; a LAN client's and the box's connections on
 the WAN; the WAN's carrier cut with QMP `set_link` (the uplink carries new connections within `down_after` plus one interval, the rules stay, the LAN
 reaches the box, both connections leave by the uplink, the journal line, AL-MWAN-1 and AL-MWAN-3); failback after `up_after`; the WAN silent with its
 carrier up (its echo requests dropped), both connections on the uplink while the WAN's table still holds its route; a ruleset load undone by the
-selector. Then one rig-sa block with a second ISP network on sa-isp.
+selector. Then the rig-sa block, phase MW (`tests/rig/suite_mw.py`, rig-sa-suite.yml `phases: MW`): sa-a alone with the WAN on ens18 (the segment's
+gateway, also the runner's path, so the WAN is made silent and never cut) and the uplink on ens21, on an isolated bridge to rig-sa-isp2, whose fake ISP
+(`ispfix.py --profile isp2`) leases 100.64.78.10 and masquerades it; the uplink's carrier taken away on sa-a, the WAN silenced, a ruleset load and the
+failback, with sa-cli as the LAN client (docs/ci/RIG-NETWORK.md).
 
 ## Not in this stage
 

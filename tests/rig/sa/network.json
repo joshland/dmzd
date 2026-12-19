@@ -16,7 +16,7 @@
       "10.77.9.169"
     ]
   },
-  "note": "The shared-ha rig. Static from 10.77.9.160-169 (the owner removes the segment's DHCP helper); .170 is reserved (VIP / the simulated lease address). The gateway and DNS are what the nodes learned by DHCP (inventory run 8). sa-isp has two NICs on this segment, .163 (ens18, the default route) and .164 (ens19). ens19/ens20 on sa-a, sa-b, sa-cli get default test addresses like the main rig.",
+  "note": "The shared-ha rig. Static from 10.77.9.160-169 (the owner removes the segment's DHCP helper); .170 is reserved (VIP / the simulated lease address). The gateway and DNS are what the nodes learned by DHCP (inventory run 8). sa-isp has two NICs on this segment, .163 (ens18, the default route) and .164 (ens19). ens19/ens20 on sa-a, sa-b, sa-cli get default test addresses like the main rig. rig-sa-isp2 (.175, logical isp2) is phase MW's second ISP; its ens19 is on an isolated bridge with ens21 of sa-a and sa-b (owner, 2026-12-19).",
   "nodes": {
     "dmz-sa-a": {
       "ens18": "10.77.9.160/24",
@@ -35,18 +35,23 @@
     "dmz-sa-isp": {
       "ens18": "10.77.9.163/24",
       "ens19": "10.77.9.164/24"
+    },
+    "dmz-sa-isp2": {
+      "ens18": "10.77.9.175/24"
     }
   },
   "roles": {
     "hosta": "dmz-sa-a",
     "hostb": "dmz-sa-b",
     "cli1": "dmz-sa-cli",
-    "cliw": "dmz-sa-isp"
+    "cliw": "dmz-sa-isp",
+    "isp2": "dmz-sa-isp2"
   },
   "labels": {
     "hosta": "sa-a",
     "hostb": "sa-b",
     "cli1": "sa-cli",
-    "cliw": "sa-isp"
+    "cliw": "sa-isp",
+    "isp2": "sa-isp2"
   }
 }

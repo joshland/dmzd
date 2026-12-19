@@ -1,4 +1,4 @@
-# The shared-ha rig (runners sa-a, sa-b, sa-cli, sa-isp): collect read-only details from each node. Its own concurrency group, so it does not wait for the main rig. The result is printed in the job log as
+# The shared-ha rig (runners sa-a, sa-b, sa-cli, sa-isp, and sa-isp2, phase MW's second ISP): collect read-only details from each node. Its own concurrency group, so it does not wait for the main rig. The result is printed in the job log as
 # checksummed RIGJSON| lines; rebuild the report from the fetched logs:
 #   tests/rig/ci_logs.py fetch --sha HEAD --wait --workflow rig-inventory
 #   tests/rig/report.py ci-logs/run-<N>
@@ -32,6 +32,7 @@ jobs:
           - {node: sa-b, label: rig-sa-b}
           - {node: sa-cli, label: rig-sa-cli}
           - {node: sa-isp, label: rig-sa-isp}
+          - {node: sa-isp2, label: rig-sa-isp2}
     runs-on: ${{ matrix.label }}
     timeout-minutes: 15
     env:

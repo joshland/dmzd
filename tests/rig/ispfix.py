@@ -49,6 +49,9 @@ MASK = "255.255.255.0"
 PROFILES = {
     "cliw": {"net": "100.64.77.0/24", "gw": "100.64.77.1", "lease": "100.64.77.10", "fix": "100.64.77.1", "svc": "203.0.113.10", "nat": True},
     "sa": {"net": "10.77.9.0/24", "gw": "10.77.9.1", "lease": "10.77.9.170", "fix": "10.77.9.164", "svc": None, "nat": False},
+    # isp2 (phase MW, run on rig-sa-isp2 with --nic ens19, the isolated bridge to sa-a's ens21): the second ISP of the multi-WAN block. The lease is
+    # masqueraded out of rig-sa-isp2's own default route, so what the WAN reaches the uplink reaches too.
+    "isp2": {"net": "100.64.78.0/24", "gw": "100.64.78.1", "lease": "100.64.78.10", "fix": "100.64.78.1", "svc": None, "nat": True},
 }
 PROFILE = "cliw"
 NET = GW = LEASE_IP = FIX = SVC_IP = ""
@@ -638,7 +641,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["setup", "status", "reset-counters", "selftest", "teardown", "serve", "arpwho"])
     ap.add_argument("ips", nargs="*", help="arpwho: the addresses to ask for")
-    ap.add_argument("--profile", choices=sorted(PROFILES), default="cliw", help="cliw (the main rig, 100.64.77.x) or sa (the shared-ha rig, the lease 10.77.9.170)")
+    ap.add_argument("--profile", choices=sorted(PROFILES), default="cliw", help="cliw (the main rig, 100.64.77.x), sa (the shared-ha rig, the lease 10.77.9.170) or isp2 (phase MW, 100.64.78.x)")
     ap.add_argument("--mode", choices=["fixed", "first"], default="fixed")
     ap.add_argument("--mac")
     ap.add_argument("--nic", default="ens18")

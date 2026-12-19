@@ -17,6 +17,7 @@ PHASES = [
     ("H", "bgpha", "BGP on the HA pair"),
     ("O", "bgp4", "four BGP peers in a routing zone"),
     ("WT", "witness", "the lease witness (rig SA)"),
+    ("MW", "multiwan", "multi-WAN on one node (rig SA, rig-sa-isp2 the second ISP)"),
     ("I", "pair", "2.0.x features, first real-pair evidence"),
     ("SP", "split", "split-ha with published web servers (two clients)"),
     ("J", "webbs", "the webbs setup console"),

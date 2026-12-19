@@ -27,6 +27,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the
        WAN-side simulator) probes the WAN side: daemon-path apply, S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
     U  VLAN on the single lane (same workflow and profile): hostc's LAN is VLAN 20 on ens19 (`links:`), cli2 tagged on it, clic as the "internet" (ids U.<n>)
+    MW Multi-WAN on sa-a alone (rig-sa-suite.yml; R-MWAN-9): the WAN on ens18, an uplink on ens21 to rig-sa-isp2's fake ISP, failover and failback
+       (suite_mw.py; ids MW<n>.*)
     WT The lease witness dmzd-witness on the shared-ha rig only (rig-sa-suite.yml; witness on sa-cli; WT1 real, WT2..WT7 TODO skips until the owner's answers; ids WT<n>.*;
        two letters because A..Z are all taken)
     I  Features of 2.0.x that so far had unit, netns or local-bed evidence only: the NAT-leak guard, the pair CA, DHCP sent to the VIP, `ha sync push` with the shared token and
@@ -68,7 +70,8 @@ PHASE_NODES = {
     "I": ["hosta", "hostb", "cli1", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
-SA_ONLY_PHASE_NODES = {"WT": ["hosta", "hostb", "cli1", "cliw"]}   # phase WT, the lease witness (suite_wt.py): the shared-ha rig only, never part of rig-suite.yml
+SA_ONLY_PHASE_NODES = {"WT": ["hosta", "hostb", "cli1", "cliw"],   # phase WT, the lease witness (suite_wt.py): the shared-ha rig only, never part of rig-suite.yml
+                       "MW": ["hosta", "cli1", "cliw", "isp2"]}       # phase MW, multi-WAN on sa-a alone (suite_mw.py); isp2 is rig-sa-isp2, the second ISP
 SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"], "H": ["hosta", "hostb", "cli1", "cliw"]}   # phase I has the same four nodes on both rigs
 # Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
 # agreeing with genwf.PHASES.
@@ -123,6 +126,8 @@ def role_of(node):
         return "dut"
     if node == "sa-isp":
         return "wan"
+    if node == "isp2":
+        return "isp2"          # phase MW's second ISP: its own role, so it never runs the coordinator's "wan" functions
     return "dut" if node.startswith("host") else ("wan" if node in ("cliw", "clic") else "client")
 
 
@@ -350,6 +355,8 @@ def load_phase(phase):
         import suite_i as m
     elif phase == "WT":
         import suite_wt as m
+    elif phase == "MW":
+        import suite_mw as m
     elif phase == "SP":
         import suite_sp as m
     elif phase == "X":
@@ -429,6 +436,9 @@ def cmd_cleanup(a):
     if a.phase == "T":
         import suite_t
         return suite_t.cleanup(a.node, t)
+    if a.phase == "MW":
+        import suite_mw
+        return suite_mw.cleanup(a.node, t)
     if a.phase == "U":
         import suite_u
         return suite_u.cleanup(a.node, t)

@@ -69,6 +69,7 @@ rig_name() {   # any name of a rig host (the new rigN-<role> name, the short lab
     sa-b|dmz-sa-b) echo rig-sa-b ;;
     sa-cli|dmz-sa-cli) echo rig-sa-cli ;;
     sa-isp|dmz-sa-isp) echo rig-sa-isp ;;
+    sa-isp2|dmz-sa-isp2) echo rig-sa-isp2 ;;
     hosta-2|dmz-testhosta-2) echo rig1b-hosta ;;
     hostb-2|dmz-testhostb-2) echo rig1b-hostb ;;
     cli1-2|dmz-cli1-2) echo rig1b-cli ;;
@@ -88,7 +89,7 @@ role_of() {
   set -- "$(rig_name "$1")"
   case "$1" in
     *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b|rig-deb-a|rig-deb-b) echo rig-dut ;;
-    *-cli|*-cli[0-9]|*-isp) echo rig-client ;;
+    *-cli|*-cli[0-9]|*-isp|*-isp[0-9]) echo rig-client ;;
     git-ci-*|forgejo-runner*) echo ci-runner ;;
     *) echo "" ;;
   esac

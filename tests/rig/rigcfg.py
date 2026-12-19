@@ -494,6 +494,21 @@ def single(node, macs):
     return cfg
 
 
+MW_UPLINK = "ens21"                                  # phase MW: the uplink NIC on sa-a, on the isolated bridge to rig-sa-isp2 (docs/ci/RIG-NETWORK.md)
+
+
+def mw_single(node, macs):
+    """Phase MW (R-MWAN-9, Q-RT-3): sa-a alone as a firewall with two WANs. The WAN stays ens18 (static, the segment's gateway; also the runner's
+    path, so the WAN is made silent, never cut), the uplink is ens21 with a DHCP lease from rig-sa-isp2's fixture (ispfix.py --profile isp2).
+    Both checks probe their gateway only, so the rig can silence one member by dropping its own probes (as V30 does)."""
+    cfg = base(node, macs)
+    cfg["wan"]["gateway"] = L.GATEWAY
+    cfg["wan"]["check"] = {"targets": ["gateway"]}
+    cfg["uplinks"] = [{"name": MW_UPLINK, "match": {"mac": macs[MW_UPLINK]}, "address": "dhcp",
+                       "check": {"targets": ["gateway"], "interval": "1s", "down_after": "3s", "up_after": "10s"}}]
+    return cfg
+
+
 def vpn(cfg, node, rw_pubkeys=(), s2s=None, endpoint=None):
     """Add the road-warrior tunnel `wgr0` (peers get enrolled at run time) and optionally a site tunnel.
     endpoint: the host clients dial (default the node's own WAN address; an HA pair gives the WAN VIP, R-VPN-14)."""
@@ -581,6 +596,7 @@ def all_configs():
         out.append((f"i-shared-lldp-{n}", n, i_lldp(i_pair(n, macs, shared=True))))
     out.append(("n-single-hostc", "hostc", n_single("hostc", macs)))
     out.append(("single-hostc", "hostc", single("hostc", macs)))
+    out.append(("mw-hosta", "hosta", mw_single("hosta", macs)))          # phase MW: the WAN and one uplink (R-MWAN-1)
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))
     out.append(("vlan-hostc", "hostc", vlan("hostc", macs)))
     out.append(("vlan-bridge-hosta", "hosta", vlan("hosta", macs, bridge=True)))

@@ -67,7 +67,7 @@ class SharedHaSpec(unittest.TestCase):
     SARIG = json.load(open(os.path.join(RIG, "sa", "rig.json")))
 
     def test_nodes_nics_and_pool(self):
-        pool = {f"10.77.9.{i}" for i in range(160, 170)}
+        pool = {f"10.77.9.{i}" for i in range(160, 170)} | {"10.77.9.175"}     # .175: rig-sa-isp2, assigned by the owner outside the block (2026-12-19)
         used = []
         for node, nics in self.SA["nodes"].items():
             self.assertIn(node, self.SARIG["nodes"])

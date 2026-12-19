@@ -29,6 +29,7 @@ NAMES = {
     "rig-sa-b": ("sa-b", "dut", "shared-ha", "rig-dut"),
     "rig-sa-cli": ("sa-cli", "client", "shared-ha", "rig-client"),
     "rig-sa-isp": ("sa-isp", "wan", "shared-ha", "rig-client"),
+    "rig-sa-isp2": ("sa-isp2", "wan", "shared-ha", "rig-client"),
     "rig1b-hosta": ("hosta-2", "dut", "rig-1b", "rig-dut"),
     "rig1b-hostb": ("hostb-2", "dut", "rig-1b", "rig-dut"),
     "rig1b-cli": ("cli1-2", "client", "rig-1b", "rig-client"),

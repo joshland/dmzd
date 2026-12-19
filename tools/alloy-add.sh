@@ -96,7 +96,7 @@
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
-RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig1-cli2 rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp rig-fedora-1a rig-fedora-1b rig-fedora-cli rig-fedora-isp rig-deb-a rig-deb-b rig-deb-cli rig-deb-isp"   # the host names of 2026-11-17, then rig 1b, rig-fedora and rig-deb (docs/ci/RIG-NETWORK.md)
+RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig1-cli2 rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig-sa-isp2 rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp rig-fedora-1a rig-fedora-1b rig-fedora-cli rig-fedora-isp rig-deb-a rig-deb-b rig-deb-cli rig-deb-isp"   # the host names of 2026-11-17, then rig 1b, rig-fedora and rig-deb (docs/ci/RIG-NETWORK.md)
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
 rig_name() {   # any name of a rig host (the new rigN-<role> name, the short label, or the old dmz-test.../dmz-... name) to the new host name = the runner label = Loki's host label
@@ -113,6 +113,7 @@ rig_name() {   # any name of a rig host (the new rigN-<role> name, the short lab
     sa-b|dmz-sa-b) echo rig-sa-b ;;
     sa-cli|dmz-sa-cli) echo rig-sa-cli ;;
     sa-isp|dmz-sa-isp) echo rig-sa-isp ;;
+    sa-isp2|dmz-sa-isp2) echo rig-sa-isp2 ;;
     hosta-2|dmz-testhosta-2) echo rig1b-hosta ;;
     hostb-2|dmz-testhostb-2) echo rig1b-hostb ;;
     cli1-2|dmz-cli1-2) echo rig1b-cli ;;
@@ -142,6 +143,7 @@ rig_node() {   # the logical name the suites use for a new host name (Loki's `no
     rig-sa-b) echo sa-b ;;
     rig-sa-cli) echo sa-cli ;;
     rig-sa-isp) echo sa-isp ;;
+    rig-sa-isp2) echo sa-isp2 ;;
     rig1b-hosta) echo hosta-2 ;;
     rig1b-hostb) echo hostb-2 ;;
     rig1b-cli) echo cli1-2 ;;
@@ -220,7 +222,7 @@ if [ "$any_host" = 0 ] && [ "$known" = 0 ]; then
   die "'$host' is not a rig node (${RIG_NODES}); this script is for them. Use --host NAME for the node you mean, or --any-host" 2
 fi
 if [ -z "$role" ]; then
-  case "$host" in *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b|rig-deb-a|rig-deb-b) role=dut ;; *-isp) role=wan ;; *-cli|*-cli[0-9]) role=client ;; *) role=other ;; esac
+  case "$host" in *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b|rig-deb-a|rig-deb-b) role=dut ;; *-isp|*-isp[0-9]) role=wan ;; *-cli|*-cli[0-9]) role=client ;; *) role=other ;; esac
 fi
 [[ "$role" =~ ^(dut|client|wan|other)$ ]] || die "--role must be dut, client or wan" 2
 if [ -z "$topology" ]; then

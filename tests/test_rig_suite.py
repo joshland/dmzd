@@ -33,7 +33,7 @@ class Modules(unittest.TestCase):
     run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
     otherwise surface only when that phase is next run, on the rig."""
 
-    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_i", "suite_wt", "suite_x", "suite_t", "suite_u", "suite_tm", "rigtime", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_i", "suite_wt", "suite_mw", "suite_x", "suite_t", "suite_u", "suite_tm", "rigtime", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
 
     def test_every_phase_module_has_the_runner_interface(self):
         """suite.py calls m.blocks() and m.PARTNERS for the phase it loads (run 22: suite_s had no PARTNERS and all four jobs died)."""
@@ -1579,6 +1579,63 @@ class PhaseI(unittest.TestCase):
         self.assertLess(names.index("i5-on"), names.index("i5-off"))
         self.assertLess(names.index("i4-iface"), names.index("i4-end"))
         self.assertLess(names.index("i6-lan"), names.index("i6-wan"))
+
+
+class PhaseMW(unittest.TestCase):
+    """Phase MW (multi-WAN on sa-a alone, R-MWAN-9): wiring, the runner label of rig-sa-isp2, the judges fed good and bad input, the document. No rig needed."""
+
+    def test_wired_in_everywhere(self):
+        import rigprofile
+        import suite_mw
+        self.assertEqual(suite.SA_ONLY_PHASE_NODES["MW"], ["hosta", "cli1", "cliw", "isp2"])
+        self.assertNotIn("MW", suite.PHASE_NODES)
+        self.assertIs(suite.load_phase("MW"), suite_mw)
+        self.assertEqual(suite.role_of("isp2"), "isp2")                  # never the coordinator's "wan" functions
+        self.assertEqual(rigprofile.label("isp2", "sa"), "rig-sa-isp2")
+        wf = PhaseN.sa_workflow()
+        self.assertIn("  mw-isp2:\n    runs-on: rig-sa-isp2\n", wf)
+        self.assertIn("  mw-clean-hosta:", wf)
+        self.assertNotIn("  mw-hosta:", genwf.build())
+
+    def test_member_of_reads_the_reply_destination(self):
+        import suite_mw
+        wan = "10.77.9.160"
+        line = ("tcp 6 119 TIME_WAIT src=192.168.17.50 dst=10.77.0.156 sport=40000 dport=80 src=10.77.0.156 dst={} sport=80 dport=40000 [ASSURED] mark=257")
+        self.assertEqual(suite_mw.member_of(line.format("100.64.78.10"), wan), "ens21")
+        self.assertEqual(suite_mw.member_of(line.format(wan), wan), "ens18")
+        self.assertTrue(suite_mw.member_of("", wan).startswith("none"))
+        self.assertTrue(suite_mw.member_of(line.format("192.168.17.50"), wan).startswith("none"))
+
+    def test_active_and_firing(self):
+        import suite_mw
+        doc = {"uplinks": [{"name": "ens18", "index": 0, "state": "down", "active": False}, {"name": "ens21", "index": 1, "state": "up", "active": True}]}
+        self.assertEqual(suite_mw.active(doc), (["ens21"], {"ens18": "down", "ens21": "up"}))
+        self.assertEqual(suite_mw.active(None), ([], {}))
+        al = {"alerts": [{"id": "AL-MWAN-1", "subject": "ens18"}, {"id": "AL-MWAN-3", "subject": "uplinks", "state": "resolved"}]}
+        self.assertEqual(suite_mw.firing(al), [("AL-MWAN-1", "ens18")])
+
+    def test_document_has_the_uplink_and_validates(self):
+        import rigcfg
+        macs = {"ens18": "bc:24:11:00:00:18", "ens19": "bc:24:11:00:00:19", "ens21": "bc:24:11:00:00:21"}
+        cfg = rigcfg.mw_single("hosta", macs)
+        self.assertEqual(cfg["uplinks"][0]["name"], "ens21")
+        self.assertEqual(cfg["uplinks"][0]["match"], {"mac": macs["ens21"]})
+        self.assertEqual(cfg["wan"]["check"], {"targets": ["gateway"]})
+        self.assertEqual(cfg["wan"]["gateway"], suite.L.GATEWAY)
+        self.assertNotIn("ha", cfg)
+        if shutil.which("go") is None:
+            self.skipTest("go is not installed")
+        import yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "dmzctl")
+            cp = subprocess.run(["go", "build", "-o", exe, "./cmd/dmzctl"], cwd=ROOT, capture_output=True, text=True)
+            if cp.returncode:
+                self.skipTest("dmzctl does not build here: " + cp.stderr[-200:])
+            f = os.path.join(tmp, "mw.yml")
+            with open(f, "w") as fh:
+                yaml.safe_dump(cfg, fh, sort_keys=False)
+            r = subprocess.run([exe, "-c", f, "validate"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, (r.stdout[-400:], r.stderr[-400:]))
 
 
 class PhaseWT(unittest.TestCase):
