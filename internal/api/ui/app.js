@@ -388,7 +388,7 @@ function dirtyIds() { return Object.keys(cur).filter(id => !same(outValue(id), p
 const sectionName = id => {
   const m = /^lan\[(.+)\]\.dhcp$/.exec(id);
   if (m) return "Devices (" + m[1] + ")";
-  return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Between networks", "dns.overrides": "DNS names",
+  return { "firewall.port_forwards": "Port forwards", "firewall.zones": "Zones", "dns.overrides": "DNS names",
     "dns.upstream": "Name lookups", "ddns": "Dynamic DNS", "hostname": "Name", "prompt": "Login prompt", "time": "Date and time", "wan": "WAN", "ha.vip": "Shared addresses", "vpn": "VPN", "ipsec": "IPsec sites" }[id] || id;
 };
 function changed() {
@@ -492,7 +492,7 @@ function renderHome() {
     { k: "from", label: "From", type: "select", opts: () => ["", ...netNames()] },
     { k: "to", label: "To", type: "select", opts: () => ["", ...netNames()] },
     { k: "action", label: "Then", type: "select", opts: [["allow", "allow"], ["deny", "block"]] },
-  ], { ordered: true, blank: { action: "allow" }, add: "Add a rule", empty: "No rule: every network is kept apart from the others." });
+  ], { ordered: true, blank: { action: "allow" }, add: "Add a rule", empty: "No rule: every zone is kept apart from the others." });
 
   const dev = $("ed-devices");
   dev.replaceChildren();
@@ -500,7 +500,7 @@ function renderHome() {
     const id = "lan[" + n.name + "].dhcp";
     if (!cur[id] || typeof cur[id] !== "object") cur[id] = {};
     const form = h("div", {}), res = h("div", {});
-    dev.append(h("section", {}, h("h2", {}, "Network " + n.name + " ", h("span", { class: "mut" }, n.address || "")), form, h("h3", {}, "Devices with a fixed address"), res));
+    dev.append(h("section", {}, h("h2", {}, "Zone " + n.name + " ", h("span", { class: "mut" }, n.address || "")), form, h("h3", {}, "Devices with a fixed address"), res));
     formEditor(form, cur[id], [
       { k: "enabled", label: "Hand out addresses (DHCP)", type: "check" },
       { k: "range", label: "Addresses handed out", ph: "first - last", wide: true },
@@ -937,7 +937,7 @@ function renderOverview() {
       h("td", {}, mono(r.subnet || "")), h("td", {}, d.enabled ? mono(r.range || "") : h("span", { class: "mut" }, "off")), h("td", {}, String(counts[i])))));
   }
   const fw = orig["firewall.port_forwards"] || [];
-  show("ovnets", h("table", {}, h("tr", {}, ["Network", "Address", "DHCP range", "Fixed"].map(t => h("th", {}, t))), rows),
+  show("ovnets", h("table", {}, h("tr", {}, ["Zone", "Address", "DHCP range", "Fixed"].map(t => h("th", {}, t))), rows),
     h("p", { class: "tight small" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
   $("ovfixed").textContent = String(fixed);
   $("ovfixedcap").textContent = dhcpNets ? "on " + dhcpNets + (dhcpNets === 1 ? " network" : " networks") + " with DHCP" : "No network hands out addresses.";

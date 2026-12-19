@@ -223,3 +223,38 @@ renderOverview();
 		t.Errorf("fixed %d on %d networks, want 4 on 2", got.Fixed, got.DhcpNets)
 	}
 }
+
+// TestUI_RAPI26_ZonesNotNetworks (Q-WEB-20 point 1): the tab that edits firewall.zones, and the Overview's tiles that are per zone, say zones as the
+// configuration does; "Between networks" is gone from the page.
+func TestUI_RAPI26_ZonesNotNetworks(t *testing.T) {
+	read := func(n string) string {
+		b, err := fs.ReadFile(UI(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	html, js := read("index.html"), read("app.js")
+	cases := []struct {
+		file, text, want string
+		count            int
+	}{
+		{"index.html", html, `<span>Zones</span></button>`, 1},                     // the Bento rail
+		{"index.html", html, `<span class="nl">Zones</span></button>`, 1},          // the side navigation
+		{"index.html", html, `<h2>Between zones</h2>`, 1},                          // the tab's heading
+		{"index.html", html, `<h2 class="dz-tile__title">Zones</h2>`, 1},           // the Overview's table tile
+		{"index.html", html, `<h2 class="dz-tile__title">Traffic by zone</h2>`, 1}, // the Overview's traffic tile
+		{"index.html", html, `<div class="dz-tile__label">Zones on</div>`, 1},      // the node tile
+		{"app.js", js, `"firewall.zones": "Zones"`, 1},                             // the name of a pending change
+		{"app.js", js, `["Zone", "Address", "DHCP range", "Fixed"]`, 1},            // the Overview's table head
+		{"app.js", js, `h("h2", {}, "Zone " + n.name + " "`, 1},                    // the Devices tab, one section per zone
+		{"index.html", html, "Between networks", 0},
+		{"app.js", js, "Between networks", 0},
+		{"index.html", html, "Traffic by network", 0},
+	}
+	for _, c := range cases {
+		if got := strings.Count(c.text, c.want); got != c.count {
+			t.Errorf("%s: %q occurs %d times, want %d", c.file, c.want, got, c.count)
+		}
+	}
+}
