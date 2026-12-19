@@ -76,3 +76,43 @@ func TestSysctl_RMWAN4_LooseOnEveryMember(t *testing.T) {
 		t.Error("the single-WAN golden has multi-WAN sysctl lines")
 	}
 }
+
+// TestFirewall_RMWAN5_WanSideAndChains: every WAN-side rule names the uplinks too, a DHCP uplink admits its server, and the three chains come last with
+// the inbound marks, the socket and own-address marks and the rendered pick.
+func TestFirewall_RMWAN5_WanSideAndChains(t *testing.T) {
+	nft := string(mwanDoc(t)["etc__dmz__nftables.nft"])
+	for _, want := range []string{
+		`iifname { "wan0", "wan1", "wan2" } meta l4proto icmp icmp type`,
+		`iifname "wan2" ip saddr != 127.0.0.0/8 ip saddr != @lan_nets udp sport 67 udp dport 68 accept comment "uplink wan2 dhcp client"`,
+		`iifname "lan0" oifname { "wan0", "wan1", "wan2" } accept comment "lan -> wan"`,
+		`iifname { "wan0", "wan1", "wan2" } oifname "lan0" ip daddr 10.10.0.10 tcp dport 443 ct status dnat counter accept`,
+		`iifname { "wan0", "wan1", "wan2" } tcp dport 443 counter dnat ip to 10.10.0.10:443`,
+		`oifname { "wan0", "wan1", "wan2" } ip saddr @lan_nets counter masquerade comment "lan -> wan"`,
+		`oifname { "wan0", "wan1", "wan2" } ip saddr @lan_nets counter name nat_leak drop`,
+		"    chain mwan_pre {\n        type filter hook prerouting priority mangle; policy accept;\n" +
+			`        iifname "wan0" ct state new ct mark set 0x100 comment "wan0: inbound stays on it"` + "\n" +
+			`        iifname "wan1" ct state new ct mark set 0x101 comment "wan1: inbound stays on it"` + "\n" +
+			`        iifname "wan2" ct state new ct mark set 0x102 comment "wan2: inbound stays on it"` + "\n" +
+			"        ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick\n        meta mark set ct mark\n    }\n" +
+			"    chain mwan_out {\n        type route hook output priority mangle; policy accept;\n" +
+			`        ct state new meta mark != 0 ct mark set meta mark comment "a socket's own mark wins (the uplink checks)"` + "\n" +
+			`        ct state new ip saddr 203.0.113.2 ct mark set 0x100 comment "wan0: its own address leaves by it"` + "\n" +
+			`        ct state new ip saddr 198.51.100.2 ct mark set 0x101 comment "wan1: its own address leaves by it"` + "\n" +
+			"        ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick\n        meta mark set ct mark\n    }\n" +
+			"    chain mwan_pick {\n" + `        ct mark set 0x100 comment "uplink pick: wan0 (rendered)"` + "\n    }\n}\n",
+	} {
+		if !strings.Contains(nft, want) {
+			t.Errorf("missing:\n%s", want)
+		}
+	}
+	if strings.Contains(nft, "ip daddr { 203.0.113.2") {
+		t.Error("a port forward names addresses although wan2 has a DHCP address")
+	}
+	b, err := os.ReadFile("../../reference/golden/gateway-standalone/etc__dmz__nftables.nft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "mwan") || strings.Contains(string(b), "ct mark") {
+		t.Error("the single-WAN golden has multi-WAN rules")
+	}
+}

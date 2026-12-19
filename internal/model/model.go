@@ -310,6 +310,15 @@ func (m *Model) Members() []UplinkMember {
 	return out
 }
 
+// PickMembers are the members as the choice sees them (multiwan.md section 3); nil without uplinks.
+func (m *Model) PickMembers() []mwan.Member {
+	var out []mwan.Member
+	for _, x := range m.Members() {
+		out = append(out, mwan.Member{Name: x.Name, Tier: x.Tier, Mark: x.Mark()})
+	}
+	return out
+}
+
 // AnnounceAddrs are the WAN addresses dmzd announces with gratuitous ARP (R-NET-15, Q-NET-10): the static IPv4 address and every secondary. None for a DHCP WAN
 // (dhcpcd announces its lease), a shared WAN (the pivot announces, R-SW-11), a split pair (the slices' VIPs are the elector's) or `suppress_garp`.
 func (m *Model) AnnounceAddrs() []netip.Addr {

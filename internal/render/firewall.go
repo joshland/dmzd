@@ -4,6 +4,7 @@ package render
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/mwan"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -680,6 +681,13 @@ func buildFirewall(m *model.Model) string {
 	if tun != "" {
 		wanIfs = append(wanIfs, tun) // the tunnel belongs to the wan group
 	}
+	// R-MWAN-5: every uplink is on the WAN side; side is the WAN and the uplinks (one name, written as before, without uplinks)
+	side := []string{wan}
+	for _, u := range m.Uplinks {
+		side = append(side, u.Name)
+		wanIfs = append(wanIfs, u.Name)
+	}
+	sideIfs := fwIfs(side)
 	var lanNames []string
 	for _, l := range m.Lans {
 		lanNames = append(lanNames, l.Name)
@@ -956,7 +964,7 @@ func buildFirewall(m *model.Model) string {
 		}
 		inp.add(fmt.Sprintf(`iifname "%s" jump drop_log`, shared.Underlay), "the shared WAN's underlay is not a zone")
 	}
-	svc(fmt.Sprintf(`iifname "%s"`, wan), m.Firewall.WanToLocal, "wan", true)
+	svc("iifname "+sideIfs, m.Firewall.WanToLocal, "wan", true)
 	for _, r := range publishInputRules(m, wan) { // R-FW-47
 		inp.add(r, "published by name (firewall.publish)")
 	}
@@ -983,6 +991,16 @@ func buildFirewall(m *model.Model) string {
 			why = "wan dhcp client"
 		}
 		inp.add(fmt.Sprintf(`iifname "%s" %sudp sport 67 udp dport 68 accept`, wan, src), why)
+	}
+	for _, u := range m.Uplinks { // R-MWAN-5: a DHCP uplink admits its server's answers as the WAN does
+		if !u.DHCP {
+			continue
+		}
+		src, why := "ip saddr != 127.0.0.0/8 ip saddr != @lan_nets ", "uplink "+u.Name+" dhcp client"
+		if len(u.DHCPServers) > 0 {
+			src, why = "ip saddr "+"{ "+joinStr(u.DHCPServers)+" }"+" ", "uplink "+u.Name+" dhcp client (pinned servers)"
+		}
+		inp.add(fmt.Sprintf(`iifname "%s" %sudp sport 67 udp dport 68 accept`, u.Name, src), why)
 	}
 	portSet := map[int64]bool{}
 	var ports []int64
@@ -1155,8 +1173,8 @@ func buildFirewall(m *model.Model) string {
 	}
 	// R-FW-26: per port forward, the forward rule for the DNATed flow
 	for _, pf := range m.Firewall.PortForwards {
-		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s %sip daddr %s %s dport %s ct status dnat counter accept`,
-			wan, fwIfs(fwdOut(m, pf.To)), fromMatch(pf.From), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
+		fwd.add(fmt.Sprintf(`iifname %s oifname %s %sip daddr %s %s dport %s ct status dnat counter accept`,
+			sideIfs, fwIfs(fwdOut(m, pf.To)), fromMatch(pf.From), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
 	}
 	// R-FW-27: per firewall.inbound pinhole
 	// R-V6-7: no NAT66, a pinhole is the only way in
@@ -1209,9 +1227,16 @@ func buildFirewall(m *model.Model) string {
 			}
 		}
 	}
+	for _, u := range m.Uplinks { // R-MWAN-5: a forward answers on every member's address; with a DHCP member the address is not known here
+		if u.Addr == nil || m.Wan.DHCP {
+			wanAddrs = nil
+			break
+		}
+		wanAddrs = append(wanAddrs, u.Addr.Addr)
+	}
 	wanAddrs = uniqAddrs(wanAddrs)
 	for _, pf := range m.Firewall.PortForwards {
-		match := fmt.Sprintf(`iifname "%s" `, wan)
+		match := "iifname " + sideIfs + " "
 		if pf.WanIP != nil {
 			match += fmt.Sprintf("ip daddr %s ", pf.WanIP)
 		} else if len(wanAddrs) > 0 {
@@ -1237,7 +1262,7 @@ func buildFirewall(m *model.Model) string {
 		post.add(snatRule(wan, pin), snatLabel(pin))
 	}
 	for _, nr := range m.Firewall.Nat { // R-NAT-11: the table, in order, after the pins and before the broader rules
-		if rule, why := natTableRule(m, wan, nr); rule != "" {
+		if rule, why := natTableRule(m, wan, sideIfs, nr); rule != "" {
 			post.add(rule, why)
 		}
 	}
@@ -1275,7 +1300,7 @@ func buildFirewall(m *model.Model) string {
 		if key != "" {
 			nat, why = "snat ip to "+key, "vpn internet egress via "+key
 		}
-		post.add(fmt.Sprintf(`oifname "%s" ip saddr %s counter %s`, wan, fwNets(nets), nat), why)
+		post.add(fmt.Sprintf(`oifname %s ip saddr %s counter %s`, sideIfs, fwNets(nets), nat), why)
 	}
 	if len(toWan) > 0 {
 		sr, sw := splitSnatRules(m, wan) // R-SPLIT-6: a slice's clients leave from the slice's WAN VIP
@@ -1286,7 +1311,7 @@ func buildFirewall(m *model.Model) string {
 		if s := natSource(m); s != "" {
 			nat = "snat ip to " + s
 		}
-		post.add(fmt.Sprintf(`oifname "%s" ip saddr @lan_nets counter %s`, wan, nat), "lan -> wan")
+		post.add(fmt.Sprintf(`oifname %s ip saddr @lan_nets counter %s`, sideIfs, nat), "lan -> wan")
 	}
 
 	var chains []*fwChain
@@ -1322,9 +1347,10 @@ func buildFirewall(m *model.Model) string {
 		if ipsecOut { // R-IPSEC-25: the plaintext of a packet IPsec is about to encrypt is not a leak
 			ipsec = "rt ipsec missing "
 		}
-		g.addNamed(fmt.Sprintf(`oifname "%s" %sip saddr @lan_nets %scounter name %s drop`, wan, skip, ipsec, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
+		g.addNamed(fmt.Sprintf(`oifname %s %sip saddr @lan_nets %scounter name %s drop`, sideIfs, skip, ipsec, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
 		chains = append(chains, g)
 	}
+	chains = append(chains, mwanChains(m, tun != "")...)
 	for _, c := range chains {
 		lines = append(lines, c.render()...)
 	}
@@ -1408,6 +1434,9 @@ func buildHold(m *model.Model) string {
 	}
 	if m.Ha != nil && m.Ha.Shared != nil { // the physical NIC under the shared WAN faces the ISP too
 		wanGroup = append(wanGroup, m.Ha.Shared.Underlay)
+	}
+	for _, u := range m.Uplinks { // R-MWAN-5: so do the uplinks
+		wanGroup = append(wanGroup, u.Name)
 	}
 	// R-FW-5, R-FW-6 (Q-FW-11): ssh from the WAN side is metered per source; `lan` admits no WAN ssh at all.
 	var ssh []string
@@ -1541,12 +1570,15 @@ func localPortRule(lp model.LocalPort, l *model.Lan) (rule, why string) {
 
 // natTableRule renders one firewall.nat entry (R-NAT-11). `none` accepts, which ends the chain for the packet, so no later rule translates it.
 // `auto` is the implicit rule's action (the shared address, else the VIP, else masquerade); an entry's own address makes it a snat.
-func natTableRule(m *model.Model, wan string, nr model.NatRule) (string, string) {
+func natTableRule(m *model.Model, wan, sideIfs string, nr model.NatRule) (string, string) {
 	nets := model.Nets4(m.NatSources(nr))
 	if len(nets) == 0 {
 		return "", ""
 	}
-	match := fmt.Sprintf(`oifname "%s" ip saddr %s counter `, wan, fwNets(nets))
+	match := fmt.Sprintf(`oifname %s ip saddr %s counter `, sideIfs, fwNets(nets)) // R-MWAN-5: none, auto and masquerade on every member
+	if nr.Address != nil {                                                         // an address is the WAN's: only there
+		match = fmt.Sprintf(`oifname "%s" ip saddr %s counter `, wan, fwNets(nets))
+	}
 	why := "nat: " + nr.From + " -> wan " + nr.Action
 	switch {
 	case nr.Action == "none":
@@ -1560,4 +1592,40 @@ func natTableRule(m *model.Model, wan string, nr model.NatRule) (string, string)
 		return match + "snat ip to " + s, why + " via " + s
 	}
 	return match + "masquerade", why
+}
+
+// mwanChains are the multi-WAN chains (R-MWAN-5), last in the table; none without uplinks. A new connection that arrives on a member keeps that member;
+// a new IPv4 connection from anywhere else takes the mark mwan_pick sets (the selector of multiwan.md section 3 rewrites that chain); every packet carries its
+// connection's mark into the routing decision, which the member's policy rule turns into its table (R-MWAN-3).
+func mwanChains(m *model.Model, tunnel bool) []*fwChain {
+	members := m.Members()
+	if members == nil {
+		return nil
+	}
+	pre := newChain("mwan_pre", "type filter hook prerouting priority mangle; policy accept;", true)
+	for _, x := range members {
+		pre.add(fmt.Sprintf(`iifname "%s" ct state new ct mark set 0x%x`, x.Name, x.Mark()), x.Name+": inbound stays on it")
+	}
+	pre.add("ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick")
+	pre.add("meta mark set ct mark")
+	out := newChain("mwan_out", "type route hook output priority mangle; policy accept;", true)
+	out.add("ct state new meta mark != 0 ct mark set meta mark", "a socket's own mark wins (the uplink checks)")
+	if tunnel {
+		out.add(fmt.Sprintf("ct state new ip protocol 41 ct mark set 0x%x", members[0].Mark()), "the 6in4 tunnel leaves by the wan")
+	}
+	for _, x := range members { // a socket bound to a member's static address leaves by that member
+		if x.Addr != nil {
+			out.add(fmt.Sprintf("ct state new ip saddr %s ct mark set 0x%x", x.Addr.Addr, x.Mark()), x.Name+": its own address leaves by it")
+		}
+	}
+	out.add("ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick")
+	out.add("meta mark set ct mark")
+	pick := newChain("mwan_pick", "", true)
+	ms := m.PickMembers()
+	up := make([]bool, len(ms))
+	for i := range up {
+		up[i] = true
+	}
+	pick.rules = append(pick.rules, mwan.PickRule(mwan.Choose(ms, up), "rendered"))
+	return []*fwChain{pre, out, pick}
 }

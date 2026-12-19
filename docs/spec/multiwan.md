@@ -44,17 +44,19 @@ Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`,
 **R-MWAN-4** (built, gap; TestSysctl_RMWAN4_LooseOnEveryMember; gap: as R-MWAN-3) **sysctl.** With `uplinks`, per member `<d>`: `net.ipv4.conf.<d>.rp_filter = 2` (a reply to a connection pinned to another member is
 not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
-**R-MWAN-5** (planned) **nftables.** With `uplinks`, the table `inet dmz` gains:
+**R-MWAN-5** (built, gap; TestFirewall_RMWAN5_WanSideAndChains, TestNetns_RMWAN5_PickInboundAndOwnAddress (a real kernel: two ISPs, the pick moved, inbound and own-address marks, a control); gap: refused at validation until the selector is built (R-MWAN-1); `snat[].wan_ip`, `port_forwards[].wan_ip` and a `firewall.nat` `address` still accept only the WAN's addresses, so the rules that name one stay on the WAN; the hash pick of R-MWAN-7 has not been loaded by a kernel yet (the netns tier skips it where `nft_hash` cannot be loaded)) **nftables.** With `uplinks`, the table `inet dmz` gains:
 - the **wan group** (firewall.md) holds every member, so every rule written for the WAN side (input from the WAN, R-FW-42 metering, `lan -> wan`, the
   masquerade, the port forwards, R-FW-28, R-FW-45) covers every uplink. `snat[].wan_ip`, `port_forwards[].wan_ip` and `firewall.nat` `address` may name an
   uplink's static address; that rule then names that uplink's interface. A DHCP uplink gets the WAN's DHCP-client input rule on its own interface.
 - chain `mwan_pre` `type filter hook prerouting priority mangle; policy accept;`: per member `iifname "<d>" ct state new ct mark set <mark>` (comment
   `uplink <d>: inbound stays`), then `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, then `meta mark set ct mark`.
 - chain `mwan_out` `type route hook output priority mangle; policy accept;`: `ct state new meta mark != 0 ct mark set meta mark` (a socket's own mark,
-  the checks of R-MWAN-6, wins), `ct state new ip protocol 41 ct mark set 0x100` when a 6in4 tunnel exists (the tunnel's local address is the WAN's),
+  the checks of R-MWAN-6, wins), `ct state new ip protocol 41 ct mark set 0x100` when a 6in4 tunnel exists (the tunnel's local address is the WAN's), per
+  member with a static address `ct state new ip saddr <address> ct mark set <mark>` (a socket bound to it leaves by it),
   `ct state new ct mark 0 meta nfproto ipv4 jump mwan_pick`, `meta mark set ct mark`.
-- chain `mwan_pick` (regular): exactly one rule, the selector's choice (R-MWAN-7). As rendered it is the boot choice: `ct mark set 0x100` (comment
-  `uplink pick: wan0 (rendered)`).
+- chain `mwan_pick` (regular): exactly one rule, the selector's choice (R-MWAN-7). As rendered it is the boot choice, R-MWAN-7's choice with every member
+  up (the lowest tier): `ct mark set 0x100` (comment `uplink pick: wan0 (rendered)`) when the WAN is alone in tier 1.
+- the per-member rule of `mwan_pre` has the comment `<d>: inbound stays on it`. The chains come last in the table, after every other chain.
 
 ## 3. The selector
 

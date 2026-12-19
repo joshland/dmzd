@@ -56,3 +56,40 @@ func TestNumbering_RMWAN3(t *testing.T) {
 		t.Errorf("table/mark numbering changed")
 	}
 }
+
+// TestChoose_RMWAN7: the lowest tier with a member up wins, only its members that are up; none up anywhere: the whole lowest tier.
+func TestChoose_RMWAN7(t *testing.T) {
+	ms := []Member{{"wan0", 1, 0x100}, {"wan1", 2, 0x101}, {"wan2", 2, 0x102}, {"wan3", 3, 0x103}}
+	names := func(a []Member) string {
+		var s []string
+		for _, x := range a {
+			s = append(s, x.Name)
+		}
+		return strings.Join(s, ",")
+	}
+	for _, tc := range []struct {
+		up   []bool
+		want string
+	}{
+		{[]bool{true, true, true, true}, "wan0"},
+		{[]bool{false, true, true, true}, "wan1,wan2"},
+		{[]bool{false, false, true, true}, "wan2"},
+		{[]bool{false, false, false, true}, "wan3"},
+		{[]bool{false, false, false, false}, "wan0"},
+		{[]bool{true, false, false, false}, "wan0"},
+	} {
+		if got := names(Choose(ms, tc.up)); got != tc.want {
+			t.Errorf("up %v: %s, want %s", tc.up, got, tc.want)
+		}
+	}
+}
+
+// TestPickRule_RMWAN7: one member is its mark; several share by a hash of the client's address.
+func TestPickRule_RMWAN7(t *testing.T) {
+	if got := PickRule([]Member{{"wan1", 2, 0x101}}, "selector"); got != `ct mark set 0x101 comment "uplink pick: wan1 (selector)"` {
+		t.Errorf("one: %s", got)
+	}
+	if got := PickRule([]Member{{"wan1", 2, 0x101}, {"wan2", 2, 0x102}}, "rendered"); got != `ct mark set jhash ip saddr mod 2 map { 0 : 0x101, 1 : 0x102 } comment "uplink pick: wan1, wan2 (rendered)"` {
+		t.Errorf("two: %s", got)
+	}
+}

@@ -6,6 +6,7 @@ package mwan
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
@@ -101,4 +102,55 @@ func duration(path string, m *config.Map, key string, def, lo, hi time.Duration,
 		return def, append(errs, fmt.Sprintf("%s.%s: must be a duration from %s to %s, such as \"%s\"", path, key, lo, hi, def))
 	}
 	return d, errs
+}
+
+// Member is what the choice needs of a member (multiwan.md section 3).
+type Member struct {
+	Name string
+	Tier int
+	Mark uint32
+}
+
+// Choose is the active set (multiwan.md section 3): the members that are up in the lowest tier that has a member up; with none up anywhere, every member of the
+// lowest tier (the box keeps trying). up[i] is member i's state. The order is member order.
+func Choose(ms []Member, up []bool) []Member {
+	best := 0
+	for i, x := range ms {
+		if up[i] && (best == 0 || x.Tier < best) {
+			best = x.Tier
+		}
+	}
+	all := best == 0
+	if all {
+		for _, x := range ms {
+			if best == 0 || x.Tier < best {
+				best = x.Tier
+			}
+		}
+	}
+	var out []Member
+	for i, x := range ms {
+		if x.Tier == best && (all || up[i]) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// PickRule is the one rule of the mwan_pick chain for an active set (R-MWAN-5; the choice of multiwan.md section 3): one member's mark, or a hash of the client's address over
+// several, so one client's connections stay on one member. why ends the comment (rendered, or the selector's reason).
+func PickRule(active []Member, why string) string {
+	names := make([]string, len(active))
+	for i, x := range active {
+		names[i] = x.Name
+	}
+	comment := fmt.Sprintf(` comment "uplink pick: %s (%s)"`, strings.Join(names, ", "), why)
+	if len(active) == 1 {
+		return fmt.Sprintf("ct mark set 0x%x", active[0].Mark) + comment
+	}
+	parts := make([]string, len(active))
+	for i, x := range active {
+		parts[i] = fmt.Sprintf("%d : 0x%x", i, x.Mark)
+	}
+	return fmt.Sprintf("ct mark set jhash ip saddr mod %d map { %s }", len(active), strings.Join(parts, ", ")) + comment
 }
