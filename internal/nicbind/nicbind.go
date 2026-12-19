@@ -41,7 +41,7 @@ func nameOr(m *config.Map, def string) string {
 	return def
 }
 
-// Slots are the WAN, each LAN zone, the HA interface, each ethernet link and each bond or bridge member that is not on a link: every mapping a NIC
+// Slots are the WAN, each LAN zone, the HA interface, each uplink and plain interface, each ethernet link and each bond or bridge member that is not on a link: every mapping a NIC
 // is bound to by `match`.
 func Slots(doc *config.Map) []Slot {
 	var out []Slot
@@ -62,6 +62,12 @@ func Slots(doc *config.Map) []Slot {
 		}
 	}
 	add(nameOr(asMap(get(asMap(get(doc, "ha")), "interface")), "ha"), asMap(get(asMap(get(doc, "ha")), "interface")))
+	for _, sec := range []string{"uplinks", "interfaces"} { // R-MWAN-1, R-NET-17: each binds a NIC by match too
+		l, _ := get(doc, sec).([]any)
+		for i, e := range l {
+			add(nameOr(asMap(e), sec+strconv.Itoa(i)), asMap(e))
+		}
+	}
 	links, _ := get(doc, "links").([]any)
 	for i, e := range links {
 		lk := asMap(e)
