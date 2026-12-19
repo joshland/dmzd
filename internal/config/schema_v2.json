@@ -33,10 +33,167 @@
     "firewall": {
       "description": "Keys added to the v1 firewall section.",
       "properties": {
+        "aliases": {
+          "description": "Named address and port lists for rules (R-FW-52, Q-FW-21): each becomes an nft named set.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "comment": {
+                "type": "string"
+              },
+              "items": {
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "maxItems": 4096,
+                "minItems": 1,
+                "type": "array"
+              },
+              "name": {
+                "pattern": "^[a-z][a-z0-9_]{0,30}$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "host",
+                  "network",
+                  "port"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "items"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 2,
+            "type": "array"
+          },
+          "description": "Interface groups a rule may name (R-FW-53).",
+          "type": "object"
+        },
         "hold_strict": {
           "default": false,
           "description": "While only the hold ruleset is loaded, admit ssh on the LAN side only from the configured LAN networks, not from the private ranges (R-FW-42, Q-FW-18). Needs hold_ssh: lan. With no network configured the private ranges still apply.",
           "type": "boolean"
+        },
+        "rules": {
+          "description": "Filter rules in on an interface, first match wins, after the fixed rules and before the presets (R-FW-54, R-FW-55).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "pass",
+                  "block",
+                  "reject"
+                ],
+                "type": "string"
+              },
+              "comment": {
+                "type": "string"
+              },
+              "enabled": {
+                "default": true,
+                "type": "boolean"
+              },
+              "from": {
+                "default": "any",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "string",
+                  "array"
+                ]
+              },
+              "from_ports": {
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "type": [
+                  "string",
+                  "integer",
+                  "array"
+                ]
+              },
+              "id": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$",
+                "type": "string"
+              },
+              "interface": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "string",
+                  "array"
+                ]
+              },
+              "log": {
+                "default": false,
+                "type": "boolean"
+              },
+              "ports": {
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "type": [
+                  "string",
+                  "integer",
+                  "array"
+                ]
+              },
+              "proto": {
+                "default": "any",
+                "enum": [
+                  "any",
+                  "tcp",
+                  "udp",
+                  "tcp/udp",
+                  "icmp",
+                  "ipv6-icmp"
+                ],
+                "type": "string"
+              },
+              "to": {
+                "default": "any",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "string",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "interface",
+              "action"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "type": "object"

@@ -313,9 +313,9 @@ inside `lan.ipv6.prefix`; required when the LAN has `ipv6`), `secondary` (list o
 | `local_ports` | list of mapping | default `[]`; keys `proto` (`tcp` `udp`), `port` (1-65535 or `low-high`), `from` (IPv4 networks), `zones` (LAN zone names), `comment` | R-FW-41; ports on the LAN interfaces of the box |
 | `publish` | list of mapping | default `[]`; schema 2 only; keys `wan_ip` (a WAN address; under HA a shared one), `ports` (TLS ports, default `[443]`), `hosts` (non-empty list of `{name, to, to_port, acme_port, proxy_protocol}`) | R-FW-47; TLS by name to LAN servers |
 | `port_forwards` | list | default `[]` | R-CFG-22 |
-| `aliases` | list of mapping | default `[]`; schema 2 only; keys `name`, `type` (`host` `network` `port`), `items`, `comment` | R-FW-52 (planned) |
-| `groups` | mapping | default `{}`; schema 2 only; group name to a list of 2 to 32 interface names | R-FW-53 (planned) |
-| `rules` | list of mapping | default `[]`; schema 2 only; keys `id`, `interface`, `action`, `proto`, `from`, `to`, `ports`, `from_ports`, `log`, `enabled`, `comment` | R-FW-54 (planned) |
+| `aliases` | list of mapping | default `[]`; schema 2 only; keys `name`, `type` (`host` `network` `port`), `items`, `comment` | R-FW-52 |
+| `groups` | mapping | default `{}`; schema 2 only; group name to a list of 2 to 32 interface names | R-FW-53 |
+| `rules` | list of mapping | default `[]`; schema 2 only; keys `id`, `interface`, `action`, `proto`, `from`, `to`, `ports`, `from_ports`, `log`, `enabled`, `comment` | R-FW-54 |
 | `snat` | list | default `[]` | R-CFG-22 |
 | `allow_lockout` | boolean (truthiness) | default false | |
 | `zones` | list | default `[]` | R-CFG-22 |

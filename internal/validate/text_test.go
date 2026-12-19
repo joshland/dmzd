@@ -27,6 +27,8 @@ var freeText = map[string]string{
 	"ipsec.tunnels[].weak_override":      "compared, never written",
 	"wan.ipv6.tunnel.update.username":    "quoted and escaped by tunnel6Quote",
 	"firewall.local_ports[].comment":     "fwQuote",
+	"firewall.rules[].comment":           "fwQuote (R-FW-55)",
+	"firewall.aliases[].comment":         "shown, never written",
 	"routes[].name":                      "shown, never written",
 	"sync.reason":                        "shown, never written",
 	"logging.ship.loki.url":              "a TOML string (%q); a quote, a backslash, $ and SECRET[ are refused (Vector expands them)",

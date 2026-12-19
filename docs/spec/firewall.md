@@ -491,7 +491,7 @@ list, and the migration of *Sense filter rules. Schedules, URL and GeoIP aliases
 floating out-rules are not migrated (decision point 3). A document without `firewall.rules`, `firewall.aliases` and `firewall.groups` renders
 byte for byte as before: no golden changes.
 
-**R-FW-52** (planned; Q-FW-21 A) **Aliases.** `firewall.aliases` (schema 2, dmzd.yml) is a list of `{name, type, items, comment}`: `name`
+**R-FW-52** (built; TestRules_RFW52_RFW53_RFW54_Validation, TestFirewall_RFW52_RFW55_RFW56_Rules, snippet firewall-rules.yml; Q-FW-21 A) **Aliases.** `firewall.aliases` (schema 2, dmzd.yml) is a list of `{name, type, items, comment}`: `name`
 `^[a-z][a-z0-9_]{0,30}$`, unique among aliases, groups and the document's interface names, not one of `any`, `self`, `wan`, `lan`, `local`;
 `type` `host` (addresses), `network` (networks and addresses) or `port` (ports 1 to 65535 and ranges `a-b`, a < b); `items` 1 to 4096 entries
 of the type, IPv4 and IPv6 mixed freely in `host`/`network` (a network with host bits is refused); an alias names no other alias (the migrator
@@ -500,11 +500,11 @@ flattens nested *Sense aliases); `comment` optional. An alias no rule uses is ke
 `al_<name>_6` (`ipv6_addr`) when it has an IPv6 item, `al_<name>_p` (`type inet_service; flags interval;`) for a port alias, elements as R-FW-10
 writes them.
 
-**R-FW-53** (planned; Q-FW-21 A) **Groups.** `firewall.groups` is a mapping of a group name (the alias name rule, unique among aliases, groups and
+**R-FW-53** (built; TestRules_RFW52_RFW53_RFW54_Validation, TestFirewall_RFW52_RFW55_RFW56_Rules; Q-FW-21 A) **Groups.** `firewall.groups` is a mapping of a group name (the alias name rule, unique among aliases, groups and
 interface names) to a list of 2 to 32 interface names. A rule's interface may be a group; every place that shows the rule (`dmzctl fw rules`,
 `explain`, the UI) shows the group with its members.
 
-**R-FW-54** (planned; Q-FW-21 A) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
+**R-FW-54** (built; TestRules_RFW52_RFW53_RFW54_Validation, snippet firewall-rules.yml; Q-FW-21 A) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
 - `id` (optional; `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`, unique): stable across reorders. `dmzctl`, the UI and the migrator write `r-` and eight hex
   digits when they add a rule; a rule without `id` is counted by its position.
 - `interface` (required): an interface name, a list of them or a group. The names a rule may name are the WAN, every LAN zone, every uplink
@@ -520,20 +520,20 @@ interface names) to a list of 2 to 32 interface names. A rule's interface may be
 Validation refuses an unknown key, an undefined alias or group, an alias of the wrong type, `self` in `from`, `self` with `!`, and a rule whose
 `from`, `to` and `proto` have no address family in common.
 
-**R-FW-55** (planned; Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
+**R-FW-55** (built; TestFirewall_RFW52_RFW55_RFW56_Rules (nft -c on the whole ruleset); Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
 destination match; every other rule renders in the input chain and in the forward chain with the same match, so that a destination that holds one
 of the box's addresses matches there as in *Sense. Per family the rule has (IPv4 when `from`, `to` and `proto` admit IPv4, the same for IPv6):
 `iifname <ifs> [ip|ip6 saddr [!=] <set>] [ip|ip6 daddr [!=] <set>] [meta l4proto <p> | meta l4proto { tcp, udp }] [th sport <ports>]
-[th dport <ports>] counter name "rule_<id>" [log prefix "dmz-rule <id> " level info] <verdict>` with comment `rule <id>[: <comment>]`; a rule with
+[th dport <ports>] counter name rule_<id> [log prefix "dmz-rule <id> " level info] <verdict>` with comment `rule <id>[: <comment>]` (`<id>` with `-` as `_` in the counter name; `#<position>` in place of the id for a rule without one); a rule with
 `from: any`, `to: any` and `proto: any` renders once with no family match. A `<set>` is `@al_<name>_4|6` for an alias and an inline list (R-FW-12)
-otherwise; a negated value whose family has no element adds no match. `<verdict>` is `accept`, `drop`, or the reject of R-FW-54. A position-counted
+otherwise; a negated value whose family has no element adds no address match, and the rule then matches its family with `meta nfproto ipv4|ipv6`. `<verdict>` is `accept`, `drop`, or the reject of R-FW-54. A position-counted
 rule's counter is `rule_n<position>`. Every rule counter is declared as a named counter object in `table inet dmz`.
 Placement: input chain after item 7 of R-FW-17 (the HA peer rules) and the lock-out guard (R-FW-56); forward chain after item 7 of R-FW-23 (the
 VPN jumps). Everything before them (invalid drop, flood limits, established, ICMPv6, HA peers, anti-spoof, MSS clamp, VPN jumps) is fixed and no
 rule precedes it. The presets follow (items 8 onward), then `drop_log`. A user rule can therefore block what a preset allows and allow what it
 denies.
 
-**R-FW-56** (planned; Q-FW-21 A) **The lock-out guard.** With at least one enabled rule, unless `firewall.allow_lockout: true`, the input chain holds,
+**R-FW-56** (built; TestFirewall_RFW52_RFW55_RFW56_Rules, TestFirewall_RFW56_GuardOnlyWithRules; Q-FW-21 A) **The lock-out guard.** With at least one enabled rule, unless `firewall.allow_lockout: true`, the input chain holds,
 right before the first rule, `iifname <zones with ssh in lan_to_local> tcp dport 22 accept` (comment `lock-out guard: ssh from the LAN`) and, with
 the `api` service, the same for the API port (comment `lock-out guard: dmzd api`). No rule can come before it, so no rule locks the admin out.
 

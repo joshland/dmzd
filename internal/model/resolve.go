@@ -626,6 +626,7 @@ func resolveFirewall(f dict) Firewall {
 		x := xv.(dict)
 		fw.Inbound = append(fw.Inbound, Pinhole{To: ip6(get(x, "to")), Proto: str(get(x, "proto")), Ports: portRanges(get(x, "ports")), Src: str(getd(x, "from", "wan"))})
 	}
+	resolveFwRules(f, &fw) // R-FW-52 to R-FW-54
 	return fw
 }
 

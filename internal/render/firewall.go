@@ -766,6 +766,7 @@ func buildFirewall(m *model.Model) string {
 			}
 		}
 	}
+	lines = append(lines, fwRuleDecls(m)...) // R-FW-52, R-FW-55: alias sets and rule counters
 
 	// drop_log
 	cnt := m.Performance.RuleCounters
@@ -919,6 +920,9 @@ func buildFirewall(m *model.Model) string {
 		for _, r := range haLinkLocalRules(m) { // Q-HA-9
 			inp.add(r.rule, r.comment)
 		}
+	}
+	for _, r := range append(fwGuard(m), fwUserRules(m, true)...) { // R-FW-56, R-FW-55: after the fixed rules, before the presets
+		inp.addNamed(r.rule, r.comment)
 	}
 	for _, l := range m.Lans {
 		services := m.Firewall.LanToLocal
@@ -1143,6 +1147,9 @@ func buildFirewall(m *model.Model) string {
 			}
 		}
 		polChains = append(polChains, c)
+	}
+	for _, r := range fwUserRules(m, false) { // R-FW-55: after the VPN jumps, before the presets
+		fwd.addNamed(r.rule, r.comment)
 	}
 	// R-FW-24: each firewall.zones entry renders its from/to/action rule
 	for _, z := range m.Firewall.Zones { // explicit zone-to-zone rules first: the first match wins

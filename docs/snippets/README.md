@@ -31,6 +31,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [port-forward.yml](port-forward.yml) | dmzd.yml part | Port forwards, one bound to a WAN address with `wan_ip` (Q-FW-17) |
 | [publish.yml](publish.yml) | dmzd.yml part | Several TLS names on one WAN address, each passed unopened to its own server; Let's Encrypt on port 80 (R-FW-47) |
 | [firewall-basic.yml](firewall-basic.yml) | dmzd.yml part | The firewall's own policy: services on WAN and LAN, `hold_ssh`, `hold_strict`, `local_ports` (R-FW-6, R-FW-41, R-FW-42) |
+| [firewall-rules.yml](firewall-rules.yml) | dmzd.yml part | Filter rules in on an interface, aliases and interface groups; after the fixed rules, before the presets (R-FW-52 to R-FW-56) |
 | [firewall-zones.yml](firewall-zones.yml) | dmzd.yml part | Which LAN zones may talk to each other: `between_zones` and `zones` rules (R-CFG-22) |
 | [dns.yml](dns.yml) | dmzd.yml part | DNS: upstream mode and servers, local host records, a forwarded and a blocked zone |
 | [routes.yml](routes.yml) | dmzd.yml part | Static routes `routes:` through a router on a LAN zone, with `metric` and `name`, a more specific route inside another (R-RT-1, Q-RT-2) |

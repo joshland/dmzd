@@ -1,0 +1,25 @@
+# dmzd.yml part: filter rules, aliases and interface groups (R-FW-52 to R-FW-56; Q-FW-21 phase 1). Schema 2.
+# A rule is "in on an interface": it matches packets that enter on it. First match wins, in file order. The rules come after dmzd's fixed rules
+# (invalid, established, ICMPv6 errors, anti-spoof, the HA peer rules, the lock-out guard) and before the presets (lan_to_local, lan_to_wan, zones,
+# port_forwards ...), so a rule can block what a preset allows and allow what it denies. `to: self` is the box itself; any other destination
+# also matches the box's own addresses, as in *Sense. Each rule counts its hits in a named counter (dmzctl fw counters).
+firewall:
+  aliases:                                       # each becomes an nft named set (al_<name>_4, _6, _p)
+    - {name: web_servers, type: host, items: [10.10.0.20, 10.10.0.21, "2001:db8:10::20"]}
+    - {name: lab_nets, type: network, items: [10.40.0.0/16], comment: the lab behind the router at 10.20.0.254}
+    - {name: web_ports, type: port, items: [80, 443, 8000-8080]}
+  groups:
+    inside: [office, guest]                         # a group is shown with its members wherever a rule uses it
+  rules:
+    - id: r-7f3a0001                             # optional and stable; dmzctl and the migrator write one
+      interface: office                          # an interface, a list of them, or a group; required
+      action: pass                               # pass, block (silent) or reject
+      proto: tcp                                 # any, tcp, udp, tcp/udp, icmp, ipv6-icmp
+      from: office                               # an interface's networks, an alias, an address or network; "!" negates one value
+      to: web_servers
+      ports: web_ports                           # a port, a range, a list, or a port alias; from_ports matches the source port
+      log: true                                  # "dmz-rule <id>" in the kernel log
+      comment: office desktops to the web servers
+    - {id: r-7f3a0002, interface: inside, action: block, to: lab_nets}
+    - {id: r-7f3a0003, interface: guest, action: reject, proto: tcp/udp, to: self, ports: 53, from_ports: 1024-65535, enabled: false}
+    - {id: r-7f3a0004, interface: [office, guest], action: pass, proto: udp, from: [10.20.0.0/24, 10.30.0.0/24], to: [10.40.0.5, 10.40.0.6], ports: [5060, 10000-20000], from_ports: [5060-5061]}
