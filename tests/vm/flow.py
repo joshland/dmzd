@@ -2852,6 +2852,45 @@ def v30():
     rec("V30.back", got == ["wan0"], "wan0 answers again and carries new connections" if got == ["wan0"] else out)
     stop_("v30c")
 
+def v31():
+    """Q-NET-11, R-NET-17, R-FW-51, R-CLI-117: a plain interface. eth2 (the second user network, 10.0.3.0/24, holding no role) gets 10.0.3.50/24 and a
+    route from `dmzctl ifconfig set`; after the apply and confirm the address and the route are on it, its networkd files are dmzd's, the ruleset
+    accepts nothing on it, and the box's own ping out of it is answered. `unset` removes the files and the address."""
+    boot("v31", uplink=True)
+    rc, out = takeover("v31")
+    _, st = sh("v31", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V31.confirmed", st.strip() == "confirmed", f"state={st.strip()!r} {out[-300:]!r}"):
+        return
+    _, show = sh("v31", "dmzctl ifconfig")
+    rec("V31.free", re.search(r"^eth2\s.*\sfree\s", show, re.M) is not None, show)
+    rc, out = sh("v31", "dmzctl ifconfig set eth2 10.0.3.50/24 --route 198.18.0.0/15,10.0.3.2 --no-apply 2>&1 && dmzctl apply 2>&1 && dmzctl confirm 2>&1", 600)
+    if not rec("V31.apply", rc == 0, "ifconfig set, applied and confirmed" if rc == 0 else out[-600:]):
+        return
+    a = ""
+    for _ in range(20):
+        _, a = sh("v31", "ip -4 -br addr show eth2; ip route show 198.18.0.0/15")
+        if "10.0.3.50/24" in a and "via 10.0.3.2 dev eth2" in a:
+            break
+        time.sleep(1)
+    rec("V31.address", "10.0.3.50/24" in a and "via 10.0.3.2 dev eth2" in a, f"eth2: {a.strip()!r}")
+    _, f = sh("v31", "head -1 /etc/systemd/network/10-dmz-if-eth2.network /etc/systemd/network/10-dmz-if-eth2.link 2>&1")
+    rec("V31.files", f.count("# dmzd (interface eth2).") == 2, f)
+    _, show = sh("v31", "dmzctl ifconfig")
+    rec("V31.role", re.search(r"^eth2\s.*\sinterface\s+eth2", show, re.M) is not None, show)
+    _, nft = sh("v31", "nft list ruleset")
+    named = [l.strip() for l in nft.splitlines() if "eth2" in l and "accept" in l]
+    excl = [l.strip() for l in nft.splitlines() if "iifname !=" in l and "accept" in l]
+    rec("V31.closed", not named and not excl, "no accept rule names eth2 or admits it by exclusion (R-FW-51)" if not named and not excl else str(named + excl))
+    rc, p = sh("v31", "ping -c2 -W2 -I eth2 10.0.3.2")
+    rec("V31.own-out", rc == 0, "the box's own ping out of eth2 is answered (the established rule)" if rc == 0 else p)
+    rc, out = sh("v31", "dmzctl ifconfig unset eth2 --no-apply 2>&1 && dmzctl apply 2>&1 && dmzctl confirm 2>&1", 600)
+    if not rec("V31.unset", rc == 0, "ifconfig unset, applied and confirmed" if rc == 0 else out[-600:]):
+        return
+    time.sleep(3)
+    _, f = sh("v31", "ls /etc/systemd/network/ | grep -c 10-dmz-if-; ip -4 -br addr show eth2")
+    rec("V31.removed", f.splitlines()[0].strip() == "0" and "10.0.3.50" not in f, f"after unset: {f.strip()!r}")
+
+
 def main(argv):
     global KEEP
     unknown = [a for a in argv[1:] if a.startswith("-") and a != "--keep"]
@@ -2870,7 +2909,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

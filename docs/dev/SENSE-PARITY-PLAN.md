@@ -31,10 +31,15 @@ milestone (the commit that changes the state changes this file).
   uplink's address; the hash pick on a kernel with `nft_hash`; sticky and inbound-on-uplink on the bed. Multi-WAN on an HA pair is not
   specified yet (the ens21 bridge reaches sa-b for it).
 
-### M-B. `dmzctl ifconfig set/unset` (Q-NET-11 A): decided, not built
+### M-B. `dmzctl ifconfig set/unset` (Q-NET-11 A): built (184f499f), bed-proved (V31 10/10), push with M-A
 
-Spec first (network.md and cli.md requirements), then the command, the apply's rendering of a plain interface's `.network`, the firewall's
-default drop on it, tests, a bed scenario. One push when proved.
+- Built: R-NET-17 (`interfaces` in node.yml: validation, `10-dmz-if-<name>.link/.network`, an expected NIC), R-FW-51 (closed; the hold's
+  `hold_ssh: lan` rule leaves it out), R-CLI-117 (`dmzctl ifconfig set DEVICE CIDR... [--route NET,VIA]`, `unset DEVICE`; `ifconfig show`
+  lists uplinks and plain interfaces). Snippet `docs/snippets/node-interfaces.yml`.
+- Proved: local bed `tests/vm/flow.py V31`, 10/10 (set, apply, confirm; address and route on eth2; dmzd's files; ROLE `interface`; no accept
+  rule names it or admits it by exclusion; the box's own ping out answered; unset removes files and address). Pushed with the multi-WAN rig evidence.
+- Rig gap at 2026-12-19: rig-sa-isp2's ens19 still carried 10.77.9.176/24 from `10-rig-ens19.network` after it moved to the isolated bridge;
+  the owner was asked to remove it before the first MW dispatch (inventory run 1877: isp2's gateway ping failed).
 
 ### M-C. The rule model, phase 1 (Q-FW-21): aliases, filter rules, presets in one list, migration of filter rules
 
