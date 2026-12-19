@@ -79,6 +79,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 9 | [dev/DEPENDENCIES.md](dev/DEPENDENCIES.md) | System packages by tier (generated from `packaging/deps.tsv`) |
 | 9a | [dev/FEDORA-PLAN.md](dev/FEDORA-PLAN.md) | Feasibility and plan for dmzd on Fedora and the rig-fedora nodes (proposal, with proposed decisions) |
 | 9b | [dev/DEBIAN-PLAN.md](dev/DEBIAN-PLAN.md) | Findings and ordered work for dmzd on Debian 13 and the rig-deb nodes (Q-PKG-9) |
+| 9b | [dev/SENSE-PARITY-PLAN.md](dev/SENSE-PARITY-PLAN.md) | The *Sense core features (multi-WAN, `ifconfig set`, the rule model in four phases): decisions, state, order, how to resume |
 | 9b | [dev/WITNESS-PLAN.md](dev/WITNESS-PLAN.md) | Plan and slice list for the single-ip lease and `dmzd-witness` (R-SW-23 to R-SW-33) |
 | 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
 | 10a | [dev/design/bgp-filters.md](dev/design/bgp-filters.md) | BGP loop protection (built) and the admin filter scheme: `remote_networks` allow/deny/learn, per-neighbor accept/announce/limits, effective-set output (Q-RTG-7, planned) |

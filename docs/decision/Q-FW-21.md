@@ -1,9 +1,9 @@
 ---
 id: Q-FW-21
 title: "A general rule model (filter rules, aliases, the full set of NAT types) with today's knobs as presets"
-status: needs-discussion
+status: decided
 raised: 2026-12-18
-decided:
+decided: 2026-12-19
 decider: owner
 blocks: []
 spec: [docs/spec/firewall.md, docs/spec/config.md, docs/spec/migrate.md, docs/contracts/]
@@ -14,7 +14,7 @@ kind:
 
 # Q-FW-21: A general rule model (filter rules, aliases, the full set of NAT types) with today's knobs as presets
 
-Decision: Not decided. Scope, interface anchoring and no raw nftables are answered; the preset shape below waits for review.
+Decision: A, built in phases: one rule model anchored on interfaces, today's keys as read-only presets, fixed safety rules first; GeoIP from DB-IP lite; *Sense floating out-rules not migrated in the first build.
 
 ## Question
 
@@ -136,10 +136,18 @@ A, built in phases: (1) aliases, filter rules, presets shown in one list, migrat
 
 ## Decision
 
-Not decided. The owner's answers so far are above; the preset shape waits for the owner's review.
+Owner, 2026-12-19, answering four questions (the option each chose, verbatim):
+
+1. The sketch: "Approve A, phased (Recommended)": build the sketch above as written, phases 1 to 4 in order.
+2. GeoIP: "DB-IP lite (Recommended)": the DB-IP lite country database (CC-BY, no key); a row in docs/dev/DEPS.md when phase 3 adds it.
+3. Floating rules: "Not migrated first (Recommended)": phase 1 rules are *in on an interface* only; the migrator lists *Sense floating
+   out-rules as not migrated.
+4. Pushes for this work: "One per milestone (Recommended)": one push per proved milestone, said in the conversation; ask when 3 remain.
+
+The URL-table point follows the sketch's own recommendation (no owner answer was asked): a failed fetch keeps the last set and raises an alert.
 
 ## Actions
 
-- [ ] Owner reviews the sketch (presets, order, anchoring, the open points).
+- [x] Owner reviews the sketch (presets, order, anchoring, the open points). (2026-12-19)
 - [ ] Spec: firewall.md (the rule model, the chain order, presets), config.md (keys), migrate.md (rules), contracts (API resources).
 - [ ] NEXT-RELEASE.md row (done with this record).

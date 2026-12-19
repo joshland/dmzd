@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-FW-21](../decision/Q-FW-21.md) | needs-discussion | A general rule model (filter rules, aliases, every NAT type) with today's keys as presets | The owner reviews the sketch in the record: presets, chain order, interface anchoring, GeoIP/URL-table points |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-19 | [Q-FW-21](../decision/Q-FW-21.md) | A general rule model with today's keys as presets | A, phased; GeoIP DB-IP lite; floating out-rules not migrated first |
 | 2026-12-18 | [Q-RT-3](../decision/Q-RT-3.md) | Multi-WAN and its test bed | Proceed: single-node first, the KVM bed with two WANs, then a rig-sa block |
 | 2026-12-18 | [Q-NET-11](../decision/Q-NET-11.md) | `dmzctl ifconfig` sets addresses on any interface | A: a plain interface in node.yml, rendered by the apply, dropped by the firewall until a rule names it |
 | 2026-12-18 | [Q-LINK-6](../decision/Q-LINK-6.md) | A `dmzctl iftune` for every interface hardware setting | No: `dmzctl ifconfig tune` and the `nic:` block (R-NET-16) are what the owner wanted |
