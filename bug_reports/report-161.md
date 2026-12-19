@@ -41,6 +41,14 @@ splice replaces the zone's dhcp and an unknown zone is refused. It fails on the 
 The Overview's tiles are reordered (Networks 01, Traffic 02, Alerts 03, CPU 04), the grid placed in style.css at the three widths with
 the design system's sheet unchanged; `TestUI_RAPI35_DesignSystemAndBento` checks the new reading order. R-API-35 names the order.
 
+## Follow-up: relayed subnets (same day, on 2.5.10-0.1868)
+
+With the network listed, the table had one row: lan0, its own range and all 13 reservations. The node also serves a subnet behind a
+router through a relay (`dhcp.relay_subnets`, R-DHCP-10), where most of the port forwards point, and that subnet had no row. Each relay
+subnet is now a row of its own (`lan0 relay via <relay>`, the subnet, its range) and each reservation counts in the subnet that holds its
+address (R-DHCP-13). `TestUI_RAPI35_RelaySubnetsAreRowsOfTheNetworks` runs the overview's row builder under node on that shape (one row per
+subnet, 1 and 3 fixed of 4) and checks the source where node is missing; it fails on the old code.
+
 ## Related decisions
 
 Q-CFG-12 (dhcp in dmzd.yml's zones), Q-WEB-14 (the bento).

@@ -904,16 +904,38 @@ async function loadKeys() {
     role === "admin" || role === "" ? null : h("p", { class: "mut tight" }, "Only an administrator may set a key."));
 }
 
+// An IPv4 address as a number, or null; a CIDR (or an interface address with its prefix) as [network, mask], or null.
+function ip4(a) {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(String(a || "").trim());
+  return m ? m.slice(1).reduce((n, o) => n * 256 + Number(o), 0) : null;
+}
+function net4(c) {
+  const [a, p] = String(c || "").split("/"), n = ip4(a), len = Number(p);
+  if (n === null || !(len >= 0 && len <= 32)) return null;
+  const mask = len ? (0xffffffff << (32 - len)) >>> 0 : 0;
+  return [(n & mask) >>> 0, mask];
+}
+const inNet4 = (a, nw) => { const n = ip4(a); return n !== null && nw !== null && ((n & nw[1]) >>> 0) === nw[0]; };
+
 function renderOverview() {
+  // R-API-35: each network, and each subnet it serves through a relay (R-DHCP-10) as its own row; a reservation counts in the subnet that holds
+  // its address, as Kea places it (R-DHCP-13), and one in none of them in the network's own row
   let fixed = 0, dhcpNets = 0;
-  const rows = home.networks.map(n => {
+  const mono = t => h("span", { class: "dz-mono" }, t);
+  const rows = [];
+  for (const n of home.networks) {
     const d = orig["lan[" + n.name + "].dhcp"] || {};
-    if (d.enabled) dhcpNets++;
-    fixed += (d.reservations || []).length;
-    return h("tr", {}, h("td", {}, n.name), h("td", {}, h("span", { class: "dz-mono" }, n.address || "")),
-      h("td", {}, d.enabled ? h("span", { class: "dz-mono" }, d.range || "on") : h("span", { class: "mut" }, "off")),
-      h("td", {}, String((d.reservations || []).length)));
-  });
+    const res = (d.reservations || []).filter(r => r && typeof r === "object");
+    const relays = Array.isArray(d.relay_subnets) ? d.relay_subnets.filter(r => r && typeof r === "object") : [];
+    const counts = relays.map(r => res.filter(x => inNet4(x.ip, net4(r.subnet))).length);
+    const own = res.length - counts.reduce((a, b) => a + b, 0);
+    if (d.enabled) dhcpNets += 1 + relays.length;
+    fixed += res.length;
+    rows.push(h("tr", {}, h("td", {}, n.name), h("td", {}, mono(n.address || "")),
+      h("td", {}, d.enabled ? mono(d.range || "on") : h("span", { class: "mut" }, "off")), h("td", {}, String(own))));
+    relays.forEach((r, i) => rows.push(h("tr", {}, h("td", {}, n.name + " ", h("span", { class: "mut" }, "relay via " + (r.via || "?"))),
+      h("td", {}, mono(r.subnet || "")), h("td", {}, d.enabled ? mono(r.range || "") : h("span", { class: "mut" }, "off")), h("td", {}, String(counts[i])))));
+  }
   const fw = orig["firewall.port_forwards"] || [];
   show("ovnets", h("table", {}, h("tr", {}, ["Network", "Address", "DHCP range", "Fixed"].map(t => h("th", {}, t))), rows),
     h("p", { class: "tight small" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));

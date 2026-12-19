@@ -3,8 +3,10 @@
 package api
 
 import (
+	"encoding/json"
 	"io/fs"
 	"net/http/httptest"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -159,5 +161,65 @@ func TestUI_RAPI36_TabSwirl(t *testing.T) {
 	}
 	if !strings.Contains(string(css), ".swirl-ch") {
 		t.Error("style.css must make the title's letters inline blocks (.swirl-ch) so each can turn")
+	}
+}
+
+// R-API-35, R-DHCP-10, R-DHCP-13: the Overview gives each subnet a network serves through a relay its own row, and counts a reservation in the subnet
+// that holds its address, as Kea places it; the network's own row has the rest. A pair node with a relayed office network once showed one row, its
+// own range, and every reservation under it. The helpers and the row builder run under node when it is installed; the source check runs always.
+func TestUI_RAPI35_RelaySubnetsAreRowsOfTheNetworks(t *testing.T) {
+	b, err := fs.ReadFile(UI(), "app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	for _, want := range []string{"d.relay_subnets", "inNet4(x.ip, net4(r.subnet))", "relay via "} {
+		if !strings.Contains(js, want) {
+			t.Errorf("renderOverview lacks %q", want)
+		}
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed: the rows are checked from the source only")
+	}
+	from, to := strings.Index(js, "function ip4("), strings.Index(js, "\n  const fw = orig[\"firewall.port_forwards\"]")
+	if from < 0 || to < from {
+		t.Fatal("the overview's helpers or row builder moved: update this test")
+	}
+	script := `
+const h = (tag, attrs, ...kids) => ({ tag, kids: kids.flat().filter(k => k !== null && k !== undefined) });
+const text = n => typeof n === "string" ? n : n.kids.map(text).join("");
+const home = { networks: [{ name: "lan0", address: "10.76.2.6/24" }] };
+const orig = { "lan[lan0].dhcp": { enabled: true, range: "10.76.2.100 - 10.76.2.230",
+  relay_subnets: [{ subnet: "10.12.1.0/24", range: "10.12.1.100 - 10.12.1.200", via: "10.76.2.9" }],
+  reservations: [{ ip: "10.76.2.20" }, { ip: "10.12.1.148" }, { ip: "10.12.1.151" }, { ip: "10.12.1.49" }] } };
+` + js[from:to] + `
+  console.log(JSON.stringify({ rows: rows.map(r => r.kids.map(text)), fixed, dhcpNets }));
+}
+renderOverview();
+`
+	out, err := exec.Command(node, "-e", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got struct {
+		Rows     [][]string `json:"rows"`
+		Fixed    int        `json:"fixed"`
+		DhcpNets int        `json:"dhcpNets"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	want := [][]string{{"lan0", "10.76.2.6/24", "10.76.2.100 - 10.76.2.230", "1"}, {"lan0 relay via 10.76.2.9", "10.12.1.0/24", "10.12.1.100 - 10.12.1.200", "3"}}
+	if len(got.Rows) != len(want) {
+		t.Fatalf("rows %q, want %q", got.Rows, want)
+	}
+	for i := range want {
+		if strings.Join(got.Rows[i], "|") != strings.Join(want[i], "|") {
+			t.Errorf("row %d = %q, want %q", i, got.Rows[i], want[i])
+		}
+	}
+	if got.Fixed != 4 || got.DhcpNets != 2 {
+		t.Errorf("fixed %d on %d networks, want 4 on 2", got.Fixed, got.DhcpNets)
 	}
 }
