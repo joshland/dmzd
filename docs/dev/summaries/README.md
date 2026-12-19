@@ -45,3 +45,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-12-13-0040](2026-12-13-0040.md) | 2.1.90 (master, pushed to 2fc306d5; budget spent) | INV-8 cause: conntrackd without an external cache echoes flows back (report-136, Q-HA-59); rig-sa 88/88 |
 | [2026-12-13-0610](2026-12-13-0610.md) | 2.1.91 (master, pushed to f8b4fd71) | Q-HA-59 A built (external cache again), report-136 proved (0 failed); S, F G, rig-sa, B C N, Fedora, mesh green; soak 1702 green |
 | [2026-12-17-0530](2026-12-17-0530.md) | 2.5.6 (master, pushed to eaa43def) | 2.5.6: mesh, cross-rig, failover, performance, reboots, torture and soak green (runs 1809 to 1819); regression on 2.5.1 and 2.5.3 |
+| [2026-12-19-0107](2026-12-19-0107.md) | 2.5.11 (master, pushed to 143f1e5a; multi-WAN in 11 local commits) | local KVM bed V30 18/18 (multi-WAN); no rig |
