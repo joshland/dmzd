@@ -1,6 +1,6 @@
 # report-161: The Overview shows no network on a box whose `lan` is one mapping, so "Networks on 00" and "Fixed addresses 0" while DHCP is served
 
-**Status:** fixed (not yet released)
+**Status:** fixed in 2.5.11
 **Found:** 2026-12-18, the owner on a field pair node running 2.5.9 (two files, one network)
 **Area:** API and web page (`internal/api/home.go`, `Home`, `valueAt`, `spliceAt`; `internal/api/ui/index.html`, `style.css`)
 **Requirements:** R-API-26, R-API-35, R-CFG-12, R-CFG-62
