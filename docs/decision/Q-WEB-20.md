@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-20
 title: "Zones on the page, and a VPN tab of Remote Access and Sites"
-status: open
+status: decided
 raised: 2026-12-18
-decided:
+decided: 2026-12-20
 decider: owner
 blocks: []
 spec: [spec/api.md, spec/vpn.md, spec/firewall.md]
@@ -14,7 +14,7 @@ kind:
 
 # Q-WEB-20: Zones on the page, and a VPN tab of Remote Access and Sites
 
-Decision: Not decided. Points 1 and 2 are answered (Zones everywhere; Remote Access); point 3, how a tunnel gets a zone policy, is open.
+Decision: Zones everywhere on the page; the VPN tab's road-warrior view is "Remote Access"; a VPN namespace is a zone with its own rule list (D, R-FW-61), built after M-C.
 
 ## Question
 
@@ -39,7 +39,7 @@ Proposed in the session: the VPN tab becomes a hub of tiles (Remote Access: devi
 3. **Tunnels as zones**: should a VPN tunnel be a zone in the zone rules, so what may cross is set in one place?
    Owner (2026-12-18), verbatim: "Tunnels should have zone policies."
 
-### Point 3: how a tunnel gets a zone policy (open)
+### Point 3: how a tunnel gets a zone policy (decided: D, the zone is the namespace)
 
 - **A. The page only.** The Zones tab lists tunnels beside the LAN zones and writes each tunnel's existing policy; a LAN zone becomes its networks as CIDR targets. No change to the configuration or the goldens; but the policy holds CIDRs, so a zone's networks changing later does not follow, and the page must read CIDRs back into zones.
 - **B. `firewall.zones` takes tunnel names.** `{from: wgr0, to: iot, action: allow}` is rendered into the tunnel's policy chains. One table in the configuration; but two ways to say the same thing (the zone rule and the tunnel's own policy), and an order between them to define.
@@ -54,18 +54,31 @@ Proposed in the session: the VPN tab becomes a hub of tiles (Remote Access: devi
 
 ## Recommendation
 
-C: it keeps one enforcement path per tunnel, names zones rather than copying their networks, and gives the page the single table the owner asked for.
-Since Q-FW-21 (2026-12-19) D is the consistent end state (one rule model, anchored on interfaces); C remains the smaller step if tunnels must
-have zone policies before the rule model reaches the tunnels' namespaces. The sense-parity session recommends D as the direction, built after
-M-C, and the page showing a tunnel's policy read only until then. Build points 1 and 2 first (page only), then the status endpoint, then the VPN hub; point 3 after its answer.
+D, with the zone being the VPN namespace rather than each tunnel. Everything a namespace sends enters the main namespace on one link, `vh-<ns>`
+(R-VPN-1), so its rules render in the main ruleset on that link like any interface's: no second renderer in the namespace, which was D's main
+cost. The admin sees one name per thing, the group's: zones `home`, `iot`, `guest`, `remote`, `s2s`; `vh-*`, `host0` and the WireGuard
+interface names never appear in a rule or on the page. A tunnel that needs rules of its own is `isolate: true` and so its own zone
+(`<group>-<tunnel>`); single devices in a shared zone are told apart by address aliases. The namespace's own policy (R-VPN-16 to R-VPN-20) stays
+and is shown as preset rows of that zone's list, so one list reads as it does for a LAN zone; `dmzctl vpn explain` names both layers. Until it is
+built the page shows a tunnel's policy read only. C (a `zone:` target in tunnel policies) is not built.
 
 ## Decision
 
-Points 1 and 2: as quoted above. Point 3: not decided.
+Points 1 and 2: as quoted above.
+
+Point 3, owner (2026-12-19), verbatim: "D: looks proper - is makes the tunnel into a zone effectivley, correct? Potentially, we could name the
+interface/zone after the namespace.  I am concrned with how confusing the box will be to the local admins"
+
+Asked whether the decision is D with the zone being the VPN namespace (named after its group, or `<group>-<tunnel>` when isolated), its rules
+rendered in the main firewall on the namespace's link, the namespace policy shown as preset rows, built after M-C and read only on the page until
+then; owner (2026-12-20), verbatim: "yes"
+
+Spec change: R-FW-61 (planned) in [firewall.md](../spec/firewall.md).
 
 ## Actions
 
 - [ ] Rename "Between networks" to Zones (heading "Between zones"), show `firewall.between_zones`, rename the Overview's tiles; R-API-37 and its tests (branch `ui-next`).
-- [ ] A read endpoint for tunnel state (WireGuard handshake and bytes per peer, IPsec SA state), with a requirement and a test.
+- [ ] A read endpoint for tunnel state (WireGuard handshake and bytes per peer, IPsec SA state), with a requirement and a test (`GET /v1/vpn/status`, branch `ui-next`, issue dmzd #6).
 - [ ] The VPN hub, Remote Access and Sites views (R-API-31, R-API-32, R-API-33 amended).
-- [ ] Point 3, after the owner's answer.
+- [x] Point 3 decided: D, the zone is the namespace; R-FW-61 (planned).
+- [ ] R-FW-61 built, after M-C (docs/dev/SENSE-PARITY-PLAN.md, M-C2); the page shows a tunnel's policy read only until then.

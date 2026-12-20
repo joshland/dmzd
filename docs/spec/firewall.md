@@ -565,6 +565,14 @@ a floating rule, an out rule, a rule on an interface the migration does not map,
 **R-FW-60** (built, gap; TestFwRules_RFW60_ByID; gap: the web UI does not call it yet; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is a review of
 the edited document (validated and planned), applied through the same apply and confirm as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
 
+**R-FW-61** (planned; [Q-WEB-20](../decision/Q-WEB-20.md) point 3, D; owner, 2026-12-20: "yes") **VPN zones.** Each VPN namespace (R-VPN-1: a
+group's shared namespace, named after the group, or an isolated tunnel's, `<group>-<tunnel>`) is a zone of the rule model under its namespace
+name: a rule may name it as its `interface` and in `from` and `to` (its tunnels' addresses and the networks its peers route), as it names a LAN
+zone (R-FW-54). Its rules render in the main ruleset on the namespace's link `vh-<ns>`, before the presets, as any interface's. `dmzctl fw rules`,
+the API's lists (R-FW-57, R-FW-60) and the page show one list per VPN zone, kind `vpn`, with the namespace's own policy (R-VPN-16 to R-VPN-20)
+as preset rows; `dmzctl vpn explain` names both the zone rule and the policy line that decide a flow. The link and the WireGuard interface names
+are never names a rule takes. Built after the phase 1 web table (M-C).
+
 ## Old-ID map
 
 | Old | New |

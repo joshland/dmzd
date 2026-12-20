@@ -11,6 +11,7 @@ milestone (the commit that changes the state changes this file).
 | [Q-RT-3](../decision/Q-RT-3.md) | Multi-WAN: single node first, proved on the KVM bed with two WANs, then one rig-sa block before any field use |
 | [Q-NET-11](../decision/Q-NET-11.md) | `dmzctl ifconfig set/unset` writes a plain interface into node.yml (systemd-networkd), on any NIC; the firewall drops it until a rule names it |
 | [Q-LINK-6](../decision/Q-LINK-6.md) | No `iftune`: `dmzctl ifconfig tune` and the `nic:` block are it |
+| [Q-WEB-20](../decision/Q-WEB-20.md) | Point 3: D, a VPN namespace is a zone with its own rule list (M-C2) |
 | [Q-FW-21](../decision/Q-FW-21.md) | The general rule model, A in four phases; GeoIP from DB-IP lite; floating out-rules not migrated first; a failed URL fetch keeps the last set and alerts |
 | Pushes | Owner, 2026-12-19: one push per proved milestone, named in the conversation; ask when 3 remain (the count is in the assistant's push-budget note) |
 
@@ -68,6 +69,11 @@ Status 2026-12-19 (local, not pushed; `git log origin/master..master`):
 | Rig block | not run (rides on the M-A rig run) | |
 
 Next in M-C: the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
+
+### M-C2. VPN zones (Q-WEB-20 point 3, D; R-FW-61, planned)
+
+Each VPN namespace is a zone named after it; its rules render in the main ruleset on `vh-<ns>`; its policy shows as preset rows; `vpn explain`
+names both layers. After M-C's web table; the page shows tunnel policies read only until then.
 
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
 
