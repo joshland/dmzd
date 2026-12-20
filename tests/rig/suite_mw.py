@@ -19,8 +19,11 @@ server (both off-link, reached through either member); the entries are matched b
          is still reachable from sa-a (the runner's path moved to the uplink too)
     MW6  a ruleset load (`nft -f /etc/dmz/nftables.nft`) is followed by the selector's own pick again (R-MWAN-7)
     MW7  the WAN answers again: it carries new connections after its up_after (30 s) and not before; a LAN connection leaves by it
+    MWR  the rule model (Q-FW-21 phase 1, R-FW-55, R-FW-57; the bed's V32 on a real box): a block rule in on the LAN for the client's http to the
+         CI server, applied through the role; the client is blocked, the box itself is not, `dmzctl fw rules ens19 --json` counts the hits; the
+         rule removed, the client's http answers again
 
-Block ids: fixture apply status connect connect-lan traffic carrier silent connect2 connect2-lan silent-traffic reload failback connect3 connect3-lan final. Local rehearsal: tests/test_rig_suite.py (PhaseMW).
+Block ids: fixture apply status connect connect-lan traffic carrier silent connect2 connect2-lan silent-traffic reload failback connect3 connect3-lan final rule rule-lan rule-hits rule-off rule-off-lan. Local rehearsal: tests/test_rig_suite.py (PhaseMW).
 """
 import json
 import re
@@ -225,6 +228,56 @@ def d_final(ctx):
     d_traffic(ctx, "MW7", WAN)
 
 
+# ================================================================== the rule model on a real box (R-FW-55, R-FW-57; Q-FW-21 phase 1; the bed's V32)
+RULE_ID = "r-rig"
+
+
+def mw_rules(macs, rules):
+    cfg = rigcfg.mw_single("hosta", macs)
+    cfg.setdefault("firewall", {})["rules"] = rules
+    return cfg
+
+
+def d_rule(ctx):
+    """MWR1: a block rule for the LAN client's http to the CI server, in on the LAN, applied through the role."""
+    macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", UP)}
+    rule = {"id": RULE_ID, "interface": "ens19", "action": "block", "proto": "tcp", "from": RES, "to": LAN_DST, "ports": 80,
+            "comment": "rig MWR"}
+    rc, _ = ctx.dut.apply(mw_rules(macs, [rule]), "MWR1.apply")
+    ctx.t.rec("MWR1.loaded", "PASS" if rc == 0 and "rule_r_rig" in L.sh("nft list counters table inet dmz")[1] else "FAIL",
+              "the rule's named counter is in the loaded ruleset")
+
+
+def c_http(ctx, tag, want_blocked):
+    _, code = L.sh(f"curl -s -m 6 -o /dev/null -w '%{{http_code}}' http://{LAN_DST}/", ns=NS, timeout=20)
+    code = code.strip()
+    blocked = code in ("", "000")
+    ctx.t.rec(tag, "PASS" if blocked == want_blocked else "FAIL",
+              f"the LAN client's http to {LAN_DST}: {code or 'no answer'} (want {'blocked' if want_blocked else 'an answer'})")
+
+
+def d_rule_hits(ctx):
+    """MWR3: the box itself still reaches the CI server (the rule is in on the LAN only); `fw rules --json` counts the client's attempts."""
+    t = ctx.t
+    ok, o = L.reach_forgejo()
+    t.rec("MWR3.box", "PASS" if ok else "FAIL", f"the box itself still reaches the CI server (http {o})")
+    rc, out = L.sh("dmzctl fw rules ens19 --json")
+    hits = None
+    try:
+        for row in json.loads(out)[0]["rows"]:
+            if row.get("id") == RULE_ID:
+                hits = row.get("hits")
+    except (ValueError, LookupError, TypeError):
+        pass
+    t.rec("MWR3.hits", "PASS" if isinstance(hits, int) and hits > 0 else "FAIL", f"dmzctl fw rules ens19 --json: {RULE_ID} hits {hits}")
+
+
+def d_rule_off(ctx):
+    """MWR4: the rule removed (the document as before): the client's http answers again."""
+    macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", UP)}
+    ctx.dut.apply(rigcfg.mw_single("hosta", macs), "MWR4.apply")
+
+
 def blocks():
     return [Block("fixture", {"dut": d_fixture, "isp2": i_fixture}, timeout=600),
             Block("apply", {"dut": d_apply, "client": c_client}, timeout=1500),
@@ -241,7 +294,12 @@ def blocks():
             Block("failback", {"dut": d_failback}, timeout=300),
             Block("connect3", {"dut": d_lan_clear}, timeout=60),
             Block("connect3-lan", {"client": c_connect}, timeout=60),
-            Block("final", {"dut": d_final}, timeout=120)]
+            Block("final", {"dut": d_final}, timeout=120),
+            Block("rule", {"dut": d_rule}, timeout=1500),
+            Block("rule-lan", {"client": lambda ctx: c_http(ctx, "MWR2.blocked", True)}, timeout=60),
+            Block("rule-hits", {"dut": d_rule_hits}, timeout=120),
+            Block("rule-off", {"dut": d_rule_off}, timeout=1500),
+            Block("rule-off-lan", {"client": lambda ctx: c_http(ctx, "MWR4.open", False)}, timeout=60)]
 
 
 def cleanup(node, t):
