@@ -1037,6 +1037,18 @@ function cells(frac, label) {
 }
 const meterRow = (k, v, frac, label, bad) => h("div", { class: "dz-meter" }, h("span", { class: "dz-meter__k" }, k), h("span", { class: "dz-meter__v" + (bad ? " bad" : "") }, v), cells(frac, label));
 
+// ovRows (R-API-27, report-163): one row per sampled zone. rx is what the network sends to the box, so into the home is the internet side's rx and a
+// home zone's tx. The internet side is every row marked `internet` (the WAN and each uplink); with more than one, each is named by its interface.
+function ovRows(zones) {
+  const n = zones.filter(z => z.internet).length;
+  return zones.map(z => {
+    const inet = !!z.internet;
+    const into = inet ? z.rx_bytes_per_second : z.tx_bytes_per_second, outof = inet ? z.tx_bytes_per_second : z.rx_bytes_per_second;
+    const label = !inet ? z.zone : n > 1 ? "Internet (" + z.iface + ")" : "Internet";
+    return { z, inet, label, into, outof, li: lastOf(into), lo: lastOf(outof), peak: Math.max(peakOf(into), peakOf(outof)) };
+  });
+}
+
 async function loadOverview() {
   let v;
   try { v = await api("GET", "/v1/overview"); }
@@ -1050,20 +1062,23 @@ async function loadOverview() {
   $("tktime").textContent = last ? new Date(last * 1000).toLocaleTimeString() : "–";
   if (!v.times.length) { show("ovzones", h("span", { class: "mut" }, "The first numbers come in a few seconds after the box starts.")); }
   else {
-    // R-API-27: rx is what the network sends to the box. Into the home is the WAN's rx and a home network's tx.
-    const rows = v.zones.map(z => {
-      const wan = z.zone === "wan";
-      const into = wan ? z.rx_bytes_per_second : z.tx_bytes_per_second, outof = wan ? z.tx_bytes_per_second : z.rx_bytes_per_second;
-      return { z, wan, into, outof, li: lastOf(into), lo: lastOf(outof), peak: Math.max(peakOf(into), peakOf(outof)) };
-    });
+    const rows = ovRows(v.zones), inet = rows.filter(r => r.inet);
     const top = Math.max(1e-9, ...rows.map(r => r.peak));
     show("ovzones", rows.map(r => h("div", { class: "dz-bars__row", title: r.z.iface + ": peak " + fmtRate(r.peak) + " in the last hour" },
-      h("span", {}, h("span", { class: "dz-pill dz-pill--zone" + (r.z.zone.toLowerCase() === "dmz" ? " dz-pill--dmz" : "") }, r.wan ? "Internet" : r.z.zone)),
-      hist(r.into, r.outof, top, (r.wan ? "Internet" : r.z.zone) + " traffic, the last hour"),
+      h("span", {}, h("span", { class: "dz-pill dz-pill--zone" + (r.z.zone.toLowerCase() === "dmz" ? " dz-pill--dmz" : "") }, r.label)),
+      hist(r.into, r.outof, top, r.label + " traffic, the last hour"),
       h("span", { class: "dz-bars__v" }, "↓ " + (r.li === null ? "–" : fmtRate(r.li)) + " ↑ " + (r.lo === null ? "–" : fmtRate(r.lo))))));
-    const w = rows.find(r => r.wan);
-    if (w && w.li !== null) { const [n, u] = fmtRateParts(w.li); $("ovinet").textContent = n; $("ovinetcap").textContent = u + " down, " + (w.lo === null ? "–" : fmtRate(w.lo)) + " up"; }
-    else { $("ovinet").textContent = "–"; $("ovinetcap").textContent = w ? "No reading yet." : "The box samples no internet side."; }
+    // "Internet now" is the sum over the internet side; with uplinks the caption names the members that carry new connections (GET /v1/uplinks, R-MWAN-8)
+    const sum = k => inet.some(r => r[k] !== null) ? inet.reduce((a, r) => a + (r[k] || 0), 0) : null;
+    const li = sum("li"), lo = sum("lo");
+    if (li !== null) { const [n, u] = fmtRateParts(li); $("ovinet").textContent = n; $("ovinetcap").textContent = u + " down, " + (lo === null ? "–" : fmtRate(lo)) + " up"; }
+    else { $("ovinet").textContent = "–"; $("ovinetcap").textContent = inet.length ? "No reading yet." : "The box samples no internet side."; }
+    if (li !== null && inet.length > 1) {
+      try {
+        const act = ((await api("GET", "/v1/uplinks")).uplinks || []).filter(u => u.active).map(u => u.name);
+        if (act.length) $("ovinetcap").textContent += ", new connections over " + act.join(" and ");
+      } catch (e) { /* the sum stands without the names */ }
+    }
   }
   const cpu = lastOf(v.cpu_percent), mem = lastOf(v.memory_used_bytes), ct = lastOf(v.conntrack_entries);
   $("ovconn").textContent = ct === null ? "–" : Math.round(ct).toLocaleString();

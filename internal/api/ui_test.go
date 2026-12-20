@@ -258,3 +258,29 @@ func TestUI_RAPI26_ZonesNotNetworks(t *testing.T) {
 		}
 	}
 }
+
+// TestUI_RAPI27_InternetSideByTheField (report-163, dmzd #4): the Overview tells the internet side by each zone's `internet` field, not by the name
+// wan, so an uplink's traffic is counted into the home the way the WAN's is, named by its interface, and added to "Internet now"; with uplinks the
+// tile names the members that carry new connections from GET /v1/uplinks.
+func TestUI_RAPI27_InternetSideByTheField(t *testing.T) {
+	b, err := fs.ReadFile(UI(), "app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	cases := []struct {
+		want  string
+		count int
+	}{
+		{`const inet = !!z.internet;`, 1},                // the internet side is the field
+		{`"Internet (" + z.iface + ")"`, 1},              // more than one: each by its interface
+		{`inet.reduce((a, r) => a + (r[k] || 0), 0)`, 1}, // "Internet now" is the sum
+		{`await api("GET", "/v1/uplinks")`, 1},           // the members that carry new connections
+		{`z.zone === "wan"`, 0},                          // never by the name
+	}
+	for _, c := range cases {
+		if got := strings.Count(js, c.want); got != c.count {
+			t.Errorf("app.js: %q occurs %d times, want %d", c.want, got, c.count)
+		}
+	}
+}
