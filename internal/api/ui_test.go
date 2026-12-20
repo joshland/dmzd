@@ -288,6 +288,33 @@ func TestUI_RAPI27_InternetSideByTheField(t *testing.T) {
 // TestUI_RFW57_RulesByInterface (R-FW-57, R-FW-60, Q-FW-21): the Zones tab shows one list per interface from GET /v1/firewall/rules, names a zone
 // by its name, and changes a user rule only by its id through POST /v1/firewall/edit (add, change, move, delete), then the usual apply; the
 // list is read again once the change is kept or undone. The between_zones switch of an earlier proposal is not there (it is a preset row).
+// TestUI_RFW58_ExpandButton: a zone's local_ports rows and its lan_to_local dns row carry Expand, which reviews POST /v1/firewall/expand with
+// the zone's name; no other preset does (the server refuses the rest, R-FW-58).
+func TestUI_RFW58_ExpandButton(t *testing.T) {
+	b, err := fs.ReadFile(UI(), "app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	for _, c := range []struct {
+		want  string
+		count int
+	}{
+		{`fwReview("/v1/firewall/expand", Object.assign({ base: fw.base }, req))`, 1},
+		{`fwExpand({ key: ek, zone: l.zone })`, 1},
+		{`if (l.kind !== "zone" || !l.zone) return "";`, 1},
+		{`r.origin === "preset local_ports") return "local_ports"`, 1},
+		{`r.origin === "preset lan_to_local: dns") return "lan_to_local"`, 1},
+		{`return "wan_to_local"`, 0},
+		{`r.summary ? r.summary + " " : ""`, 1}, // the summary dmzctl prints, above the plan
+		{`kids.flat(Infinity)`, 1},              // the review's files are a list in a list: shown as files, not "[object HTMLDetailsElement]"
+	} {
+		if got := strings.Count(js, c.want); got != c.count {
+			t.Errorf("app.js: %q occurs %d times, want %d", c.want, got, c.count)
+		}
+	}
+}
+
 func TestUI_RFW57_RulesByInterface(t *testing.T) {
 	read := func(n string) string {
 		b, err := fs.ReadFile(UI(), n)
@@ -304,7 +331,7 @@ func TestUI_RFW57_RulesByInterface(t *testing.T) {
 		{"index.html", html, `<h2>Rules by interface</h2>`, 1},
 		{"index.html", html, `<div id="fwlists">`, 1},
 		{"app.js", js, `api("GET", "/v1/firewall/rules")`, 1},
-		{"app.js", js, `api("POST", "/v1/firewall/edit", Object.assign({ base: fw.base, kind: "rule" }, req))`, 1},
+		{"app.js", js, `fwReview("/v1/firewall/edit", Object.assign({ base: fw.base, kind: "rule" }, req))`, 1},
 		{"app.js", js, `{ op: "add", value: v }`, 1},
 		{"app.js", js, `op: "change", id: rule.id`, 1},
 		{"app.js", js, `op: "move", id: r.id`, 1},
