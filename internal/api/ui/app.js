@@ -198,8 +198,8 @@ $("apply").onclick = async () => {
   } catch (e) { say(e.status === 409 ? "The box changed since the plan, or another apply waits: " + e.message + " (plan again)" : e.message, "bad"); }
 };
 
-$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); hsay("Kept and saved.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
-$("rollback").onclick = async () => { if (!confirm("Undo the change and go back to how the box was before?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); hsay("Undone.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
+$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); hsay("Kept and saved.", "ok"); refresh().then(fwAfter); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
+$("rollback").onclick = async () => { if (!confirm("Undo the change and go back to how the box was before?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); hsay("Undone.", "ok"); refresh().then(fwAfter); } catch (e) { say(e.message, "bad"); hsay(e.message, "bad"); } };
 $("refresh").onclick = refresh;
 
 const sync = t => { $("sync").hidden = false; $("sync").textContent = t; };
@@ -274,6 +274,7 @@ function showTab(t) {
   });
   $("eyebrow").textContent = look === "bento" ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
   pendingBar();
+  if (t === "between") loadRules();
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   swirlTo(from, t, oldTitle, title);
 }
@@ -1089,6 +1090,138 @@ async function loadOverview() {
     v.disks.map(d => meterRow(d.path, fmtBytes(d.used_bytes) + " of " + fmtBytes(d.size_bytes), d.used_bytes / (d.size_bytes || 1),
       d.path + " " + Math.round(100 * d.used_bytes / (d.size_bytes || 1)) + " percent used", d.used_bytes > 0.9 * d.size_bytes)));
 }
+
+// ---- R-FW-57, R-FW-60 (Q-FW-21): the rules by interface. GET /v1/firewall/rules gives one list per interface as `dmzctl fw rules` prints it; a
+// user rule is added, changed, moved or deleted by its id through POST /v1/firewall/edit, which answers the edited document and its plan; the
+// apply is the usual one with its window. Fixed rows, presets and the default are read only here; hits come from the rule's named counter.
+let fw = null, fwPlanned = null;
+const fwSay = (m, cls) => show("fwmsg", m ? h("p", { class: "tight " + (cls || "") }, m) : null);
+// fwName names an interface as the page does: a zone by its name (Q-WEB-20 point 1), the internet side as Internet, never only the NIC.
+function fwNames(lists) {
+  const inet = lists.filter(l => l.kind === "wan" || l.kind === "uplink").length, m = {};
+  for (const l of lists) if (l.kind === "wan") m.wan = inet > 1 ? "Internet (" + l.interface + ")" : "Internet"; // a preset's `to: wan`
+  for (const l of lists) m[l.interface] = l.kind === "zone" ? (l.zone || l.interface) : l.kind === "wan" || l.kind === "uplink" ? (inet > 1 ? "Internet (" + l.interface + ")" : "Internet") : l.interface;
+  return m;
+}
+function fwTitle(l, names) {
+  const what = l.kind === "zone" ? "Zone " + names[l.interface] : l.kind === "interface" ? "Interface " + l.interface : names[l.interface];
+  return [what + " ", h("span", { class: "mut" }, [l.kind === "zone" && names[l.interface] === l.interface ? "" : l.interface, ...(l.networks || [])].filter(Boolean).join(" · "))];
+}
+const fwEnd = (v, names) => v === "self" ? "this box" : v === "any" ? "any" : String(v).split(", ").map(x => { const n = x.startsWith("!"), y = n ? x.slice(1) : x; return (n ? "not " : "") + (names[y] || y); }).join(", ");
+async function fwHits() {
+  const out = {};
+  try {
+    const t = await api("GET", "/metrics", undefined, true);
+    for (const m of t.matchAll(/^dmz_nft_counter_packets_total\{[^}]*name="([^"]+)"[^}]*\} (\S+)$/gm)) out[m[1]] = +m[2];
+  } catch (e) { /* no hits shown */ }
+  return out;
+}
+async function loadRules() {
+  try { fw = await api("GET", "/v1/firewall/rules"); }
+  catch (e) { fw = null; show("fwlists", h("span", { class: "bad" }, e.message)); return; }
+  if (!fw.lists) { show("fwlists", h("span", { class: "mut" }, "The configuration on disk does not resolve, so the lists cannot be shown.")); return; }
+  const hits = await fwHits();
+  renderRules(hits);
+}
+// fwValue is the rule as the document writes it, from the add/change form; empty fields are left out so the defaults apply (R-FW-54).
+function fwPorts(v) {
+  const one = x => /^\d+$/.test(x) ? +x : x;
+  const p = v.split(",").map(x => x.trim()).filter(Boolean);
+  return p.length > 1 ? p.map(one) : p.length ? one(p[0]) : undefined;
+}
+function fwList(v) { const p = v.split(",").map(x => x.trim()).filter(Boolean); return p.length > 1 ? p : p[0]; }
+function ruleForm(iface, rule, names, done) {
+  const r = rule || { interface: iface, action: "pass", proto: "any" };
+  const opt = (v, t, cur) => h("option", Object.assign({ value: v }, String(cur) === v ? { selected: "" } : {}), t);
+  const sel = (list, cur) => h("select", {}, list.map(([v, t]) => opt(v, t, cur)));
+  const txt = (v, ph) => h("input", { value: v === undefined ? "" : Array.isArray(v) ? v.join(", ") : String(v), placeholder: ph });
+  const f = {
+    action: sel([["pass", "pass"], ["block", "block (silently)"], ["reject", "reject"]], r.action),
+    proto: sel([["any", "any"], ["tcp", "tcp"], ["udp", "udp"], ["tcp/udp", "tcp/udp"], ["icmp", "icmp (IPv4)"], ["ipv6-icmp", "ipv6-icmp"]], r.proto || "any"),
+    from: txt(r.from, "any"), to: txt(r.to, "any, self, a zone, an address"), ports: txt(r.ports, "443, 8000-8080"), comment: txt(r.comment, ""),
+    enabled: h("input", Object.assign({ type: "checkbox" }, r.enabled === false ? {} : { checked: "" })),
+  };
+  const lab = (t, el) => h("label", { class: "fwf" }, h("span", { class: "mut small" }, t), el);
+  const ok = h("button", {}, rule ? "Review the change" : "Review the rule"), no = h("button", { class: "ghost" }, "Cancel");
+  ok.onclick = () => {
+    const v = Object.assign({}, rule || {}, { interface: r.interface, action: f.action.value, proto: f.proto.value });
+    for (const k of ["from", "to"]) { const x = fwList(f[k].value); if (x === undefined || x === "any") delete v[k]; else v[k] = x; }
+    const p = fwPorts(f.ports.value); if (p === undefined) delete v.ports; else v.ports = p;
+    if (f.comment.value.trim()) v.comment = f.comment.value.trim(); else delete v.comment;
+    if (f.enabled.checked) delete v.enabled; else v.enabled = false;
+    if (v.proto === "any") delete v.proto;
+    fwEdit(rule ? { op: "change", id: rule.id, value: v } : { op: "add", value: v });
+  };
+  no.onclick = done;
+  const zones = Object.keys(names).map(i => h("option", { value: i }, names[i]));
+  const dl = h("datalist", { id: "fwends-" + iface }, h("option", { value: "self" }, "this box"), h("option", { value: "any" }), zones);
+  f.from.setAttribute("list", dl.id); f.to.setAttribute("list", dl.id);
+  return h("div", { class: "fwform" }, dl, lab("Then", f.action), lab("Protocol", f.proto), lab("From", f.from), lab("To", f.to), lab("Ports", f.ports),
+    lab("Comment", f.comment), lab("On", f.enabled), h("div", { class: "row" }, ok, no));
+}
+function renderRules(hits) {
+  const names = fwNames(fw.lists), byId = {};
+  (fw.rules || []).forEach((r, i) => { if (r.id) byId[r.id] = i; });
+  const ro = readOnly();
+  show("fwlists", fw.lists.map(l => {
+    const users = l.rows.filter(r => r.origin.startsWith("rule "));
+    const formBox = h("div", {});
+    const rows = l.rows.map(r => {
+      const fixed = r.origin.startsWith("fixed"), dflt = r.origin.startsWith("default"), preset = r.origin.startsWith("preset "), user = r.origin.startsWith("rule ");
+      let origin = r.origin;
+      if (preset) origin = [h("span", { class: "tag" }, "preset"), " " + r.origin.slice(7)];
+      else if (dflt) origin = "default: blocked and logged";
+      else if (user) origin = r.origin.slice(5);
+      const ctl = h("td", { class: "fwctl" });
+      if (user && !ro) {
+        if (!r.id) ctl.append(h("span", { class: "mut small", title: "Give it an id in the configuration to change it here" }, "no id"));
+        else {
+          const k = users.indexOf(r), b = (t, title, fn, off) => { const x = h("button", { class: "ghost sm", title }, t); x.disabled = !!off; x.onclick = fn; return x; };
+          const mv = j => fwEdit({ op: "move", id: r.id, at: byId[users[j].id] });
+          ctl.append(b("↑", "earlier", () => mv(k - 1), k === 0 || !users[k - 1].id), b("↓", "later", () => mv(k + 1), k === users.length - 1 || !users[k + 1].id),
+            b("Change", "change this rule", () => formBox.replaceChildren(ruleForm(l.interface, fw.rules[byId[r.id]], names, () => formBox.replaceChildren()))),
+            b("Delete", "delete this rule", () => { if (confirm("Delete rule " + r.id + "?")) fwEdit({ op: "delete", id: r.id }); }));
+        }
+      }
+      const hit = r.counter && hits[r.counter] !== undefined ? hits[r.counter].toLocaleString() : "";
+      return h("tr", { class: fixed || dflt ? "fwfixed" : r.disabled ? "fwoff" : user ? "fwuser" : "fwpreset" },
+        h("td", {}, r.num ? String(r.num) : ""), h("td", {}, r.action === "-" ? "" : r.action), h("td", {}, r.proto === "-" ? "" : r.proto),
+        h("td", {}, r.from === "-" ? "" : fwEnd(r.from, names)), h("td", {}, r.to === "-" ? "" : fwEnd(r.to, names)), h("td", {}, r.ports === "-" ? "" : r.ports),
+        h("td", { class: "num" }, hit), h("td", {}, origin, r.disabled ? h("span", { class: "mut" }, " (off)") : ""), ctl);
+    });
+    const add = h("button", { class: "ghost sm" }, "Add a rule");
+    add.onclick = () => formBox.replaceChildren(ruleForm(l.interface, null, names, () => formBox.replaceChildren()));
+    return h("section", { class: "fwlist" }, h("h3", {}, fwTitle(l, names)),
+      h("table", { class: "fwtable" }, h("tr", {}, ["#", "Then", "Protocol", "From", "To", "Ports", "Hits", "Why", ""].map(c => h("th", {}, c))), rows),
+      ro ? null : h("div", { class: "row" }, add), formBox);
+  }));
+}
+async function fwEdit(req) {
+  fwPlanned = null; $("fwreview").hidden = true; fwSay("");
+  try {
+    const r = await api("POST", "/v1/firewall/edit", Object.assign({ base: fw.base, kind: "rule" }, req));
+    showPlan(r.plan, "fweffects", "fwfiles");
+    $("fwreview").hidden = false; $("fwapply").disabled = !!r.plan.error;
+    if (!r.plan.error) fwPlanned = { document: r.document, hash: r.plan.hash };
+    fwSay("This is what would change. Nothing has changed on the box yet.", "mut");
+  } catch (e) {
+    if (e.body && e.body.errors) show("fwmsg", errBox("bad", "Not possible as it is:", e.body.errors));
+    else if (e.body && e.body.stale) { fwSay(e.message + " The lists are read again.", "bad"); loadRules(); }
+    else fwSay(e.message, "bad");
+  }
+}
+// fwAfter reads the lists again once a change on trial is kept or undone: the lists are of the document on disk (R-FW-57).
+function fwAfter() { if (curTab === "between") { fwSay(""); loadRules(); loadHome(); } }
+$("fwcancel").onclick = () => { fwPlanned = null; $("fwreview").hidden = true; fwSay(""); };
+$("fwapply").onclick = async () => {
+  if (!fwPlanned) return;
+  try {
+    await api("POST", "/v1/apply", { document: fwPlanned.document, hash: fwPlanned.hash, window_minutes: +$("fwwin").value, save: true });
+    fwPlanned = null; $("fwreview").hidden = true;
+    fwSay("Applied and on trial: keep it with the bar above, or it is undone by itself. The list shows the change once it is kept.", "warn");
+    await refresh(); loadRules();
+  } catch (e) { fwSay(e.status === 409 ? e.message + " (review again)" : e.message, "bad"); }
+};
 
 async function loadHome() {
   loadFiles();

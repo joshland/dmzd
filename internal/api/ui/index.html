@@ -188,6 +188,21 @@
       <p class="mut tight">Zones reach the internet, but not each other unless a rule here allows it. The first rule that matches wins.</p>
       <div id="ed-between"></div>
     </section>
+    <section>
+      <!-- R-FW-57, R-FW-60, Q-FW-21: one list per interface, from GET /v1/firewall/rules; your rules are changed by id through POST /v1/firewall/edit -->
+      <h2>Rules by interface</h2>
+      <p class="mut tight">What the box does with traffic that comes in on each interface, in the order it decides: the fixed rules, your rules, the rules the settings above stand for (presets), then the default. The first that matches wins.</p>
+      <div id="fwmsg"></div>
+      <div id="fwlists"><span class="mut">…</span></div>
+      <div id="fwreview" class="reviewbox" hidden>
+        <div id="fweffects"></div>
+        <div id="fwfiles"></div>
+        <div class="row">
+          <label class="mut">undo by itself after <input id="fwwin" type="number" min="1" max="60" value="5" class="narrow"> min unless kept</label>
+          <button id="fwapply" class="d">Apply</button> <button id="fwcancel" class="ghost">Cancel</button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <div class="panel" id="tab-devices" hidden>

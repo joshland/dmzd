@@ -96,3 +96,22 @@ func TestFwRules_RFW57_ListsPerInterface(t *testing.T) {
 		t.Errorf("lan0 rows: %s; want the fixed rows, r-a, r-b, then the presets", got)
 	}
 }
+
+// TestFwRules_RFW57_ZoneNamed (Q-WEB-20 point 1): a zone's list carries the zone's name beside its interface, so the page names the zone (office)
+// and not only the NIC (v20); the WAN's list has none.
+func TestFwRules_RFW57_ZoneNamed(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-multi-lan.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists := resolveDoc(t, string(b)).RuleLists()
+	got := map[string]string{}
+	for _, l := range lists {
+		got[l.Iface] = l.Kind + ":" + l.Zone
+	}
+	for iface, want := range map[string]string{"wan0": "wan:", "v20": "zone:office", "v30": "zone:guest"} {
+		if got[iface] != want {
+			t.Errorf("%s: %q, want %q (all %v)", iface, got[iface], want, got)
+		}
+	}
+}
