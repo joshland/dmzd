@@ -34,5 +34,7 @@ An issue is closed by whoever opened it, or by the agent when the commit that se
 
 ## What an agent posts without asking
 
-Until the owner says otherwise: an agent reads issues freely, and asks the owner before each post. Labels, an acknowledgement and a link to a
-record are the first candidates for a standing rule.
+A decision is posted on its issue as soon as it is made, before any push (owner, 2026-12-19: "Since Cliff has to wait for pushes, if we have
+decided, committ it into the issues for him to see sooner."): the owner's words verbatim, the record it goes into, and what changes for the other
+session. The commit follows on the next push and is named on the issue then. The same goes for an answer the spec already gives, labels, an
+acknowledgement and a link to a record. Anything else that commits the project to something waits for the owner.
