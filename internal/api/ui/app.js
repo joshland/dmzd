@@ -91,7 +91,8 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c));
   return e;
 }
-const show = (id, ...kids) => $(id).replaceChildren(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+// show flattens every level: showPlan passes [heading, [details...]], which one level would turn into "[object HTMLDetailsElement]".
+const show = (id, ...kids) => $(id).replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false));
 const errBox = (cls, title, lines) => [h("span", { class: cls }, title), lines ? h("pre", {}, lines.join("\n")) : null];
 
 async function refresh() {
@@ -1175,6 +1176,15 @@ function renderRules(hits) {
       else if (dflt) origin = "default: blocked and logged";
       else if (user) origin = r.origin.slice(5);
       const ctl = h("td", { class: "fwctl" });
+      const ek = fwExpandable(l, r);
+      if (ek && !ro) {
+        const x = h("button", { class: "ghost sm", title: "turn this preset into ordinary rules you can change" }, "Expand");
+        x.onclick = () => {
+          if (confirm("Turn the preset " + ek + " of " + l.zone + " into ordinary rules? They accept the same traffic, and you review the change first."))
+            fwExpand({ key: ek, zone: l.zone });
+        };
+        ctl.append(x);
+      }
       if (user && !ro) {
         if (!r.id) ctl.append(h("span", { class: "mut small", title: "Give it an id in the configuration to change it here" }, "no id"));
         else {
@@ -1198,14 +1208,24 @@ function renderRules(hits) {
       ro ? null : h("div", { class: "row" }, add), formBox);
   }));
 }
-async function fwEdit(req) {
+// fwExpandable is the preset key a row's Expand button sends, or "": only the rows R-FW-58 expands, on a zone's list (local_ports, and the
+// dns part of lan_to_local; the rest of lan_to_local stays a preset).
+function fwExpandable(l, r) {
+  if (l.kind !== "zone" || !l.zone) return "";
+  if (r.origin === "preset local_ports") return "local_ports";
+  if (r.origin === "preset lan_to_local: dns") return "lan_to_local";
+  return "";
+}
+function fwEdit(req) { return fwReview("/v1/firewall/edit", Object.assign({ base: fw.base, kind: "rule" }, req)); }
+function fwExpand(req) { return fwReview("/v1/firewall/expand", Object.assign({ base: fw.base }, req)); } // R-FW-58
+async function fwReview(path, body) {
   fwPlanned = null; $("fwreview").hidden = true; fwSay("");
   try {
-    const r = await api("POST", "/v1/firewall/edit", Object.assign({ base: fw.base, kind: "rule" }, req));
+    const r = await api("POST", path, body);
     showPlan(r.plan, "fweffects", "fwfiles");
     $("fwreview").hidden = false; $("fwapply").disabled = !!r.plan.error;
     if (!r.plan.error) fwPlanned = { document: r.document, hash: r.plan.hash };
-    fwSay("This is what would change. Nothing has changed on the box yet.", "mut");
+    fwSay((r.summary ? r.summary + " " : "") + "This is what would change. Nothing has changed on the box yet.", "mut");
   } catch (e) {
     if (e.body && e.body.errors) show("fwmsg", errBox("bad", "Not possible as it is:", e.body.errors));
     else if (e.body && e.body.stale) { fwSay(e.message + " The lists are read again.", "bad"); loadRules(); }

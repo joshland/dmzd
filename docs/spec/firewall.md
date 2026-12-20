@@ -545,7 +545,7 @@ the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, 
 ruleset is loaded, `-` otherwise. `--json` prints the same rows, a row's `hits` where the table shows a number. The page's Zones tab shows the same lists under "Rules by interface", a zone by its name and the internet side as Internet, the fixed rows and the default greyed, the presets marked, and HITS from the rule counters of `GET /metrics`; a user rule with an id is added, changed (or turned off), moved among the interface's rules and deleted there through R-FW-60, the fixed rows and presets are read only. `GET /v1/firewall/rules` (R-FW-60) answers the same lists as `lists`, a zone's with its name (`zone`, Q-WEB-20 point 1), each row of a
 user rule with its `id`, without HITS (the page reads them from the metrics); `lists` is absent when the document on disk does not resolve.
 
-**R-FW-58** (built, gap; TestExpand_RFW58_ExactPresets, TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows, TestFwExpand_RFW58_Review; gap: the web UI has no expand button yet; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
+**R-FW-58** (built, gap; TestExpand_RFW58_ExactPresets, TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows, TestFwExpand_RFW58_Review, TestUI_RFW58_ExpandButton; gap: the page's button is checked by hand on dmzd-uidemo; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
 stands for, appended after the existing rules, through the edit path (R-VAL-14, the confirm). The expanded rules accept exactly what the preset
 accepted (a test probes the same flows on a real kernel before and after), and nothing but the firewall reads what is taken out, so only two
 expand: `local_ports` (every entry, or the entries that apply to the zone; an entry that also applies to other zones keeps those), one pass rule to
@@ -556,7 +556,7 @@ answers only the zones that list it, R-SEC-23), `ntp` (it is the zone's `ntp.ena
 (the preset accepts four ICMP types, a rule all of them), `wan_to_local` (its `ssh` is metered per source), and `lan_to_wan`, `zones` and
 `between_zones` (they match the outgoing interface, which a phase 1 rule cannot). Those wait for the rule model to grow ICMP types, rate limits
 and an outgoing interface (a later decision). `POST /v1/firewall/expand` (scope `plan`) is the same expansion as a review for the page: the
-edited document and its plan, applied as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
+edited document and its plan, applied as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)). On the Zones tab, a zone's `local_ports` rows and its `lan_to_local: dns` row carry an Expand button that asks first, then shows that review with the summary line; no other preset row has one.
 
 **R-FW-59** (built; TestConvert_RFW59_FilterRulesInPlace, TestConvert_RMIG6_PortForwards, TestConvert_RMIG6_Report53_LegacyFilterRules, TestConvert_RealExports, TestRules_RFW59_DisabledAndNotMigrated, TestRules_RFW59_AliasesAndGroups, TestRules_OneRowPerRuleAndTheDefaultLANRule; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
 into a rule in the same position, its aliases into aliases (nested ones flattened) and its interface groups into groups. A field with no exact
