@@ -13,6 +13,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/fwedit"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
@@ -28,10 +29,17 @@ func Spec() *cli.Spec {
 	}
 	edit := func(fl ...*cli.Flag) []*cli.Flag { return append(fl, cli.EditFlags()...) }
 	return &cli.Spec{
-		Name: "fw", Root: cli.RootYes, Help: "firewall: show, counters, port forwards",
+		Name: "fw", Root: cli.RootYes, Help: "firewall: show, rules, counters, port forwards",
 		Subs: []*cli.Spec{
 			{Name: "show", Help: "print the loaded nftables ruleset (table inet dmz)",
 				Flags: []*cli.Flag{{Names: []string{"--all"}, Dest: "all", Kind: cli.Bool, Help: "also the NAT table"}}, Run: runShow},
+			rulesSpec(),
+			{Name: "preset", Help: "the presets as rules", Subs: []*cli.Spec{
+				{Name: "expand", Help: "replace a preset by the rules it stands for, after the existing rules (local_ports, lan_to_local's dns)",
+					Flags: edit(&cli.Flag{Names: []string{"--zone"}, Dest: "zone", Kind: cli.String, Help: "only this LAN zone's part"}),
+					Args:  []*cli.Arg{{Name: "key", N: cli.One, Help: "local_ports or lan_to_local"}},
+					Run:   runPresetExpand},
+			}},
 			{Name: "counters", Help: "per-rule packet/byte counters, busiest first",
 				Flags: []*cli.Flag{{Names: []string{"--nonzero"}, Dest: "nonzero", Kind: cli.Bool}, {Names: []string{"--chain"}, Dest: "chain", Kind: cli.String}},
 				Run:   runCounters},
@@ -403,5 +411,17 @@ func runSnatRm(c *cli.Ctx, a *cli.Args) int {
 			ctlnet.Pop(cfg, "firewall", "snat")
 		}
 		return "unpinned " + src, nil
+	})
+}
+
+// runPresetExpand is `dmzctl fw preset expand KEY [--zone ZONE]` (R-FW-58): through the edit path, so the result validates and is confirmed.
+func runPresetExpand(c *cli.Ctx, a *cli.Args) int {
+	key, zone := a.Str("key"), a.Str("zone")
+	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
+		s, err := fwedit.Expand(cfg, key, zone)
+		if err != nil {
+			return "", cli.Errorf("%v", err)
+		}
+		return s, nil
 	})
 }

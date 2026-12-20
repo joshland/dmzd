@@ -112,8 +112,9 @@ func TestConvert_RMIG6_PortForwards(t *testing.T) {
 	if strings.Contains(y, "8080") || strings.Contains(y, "9000") {
 		t.Errorf("an unmappable forward was written\n%s", y)
 	}
-	if !strings.Contains(md, "1 enabled rule(s) (wan 1)") {
-		t.Errorf("the unmapped filter rule is not listed\n%s", md)
+	// R-FW-59: the WAN filter rule is now a rule in its place, not a report line
+	if !strings.Contains(y, "interface: wan0\n    action: block\n    proto: tcp\n    comment: odd") || !strings.Contains(md, "1 rule(s) migrated in their order") {
+		t.Errorf("the WAN filter rule is not migrated\n%s\n%s", y, md)
 	}
 }
 

@@ -84,6 +84,9 @@ S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw
    gateway and reaches the ISP from its slice's WAN VIP; one client keeps a TCP connection open to the ISP. keepalived is stopped on fw-a: its slice moves to fw-b,
    the client keeps its gateway address, its connection (conntrackd's two-way sync, R-SPLIT-7) and its source address at the ISP (per-slice SNAT, R-SPLIT-6); fw-a
    comes back and takes its slice back only after the 300 s hold-down (preemption by default, R-SPLIT-5, Q-HA-48). Placement of the slices at start is an election of both nodes together (both guards, the elector of R-SPLIT-11, restart at once). `dmzctl ha status` shows the slice owners (R-SPLIT-8). Own hubs 12420 to 12422.
+V32 firewall rules (Q-FW-21 phase 1; R-FW-55 to R-FW-57): a LAN client (a second guest, static) reaches the host's http server through the box; a block rule
+   for it, applied and confirmed, stops that flow but not the box's own, and `dmzctl fw rules lan0` counts its hits; a block of everything to the box,
+   applied with a one-minute window and not confirmed, leaves ssh open (the lock-out guard) and is rolled back by the timer.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import traceback
@@ -2852,6 +2855,106 @@ def v30():
     rec("V30.back", got == ["wan0"], "wan0 answers again and carries new connections" if got == ["wan0"] else out)
     stop_("v30c")
 
+def v31():
+    """Q-NET-11, R-NET-17, R-FW-51, R-CLI-117: a plain interface. eth2 (the second user network, 10.0.3.0/24, holding no role) gets 10.0.3.50/24 and a
+    route from `dmzctl ifconfig set`; after the apply and confirm the address and the route are on it, its networkd files are dmzd's, the ruleset
+    accepts nothing on it, and the box's own ping out of it is answered. `unset` removes the files and the address."""
+    boot("v31", uplink=True)
+    rc, out = takeover("v31")
+    _, st = sh("v31", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V31.confirmed", st.strip() == "confirmed", f"state={st.strip()!r} {out[-300:]!r}"):
+        return
+    _, show = sh("v31", "dmzctl ifconfig")
+    rec("V31.free", re.search(r"^eth2\s.*\sfree\s", show, re.M) is not None, show)
+    rc, out = sh("v31", "dmzctl ifconfig set eth2 10.0.3.50/24 --route 198.18.0.0/15,10.0.3.2 --no-apply 2>&1 && dmzctl apply 2>&1 && dmzctl confirm 2>&1", 600)
+    if not rec("V31.apply", rc == 0, "ifconfig set, applied and confirmed" if rc == 0 else out[-600:]):
+        return
+    a = ""
+    for _ in range(20):
+        _, a = sh("v31", "ip -4 -br addr show eth2; ip route show 198.18.0.0/15")
+        if "10.0.3.50/24" in a and "via 10.0.3.2 dev eth2" in a:
+            break
+        time.sleep(1)
+    rec("V31.address", "10.0.3.50/24" in a and "via 10.0.3.2 dev eth2" in a, f"eth2: {a.strip()!r}")
+    _, f = sh("v31", "head -1 /etc/systemd/network/10-dmz-if-eth2.network /etc/systemd/network/10-dmz-if-eth2.link 2>&1")
+    rec("V31.files", f.count("# dmzd (interface eth2).") == 2, f)
+    _, show = sh("v31", "dmzctl ifconfig")
+    rec("V31.role", re.search(r"^eth2\s.*\sinterface\s+eth2", show, re.M) is not None, show)
+    _, nft = sh("v31", "nft list ruleset")
+    named = [l.strip() for l in nft.splitlines() if "eth2" in l and "accept" in l]
+    excl = [l.strip() for l in nft.splitlines() if "iifname !=" in l and "accept" in l]
+    rec("V31.closed", not named and not excl, "no accept rule names eth2 or admits it by exclusion (R-FW-51)" if not named and not excl else str(named + excl))
+    rc, p = sh("v31", "ping -c2 -W2 -I eth2 10.0.3.2")
+    rec("V31.own-out", rc == 0, "the box's own ping out of eth2 is answered (the established rule)" if rc == 0 else p)
+    rc, out = sh("v31", "dmzctl ifconfig unset eth2 --no-apply 2>&1 && dmzctl apply 2>&1 && dmzctl confirm 2>&1", 600)
+    if not rec("V31.unset", rc == 0, "ifconfig unset, applied and confirmed" if rc == 0 else out[-600:]):
+        return
+    time.sleep(3)
+    _, f = sh("v31", "ls /etc/systemd/network/ | grep -c 10-dmz-if-; ip -4 -br addr show eth2")
+    rec("V31.removed", f.splitlines()[0].strip() == "0" and "10.0.3.50" not in f, f"after unset: {f.strip()!r}")
+
+
+def v32():
+    """Q-FW-21 phase 1, R-FW-55, R-FW-56, R-FW-57: firewall rules on a box. A LAN client (a second guest, static 192.168.177.50) reaches the host's
+    http server through the box's NAT; a block rule for it on lan0, applied through dmzd and confirmed, stops that flow while the box itself still
+    reaches it, and `dmzctl fw rules lan0` counts the hits. A block of everything to the box from lan0, applied with a one-minute window and never
+    confirmed, leaves ssh open from the LAN (the lock-out guard) and is rolled back by the timer: the client's ping to the box answers again."""
+    boot("v32")
+    rc, out = takeover("v32")
+    _, st = sh("v32", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V32.confirmed", st.strip() == "confirmed", f"state={st.strip()!r} {out[-300:]!r}"):
+        return
+    boot("v32c", idx=2, push=False)
+    sh("v32c", "ip link set eth0 down; rm -f /etc/systemd/network/20-wan.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=192.168.177.50/24\\nGateway=192.168.177.1\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd; sleep 3")
+    web = "curl -s -m 5 -o /dev/null -w '%{http_code}' http://10.0.2.2:8765/"
+    code = ""
+    for _ in range(10):
+        _, code = sh("v32c", web)
+        if code.strip() == "200":
+            break
+        time.sleep(2)
+    if not rec("V32.baseline", code.strip() == "200", f"the client reaches the host's http server through the box: {code.strip()!r}"):
+        stop_("v32c")
+        return
+    cfg = "/etc/dmz/dmzd.yml"
+    add = ("f=" + cfg + "; grep -q '^firewall:' $f || printf 'firewall: {}\\n' >> $f; "
+           "sed -i 's/^firewall: {}$/firewall:/' $f; sed -i '/^firewall:$/a\\  rules:\\n  - {id: RULE}' $f")
+    rule = "r-bed, interface: lan0, action: block, proto: tcp, from: 192.168.177.50, to: 10.0.2.2, ports: 8765, comment: bed V32"
+    rc, out = sh("v32", "cp " + cfg + " /root/before.yml; " + add.replace("RULE", rule) + " && dmzctl apply 2>&1 && dmzctl confirm 2>&1", 600)
+    if not rec("V32.apply", rc == 0, "a block rule applied through dmzd and confirmed" if rc == 0 else out[-600:]):
+        stop_("v32c")
+        return
+    _, code = sh("v32c", web)
+    rec("V32.blocked", code.strip() != "200", f"the client's flow is blocked by r-bed: http {code.strip()!r}")
+    _, own = sh("v32", web)
+    rec("V32.box-still", own.strip() == "200", f"the box itself still reaches it (the rule is in on lan0): http {own.strip()!r}")
+    _, rl = sh("v32", "dmzctl fw rules lan0")
+    row = next((l for l in rl.splitlines() if "rule r-bed" in l), "")
+    cols = row.split()  # #, ACTION, PROTO, FROM, TO, PORTS, HITS, ORIGIN
+    rec("V32.listed", len(cols) > 7 and cols[6].isdigit() and int(cols[6]) > 0, f"dmzctl fw rules lan0 shows r-bed with its hits: {row.strip()!r}")
+    rc, p = sh("v32c", "ping -c2 -W2 192.168.177.1")
+    rec("V32.ping-before", rc == 0, "the client pings the box (lan_to_local icmp)")
+    box = "r-box, interface: lan0, action: block, to: self, comment: bed V32 lock-out"
+    rc, out = sh("v32", "sed -i 's/^  - {id: r-bed.*$/  - {id: " + box + "}/' " + cfg + " && dmzctl apply --window 1 2>&1", 600)
+    rec("V32.unconfirmed", rc == 0, "r-box applied with a one-minute window, not confirmed" if rc == 0 else out[-600:])
+    rc, _ = sh("v32c", "ping -c2 -W2 192.168.177.1")
+    rec("V32.box-blocked", rc != 0, "r-box blocks the client's ping to the box")
+    rc, _ = sh("v32c", "timeout 4 bash -c '</dev/tcp/192.168.177.1/22'")
+    rec("V32.guard", rc == 0, "ssh to the box from the LAN still connects: the lock-out guard comes before r-box (R-FW-56)")
+    ok = False
+    for _ in range(40):
+        time.sleep(5)
+        if sh("v32c", "ping -c1 -W2 192.168.177.1")[0] == 0:
+            ok = True
+            break
+    rec("V32.rolled-back", ok, "the window ran out: the rollback restored the confirmed ruleset and the ping answers again")
+    _, code = sh("v32c", web)
+    rec("V32.restored", code.strip() != "200", f"the confirmed r-bed is what is loaded again: http {code.strip()!r}")
+    stop_("v32c")
+
+
 def main(argv):
     global KEEP
     unknown = [a for a in argv[1:] if a.startswith("-") and a != "--keep"]
@@ -2870,7 +2973,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

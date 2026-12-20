@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -162,7 +161,16 @@ func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Ma
 	if sn := c.snat(wan); len(sn) > 0 {
 		fw = append(fw, pyyaml.KV{K: "snat", V: sn})
 	}
-	c.otherRules()
+	aliases, groups, rules := c.migrateRules(c.ifNames, c.ifStatics, c.ifV6) // R-FW-59: every other filter rule, in its place
+	if len(aliases) > 0 {
+		fw = append(fw, pyyaml.KV{K: "aliases", V: aliases})
+	}
+	if len(groups) > 0 {
+		fw = append(fw, pyyaml.KV{K: "groups", V: groups})
+	}
+	if len(rules) > 0 {
+		fw = append(fw, pyyaml.KV{K: "rules", V: rules})
+	}
 	return fw
 }
 
@@ -189,7 +197,7 @@ func (c *conv) lanAllowAll(lans []*iface) bool {
 		}
 		for _, ifc := range strings.Split(r.iface, ",") {
 			for _, l := range lans {
-				if strings.TrimSpace(ifc) == l.key {
+				if strings.TrimSpace(ifc) == l.key && c.lastOn(r, l.key) {
 					c.consumed[r.n] = true // it is now `lan_to_wan: allow`, not a rule left over
 					return true
 				}
@@ -199,11 +207,38 @@ func (c *conv) lanAllowAll(lans []*iface) bool {
 	return false
 }
 
+// lastOn says whether no enabled rule follows r on the interface key: only then may "LAN to any" become the lan_to_wan preset, which dmzd decides
+// after the migrated rules (R-FW-59; a rule after it would otherwise be decided first). A later rule of the other family, a floating one and an
+// out one cannot be decided first and do not count.
+func (c *conv) lastOn(r fwRule, key string) bool {
+	after := false
+	for _, x := range c.filterRules() {
+		if x.n == r.n {
+			after = true
+			continue
+		}
+		if !after || x.floating || x.dir == "out" || (r.ipp == "inet" && x.ipp == "inet6") || (r.ipp == "inet6" && x.ipp == "inet") {
+			continue // never decided before it: not migrated, or of the other family
+		}
+		for _, k := range strings.Split(x.iface, ",") {
+			if strings.TrimSpace(k) == key {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // fwRule is one enabled filter rule in the terms both layouts share (R-MIG-11, report-53).
 type fwRule struct {
 	n                                                   *Node
 	iface, action, proto, src, dst, gw, dir, ipp, descr string
 	srcNot, dstNot                                      bool
+	// what rule migration reads (R-FW-59): the ports, whether the rule is floating or not quick, logging, and the fields without an exact meaning
+	srcPort, dstPort, id string
+	floating, notQuick   bool
+	log                  bool
+	inexact              []string
 }
 
 // filterRules is every enabled filter rule: the OPNsense MVC list (OPNsense/Firewall/Filter/rules/rule) and the legacy list (filter/rule) that
@@ -217,7 +252,9 @@ func (c *conv) filterRules() []fwRule {
 		}
 		out = append(out, fwRule{n: r, iface: r.Str("interface"), action: r.Str("action"), proto: strings.ToLower(r.Str("protocol")), src: r.Str("source_net"),
 			dst: r.Str("destination_net"), gw: r.Str("gateway"), dir: r.Str("direction"), ipp: r.Str("ipprotocol"), descr: r.Str("description"),
-			srcNot: r.Str("source_not") == "1", dstNot: r.Str("destination_not") == "1"})
+			srcNot: r.Str("source_not") == "1", dstNot: r.Str("destination_not") == "1",
+			srcPort: r.Str("source_port"), dstPort: r.Str("destination_port"), id: r.Attr["uuid"], log: r.Str("log") == "1",
+			floating: r.Str("floating") == "1", notQuick: r.Str("quick") == "0", inexact: inexactFields(r)})
 	}
 	end := func(r *Node, side string) (string, bool) {
 		e := r.At(side)
@@ -241,7 +278,9 @@ func (c *conv) filterRules() []fwRule {
 		src, sn := end(r, "source")
 		dst, dn := end(r, "destination")
 		out = append(out, fwRule{n: r, iface: r.Str("interface"), action: act, proto: strings.ToLower(r.Str("protocol")), src: src, dst: dst, gw: r.Str("gateway"),
-			dir: r.Str("direction"), ipp: r.Str("ipprotocol"), descr: r.Str("descr"), srcNot: sn, dstNot: dn})
+			dir: r.Str("direction"), ipp: r.Str("ipprotocol"), descr: r.Str("descr"), srcNot: sn, dstNot: dn,
+			srcPort: r.Str("source/port"), dstPort: r.Str("destination/port"), id: r.Str("tracker"), log: r.At("log") != nil,
+			floating: r.Str("floating") == "yes", notQuick: r.Str("floating") == "yes" && r.At("quick") == nil, inexact: inexactFields(r)})
 	}
 	return out
 }
@@ -517,34 +556,6 @@ func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map
 		srcs = append(srcs, fromText(s))
 	}
 	return rules, srcs, ""
-}
-
-// otherRules lists the enabled filter rules, which dmzd v1 cannot express (R-MIG-6): the report gives interface, action and description.
-func (c *conv) otherRules() {
-	per := map[string]int{}
-	var detail []string
-	for _, r := range c.filterRules() {
-		if c.consumed[r.n] {
-			continue
-		}
-		for _, i := range strings.Split(r.iface, ",") {
-			per[strings.TrimSpace(i)]++
-		}
-		detail = append(detail, fmt.Sprintf("%s %s %s: %s", r.iface, r.action, r.proto, r.descr))
-	}
-	if len(detail) == 0 {
-		return
-	}
-	keys := make([]string, 0, len(per))
-	for k := range per {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var counts []string
-	for _, k := range keys {
-		counts = append(counts, fmt.Sprintf("%s %d", k, per[k]))
-	}
-	c.rep.add(Unmapped, "filter rules", "%d enabled rule(s) (%s) are not migrated; dmzd's v1 firewall is a zone matrix with services, port forwards and pinholes. Review each and add `firewall.zones`, `inbound` or a VPN policy by hand:\n%s", len(detail), strings.Join(counts, ", "), strings.Join(detail, "\n"))
 }
 
 // dnsEnabled is whether the resolver (Unbound) ran: OPNsense `<unboundplus><general><enabled>`, pfSense an `<unbound><enable>` element (R-MIG-11).

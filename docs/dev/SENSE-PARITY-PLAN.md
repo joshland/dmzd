@@ -27,14 +27,20 @@ milestone (the commit that changes the state changes this file).
   - Story as V30: a LAN client's flow and the box's own flow on the WAN; isp2 cuts its link (carrier) and the pick moves; isp2 silent with the
     carrier up and the pick moves; failback after `up_after`; AL-MWAN alerts; the journal line; the pick rewritten after a ruleset reload.
   - Needs: isp2 in `tests/rig/sa/network.json`, the inventory workflow, the block's workflow job; one push (the multi-WAN milestone).
-- Remaining gaps after the rig: uplinks in the R-NET-10 tuning list and the `dmzctl ifconfig` roles; `wan_ip` / `firewall.nat` `address` on an
-  uplink's address; the hash pick on a kernel with `nft_hash`; sticky and inbound-on-uplink on the bed. Multi-WAN on an HA pair is not
+- Closed 2026-12-19: uplinks in the R-NET-10 tuning list and the `dmzctl ifconfig` roles; `wan_ip` / `firewall.nat` `address` on an uplink's
+  address (5c0f8330, 184f499f).
+- Remaining gaps after the rig: a test for `publish[].wan_ip` on an uplink; the hash pick on a kernel with `nft_hash`; sticky and inbound-on-uplink on the bed. Multi-WAN on an HA pair is not
   specified yet (the ens21 bridge reaches sa-b for it).
 
-### M-B. `dmzctl ifconfig set/unset` (Q-NET-11 A): decided, not built
+### M-B. `dmzctl ifconfig set/unset` (Q-NET-11 A): built (184f499f), bed-proved (V31 10/10), push with M-A
 
-Spec first (network.md and cli.md requirements), then the command, the apply's rendering of a plain interface's `.network`, the firewall's
-default drop on it, tests, a bed scenario. One push when proved.
+- Built: R-NET-17 (`interfaces` in node.yml: validation, `10-dmz-if-<name>.link/.network`, an expected NIC), R-FW-51 (closed; the hold's
+  `hold_ssh: lan` rule leaves it out), R-CLI-117 (`dmzctl ifconfig set DEVICE CIDR... [--route NET,VIA]`, `unset DEVICE`; `ifconfig show`
+  lists uplinks and plain interfaces). Snippet `docs/snippets/node-interfaces.yml`.
+- Proved: local bed `tests/vm/flow.py V31`, 10/10 (set, apply, confirm; address and route on eth2; dmzd's files; ROLE `interface`; no accept
+  rule names it or admits it by exclusion; the box's own ping out answered; unset removes files and address). Pushed with the multi-WAN rig evidence.
+- Rig gap at 2026-12-19: rig-sa-isp2's ens19 still carried 10.77.9.176/24 from `10-rig-ens19.network` after it moved to the isolated bridge;
+  the owner was asked to remove it before the first MW dispatch (inventory run 1877: isp2's gateway ping failed).
 
 ### M-C. The rule model, phase 1 (Q-FW-21): aliases, filter rules, presets in one list, migration of filter rules
 
@@ -45,6 +51,23 @@ default drop on it, tests, a bed scenario. One push when proved.
   a counter per rule id; `explain` names the rule and its origin; `dmzctl fw rules` lists one table per interface; `dmzctl fw preset expand`.
 - A document without `rules` renders byte-for-byte as today: the goldens do not change (a test says so).
 - Proof: unit and golden tests, the netns tier for first-match order, a bed scenario, then a rig block. One push.
+
+Status 2026-12-19 (local, not pushed; `git log origin/master..master`):
+
+| Piece | State | Commit |
+|---|---|---|
+| Spec R-FW-52 to R-FW-60 (firewall.md section 15) | written | 37e2e078 |
+| Model, validation, aliases as named sets, rules rendered, a counter each, the lock-out guard (R-FW-52 to R-FW-56) | built; goldens unchanged | 067d25f8 |
+| First match and the guard on a real kernel | netns test passes | fa02e8cd |
+| `dmzctl fw rules` (R-FW-57) | built; gap: the web UI | 83e77650 |
+| Migration of *Sense filter rules (R-FW-59) | built; `migrate check` compares them by id (aliases and groups not yet) | c8da3f12, this commit |
+| `dmzctl fw preset expand` (R-FW-58) | built for `local_ports` and the `dns` of `lan_to_local` only; the rest refused with the reason (other components read them); gap: the web UI | 4bf8c90f |
+| API by id (R-FW-60, contracts/firewall-rules-api.md) | built; gap: the web UI | 1f110eeb |
+| `explain` naming the rule | dropped from phase 1: dmzd has no firewall-wide flow explainer (only `vpn explain`); one would be a new requirement, raised with a decision when wanted | |
+| Bed scenario V32 (a block rule on a LAN client's flow, the hit count, the lock-out guard, the rollback window) | 12/12 on the local bed | this commit |
+| Rig block | not run (rides on the M-A rig run) | |
+
+Next in M-C: the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
 
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
 

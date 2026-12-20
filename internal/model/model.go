@@ -622,6 +622,9 @@ type Firewall struct {
 	LocalPorts   []LocalPort   `json:"local_ports,omitempty"` // R-FW-41
 	Publish      []Publish     `json:"publish,omitempty"`     // R-FW-47
 	Nat          []NatRule     `json:"nat,omitempty"`         // R-NAT-11: first match wins; the implicit last row is `auto` for the LAN zones
+	Aliases      []FwAlias     `json:"aliases,omitempty"`     // R-FW-52
+	Groups       []FwGroup     `json:"groups,omitempty"`      // R-FW-53
+	Rules        []FwRule      `json:"rules,omitempty"`       // R-FW-54: first match wins, per interface
 }
 
 // NatRule is a firewall.nat entry toward the WAN (R-NAT-11): From is a LAN zone or an IPv4 network (see NatSources),
@@ -880,8 +883,9 @@ type Model struct {
 	Hostname      string       `json:"hostname"`         // one label or a full name (R-VAL-20, Q-CFG-16)
 	Prompt        string       `json:"prompt,omitempty"` // "full": the login prompt shows the full name (R-CFG-65); "" or "short": the distribution's
 	Wan           *Wan         `json:"wan"`
-	Uplinks       []*Uplink    `json:"uplinks,omitempty"` // R-MWAN-1
-	Lans          []*Lan       `json:"lans"`              // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
+	Uplinks       []*Uplink    `json:"uplinks,omitempty"`    // R-MWAN-1
+	Interfaces    []*Interface `json:"interfaces,omitempty"` // R-NET-17
+	Lans          []*Lan       `json:"lans"`                 // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
 	Ha            *Ha          `json:"ha"`
 	Bird          *Bird        `json:"bird"`
 	Firewall      Firewall     `json:"firewall"`

@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -40,7 +41,8 @@ type ipAddr struct {
 	} `json:"addr_info"`
 }
 
-// interfaceRoles names what the document makes of each interface: the WAN, a network (zone), the HA link.
+// interfaceRoles names what the document makes of each interface: the WAN, a zone (Q-WEB-20 point 1), an uplink with its tier (R-MWAN-1), a
+// plain interface (R-NET-17), the HA link (report-164).
 func interfaceRoles(m *model.Model) map[string]string {
 	r := map[string]string{}
 	if m.Wan.Name != "" {
@@ -51,7 +53,13 @@ func interfaceRoles(m *model.Model) map[string]string {
 		if z == "" {
 			z = l.Name
 		}
-		r[l.Name] = "network " + z
+		r[l.Name] = "zone " + z
+	}
+	for _, u := range m.Uplinks {
+		r[u.Name] = fmt.Sprintf("uplink, tier %d", u.Tier)
+	}
+	for _, it := range m.Interfaces {
+		r[it.Name] = "interface"
 	}
 	if m.Ha != nil && m.Ha.Link.Name != "" {
 		r[m.Ha.Link.Name] = "HA link"

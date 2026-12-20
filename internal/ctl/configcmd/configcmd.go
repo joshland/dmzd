@@ -44,9 +44,12 @@ func Spec() *cli.Spec {
 			{Name: "export", Root: cli.RootConfig, Help: "write this box's configuration as one portable file (R-CLI-104)",
 				Desc: "dmzctl config export [FILE]: the unified document (node.yml and dmzd.yml joined), with every NIC binding (match) removed and no secret value:\n" +
 					"the secret files are named by path only. Without FILE it goes to stdout.",
-				Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE", Help: "the configuration to export"}},
-				Args:  []*cli.Arg{{Name: "file", N: cli.Optional, Help: "where to write it"}},
-				Run:   runExport},
+				Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE", Help: "the configuration to export"},
+					{Names: []string{"--anonymize"}, Dest: "anonymize", Kind: cli.Bool, Help: "map addresses and MACs, replace names and comments: for a field report or an example (R-CLI-118)"},
+					{Names: []string{"--strict"}, Dest: "strict", Kind: cli.Bool, Help: "with --anonymize, hide the MAC vendor prefix too"},
+					{Names: []string{"--keep-map"}, Dest: "keepmap", Kind: cli.String, Metavar: "FILE", Help: "with --anonymize, write which names and texts were replaced to FILE (mode 0600)"}},
+				Args: []*cli.Arg{{Name: "file", N: cli.Optional, Help: "where to write it"}},
+				Run:  runExport},
 			{Name: "import", Root: cli.RootYes, Help: "bind a portable file to this box's NICs and write it (R-CLI-104)",
 				Desc: "dmzctl config import FILE [--zone NAME=IFACE]... [--no-secrets]: every interface without a NIC (the WAN, each LAN zone, the HA interface, an\n" +
 					"ethernet link, a bond member) is bound to a NIC of this box, by --zone or by a prompt that lists the NICs; one left unbound refuses the import.\n" +
@@ -109,11 +112,46 @@ func runExport(c *cli.Ctx, a *cli.Args) int {
 	if !ok {
 		return c.Failf("%s: the configuration is not a mapping", path)
 	}
-	text, err := cli.Dump(Portable(m))
+	if (a.Bool("strict") || a.Str("keepmap") != "") && !a.Bool("anonymize") {
+		return c.Failf("--strict and --keep-map go with --anonymize")
+	}
+	p := Portable(m)
+	head := "# dmzd configuration export (dmzctl config export): no NIC binding, no secret value. Import it with dmzctl config import.\n"
+	var replaced map[string]string
+	if a.Bool("anonymize") { // R-CLI-118
+		var leaks []string
+		replaced, leaks, err = anonymizeDoc(p, a.Bool("strict"))
+		if err != nil {
+			return c.Fail(err)
+		}
+		if len(leaks) > 0 {
+			return c.Failf("not written: the anonymizer left raw identifiers (%s); this is a defect, report it without the file", strings.Join(leaks, ", "))
+		}
+		head = "# dmzd configuration export, anonymized (dmzctl config export --anonymize): addresses and MACs mapped, names and comments replaced.\n"
+		// a portable document lacks its NIC bindings, so it is compared with itself before the change: anonymizing must add no error
+		if before, after := validate.Validate(Portable(m)), validate.Validate(p); len(after) > len(before) {
+			fmt.Fprintf(c.Stderr, "note: anonymizing made the document invalid (%d new error(s)); the first: %s\n", len(after)-len(before), after[len(after)-1])
+		}
+	}
+	text, err := cli.Dump(p)
 	if err != nil {
 		return c.Fail(err)
 	}
-	text = "# dmzd configuration export (dmzctl config export): no NIC binding, no secret value. Import it with dmzctl config import.\n" + text
+	text = head + text
+	if km := a.Str("keepmap"); km != "" {
+		keys := make([]string, 0, len(replaced))
+		for k := range replaced {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var b strings.Builder
+		for _, k := range keys {
+			fmt.Fprintf(&b, "%s\t%s\n", k, replaced[k])
+		}
+		if err := os.WriteFile(km, []byte(b.String()), 0o600); err != nil {
+			return c.Failf("cannot write %s: %s", km, cli.ErrText(err))
+		}
+	}
 	out := a.Str("file")
 	if out == "" {
 		fmt.Fprint(c.Stdout, text)

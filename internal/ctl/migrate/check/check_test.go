@@ -138,8 +138,15 @@ func TestRules_OneRowPerRuleAndTheDefaultLANRule(t *testing.T) {
 	if r, _ := find(rep, "filter rule", "lan #1"); r.V != OK || r.YML != "lan_to_wan: allow" {
 		t.Fatalf("default LAN rule: %+v", r)
 	}
-	if r, _ := find(rep, "filter rule", "wan #1"); r.V != ByHand || !strings.Contains(r.Sense, `block tcp any -> any "odd"`) {
+	// R-FW-59: the migrator writes the WAN rule; the check finds it in gateway.yml by its id
+	if r, _ := find(rep, "filter rule", "wan #1"); r.V != OK || !strings.Contains(r.Sense, `block tcp any -> any "odd"`) || !strings.Contains(r.YML, "action=block proto=tcp") {
 		t.Fatalf("wan rule: %+v", r)
+	}
+	if r, _ := find(edited(t, "pair.xml", nil, "    action: block\n    proto: tcp\n    comment: odd", "    action: pass\n    proto: tcp\n    comment: odd"), "filter rule", "wan #1"); r.V != Differs || !strings.Contains(r.Why, "action=block") {
+		t.Fatalf("wan rule changed in gateway.yml: %+v", r)
+	}
+	if r, _ := find(edited(t, "pair.xml", nil, "id: r-7d707d0b", "id: r-renamed"), "filter rule", "wan #1"); r.V != Missing || !strings.Contains(r.Why, "r-7d707d0b") {
+		t.Fatalf("wan rule not in gateway.yml under its id: %+v", r)
 	}
 	for _, r := range rep.Rows {
 		if r.Area == "filter rules" {
@@ -519,7 +526,7 @@ func TestRules_RMIG17_AliasSourceDefaultLANRule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows := ruleRows(root, dep)
+		rows := ruleRows(root, nil, dep, nil)
 		if len(rows) != 3 {
 			t.Fatalf("%d rows", len(rows))
 		}
@@ -528,5 +535,57 @@ func TestRules_RMIG17_AliasSourceDefaultLANRule(t *testing.T) {
 				t.Errorf("%s rule %d: %+v", tc.fw, i, r)
 			}
 		}
+	}
+}
+
+// R-FW-59: a rule the migrator writes disabled is REVIEW while gateway.yml keeps it disabled, OK once enabled; a floating rule is BY HAND with the
+// reason the migrator gives.
+func TestRules_RFW59_DisabledAndNotMigrated(t *testing.T) {
+	b, err := os.ReadFile(fixtures + "pair.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := strings.Replace(string(b), "</rules></Filter>", `
+        <rule><enabled>1</enabled><action>pass</action><interface>lan</interface><ipprotocol>inet</ipprotocol><source_net>lan</source_net><destination_net>any</destination_net><gateway>WAN_GW</gateway><description>policy</description></rule>
+        <rule><enabled>1</enabled><action>block</action><interface>lan,wan</interface><floating>1</floating><description>floaty</description></rule>
+      </rules></Filter>`, 1)
+	dir := t.TempDir()
+	exp := filepath.Join(dir, "pair.xml")
+	if err := os.WriteFile(exp, []byte(x), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := opnsense.Convert([]byte(x), opnsense.Options{Source: "pair.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := func(y string) *Report {
+		p := filepath.Join(dir, "gateway.yml")
+		if err := os.WriteFile(p, []byte(y), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Build(exp, p, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	byText := func(rep *Report, text string) Row {
+		for _, r := range rep.Rows {
+			if r.Area == "filter rule" && strings.Contains(r.Sense, text) {
+				return r
+			}
+		}
+		t.Fatalf("no row for %q", text)
+		return Row{}
+	}
+	rep := build(res.YAML)
+	if r := byText(rep, `"policy"`); r.V != Review || !strings.Contains(r.Why, "a gateway") {
+		t.Errorf("the disabled rule: %+v", r)
+	}
+	if r := byText(rep, `"floaty"`); r.V != ByHand || !strings.Contains(r.Why, "floating") {
+		t.Errorf("the floating rule: %+v", r)
+	}
+	if r := byText(build(strings.Replace(res.YAML, "    comment: policy\n    enabled: false\n", "    comment: policy\n", 1)), `"policy"`); r.V != OK || !strings.Contains(r.Why, "enables it") {
+		t.Errorf("the rule enabled in gateway.yml: %+v", r)
 	}
 }

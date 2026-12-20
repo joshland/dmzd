@@ -606,8 +606,8 @@ func fromMatch(from []netip.Prefix) string {
 
 // snatRule is one SNAT rule (R-NAT-2, R-NAT-3): the source, then the destination when set, then the tcp/udp source ports kept
 // by a static_ports rule (no randomisation flag, Q-FW-10), then the translation.
-func snatRule(wan string, pin model.SnatPin) string {
-	match := fmt.Sprintf(`oifname "%s" ip saddr %s `, wan, pin.Src)
+func snatRule(m *model.Model, wan string, pin model.SnatPin) string {
+	match := fmt.Sprintf(`oifname "%s" ip saddr %s `, m.AddrIface(pin.WanIP, wan), pin.Src) // R-MWAN-5: an uplink's address on that uplink
 	if pin.To != nil {
 		match += fmt.Sprintf("ip daddr %s ", pin.To)
 	}
@@ -766,6 +766,7 @@ func buildFirewall(m *model.Model) string {
 			}
 		}
 	}
+	lines = append(lines, fwRuleDecls(m)...) // R-FW-52, R-FW-55: alias sets and rule counters
 
 	// drop_log
 	cnt := m.Performance.RuleCounters
@@ -919,6 +920,9 @@ func buildFirewall(m *model.Model) string {
 		for _, r := range haLinkLocalRules(m) { // Q-HA-9
 			inp.add(r.rule, r.comment)
 		}
+	}
+	for _, r := range append(fwGuard(m), fwUserRules(m, true)...) { // R-FW-56, R-FW-55: after the fixed rules, before the presets
+		inp.addNamed(r.rule, r.comment)
 	}
 	for _, l := range m.Lans {
 		services := m.Firewall.LanToLocal
@@ -1144,6 +1148,9 @@ func buildFirewall(m *model.Model) string {
 		}
 		polChains = append(polChains, c)
 	}
+	for _, r := range fwUserRules(m, false) { // R-FW-55: after the VPN jumps, before the presets
+		fwd.addNamed(r.rule, r.comment)
+	}
 	// R-FW-24: each firewall.zones entry renders its from/to/action rule
 	for _, z := range m.Firewall.Zones { // explicit zone-to-zone rules first: the first match wins
 		a, b := m.Zone(z.Src), m.Zone(z.Dst)
@@ -1238,6 +1245,9 @@ func buildFirewall(m *model.Model) string {
 	for _, pf := range m.Firewall.PortForwards {
 		match := "iifname " + sideIfs + " "
 		if pf.WanIP != nil {
+			if i := m.AddrIface(*pf.WanIP, ""); i != "" { // R-MWAN-5: an uplink's address only on that uplink
+				match = fmt.Sprintf(`iifname "%s" `, i)
+			}
 			match += fmt.Sprintf("ip daddr %s ", pf.WanIP)
 		} else if len(wanAddrs) > 0 {
 			match += "ip daddr " + "{ " + joinStr(wanAddrs) + " }" + " "
@@ -1259,7 +1269,7 @@ func buildFirewall(m *model.Model) string {
 	}
 	postBase := len(post.rules)
 	for _, pin := range m.Firewall.Snat { // first: a pinned host must not fall into a broader rule (R-NAT-2: the first match wins)
-		post.add(snatRule(wan, pin), snatLabel(pin))
+		post.add(snatRule(m, wan, pin), snatLabel(pin))
 	}
 	for _, nr := range m.Firewall.Nat { // R-NAT-11: the table, in order, after the pins and before the broader rules
 		if rule, why := natTableRule(m, wan, sideIfs, nr); rule != "" {
@@ -1583,7 +1593,7 @@ func natTableRule(m *model.Model, wan, sideIfs string, nr model.NatRule) (string
 	}
 	match := fmt.Sprintf(`oifname %s ip saddr %s counter `, sideIfs, fwNets(nets)) // R-MWAN-5: none, auto and masquerade on every member
 	if nr.Address != nil {                                                         // an address is the WAN's: only there
-		match = fmt.Sprintf(`oifname "%s" ip saddr %s counter `, wan, fwNets(nets))
+		match = fmt.Sprintf(`oifname "%s" ip saddr %s counter `, m.AddrIface(*nr.Address, wan), fwNets(nets))
 	}
 	why := "nat: " + nr.From + " -> wan " + nr.Action
 	switch {

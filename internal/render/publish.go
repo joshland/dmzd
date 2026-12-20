@@ -197,7 +197,7 @@ func publishInputRules(m *model.Model, wan string) (rules []string) {
 		for _, p := range e.AllPorts() {
 			ps = append(ps, fmt.Sprint(p))
 		}
-		rules = append(rules, fmt.Sprintf(`iifname "%s" ip daddr %s tcp dport { %s } accept`, wan, e.WanIP, strings.Join(ps, ", ")))
+		rules = append(rules, fmt.Sprintf(`iifname "%s" ip daddr %s tcp dport { %s } accept`, m.AddrIface(e.WanIP, wan), e.WanIP, strings.Join(ps, ", ")))
 	}
 	return rules
 }

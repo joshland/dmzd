@@ -70,6 +70,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 1 | [dev/NEXT-RELEASE.md](dev/NEXT-RELEASE.md) | **What is open**: the next release, the frozen requests |
 | 1a | [dev/COMPLETED-GOALS.md](dev/COMPLETED-GOALS.md) | Work taken out of NEXT-RELEASE once built (history, not a plan) |
 | 2 | [dev/OPEN-QUESTIONS.md](dev/OPEN-QUESTIONS.md) | Decisions open and decided |
+| 2a | [dev/ISSUES.md](dev/ISSUES.md) | Issues on git.ashbyte.com: the public and the private repository, `tools/forgejo-issues.py`, what an issue becomes |
 | 3 | [dev/AUDIT-2026-11-21.md](dev/AUDIT-2026-11-21.md) | The audit and the milestones to the first field unit (the bring-up freeze ends at M3) |
 | 4 | [dev/PLAN.md](dev/PLAN.md) | The implementation order |
 | 5 | [dev/REMEDIATION_PLAN.md](dev/REMEDIATION_PLAN.md) | The remediation plan from the 2026-11-09 review |

@@ -1,0 +1,26 @@
+# dmzd.yml part: aliases and interface groups for firewall.rules (R-FW-52, R-FW-53; Q-FW-21 phase 1). Schema 2.
+# An alias is a named list that a rule uses in from, to, ports or from_ports. Each becomes an nft named set (al_<name>_4, al_<name>_6,
+# al_<name>_p), so a change to its items is one set, not one rule per item. Names: lower case, a letter first, letters, digits and _,
+# at most 31 characters, unique among aliases, groups and interface names. An alias holds addresses, networks or ports, not other aliases.
+firewall:
+  aliases:
+    # host: single addresses, IPv4 and IPv6 in one alias (a rule then matches either family)
+    - {name: dns_servers, type: host, items: [10.20.0.53, 10.20.0.54, "2001:db8:20::53"], comment: the office resolvers}
+    - {name: admin_hosts, type: host, items: [10.20.0.10, 10.20.0.11], comment: the admins' desktops}
+    - {name: mail_server, type: host, items: [10.20.0.25]}
+    # network: networks (a single address is fine too)
+    - {name: rfc1918, type: network, items: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16], comment: every private IPv4 network}
+    - {name: partner_nets, type: network, items: [198.51.100.0/24, 203.0.113.64/26, "2001:db8:99::/48"]}
+    - {name: monitoring, type: network, items: [192.0.2.10, 192.0.2.11]}
+    # port: ports and ranges (low-high), used with proto tcp, udp or tcp/udp
+    - {name: web_ports, type: port, items: [80, 443]}
+    - {name: mail_ports, type: port, items: [25, 465, 587]}
+    - {name: voip_ports, type: port, items: [5060, 5061, 10000-20000]}
+  groups:
+    # a group is a name for several interfaces; a rule on the group is one rule on each, in the same place
+    inside: [office, guest]
+  rules:
+    - {id: r-al-1, interface: inside, action: pass, proto: tcp/udp, to: dns_servers, ports: 53, comment: every zone may ask the resolvers}
+    - {id: r-al-2, interface: office, action: pass, proto: tcp, from: admin_hosts, to: rfc1918, ports: 22}
+    - {id: r-al-3, interface: office, action: pass, proto: udp, to: partner_nets, ports: voip_ports}
+    - {id: r-al-4, interface: wan0, action: pass, proto: tcp, from: partner_nets, to: mail_server, ports: mail_ports}

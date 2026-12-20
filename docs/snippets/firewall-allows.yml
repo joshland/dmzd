@@ -1,0 +1,24 @@
+# dmzd.yml part: pass rules for common cases (R-FW-54, R-FW-55; Q-FW-21 phase 1). Schema 2.
+# A rule is in on the interface the packet arrives on. Rules come after dmzd's fixed rules and before the presets, first match wins, so a pass
+# here allows what a preset would deny (lan_to_wan: deny, a zone's to_local, between_zones: deny). Traffic to an address behind the WAN still
+# needs NAT, which dmzd does for every zone (firewall.nat); a port forward from the internet is port_forwards (port-forward.yml), not a rule.
+firewall:
+  lan_to_wan: deny                              # with deny, the zones reach the internet only through the rules below
+  aliases:
+    - {name: web_ports, type: port, items: [80, 443]}
+    - {name: admin_ips, type: network, items: [198.51.100.7, 203.0.113.0/28], comment: the office and the admins' homes}
+    - {name: monitoring, type: host, items: [192.0.2.10]}
+    - {name: nas, type: host, items: [10.20.0.40]}
+  rules:
+    # the internet: the office may browse and resolve; the guests only browse
+    - {id: r-ok-web, interface: [office, guest], action: pass, proto: tcp, to: "!10.0.0.0/8", ports: web_ports, comment: browsing for both zones}
+    - {id: r-ok-dns, interface: office, action: pass, proto: tcp/udp, ports: 53, comment: office desktops may use outside resolvers}
+    - {id: r-ok-ntp, interface: office, action: pass, proto: udp, ports: 123}
+    # one host may do more than its zone: the NAS uploads its backups over ssh
+    - {id: r-ok-nas, interface: office, action: pass, proto: tcp, from: nas, ports: 22, comment: off-site backup}
+    # from one zone to a server in another: guests may print to the office printer, nothing else of the office
+    - {id: r-ok-print, interface: guest, action: pass, proto: tcp, to: 10.20.0.50, ports: [631, 9100], comment: guests print}
+    # the box itself: ssh from the WAN for the admins only (wan_to_local stays [icmp]), its API from the office
+    - {id: r-ok-ssh, interface: wan0, action: pass, proto: tcp, from: admin_ips, to: self, ports: 22, log: true, comment: admin ssh from outside}
+    - {id: r-ok-snmp, interface: wan0, action: pass, proto: udp, from: monitoring, to: self, ports: 161, comment: the monitoring service}
+    - {id: r-ok-ping, interface: wan0, action: pass, proto: icmp, from: monitoring, to: self}

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 )
 
 // xnode is an element of the export, read without a schema: the migrator's tree is internal to it, and the filter rules are read here on
@@ -192,26 +194,93 @@ func finish(x rule, lans map[string]bool, dir, ipp, gw string) rule {
 	return x
 }
 
-// ruleRows lists every enabled rule as BY HAND, except the default LAN rule when gateway.yml already allows the LANs out.
-func ruleRows(root *xnode, dep any) []Row {
+// ruleRows is one row per enabled filter rule of the export, in its order. The migrator's fate of each (R-FW-59) says what to compare: a rule it
+// wrote is looked up in gateway.yml by its id (OK, DIFFERS, or MISSING); one it wrote disabled is REVIEW until gateway.yml has it; the default
+// LAN rule is OK while gateway.yml lets the LANs out; one it could not write is BY HAND with the reason. Without the fates (an export the two
+// readers count differently) every rule but the default LAN rule is BY HAND, as before.
+func ruleRows(root *xnode, exp, dep any, fates []opnsense.RuleFate) []Row {
 	var out []Row
 	allowed := str(get(dep, "firewall", "lan_to_wan")) == "allow"
+	expRules, depRules := rulesByID(exp), rulesByID(dep)
+	rs := rules(root)
+	if len(fates) != len(rs) {
+		fates = nil
+	}
 	n := map[string]int{}
-	for _, r := range rules(root) {
+	for i, r := range rs {
 		n[r.iface]++
 		key := fmt.Sprintf("%s #%d", r.iface, n[r.iface])
-		if r.lanAny && allowed {
-			row := Row{V: OK, Area: "filter rule", Key: key, Sense: r.text(), YML: "lan_to_wan: allow"}
+		row := Row{V: ByHand, Area: "filter rule", Key: key, Sense: r.text()}
+		var f opnsense.RuleFate
+		if fates != nil {
+			f = fates[i]
+		}
+		switch {
+		case r.lanAny && allowed && (fates == nil || f.Fate == "preset"):
+			row.V, row.YML = OK, "lan_to_wan: allow"
 			if r.aliasSrc {
 				row.Why = fmt.Sprintf("covered when the alias %s is the LAN's own networks (lan_to_wan allows every client of the zone, IPv4 and IPv6)", r.src)
 			}
-			out = append(out, row)
-			continue
+		case f.Fate == "rule" || f.Fate == "disabled":
+			e, y := expRules[f.ID], depRules[f.ID]
+			switch {
+			case y == nil && f.Fate == "disabled":
+				row.V, row.Why = Review, "the migrator writes it as rule "+f.ID+" with enabled: false: "+f.Why
+			case y == nil:
+				row.V, row.Why = Missing, "the migrator writes it as rule "+f.ID
+			case f.Fate == "disabled" && !on(get(y, "enabled"), true):
+				row.V, row.YML = Review, "rule "+f.ID+" (disabled): "+ruleText(y)
+				row.Why = "still disabled in gateway.yml: " + f.Why + ". Enable it once it says what the export meant, or remove it"
+			case ruleText(e) == ruleText(y):
+				row.V, row.YML = OK, "rule "+f.ID+": "+ruleText(y)
+				if f.Fate == "disabled" {
+					row.Why = "the migrator wrote it disabled (" + f.Why + "); gateway.yml enables it"
+				}
+			default:
+				row.V, row.YML = Differs, "rule "+f.ID+": "+ruleText(y)
+				row.Why = "the migrator writes " + ruleText(e)
+			}
+		case f.Fate == "not migrated":
+			row.Why = f.Why
 		}
-		out = append(out, Row{V: ByHand, Area: "filter rule", Key: key, Sense: r.text()})
+		out = append(out, row)
 	}
 	// One interface's rules together, in the export's order (the order *Sense evaluates them in).
 	ifc := func(k string) string { i := strings.LastIndex(k, " #"); return k[:i] }
 	sort.SliceStable(out, func(i, j int) bool { return ifc(out[i].Key) < ifc(out[j].Key) })
 	return out
+}
+
+// rulesByID are a document's firewall.rules by id.
+func rulesByID(doc any) map[string]any {
+	m := map[string]any{}
+	for _, r := range list(doc, "firewall", "rules") {
+		if id := str(get(r, "id")); id != "" {
+			m[id] = r
+		}
+	}
+	return m
+}
+
+// ruleText is a rule's matching fields in a fixed order (not its comment, log or enabled), for comparing the export with gateway.yml.
+func ruleText(r any) string {
+	var parts []string
+	for _, k := range []string{"interface", "action", "proto", "from", "to", "ports", "from_ports"} {
+		v := get(r, k)
+		if v == nil {
+			continue
+		}
+		var s string
+		if l, ok := v.([]any); ok {
+			var xs []string
+			for _, x := range l {
+				xs = append(xs, str(x))
+			}
+			s = "[" + strings.Join(xs, ", ") + "]"
+		} else {
+			s = str(v)
+		}
+		parts = append(parts, k+"="+s)
+	}
+	return strings.Join(parts, " ")
 }

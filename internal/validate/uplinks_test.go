@@ -93,3 +93,57 @@ func TestUplinks_RMWAN1_Accepted(t *testing.T) {
 		t.Errorf("refused: %q", got)
 	}
 }
+
+// TestInterfaces_RNET17_Validation covers `interfaces` (Q-NET-11 A): what is accepted and every refusal of R-NET-17.
+func TestInterfaces_RNET17_Validation(t *testing.T) {
+	ok := "interfaces:\n  - {name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24, '2001:db8:20::1/64'], routes: [{to: 10.30.0.0/16, via: 10.20.0.254}, {to: '2001:db8:30::/48', via: '2001:db8:20::fe'}]}\n"
+	one := func(entry string) string { return "interfaces:\n  - " + entry + "\n" }
+	for _, tc := range []struct{ name, tail, want string }{
+		{"addresses and routes", ok, ""},
+		{"a declared link", "links:\n  - {name: ens22, kind: ethernet, match: {mac: 'aa:bb:cc:dd:ee:09'}}\n" + one("{link: ens22, addresses: [10.21.0.1/24]}"), ""},
+		{"beside an uplink", "uplinks:\n  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:06'}, address: 198.51.100.2/30, gateway: 198.51.100.1}\n" + ok, ""},
+		{"not a list", "interfaces: {name: ens21}\n", "interfaces: must be a non-empty list"},
+		{"empty", "interfaces: []\n", "interfaces: must be a non-empty list"},
+		{"no name", one("{match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24]}"), "interfaces[0].name: required"},
+		{"reserved name", one("{name: lan, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24]}"), "interfaces[0].name: 'lan' is reserved"},
+		{"the WAN's name", one("{name: wan0, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24]}"), "'wan0' is already the name of wan"},
+		{"an uplink's name", "uplinks:\n  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:06'}, address: dhcp}\n" + one("{name: wan1, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24]}"), "'wan1' is already the name of uplinks[0]"},
+		{"the WAN's MAC", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:01'}, addresses: [10.20.0.1/24]}"), "is already the MAC of wan"},
+		{"an uplink's MAC", "uplinks:\n  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:06'}, address: dhcp}\n" + one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:06'}, addresses: [10.20.0.1/24]}"), "is already the MAC of uplinks[0]"},
+		{"two entries one MAC", ok + "  - {name: ens22, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.40.0.1/24]}\n", "interfaces[1].match.mac: aa:bb:cc:dd:ee:05 is already the MAC of interfaces[0]"},
+		{"match by name", one("{name: ens21, match: {name: ens21}, addresses: [10.20.0.1/24]}"), "interfaces[0].match"},
+		{"no match or link", one("{name: ens21, addresses: [10.20.0.1/24]}"), "interfaces[0].match: required"},
+		{"name with link", "links:\n  - {name: ens22, kind: ethernet, match: {mac: 'aa:bb:cc:dd:ee:09'}}\n" + one("{name: ens22, link: ens22, addresses: [10.21.0.1/24]}"), "interfaces[0].name: not allowed with 'link'"},
+		{"undeclared link", one("{link: ens29, addresses: [10.21.0.1/24]}"), "interfaces[0].link: 'ens29' is not a declared link"},
+		{"no addresses", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}}"), "interfaces[0].addresses: required"},
+		{"nine addresses", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24, 10.20.1.1/24, 10.20.2.1/24, 10.20.3.1/24, 10.20.4.1/24, 10.20.5.1/24, 10.20.6.1/24, 10.20.7.1/24, 10.20.8.1/24]}"), "interfaces[0].addresses: required: a list of 1 to 8"},
+		{"no prefix", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1]}"), "interfaces[0].addresses[0]: not an address with a prefix"},
+		{"network address", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.0/24]}"), "interfaces[0].addresses[0]: is the network/broadcast address"},
+		{"two in one network", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24, 10.20.0.2/24]}"), "interfaces[0].addresses[1]: 10.20.0.2/24 is in the same network as 10.20.0.1/24"},
+		{"overlaps the WAN", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [203.0.113.5/29]}"), "overlaps wan"},
+		{"overlaps the LAN", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.10.0.9/24]}"), "overlaps lan[0] 10.10.0.0/24"},
+		{"overlaps an uplink", "uplinks:\n  - {name: wan1, match: {mac: 'aa:bb:cc:dd:ee:06'}, address: 198.51.100.2/30, gateway: 198.51.100.1}\n" + one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [198.51.100.9/24]}"), "overlaps uplinks[0]"},
+		{"overlaps another interface", ok + "  - {name: ens22, match: {mac: 'aa:bb:cc:dd:ee:07'}, addresses: [10.20.0.9/16]}\n", "interfaces[1].addresses[0]: 10.20.0.0/16 overlaps interfaces[0]"},
+		{"default route", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 0.0.0.0/0, via: 10.20.0.254}]}"), "a default route belongs to the WAN or an uplink"},
+		{"route into a zone", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 10.10.0.0/16, via: 10.20.0.254}]}"), "routes[0].to: 10.10.0.0/16 overlaps lan[0]"},
+		{"via outside", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 10.30.0.0/16, via: 10.99.0.1}]}"), "routes[0].via: 10.99.0.1 is not in one of the interface's own networks"},
+		{"via is the box", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 10.30.0.0/16, via: 10.20.0.1}]}"), "is not in one of the interface's own networks"},
+		{"via of the other family", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 10.30.0.0/16, via: '2001:db8::1'}]}"), "is of the other address family"},
+		{"route unknown key", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], routes: [{to: 10.30.0.0/16, via: 10.20.0.254, metric: 5}]}"), "routes[0].metric: unknown key"},
+		{"unknown key", one("{name: ens21, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.20.0.1/24], dhcp: true}"), "interfaces[0].dhcp: unknown key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := strings.Join(uplinksDoc(t, "", tc.tail), "; ")
+			if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+	doc, err := config.Parse([]byte(routesBase(t) + ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(Validate(doc), "; "); !strings.Contains(got, "interfaces: needs schema_version: 2") {
+		t.Errorf("schema 1: got %q", got)
+	}
+}

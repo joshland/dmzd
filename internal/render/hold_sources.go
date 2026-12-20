@@ -67,6 +67,9 @@ func holdLANSSH(m *model.Model, wanGroup []string) []string {
 		haLink = m.Ha.Link.Name
 		exclude = append(exclude, haLink)
 	}
+	for _, it := range m.Interfaces { // R-FW-51: a plain interface is no LAN side; the hold admits nothing on it either
+		exclude = append(exclude, it.Name)
+	}
 	c4, c6 := Nets4Of(m.AllClientNets()), holdLAN6Nets(m)
 	// strict falls back to the private ranges only when no network at all is configured; an IPv4-only box has no IPv6 rule in strict mode
 	none := len(c4) == 0 && len(c6) == 0

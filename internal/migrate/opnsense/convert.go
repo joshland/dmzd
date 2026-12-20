@@ -78,6 +78,16 @@ type Result struct {
 	Overview Overview
 	// Secrets is filled only when Options.ImportSecrets is set (R-MIG-2 exception). The values are in no other output.
 	Secrets []Secret `json:"-"`
+	// Rules is the fate of each enabled filter rule, in the export's order (MVC rules, then the legacy list): what `dmzctl migrate check`
+	// compares by id (R-FW-59).
+	Rules []RuleFate `json:"-"`
+}
+
+// RuleFate is what the migration did with one enabled filter rule.
+type RuleFate struct {
+	Fate string // rule (written), disabled (written with enabled: false), preset (lan_to_wan: allow), not migrated
+	ID   string // the rule's id in firewall.rules (rule, disabled)
+	Why  string // the reason (disabled, not migrated)
 }
 
 // MACPlaceholder is written where a MAC is missing (R-MIG-3): it fails validation, so the file cannot be applied by accident.
@@ -92,22 +102,26 @@ type iface struct {
 }
 
 type conv struct {
-	root     *Node
-	opt      Options
-	rep      Report
-	aliases  map[string]*Node
-	ifaces   []*iface
-	byKey    map[string]*iface
-	vlans    map[string]vlan // by vlanif name
-	links    []any
-	named    map[string]string // device -> its name on the new host (nameFor)
-	linked   map[string]bool
-	macUsed  map[string]bool
-	lanNets  []netip.Prefix
-	wanOwn   map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
-	haOn     bool
-	consumed map[*Node]bool // filter rules already expressed in gateway.yml
-	zones    []zoneNet      // the LAN zones written, for the route checks (routes.go)
+	ruleFates []RuleFate // R-FW-59
+	root      *Node
+	opt       Options
+	rep       Report
+	aliases   map[string]*Node
+	ifNames   map[string]string       // *Sense interface key -> dmzd interface name (R-FW-59)
+	ifStatics map[string]netip.Prefix // *Sense interface key -> its static IPv4 address
+	ifV6      map[string]bool         // dmzd zone name -> it has an IPv6 network
+	ifaces    []*iface
+	byKey     map[string]*iface
+	vlans     map[string]vlan // by vlanif name
+	links     []any
+	named     map[string]string // device -> its name on the new host (nameFor)
+	linked    map[string]bool
+	macUsed   map[string]bool
+	lanNets   []netip.Prefix
+	wanOwn    map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
+	haOn      bool
+	consumed  map[*Node]bool // filter rules already expressed in gateway.yml
+	zones     []zoneNet      // the LAN zones written, for the route checks (routes.go)
 	// routeNets are the destinations of the routes written (R-MIG-10): a port forward may target one (R-MIG-6).
 	routeNets []netip.Prefix
 	// what the overview shows beside the file (R-WEB-37): the static routes with their fate, the HE tunnels, and the WAN's IPv4 gateway
@@ -146,7 +160,7 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	} else {
 		c.rep.Errors = validate.Validate(parsed)
 	}
-	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c), Secrets: c.secrets}, nil
+	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c), Secrets: c.secrets, Rules: c.ruleFates}, nil
 }
 
 // setLinks puts links as the `links` key of out: replaces it when there, else inserts it at index at.
@@ -237,6 +251,7 @@ func (c *conv) build() pyyaml.Map {
 	if rt := c.bgp(); rt != nil { // R-RTG-9
 		out = append(out, pyyaml.KV{K: "routing", V: rt})
 	}
+	c.ifNames, c.ifStatics, c.ifV6 = ifaceNames(wanIf, wan, lanIfs, lans) // R-FW-59
 	out = append(out, pyyaml.KV{K: "firewall", V: c.firewall(wanIf, lanIfs, lans)})
 	if d := c.dns(); d != nil {
 		out = append(out, pyyaml.KV{K: "dns", V: d})

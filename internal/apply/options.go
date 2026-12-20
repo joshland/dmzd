@@ -116,6 +116,9 @@ func ExtrasFromModel(m *model.Model) Extras {
 	for _, u := range m.Uplinks { // R-MWAN-3: an uplink's NIC is named, renamed and never "unused"
 		add(u.Link, u.Name)
 	}
+	for _, it := range m.Interfaces { // R-NET-17: a plain interface's NIC too
+		add(it.Link, it.Name)
+	}
 	if m.Ha != nil {
 		add(m.Ha.Link, m.Ha.Link.Name)
 	}

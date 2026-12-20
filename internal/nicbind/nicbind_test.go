@@ -68,3 +68,24 @@ links:
 		})
 	}
 }
+
+// TestSlots_RCLI104_UplinksAndInterfaces: an uplink and a plain interface bind a NIC by match as the WAN does, so the portable export of R-CLI-104
+// drops their MACs and the import binds them (found with Q-CLI-27).
+func TestSlots_RCLI104_UplinksAndInterfaces(t *testing.T) {
+	v, err := config.Parse([]byte(`wan: {name: wan0, match: {mac: "aa:bb:cc:dd:ee:01"}}
+uplinks:
+  - {name: wan1, match: {mac: "aa:bb:cc:dd:ee:03"}, address: dhcp}
+interfaces:
+  - {name: ens21, match: {mac: "aa:bb:cc:dd:ee:05"}, addresses: [10.20.0.1/24]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range Slots(v.(*config.Map)) {
+		names = append(names, s.Name)
+	}
+	if got := strings.Join(names, " "); got != "wan0 wan1 ens21" {
+		t.Errorf("slots %q, want wan0 wan1 ens21", got)
+	}
+}

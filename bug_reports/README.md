@@ -148,3 +148,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-160](report-160.md) | `dmzctl validate --peer` reads the peer's dmzd.yml without its node.yml | fixed |
 | [report-161](report-161.md) | The Overview shows no network on a box whose `lan` is one mapping ("Networks on 00", "Fixed addresses 0") | fixed |
 | [report-162](report-162.md) | A Debian upgrade leaves the old dmzd running beside the new dmzctl | fixed (rig proof pending) |
+| [report-163](report-163.md) | The Overview samples only the WAN: an uplink's traffic is missing | fixed in 2.5.13 (rig proof pending) |
+| [report-164](report-164.md) | GET /v1/interfaces gives an uplink no role | fixed in 2.5.13 |

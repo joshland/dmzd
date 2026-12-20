@@ -259,6 +259,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 		networkWan(m, add, carried)
 	}
 	networkUplinks(m, add, carried)
+	networkInterfaces(m, add, carried) // R-NET-17
 	networkLans(m, add, carried)
 	networkHaLink(m, add, carried)
 	networkWaitOnline(m, p)
@@ -415,6 +416,28 @@ func networkUplinks(m *model.Model, add func(string, string, string), carried fu
 		text += networkMemberRoutes(x, false)
 		text += "\n[Link]\nRequiredForOnline=no\n" + linkMTU(m, u.Name)
 		add("10-dmz-uplink-"+u.Name+".network", text, "")
+	}
+}
+
+// networkInterfaces are the files of each plain interface (R-NET-17, Q-NET-11): a .link for a matched NIC and a .network with its addresses and
+// routes, no DHCP, no router advertisements and no link-local address; never required for online. The firewall closes it (R-FW-51).
+func networkInterfaces(m *model.Model, add func(string, string, string), carried func(*string) ([]string, string)) {
+	for _, it := range m.Interfaces {
+		if !networkSet(it.Via) {
+			add("10-dmz-if-"+it.Name+".link", networkLinkFile(it.Link, "interface "+it.Name), "")
+		}
+		net := []string{"[Network]"}
+		for _, a := range it.Addrs {
+			net = append(net, "Address="+a.String())
+		}
+		net = append(append(net, "DHCP=no", "IPv6AcceptRA=no", "LinkLocalAddressing=no", "ConfigureWithoutCarrier=yes"), networkLLDP(m, it.Link, false)...)
+		kids, extra := carried(it.Via)
+		text := fmt.Sprintf("# dmzd (interface %s).\n[Match]\nName=%s\n\n", it.Name, it.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
+		for _, r := range it.Routes {
+			text += fmt.Sprintf("\n[Route]\nDestination=%s\nGateway=%s\n", r.To, r.Via)
+		}
+		text += "\n[Link]\nRequiredForOnline=no\n" + linkMTU(m, it.Name)
+		add("10-dmz-if-"+it.Name+".network", text, "")
 	}
 }
 

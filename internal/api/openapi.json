@@ -323,7 +323,7 @@
         "x-scope": "read",
         "responses": {
           "200": {
-            "description": "{interval_seconds, times, zones: [{zone, iface, rx_bytes_per_second, tx_bytes_per_second}], cpu_percent, memory_total_bytes, memory_used_bytes, disks: [{path, size_bytes, used_bytes, avail_bytes}], conntrack_max, conntrack_entries}"
+            "description": "{interval_seconds, times, zones: [{zone, iface, internet, rx_bytes_per_second, tx_bytes_per_second}], cpu_percent, memory_total_bytes, memory_used_bytes, disks: [{path, size_bytes, used_bytes, avail_bytes}], conntrack_max, conntrack_entries}"
           },
           "503": {
             "description": "the daemon does not sample the overview"
@@ -718,6 +718,51 @@
           }
         },
         "x-scope": "capture"
+      }
+    },
+    "/v1/firewall/rules": {
+      "get": {
+        "summary": "the firewall rules, aliases and groups as the document writes them, and the document's SHA-256 as base (R-FW-60)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{base, rules, aliases, groups, lists: [{interface, kind, networks, rows: [{num, action, proto, from, to, ports, origin, id, counter, disabled}]}]}"
+          }
+        }
+      }
+    },
+    "/v1/firewall/rules/{id}": {
+      "get": {
+        "summary": "one rule by its id (R-FW-60)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{base, rule}"
+          },
+          "404": {
+            "description": "no rule with this id"
+          }
+        }
+      }
+    },
+    "/v1/firewall/edit": {
+      "post": {
+        "summary": "add, change, move or delete a rule (by id) or an alias (by name) (R-FW-60): body {base, kind: rule|alias, op: add|change|move|delete, id, value, at}; the server edits the document, keeping every other line and comment, validates and plans it; apply the document with POST /v1/apply",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "{document, plan, id}"
+          },
+          "400": {
+            "description": "no such id, an id in use, a bad position or value"
+          },
+          "409": {
+            "description": "the document changed since the page read it"
+          },
+          "422": {
+            "description": "the edited document does not validate"
+          }
+        }
       }
     }
   },

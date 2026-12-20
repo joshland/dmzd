@@ -28,8 +28,9 @@ var DefaultMounts = []string{"/", "/boot", "/var", "/var/log", "/var/lib/dmz"}
 
 // Zone is one network of the document and the interface it is on.
 type Zone struct {
-	Name  string
-	Iface string
+	Name     string
+	Iface    string
+	Internet bool // the internet side: the WAN and each uplink (R-MWAN-1)
 }
 
 // Counters are an interface's byte counters.
@@ -205,10 +206,11 @@ type Series []*float64
 
 // ZoneView is one zone's traffic, in bytes per second as the box sees its interface: rx is what the network sends to the box, tx what the box sends to it.
 type ZoneView struct {
-	Zone  string `json:"zone"`
-	Iface string `json:"iface"`
-	Rx    Series `json:"rx_bytes_per_second"`
-	Tx    Series `json:"tx_bytes_per_second"`
+	Zone     string `json:"zone"`
+	Iface    string `json:"iface"`
+	Internet bool   `json:"internet"` // the WAN or an uplink: its rx is what comes in from the internet
+	Rx       Series `json:"rx_bytes_per_second"`
+	Tx       Series `json:"tx_bytes_per_second"`
 }
 
 // View is the JSON of GET /v1/overview.
@@ -236,7 +238,7 @@ func (h *History) View() View {
 	}
 	v := View{Interval: every.Seconds(), Times: []int64{}, Zones: []ZoneView{}, CPU: Series{}, MemUsed: Series{}, Disks: []Disk{}, Conntrack: Series{}}
 	for _, z := range h.zones {
-		v.Zones = append(v.Zones, ZoneView{Zone: z.Name, Iface: z.Iface, Rx: Series{}, Tx: Series{}})
+		v.Zones = append(v.Zones, ZoneView{Zone: z.Name, Iface: z.Iface, Internet: z.Internet, Rx: Series{}, Tx: Series{}})
 	}
 	if len(h.raws) == 0 {
 		return v
