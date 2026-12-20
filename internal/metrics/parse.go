@@ -4,8 +4,9 @@ package metrics
 
 import (
 	"encoding/json"
-	"strconv"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/wgdump"
 )
 
 type counter struct {
@@ -90,22 +91,15 @@ type wgPeer struct {
 	allowed     string // the peer's allowed-ips, comma separated (the 4th column after the key)
 }
 
-// parseWgDump reads `wg show all dump`: an interface line has 5 fields, a peer line 9. The peer is named by the first 8 characters of its public key.
+// parseWgDump reads `wg show all dump` through wgdump, the one parser. The peer is named by the first 8 characters of its public key.
 func parseWgDump(out string) []wgPeer {
 	var res []wgPeer
-	for _, ln := range strings.Split(strings.TrimSpace(out), "\n") {
-		f := strings.Split(ln, "\t")
-		if len(f) < 9 {
-			continue
-		}
-		hs, _ := strconv.ParseFloat(f[5], 64)
-		rx, _ := strconv.ParseFloat(f[6], 64)
-		tx, _ := strconv.ParseFloat(f[7], 64)
-		key := f[1]
+	for _, p := range wgdump.ParseAll(out) {
+		key := p.PublicKey
 		if len(key) > 8 {
 			key = key[:8]
 		}
-		res = append(res, wgPeer{f[0], key, hs, rx, tx, f[4]})
+		res = append(res, wgPeer{p.Iface, key, float64(p.Handshake), float64(p.Rx), float64(p.Tx), p.AllowedIPs})
 	}
 	return res
 }

@@ -15,6 +15,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/vpnexplain"
+	"git.ashbyte.com/Firewallers/dmzd/internal/wgdump"
 )
 
 // execProcess replaces the process (vpn ns shell|exec, R-CLI-28); tests replace it.
@@ -32,40 +33,18 @@ type WgPeer struct {
 	Handshake, Rx, Tx   int64
 }
 
-func num(s string) int64 {
-	n, _ := strconv.ParseInt(s, 10, 64)
-	return n
-}
-
-// ParseWgDump reads `wg show <if> dump` (R-CLI-12): line 1 is the interface, each further line with at least 8 fields a peer.
+// ParseWgDump reads `wg show <if> dump` (R-CLI-12) through wgdump, the one parser.
 func ParseWgDump(text string) (iface map[string]string, peers []WgPeer) {
-	var lines []string
-	for _, l := range strings.Split(text, "\n") {
-		if strings.TrimSpace(l) != "" {
-			lines = append(lines, l)
-		}
-	}
+	ifc, ps := wgdump.Parse(text)
 	iface = map[string]string{}
-	if len(lines) == 0 {
-		return
+	if ifc.PublicKey != "" {
+		iface["public_key"] = ifc.PublicKey
 	}
-	f := strings.Split(lines[0], "\t")
-	if len(f) > 1 {
-		iface["public_key"] = f[1]
+	if ifc.ListenPort != "" {
+		iface["listen_port"] = ifc.ListenPort
 	}
-	if len(f) > 2 {
-		iface["listen_port"] = f[2]
-	}
-	for _, l := range lines[1:] {
-		f := strings.Split(l, "\t")
-		if len(f) < 8 {
-			continue
-		}
-		ep := f[2]
-		if ep == "(none)" {
-			ep = ""
-		}
-		peers = append(peers, WgPeer{PublicKey: f[0], Endpoint: ep, Handshake: num(f[4]), Rx: num(f[5]), Tx: num(f[6])})
+	for _, p := range ps {
+		peers = append(peers, WgPeer{PublicKey: p.PublicKey, Endpoint: p.Endpoint, Handshake: p.Handshake, Rx: p.Rx, Tx: p.Tx})
 	}
 	return
 }

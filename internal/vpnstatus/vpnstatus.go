@@ -7,13 +7,13 @@ package vpnstatus
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/vici"
+	"git.ashbyte.com/Firewallers/dmzd/internal/wgdump"
 )
 
 // Recent is how long after its latest handshake a WireGuard peer counts as connected: the protocol drops a session after 180 s (the same bound as the
@@ -64,26 +64,19 @@ type View struct {
 	Tunnels []Tunnel `json:"tunnels"`
 }
 
-// livePeer is a peer line of `wg show <if> dump`: public key, preshared key, endpoint, allowed ips, latest handshake, rx, tx, keepalive.
+// livePeer is what a tunnel's peer shows live.
 type livePeer struct {
 	endpoint  string
 	handshake int64
 	rx, tx    int64
 }
 
+// parseDump reads `wg show <if> dump` through wgdump, the one parser, by public key.
 func parseDump(text string) map[string]livePeer {
 	out := map[string]livePeer{}
-	for i, l := range strings.Split(strings.TrimSpace(text), "\n") {
-		f := strings.Split(l, "\t")
-		if i == 0 || len(f) < 8 { // line 1 is the interface
-			continue
-		}
-		n := func(s string) int64 { v, _ := strconv.ParseInt(s, 10, 64); return v }
-		ep := f[2]
-		if ep == "(none)" {
-			ep = ""
-		}
-		out[f[0]] = livePeer{endpoint: ep, handshake: n(f[4]), rx: n(f[5]), tx: n(f[6])}
+	_, ps := wgdump.Parse(text)
+	for _, p := range ps {
+		out[p.PublicKey] = livePeer{endpoint: p.Endpoint, handshake: p.Handshake, rx: p.Rx, tx: p.Tx}
 	}
 	return out
 }
