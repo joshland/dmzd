@@ -956,6 +956,17 @@ def last_pivot_notify():
     return float(m.group(1)) if m else 0.0
 
 
+def pivot_quiet(label):
+    """Wait until 36 s after this node's last pivot: its 30 s gratuitous ARP must not land in the next scenario's count (run 1889, SW4.soft.garp-isp
+    7 for 6: SW4 began 3 s after SW3, within 30 s of the bring-up's pivot). settle() waits the same way; SW4 is the first scenario after the bring-up."""
+    def fn(ctx):
+        quiet = max(0.0, last_pivot_notify() + 36 - time.time())
+        if quiet:
+            time.sleep(quiet)
+        ctx.t.rec(f"{label}.quiet", "PASS", f"{ctx.node}: waited {quiet:.0f}s for the last pivot's gratuitous ARPs to end")
+    return fn
+
+
 def settle(label, want="hosta", manual=True, timeout=300):
     def fn(ctx):
         t, d, me = ctx.t, ctx.dut, ctx.node
@@ -1507,6 +1518,7 @@ def blocks():
         B("sw3", {"cliw": w_sw3, "dut": d_sw3}, 120),
         B("irtt-server", {"cliw": w_irtt_server}, 60),
         # SW4: soft failover and back (takeback manual)
+        B("sw4-quiet", {"dut": pivot_quiet("SW4.pre")}, 120),
         B("sw4-flow", {"cli1": s4_start}, 120),
         B("sw4-soft", {"dut": soft_round("SW4.soft"), "cli1": soft_round("SW4.soft"), "cliw": soft_round("SW4.soft")}, 300),
         B("sw4-ready", {"hosta": ready_wait("hosta")}, 300),
