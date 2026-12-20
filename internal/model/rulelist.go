@@ -15,7 +15,8 @@ import (
 // IfaceList is one interface's list.
 type IfaceList struct {
 	Iface string    `json:"interface"`
-	Kind  string    `json:"kind"` // wan, zone, uplink, interface
+	Kind  string    `json:"kind"`           // wan, zone, uplink, interface
+	Zone  string    `json:"zone,omitempty"` // a zone's name (lan.zone, else its interface), as the page names it (Q-WEB-20 point 1)
 	Nets  []string  `json:"networks"`
 	Rows  []ListRow `json:"rows"`
 }
@@ -53,7 +54,11 @@ func (m *Model) RuleLists() []IfaceList {
 	}
 	out = append(out, wan)
 	for _, l := range m.Lans {
-		out = append(out, IfaceList{Iface: l.Name, Kind: "zone", Nets: nets(l.Name)})
+		zone := l.Zone
+		if zone == "" {
+			zone = l.Name
+		}
+		out = append(out, IfaceList{Iface: l.Name, Kind: "zone", Zone: zone, Nets: nets(l.Name)})
 	}
 	for _, u := range m.Uplinks {
 		il := IfaceList{Iface: u.Name, Kind: "uplink", Nets: nets(u.Name)}

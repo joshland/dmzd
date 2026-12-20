@@ -284,3 +284,38 @@ func TestUI_RAPI27_InternetSideByTheField(t *testing.T) {
 		}
 	}
 }
+
+// TestUI_RFW57_RulesByInterface (R-FW-57, R-FW-60, Q-FW-21): the Zones tab shows one list per interface from GET /v1/firewall/rules, names a zone
+// by its name, and changes a user rule only by its id through POST /v1/firewall/edit (add, change, move, delete), then the usual apply; the
+// list is read again once the change is kept or undone. The between_zones switch of an earlier proposal is not there (it is a preset row).
+func TestUI_RFW57_RulesByInterface(t *testing.T) {
+	read := func(n string) string {
+		b, err := fs.ReadFile(UI(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	html, js := read("index.html"), read("app.js")
+	cases := []struct {
+		file, text, want string
+		count            int
+	}{
+		{"index.html", html, `<h2>Rules by interface</h2>`, 1},
+		{"index.html", html, `<div id="fwlists">`, 1},
+		{"app.js", js, `api("GET", "/v1/firewall/rules")`, 1},
+		{"app.js", js, `api("POST", "/v1/firewall/edit", Object.assign({ base: fw.base, kind: "rule" }, req))`, 1},
+		{"app.js", js, `{ op: "add", value: v }`, 1},
+		{"app.js", js, `op: "change", id: rule.id`, 1},
+		{"app.js", js, `op: "move", id: r.id`, 1},
+		{"app.js", js, `op: "delete", id: r.id`, 1},
+		{"app.js", js, `l.kind === "zone" ? (l.zone || l.interface)`, 1}, // a zone by its name (Q-WEB-20 point 1)
+		{"app.js", js, `refresh().then(fwAfter)`, 2},                     // kept or undone: the lists again
+		{"app.js", js, `between_zones"`, 0},                              // no switch for it on the page
+	}
+	for _, c := range cases {
+		if got := strings.Count(c.text, c.want); got != c.count {
+			t.Errorf("%s: %q occurs %d times, want %d", c.file, c.want, got, c.count)
+		}
+	}
+}

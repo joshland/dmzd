@@ -205,3 +205,13 @@ svg.qr path { fill: #25373a; }
   table:not(.ed) { display: block; max-width: 100%; overflow-x: auto; }
   .panel section { min-width: 0; }
 }
+
+/* R-FW-57: the rules by interface; fixed rows, the default and a rule that is off are greyed, the same in every look */
+.fwlist { margin-top: 1rem; }
+.fwtable { width: 100%; border-collapse: collapse; }
+.fwtable th, .fwtable td { text-align: left; padding: .2rem .4rem; vertical-align: middle; }
+.fwtable tr.fwfixed, .fwtable tr.fwoff { opacity: .55; }
+.fwtable td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.fwtable td.fwctl { white-space: nowrap; text-align: right; }
+.fwform { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .5rem 0; }
+.fwf { display: flex; flex-direction: column; gap: .15rem; }
