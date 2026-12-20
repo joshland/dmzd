@@ -745,6 +745,26 @@
         }
       }
     },
+    "/v1/firewall/expand": {
+      "post": {
+        "summary": "replace a preset by the rules it stands for (R-FW-58, as dmzctl fw preset expand): body {base, key: local_ports|lan_to_local, zone}; the rules are appended, the expanded part leaves the preset, every other line and comment is kept; apply the document with POST /v1/apply",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "{document, plan, summary}"
+          },
+          "400": {
+            "description": "the preset does not expand (the reason), or nothing to expand"
+          },
+          "409": {
+            "description": "the document changed since the page read it"
+          },
+          "422": {
+            "description": "the edited document does not validate"
+          }
+        }
+      }
+    },
     "/v1/firewall/edit": {
       "post": {
         "summary": "add, change, move or delete a rule (by id) or an alias (by name) (R-FW-60): body {base, kind: rule|alias, op: add|change|move|delete, id, value, at}; the server edits the document, keeping every other line and comment, validates and plans it; apply the document with POST /v1/apply",

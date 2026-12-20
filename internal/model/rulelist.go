@@ -148,7 +148,7 @@ func (m *Model) ruleRows(il *IfaceList) []ListRow {
 			if m.Firewall.BetweenZones == "allow" {
 				add(ListRow{Action: "pass", Proto: "any", From: "any", To: "every zone", Ports: "-", Origin: "preset between_zones: allow"})
 			} else {
-				add(ListRow{Action: "pass", Proto: "any", From: "any", To: il.Iface, Ports: "-", Origin: "preset between_zones: deny (within the zone)"})
+				add(ListRow{Action: "pass", Proto: "any", From: "any", To: il.Iface, Ports: "-", Origin: "preset between_zones: deny (only within the zone passes)"})
 			}
 		}
 		if slices.Contains(m.ZonesToWan(), lan.Name) {

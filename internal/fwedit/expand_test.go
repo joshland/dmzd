@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package fwedit
+package fwedit_test
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/fwedit"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
@@ -91,7 +92,7 @@ func TestExpand_RFW58_ExactPresets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := twoZones(t)
-			s, err := Expand(cfg, tc.key, tc.zone)
+			s, err := fwedit.Expand(cfg, tc.key, tc.zone)
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("err = %v, want %q", err, tc.err)
@@ -125,14 +126,14 @@ func TestExpand_RFW58_ExactPresets(t *testing.T) {
 	}
 	// twice: the ids stay unique, the new rules come after the old
 	cfg := twoZones(t)
-	if _, err := Expand(cfg, "lan_to_local", "guest"); err != nil {
+	if _, err := fwedit.Expand(cfg, "lan_to_local", "guest"); err != nil {
 		t.Fatal(err)
 	}
 	cfg2 := cfg
 	fw, _ := cfg2.Get("firewall")
 	lan, _ := cfg2.Get("lan")
 	lan.([]any)[1].(*config.Map).Set("to_local", []any{"dns"})
-	if _, err := Expand(cfg2, "lan_to_local", "guest"); err != nil {
+	if _, err := fwedit.Expand(cfg2, "lan_to_local", "guest"); err != nil {
 		t.Fatal(err)
 	}
 	y := dump(t, fw)

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/fwedit"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"net/http"
 
@@ -22,8 +23,9 @@ import (
 // review, as the home sections' (R-API-26): the server edits the document it holds, keeping every other line and comment, validates and plans it,
 // and answers with the document and the plan. The page applies it with POST /v1/apply and keeps it with POST /v1/confirm, as any other change.
 const (
-	FwRulesPath = "/v1/firewall/rules"
-	FwEditPath  = "/v1/firewall/edit"
+	FwRulesPath  = "/v1/firewall/rules"
+	FwEditPath   = "/v1/firewall/edit"
+	FwExpandPath = "/v1/firewall/expand"
 )
 
 // FwListView is the answer of GET /v1/firewall/rules: the entries as the document writes them, and one list per interface as `dmzctl fw
@@ -237,6 +239,85 @@ func (s *Service) FwEdit(ctx context.Context, req FwEditRequest) (*FwEditView, e
 	return &FwEditView{Document: string(out), Plan: cp, ID: id}, nil
 }
 
+// FwExpandRequest is the body of POST /v1/firewall/expand (R-FW-58): a preset key and, optionally, one zone.
+type FwExpandRequest struct {
+	Base string `json:"base"`
+	Key  string `json:"key"`            // local_ports or lan_to_local
+	Zone string `json:"zone,omitempty"` // one zone, by its name; every zone when absent
+}
+
+// FwExpandView is the answer of POST /v1/firewall/expand: the edited document, its plan and the summary `dmzctl fw preset expand` prints.
+type FwExpandView struct {
+	Document string            `json:"document"`
+	Plan     *apply.ChangePlan `json:"plan"`
+	Summary  string            `json:"summary"`
+}
+
+// FwExpand is POST /v1/firewall/expand (R-FW-58): `dmzctl fw preset expand` as a review. The expansion runs on a parsed copy; the subtrees it
+// changed (firewall.rules, firewall.local_ports, each zone's to_local) are put back into the document, keeping every other line and comment.
+// A preset that does not expand is refused with the reason (400).
+func (s *Service) FwExpand(ctx context.Context, req FwExpandRequest) (*FwExpandView, error) {
+	if err := managed.Refuse(s.Root, "a change from this page"); err != nil { // R-CLI-57
+		return nil, &FwRequestError{err.Error()}
+	}
+	cur, doc, err := s.fwDoc()
+	if err != nil {
+		return nil, err
+	}
+	if req.Base != homeBase(cur) {
+		return nil, &HomeConflictError{}
+	}
+	after := config.Clone(doc).(*config.Map)
+	summary, err := fwedit.Expand(after, req.Key, req.Zone)
+	if err != nil {
+		return nil, &FwRequestError{err.Error()}
+	}
+	js := func(v any) []byte {
+		var b bytes.Buffer
+		if v == nil {
+			return []byte("null")
+		}
+		writeJSON(&b, v)
+		return b.Bytes()
+	}
+	out := cur
+	for _, path := range [][]string{{"firewall", "rules"}, {"firewall", "local_ports"}} {
+		if a := js(valueAt(after, path)); !bytes.Equal(a, js(valueAt(doc, path))) {
+			if out, err = spliceDoc(out, path, a); err != nil {
+				return nil, err
+			}
+		}
+	}
+	before, now := homeLans(valueAt(doc, []string{"lan"})), homeLans(valueAt(after, []string{"lan"}))
+	for i := range now {
+		if i >= len(before) {
+			break
+		}
+		b, _ := before[i].Get("to_local")
+		a, _ := now[i].Get("to_local")
+		if bytes.Equal(js(a), js(b)) {
+			continue
+		}
+		if l, ok := a.([]any); ok && len(l) == 0 { // an empty to_local cannot be written back here: absent means the default services, dns among them
+			return nil, &FwRequestError{"expanding leaves network " + homeZoneName(now[i]) + " with an empty to_local: use dmzctl fw preset expand"}
+		}
+		if out, err = spliceDoc(out, []string{"lan", "[" + homeZoneName(now[i]) + "]", "to_local"}, js(a)); err != nil {
+			return nil, err
+		}
+	}
+	if errs := s.Validate(out); len(errs) > 0 {
+		return nil, &InvalidError{errs}
+	}
+	if err := s.checkProtected(ScopeOf(ctx), out); err != nil {
+		return nil, err
+	}
+	cp, err := s.Plan(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	return &FwExpandView{Document: string(out), Plan: cp, Summary: summary}, nil
+}
+
 // withID puts "id" first in a JSON object, keeping the order of the rest.
 func withID(val json.RawMessage, id string) json.RawMessage {
 	b := bytes.TrimSpace(val)
@@ -271,6 +352,26 @@ func fwRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int, any)
 			}
 		}
 		reply(w, http.StatusNotFound, map[string]any{"error": "no rule " + r.PathValue("id")})
+	})
+	mux.HandleFunc("POST "+FwExpandPath, func(w http.ResponseWriter, r *http.Request) { // R-FW-58: scope plan, as a review
+		var req FwExpandRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+			return
+		}
+		v, err := s.FwExpand(r.Context(), req)
+		var hc *HomeConflictError
+		var fr *FwRequestError
+		switch {
+		case errors.As(err, &hc):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "stale": true})
+		case errors.As(err, &fr):
+			reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		case err != nil:
+			fail(w, err)
+		default:
+			reply(w, 200, v)
+		}
 	})
 	mux.HandleFunc("POST "+FwEditPath, func(w http.ResponseWriter, r *http.Request) { // scope plan, as a review
 		var req FwEditRequest
