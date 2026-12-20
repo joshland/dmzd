@@ -26,6 +26,8 @@ type fake struct {
 	writes  []string
 	forgot  []uint32
 	logs    []string
+	noGw    map[int]bool // tables without a default route
+	reconf  []string
 }
 
 func (f *fake) Now() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
@@ -40,8 +42,18 @@ func (f *fake) Probe(dev string, _ uint32, _ netip.Addr, _ uint16, _ time.Durati
 	defer f.mu.Unlock()
 	return f.answers[dev], 3 * time.Millisecond
 }
-func (f *fake) Gateway(table int) (netip.Addr, bool) { return netip.MustParseAddr("192.0.2.1"), true }
-func (f *fake) LeaseDNS(string) []netip.Addr         { return nil }
+func (f *fake) Gateway(table int) (netip.Addr, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return netip.MustParseAddr("192.0.2.1"), !f.noGw[table]
+}
+func (f *fake) Reconfigure(dev string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reconf = append(f.reconf, dev)
+	return nil
+}
+func (f *fake) LeaseDNS(string) []netip.Addr { return nil }
 func (f *fake) ReadChains(context.Context) ([]uint32, []uint32, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -184,5 +196,47 @@ func TestSelector_RMWAN7_OwnPinsFollowTheState(t *testing.T) {
 	if got := (Chains{Pick: "ct mark set 0x101", Own: []string{pin}}).Script(); got != "flush chain inet dmz mwan_own\nadd rule inet dmz mwan_own "+pin+
 		"\nflush chain inet dmz mwan_pick\nadd rule inet dmz mwan_pick ct mark set 0x101\n" {
 		t.Errorf("script:\n%s", got)
+	}
+}
+
+// TestSelector_RMWAN6_RouteLostIsConfiguredAgain: a member with carrier whose table lost its default route (a link set down and up) is configured
+// again by networkd after RouteLostAfter, once per RouteRetry, with a journal line; a member without carrier, or with its route, is left alone.
+func TestSelector_RMWAN6_RouteLostIsConfiguredAgain(t *testing.T) {
+	f := &fake{now: time.Unix(0, 0), answers: map[string]bool{"wan0": true, "wan1": true}, noGw: map[int]bool{201: true}, carrier: map[string]bool{"wan1": false}}
+	s := New(f)
+	s.SetTargets(targets())
+	for range 30 {
+		step(f, s)
+	}
+	reconf := func() []string { f.mu.Lock(); defer f.mu.Unlock(); return append([]string(nil), f.reconf...) }
+	if len(reconf()) != 0 {
+		t.Fatalf("no carrier: reconfigured %v", reconf())
+	}
+	f.mu.Lock()
+	f.carrier["wan1"] = true
+	f.mu.Unlock()
+	for range 10 {
+		step(f, s)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(reconf()) != 0 {
+		t.Fatalf("before RouteLostAfter: %v", reconf())
+	}
+	step(f, s)
+	time.Sleep(50 * time.Millisecond)
+	if fmt.Sprint(reconf()) != "[wan1]" || !strings.Contains(strings.Join(f.logs, "\n"), "mwan: wan1 has carrier but no route in table 201 for 10s: networkctl reconfigure wan1") {
+		t.Fatalf("after RouteLostAfter: %v %q", reconf(), f.logs)
+	}
+	for range 59 {
+		step(f, s)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(reconf()) != 1 {
+		t.Fatalf("again before RouteRetry: %v", reconf())
+	}
+	step(f, s)
+	time.Sleep(50 * time.Millisecond)
+	if len(reconf()) != 2 {
+		t.Fatalf("not again after RouteRetry: %v", reconf())
 	}
 }

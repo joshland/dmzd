@@ -202,6 +202,9 @@ func ruleRows(root *xnode, exp, dep any, fates []opnsense.RuleFate) []Row {
 	var out []Row
 	allowed := str(get(dep, "firewall", "lan_to_wan")) == "allow"
 	expRules, depRules := rulesByID(exp), rulesByID(dep)
+	// A gateway.yml without firewall.rules was migrated before filter rules were (R-FW-59): its rules stay BY HAND, as that migration reported
+	// them, instead of failing as MISSING (owner, 2026-12-19). One rule in the file and every rule is compared by id.
+	legacy := get(dep, "firewall", "rules") == nil
 	rs := rules(root)
 	if len(fates) != len(rs) {
 		fates = nil
@@ -220,6 +223,11 @@ func ruleRows(root *xnode, exp, dep any, fates []opnsense.RuleFate) []Row {
 			row.V, row.YML = OK, "lan_to_wan: allow"
 			if r.aliasSrc {
 				row.Why = fmt.Sprintf("covered when the alias %s is the LAN's own networks (lan_to_wan allows every client of the zone, IPv4 and IPv6)", r.src)
+			}
+		case legacy && (f.Fate == "rule" || f.Fate == "disabled"):
+			row.Why = "migrated before filter rules were: dmzctl migrate now writes it as rule " + f.ID
+			if f.Fate == "disabled" {
+				row.Why += " (disabled: " + f.Why + ")"
 			}
 		case f.Fate == "rule" || f.Fate == "disabled":
 			e, y := expRules[f.ID], depRules[f.ID]

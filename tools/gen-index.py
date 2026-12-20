@@ -25,7 +25,7 @@ sg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sg)
 sg.ROOT = ROOT
 
-DEC_HEAD = ["id", "area", "status", "date", "title", "decision", "spec_ids", "related", "cited_by", "open_actions", "superseded_by"]
+DEC_HEAD = ["id", "area", "status", "date", "title", "decision", "spec_ids", "related", "cited_by", "open_actions", "superseded_by", "issues"]
 REQ_HEAD = ["id", "area", "status", "title", "decisions", "tests", "evidence", "code"]
 DEC_DIRS = [("docs", "decision"), ("docs", "decision", "superseded")]   # superseded records are archived in the subfolder (docs/decision/README.md)
 OPEN_ACTION = re.compile(r"(?m)^\s*- \[ \]")
@@ -125,7 +125,8 @@ def decisions():
         out.append((key(qid), [qid, qid.split("-")[1], status, fm.get("decided") or fm.get("raised", ""), clean(fm.get("title", ""), chars=110),
                                decision, ",".join(sorted(set(RID.findall(full)), key=key)), ",".join(related),
                                ",".join(cites.get(qid, []) or (["project"] if fm.get("kind") == "project" else [])),
-                               str(len(OPEN_ACTION.findall(full))), fm.get("superseded_by", "")]))
+                               str(len(OPEN_ACTION.findall(full))), fm.get("superseded_by", ""),
+                               ",".join(re.findall(r"[a-z][a-z0-9-]*#\d+", fm.get("issues", "")))]))
     return [r for _, r in sorted(out)]
 
 

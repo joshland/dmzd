@@ -5,7 +5,7 @@ the human-readable sources, which stay as they are, and sit beside them:
 
 | File | One line per | Columns |
 |---|---|---|
-| [decision/INDEX.tsv](../decision/INDEX.tsv) | decision record `Q-*` | id, area, status (open or decided, from the tables of [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md); `superseded` from the record), date, title, decision (at most 25 words), spec ids, related ids (Q-* and report-NN), cited_by (the requirements that cite it, `not-built` when [not-built.md](../spec/not-built.md) lists it, `project` for `kind: project`), open_actions (unticked `- [ ]` lines), superseded_by |
+| [decision/INDEX.tsv](../decision/INDEX.tsv) | decision record `Q-*` | id, area, status (open or decided, from the tables of [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md); `superseded` from the record), date, title, decision (at most 25 words), spec ids, related ids (Q-* and report-NN), cited_by (the requirements that cite it, `not-built` when [not-built.md](../spec/not-built.md) lists it, `project` for `kind: project`), open_actions (unticked `- [ ]` lines), superseded_by, issues (the record's `issues:`, `dmzd#6` form) |
 | [spec/INDEX.tsv](../spec/INDEX.tsv) | requirement `R-<AREA>-n` | id, area, status exactly as the spec states it, title (first 12 words), decisions cited, named tests (the count, then the first three), evidence, code (the count, then every production file that cites the id) |
 
 The decision column is the record's `Decision:` line (under its title; required by [TEMPLATE.md](../decision/TEMPLATE.md)); an older record without one falls back to the

@@ -30,7 +30,7 @@ OQ = """# Open questions
 |---|---|---|---|
 | 2026-01-01 | [Q-ABC-1](../decision/Q-ABC-1.md) | What? | Owner: "yes" and then a table outcome |
 """
-REC1 = '---\nid: Q-ABC-1\ntitle: "What?"\nstatus: decided\nraised: 2025-12-30\ndecided: 2026-01-01\n---\n# Q-ABC-1: What?\n\nDecision: Yes, option A.\n\nSee R-ABC-1, Q-ABC-2 and report-12.\n\n## Actions\n\n- [x] done\n- [ ] still open\n'
+REC1 = '---\nid: Q-ABC-1\ntitle: "What?"\nstatus: decided\nraised: 2025-12-30\ndecided: 2026-01-01\nissues: [dmzd#6, dmzd-security#2]\n---\n# Q-ABC-1: What?\n\nDecision: Yes, option A.\n\nSee R-ABC-1, Q-ABC-2 and report-12.\n\n## Actions\n\n- [x] done\n- [ ] still open\n'
 REC2 = '---\nid: Q-ABC-2\ntitle: "Why?"\nstatus: needs-discussion\nraised: 2026-01-02\n---\n# Q-ABC-2: Why?\n\nbody\n'
 FILES = {
     "docs/spec/abc.md": SPEC, "docs/dev/OPEN-QUESTIONS.md": OQ,
@@ -82,7 +82,7 @@ class GenIndex(unittest.TestCase):
         run(d)
         r = rows(d, "docs/decision/INDEX.tsv")
         self.assertEqual(len(r), 3)
-        self.assertEqual(r[1], ["Q-ABC-1", "ABC", "decided", "2026-01-01", "What?", "Yes, option A.", "R-ABC-1", "Q-ABC-2,report-12", "R-ABC-1", "1", ""])
+        self.assertEqual(r[1], ["Q-ABC-1", "ABC", "decided", "2026-01-01", "What?", "Yes, option A.", "R-ABC-1", "Q-ABC-2,report-12", "R-ABC-1", "1", "", "dmzd#6,dmzd-security#2"])
         self.assertEqual(r[2][2], "open")             # the table decides, not the record's needs-discussion
         self.assertEqual(r[2][5], "Not decided. A or B")   # no Decision: line: the table row's outcome
 

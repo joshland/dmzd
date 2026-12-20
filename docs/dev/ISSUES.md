@@ -30,9 +30,14 @@ The account can read both repositories and write issues; it cannot push.
 | a request (a UI need, a feature) | a line in `docs/dev/NEXT-RELEASE.md` | where it was put |
 | an answer the spec already gives | nothing | the requirement id and the answer |
 
+Each record keeps its issue: a decision record lists it in `issues:` (front matter, `dmzd#6` form; shown in `docs/decision/INDEX.tsv`), a bug
+report on its `**Issue:**` line, a NEXT-RELEASE line names it in brackets; and the issue names the record. The link outlives both sessions.
+
 An issue is closed by whoever opened it, or by the agent when the commit that settles it is pushed (with the commit named).
 
 ## What an agent posts without asking
 
-Until the owner says otherwise: an agent reads issues freely, and asks the owner before each post. Labels, an acknowledgement and a link to a
-record are the first candidates for a standing rule.
+A decision is posted on its issue as soon as it is made, before any push (owner, 2026-12-19: "Since Cliff has to wait for pushes, if we have
+decided, committ it into the issues for him to see sooner."): the owner's words verbatim, the record it goes into, and what changes for the other
+session. The commit follows on the next push and is named on the issue then. The same goes for an answer the spec already gives, labels, an
+acknowledgement and a link to a record. Anything else that commits the project to something waits for the owner.

@@ -20,10 +20,15 @@ R-API-26); applying needs `apply`. A box whose configuration is managed elsewher
 ## 3. Messages
 
 `GET /v1/firewall/rules` answers `200 {"base": <SHA-256 of the document, hex>, "rules": [...], "aliases": [...], "groups": {...}, "lists": [...]}`,
-each entry as the document writes it (keys in the document's order). `lists` is one entry per interface as `dmzctl fw rules --json` prints it
-(R-FW-57): `{"interface", "kind": "wan"|"zone"|"uplink"|"interface", "zone" (a zone's name, for kind zone), "networks", "rows": [{"num", "action", "proto", "from", "to", "ports",
+each entry as the document writes it (keys in the document's order). `lists` is one entry per interface as `dmzctl fw rules --json` prints it, without `hits`
+(R-FW-57; the page reads hits from the named counters in the metrics): `{"interface", "kind": "wan"|"zone"|"uplink"|"interface", "zone" (a zone's name, for kind zone), "networks", "rows": [{"num", "action", "proto", "from", "to", "ports",
 "origin", "id", "counter", "disabled"}]}`, the fixed rows, the user rules (with `id`, the one `edit` names), the presets and the default in the
 order they are decided; absent when the document on disk does not resolve. `GET /v1/firewall/rules/{id}` answers `200 {"base", "rule"}` or `404`.
+
+`POST /v1/firewall/expand` takes `{"base", "key": "local_ports"|"lan_to_local", "zone"}` (R-FW-58): `dmzctl fw preset expand` as a review.
+It answers `200 {"document", "plan", "summary"}` (the rules appended after the existing ones, the expanded part gone from the preset, every
+other line and comment kept), `400` with the reason when the preset does not expand or nothing does (or when a zone's `to_local` would be left
+empty, which only the CLI writes), `409` on a stale base.
 
 `POST /v1/firewall/edit` takes `{"base", "kind": "rule"|"alias", "op": "add"|"change"|"move"|"delete", "id", "value", "at"}`:
 

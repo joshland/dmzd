@@ -13,7 +13,7 @@ import (
 
 // TestRules_RFW57_OneListPerInterface: `fw rules` prints a list per interface: the fixed rows, the lock-out guard, the user rules that name it (a
 // group with its members, a disabled one marked, hits from the loaded named counter), the presets of today's keys in their order, the default; an
-// interface argument keeps one list; --json gives the same rows.
+// interface argument keeps one list; --json gives the same rows, with the hits.
 func TestRules_RFW57_OneListPerInterface(t *testing.T) {
 	e := newEnv(t, "gateway-standalone.yml")
 	b, _ := os.ReadFile(e.cfg)
@@ -87,9 +87,12 @@ func TestRules_RFW57_OneListPerInterface(t *testing.T) {
 		Iface string `json:"interface"`
 		Rows  []struct {
 			Origin, Counter string
+			Hits            *int64
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(e.out.Bytes(), &lists); err != nil || len(lists) != 2 || lists[1].Rows[3].Counter != "rule_r_web" {
 		t.Errorf("json: %v\n%s", err, e.out)
+	} else if h := lists[1].Rows[3].Hits; h == nil || *h != 7 || lists[1].Rows[4].Hits != nil {
+		t.Errorf("json hits: r-web %v (want 7), r-edge %v (want none: no counter loaded)\n%s", h, lists[1].Rows[4].Hits, e.out)
 	}
 }

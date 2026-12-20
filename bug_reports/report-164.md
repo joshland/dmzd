@@ -2,6 +2,7 @@
 
 **Status:** fixed in 2.5.13
 **Found:** 2026-12-19, the UI developer's session reading the code (issue dmzd #5)
+**Issue:** dmzd#5
 **Area:** API (`internal/api/interfaces.go`)
 **Requirements:** R-API-29, R-MWAN-1, R-NET-17
 **Severity:** low: the Node tab shows the second ISP's NIC (and a plain interface's) as "not used"

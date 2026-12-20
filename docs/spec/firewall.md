@@ -542,10 +542,10 @@ each plain interface), its address line and a table `#  ACTION  PROTO  FROM  TO 
 (`-`, origin `fixed: <what>`), the user rules that name it (numbered, origin `rule <id>`, a group shown as `group <name> (a, b)`, `[disabled]`),
 the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, `wan_to_local`, `lan_to_wan`, `zones`, `between_zones`,
 `port_forwards`, `inbound`, `local_ports`, `publish`), and the default (`-`, `default (drop_log)`). HITS reads the rule's named counter when the
-ruleset is loaded, `-` otherwise. `--json` prints the same rows. The page's Zones tab shows the same lists under "Rules by interface", a zone by its name and the internet side as Internet, the fixed rows and the default greyed, the presets marked, and HITS from the rule counters of `GET /metrics`; a user rule with an id is added, changed (or turned off), moved among the interface's rules and deleted there through R-FW-60, the fixed rows and presets are read only. `GET /v1/firewall/rules` (R-FW-60) answers the same lists as `lists`, a zone's with its name (`zone`, Q-WEB-20 point 1), each row of a
+ruleset is loaded, `-` otherwise. `--json` prints the same rows, a row's `hits` where the table shows a number. The page's Zones tab shows the same lists under "Rules by interface", a zone by its name and the internet side as Internet, the fixed rows and the default greyed, the presets marked, and HITS from the rule counters of `GET /metrics`; a user rule with an id is added, changed (or turned off), moved among the interface's rules and deleted there through R-FW-60, the fixed rows and presets are read only. `GET /v1/firewall/rules` (R-FW-60) answers the same lists as `lists`, a zone's with its name (`zone`, Q-WEB-20 point 1), each row of a
 user rule with its `id`, without HITS (the page reads them from the metrics); `lists` is absent when the document on disk does not resolve.
 
-**R-FW-58** (built, gap; TestExpand_RFW58_ExactPresets, TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows; gap: the web UI has no expand button yet; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
+**R-FW-58** (built, gap; TestExpand_RFW58_ExactPresets, TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows, TestFwExpand_RFW58_Review; gap: the web UI has no expand button yet; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
 stands for, appended after the existing rules, through the edit path (R-VAL-14, the confirm). The expanded rules accept exactly what the preset
 accepted (a test probes the same flows on a real kernel before and after), and nothing but the firewall reads what is taken out, so only two
 expand: `local_ports` (every entry, or the entries that apply to the zone; an entry that also applies to other zones keeps those), one pass rule to
@@ -555,15 +555,24 @@ Refused, with the reason: `ssh` and `api` (the lock-out guard keeps them ahead o
 answers only the zones that list it, R-SEC-23), `ntp` (it is the zone's `ntp.enabled`, which chrony and the DHCP time option read too), `icmp`
 (the preset accepts four ICMP types, a rule all of them), `wan_to_local` (its `ssh` is metered per source), and `lan_to_wan`, `zones` and
 `between_zones` (they match the outgoing interface, which a phase 1 rule cannot). Those wait for the rule model to grow ICMP types, rate limits
-and an outgoing interface (a later decision).
+and an outgoing interface (a later decision). `POST /v1/firewall/expand` (scope `plan`) is the same expansion as a review for the page: the
+edited document and its plan, applied as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
 
-**R-FW-59** (built; TestConvert_RFW59_FilterRulesInPlace, TestConvert_RMIG6_PortForwards, TestConvert_RMIG6_Report53_LegacyFilterRules, TestConvert_RealExports, TestRules_RFW59_DisabledAndNotMigrated, TestRules_OneRowPerRuleAndTheDefaultLANRule; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
+**R-FW-59** (built; TestConvert_RFW59_FilterRulesInPlace, TestConvert_RMIG6_PortForwards, TestConvert_RMIG6_Report53_LegacyFilterRules, TestConvert_RealExports, TestRules_RFW59_DisabledAndNotMigrated, TestRules_RFW59_AliasesAndGroups, TestRules_OneRowPerRuleAndTheDefaultLANRule; Q-FW-21 A; R-MIG-4) **Migration.** The OPNsense and pfSense migrators turn each filter rule that is *in on an interface*
 into a rule in the same position, its aliases into aliases (nested ones flattened) and its interface groups into groups. A field with no exact
 meaning in R-FW-54 (a schedule, a gateway, a state type, a tag, an OS fingerprint, a limiter) gives `enabled: false` and the reason in the report;
-a floating rule, an out rule, a rule on an interface the migration does not map, and an IPv6 rule on a zone without IPv6 (it matches nothing) are listed as not migrated. The stock "LAN to any" rule still becomes `lan_to_wan: allow` only when no later rule on its interface could be decided before it (a rule of the other family, a floating or an out rule does not count); otherwise it is a rule in its place. `dmzctl migrate check` matches each rule of the export to the rule of that id in gateway.yml: OK, DIFFERS (interface, action, protocol, ends, ports), MISSING, REVIEW while a rule written disabled stays disabled, BY HAND with the reason for one not migrated. Aliases and groups are not compared yet.
+a floating rule, an out rule, a rule on an interface the migration does not map, and an IPv6 rule on a zone without IPv6 (it matches nothing) are listed as not migrated. The stock "LAN to any" rule still becomes `lan_to_wan: allow` only when no later rule on its interface could be decided before it (a rule of the other family, a floating or an out rule does not count); otherwise it is a rule in its place. `dmzctl migrate check` matches each rule of the export to the rule of that id in gateway.yml: OK, DIFFERS (interface, action, protocol, ends, ports), MISSING, REVIEW while a rule written disabled stays disabled, BY HAND with the reason for one not migrated. A gateway.yml with no `firewall.rules` key was migrated before this requirement: its rules stay BY HAND, as that migration reported them, and none fails as MISSING (owner, 2026-12-19: "yeah, your recommendation is fine."); with the key present, even empty, every rule is compared by id, and each alias and interface group by name (an alias's type and items as a set, a group's interfaces as a set): OK, DIFFERS, MISSING, EXTRA.
 
 **R-FW-60** (built, gap; TestFwRules_RFW60_ByID, TestUI_RFW57_RulesByInterface; gap: the page's calls are checked by hand on dmzd-uidemo, not by a browser test; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is a review of
 the edited document (validated and planned), applied through the same apply and confirm as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
+
+**R-FW-61** (planned; [Q-WEB-20](../decision/Q-WEB-20.md) point 3, D; owner, 2026-12-20: "yes") **VPN zones.** Each VPN namespace (R-VPN-1: a
+group's shared namespace, named after the group, or an isolated tunnel's, `<group>-<tunnel>`) is a zone of the rule model under its namespace
+name: a rule may name it as its `interface` and in `from` and `to` (its tunnels' addresses and the networks its peers route), as it names a LAN
+zone (R-FW-54). Its rules render in the main ruleset on the namespace's link `vh-<ns>`, before the presets, as any interface's. `dmzctl fw rules`,
+the API's lists (R-FW-57, R-FW-60) and the page show one list per VPN zone, kind `vpn`, with the namespace's own policy (R-VPN-16 to R-VPN-20)
+as preset rows; `dmzctl vpn explain` names both the zone rule and the policy line that decide a flow. The link and the WireGuard interface names
+are never names a rule takes. Built after the phase 1 web table (M-C).
 
 ## Old-ID map
 

@@ -7,7 +7,7 @@ A defect is fixed in this repository, in the commit that carries its test. The r
 tests that prove the fix, and, where output changes, the golden and the DEVIATIONS row. Reports 01 to 03 were found while the Go rebuild was compared with the formula it
 grew from; that formula is deprecated and nothing is fixed there any more, so those three keep their text as history.
 
-Each report has: Status, Found, Area, Requirements, Severity, What happens, Expected, Reproduction, Where in the code, Fix and test, Related decisions.
+Each report has: Status, Found, Issue (the issue on git.ashbyte.com it came from, `dmzd#4` form, or `-`), Area, Requirements, Severity, What happens, Expected, Reproduction, Where in the code, Fix and test, Related decisions.
 Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig block has run on the fix) or `fixed`.
 
 | Report | Title | Status |
@@ -150,3 +150,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-162](report-162.md) | A Debian upgrade leaves the old dmzd running beside the new dmzctl | fixed (rig proof pending) |
 | [report-163](report-163.md) | The Overview samples only the WAN: an uplink's traffic is missing | fixed in 2.5.13 (rig proof pending) |
 | [report-164](report-164.md) | GET /v1/interfaces gives an uplink no role | fixed in 2.5.13 |
+| [report-165](report-165.md) | A multi-WAN member whose link went down and up stays down: its routes are not put back | fixed in 2.5.14 (rig proof pending) |

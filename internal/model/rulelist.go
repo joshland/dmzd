@@ -32,6 +32,7 @@ type ListRow struct {
 	Origin   string `json:"origin"`
 	ID       string `json:"id,omitempty"` // a user rule's id, as POST /v1/firewall/edit names it (R-FW-60)
 	Counter  string `json:"counter,omitempty"`
+	Hits     *int64 `json:"hits,omitempty"` // the named counter's packets, set by a reader of the loaded ruleset (`fw rules`); nil otherwise
 	Disabled bool   `json:"disabled,omitempty"`
 }
 
@@ -147,7 +148,7 @@ func (m *Model) ruleRows(il *IfaceList) []ListRow {
 			if m.Firewall.BetweenZones == "allow" {
 				add(ListRow{Action: "pass", Proto: "any", From: "any", To: "every zone", Ports: "-", Origin: "preset between_zones: allow"})
 			} else {
-				add(ListRow{Action: "pass", Proto: "any", From: "any", To: il.Iface, Ports: "-", Origin: "preset between_zones: deny (within the zone)"})
+				add(ListRow{Action: "pass", Proto: "any", From: "any", To: il.Iface, Ports: "-", Origin: "preset between_zones: deny (only within the zone passes)"})
 			}
 		}
 		if slices.Contains(m.ZonesToWan(), lan.Name) {

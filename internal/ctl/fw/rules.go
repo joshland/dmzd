@@ -69,6 +69,14 @@ func runRules(c *cli.Ctx, a *cli.Args) int {
 		lists = keep
 	}
 	hits := ruleHits(c)
+	for i := range lists { // R-FW-57: --json carries the hits the table shows
+		for j := range lists[i].Rows {
+			r := &lists[i].Rows[j]
+			if n, ok := hits[r.Counter]; ok && r.Counter != "" {
+				r.Hits = &n
+			}
+		}
+	}
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(lists, "", "  ")
 		c.Println(string(b))

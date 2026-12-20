@@ -588,4 +588,116 @@ func TestRules_RFW59_DisabledAndNotMigrated(t *testing.T) {
 	if r := byText(build(strings.Replace(res.YAML, "    comment: policy\n    enabled: false\n", "    comment: policy\n", 1)), `"policy"`); r.V != OK || !strings.Contains(r.Why, "enables it") {
 		t.Errorf("the rule enabled in gateway.yml: %+v", r)
 	}
+
+	// A unit migrated before R-FW-59 has no firewall.rules: its rules stay BY HAND, and nothing fails on them; one rule in the file and the
+	// comparison by id is back.
+	var kept []string
+	in := false
+	for _, l := range strings.SplitAfter(res.YAML, "\n") {
+		switch {
+		case l == "  rules:\n":
+			in = true
+			continue
+		case in && (strings.HasPrefix(l, "  - ") || strings.HasPrefix(l, "    ")):
+			continue
+		}
+		in = false
+		kept = append(kept, l)
+	}
+	old := strings.Join(kept, "")
+	if strings.Contains(old, "  rules:") || !strings.Contains(res.YAML, "  rules:") {
+		t.Fatal("the test did not remove firewall.rules")
+	}
+	rep = build(old)
+	if r := byText(rep, `"policy"`); r.V != ByHand || !strings.Contains(r.Why, "migrated before filter rules") {
+		t.Errorf("the disabled rule on an older unit: %+v", r)
+	}
+	for _, r := range rep.Rows {
+		if r.Area == "filter rule" && (r.V == Missing || r.V == Review) {
+			t.Errorf("an older unit's rule fails: %+v", r)
+		}
+	}
+	if r := byText(build(strings.Replace(old, "firewall:\n", "firewall:\n  rules: []\n", 1)), `"policy"`); r.V != Review {
+		t.Errorf("with firewall.rules present the rule is compared again: %+v", r)
+	}
+}
+
+// TestRules_RFW59_AliasesAndGroups: migrate check compares the export's aliases and interface groups by name with gateway.yml's (type and items as
+// a set; a group's interfaces as a set): OK as migrated, DIFFERS when an item changed, EXTRA when gateway.yml adds one; a gateway.yml without
+// firewall.rules (migrated before rules were) lists none of them.
+func TestRules_RFW59_AliasesAndGroups(t *testing.T) {
+	b, err := os.ReadFile(fixtures + "pair.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := strings.Replace(string(b), "</rules></Filter>", `
+        <rule><enabled>1</enabled><action>block</action><interface>Inside</interface><ipprotocol>inet</ipprotocol><source_net>any</source_net><destination_net>bad_nets</destination_net><description>bad</description></rule>
+      </rules></Filter>`, 1)
+	x = strings.Replace(x, "<alias><enabled>1</enabled><name>web01</name>", `<alias><enabled>1</enabled><name>bad_nets</name><type>network</type><content>198.18.0.0/15
+203.0.113.0/24</content></alias>
+        <alias><enabled>1</enabled><name>web01</name>`, 1)
+	x = strings.Replace(x, "</opnsense>", "<ifgroups><ifgroupentry><ifname>Inside</ifname><members>lan opt1</members></ifgroupentry></ifgroups>\n</opnsense>", 1)
+	dir := t.TempDir()
+	exp := filepath.Join(dir, "pair.xml")
+	if err := os.WriteFile(exp, []byte(x), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := opnsense.Convert([]byte(x), opnsense.Options{Source: "pair.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.YAML, "bad_nets") || !strings.Contains(res.YAML, "    inside:") {
+		t.Fatalf("the migrator wrote no alias or group:\n%s", res.YAML)
+	}
+	row := func(y, area, key string) (Row, bool) {
+		p := filepath.Join(dir, "gateway.yml")
+		if err := os.WriteFile(p, []byte(y), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Build(exp, p, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rep.Rows {
+			if r.Area == area && r.Key == key {
+				return r, true
+			}
+		}
+		return Row{}, false
+	}
+	tests := []struct {
+		name, yml, area, key string
+		want                 Verdict
+	}{
+		{"the alias as migrated", res.YAML, "alias", "bad_nets", OK},
+		{"an item changed", strings.Replace(res.YAML, "198.18.0.0/15", "198.19.0.0/16", 1), "alias", "bad_nets", Differs},
+		{"the group as migrated (its name lowercased)", res.YAML, "interface group", "inside", OK},
+		{"an alias gateway.yml adds", strings.Replace(res.YAML, "  aliases:\n", "  aliases:\n  - {name: extra_one, type: host, items: [10.9.9.9]}\n", 1), "alias", "extra_one", Extra},
+	}
+	for _, tc := range tests {
+		r, ok := row(tc.yml, tc.area, tc.key)
+		if !ok || r.V != tc.want {
+			t.Errorf("%s: %+v (found %v), want %v", tc.name, r, ok, tc.want)
+		}
+	}
+	swapped := strings.NewReplacer("198.18.0.0/15", "203.0.113.0/24", "203.0.113.0/24", "198.18.0.0/15").Replace(res.YAML)
+	if r, ok := row(swapped, "alias", "bad_nets"); !ok || r.V != OK {
+		t.Errorf("items in another order: %+v, want OK", r)
+	}
+	var kept []string
+	in := false
+	for _, l := range strings.SplitAfter(res.YAML, "\n") {
+		if l == "  rules:\n" {
+			in = true
+			continue
+		}
+		if in && (strings.HasPrefix(l, "  - ") || strings.HasPrefix(l, "    ")) {
+			continue
+		}
+		in = false
+		kept = append(kept, l)
+	}
+	if _, ok := row(strings.Join(kept, ""), "alias", "bad_nets"); ok {
+		t.Error("a gateway.yml without firewall.rules lists the aliases")
+	}
 }

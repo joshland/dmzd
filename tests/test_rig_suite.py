@@ -1614,6 +1614,28 @@ class PhaseMW(unittest.TestCase):
         al = {"alerts": [{"id": "AL-MWAN-1", "subject": "ens18"}, {"id": "AL-MWAN-3", "subject": "uplinks", "state": "resolved"}]}
         self.assertEqual(suite_mw.firing(al), [("AL-MWAN-1", "ens18")])
 
+    def test_rule_document_validates(self):
+        """MWR: the MW document with the block rule is a valid schema-2 document (R-FW-54), the rule in on the LAN."""
+        import suite_mw
+        macs = {"ens18": "bc:24:11:00:00:18", "ens19": "bc:24:11:00:00:19", "ens21": "bc:24:11:00:00:21"}
+        cfg = suite_mw.mw_rules(macs, [{"id": "r-rig", "interface": "ens19", "action": "block", "proto": "tcp", "from": suite_mw.RES,
+                                        "to": suite_mw.LAN_DST, "ports": 80}])
+        self.assertEqual(cfg["firewall"]["rules"][0]["interface"], cfg["lan"]["name"])
+        self.assertEqual([b.name for b in suite_mw.blocks()][-5:], ["rule", "rule-lan", "rule-hits", "rule-off", "rule-off-lan"])
+        if shutil.which("go") is None:
+            self.skipTest("go is not installed")
+        import yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "dmzctl")
+            cp = subprocess.run(["go", "build", "-o", exe, "./cmd/dmzctl"], cwd=ROOT, capture_output=True, text=True)
+            if cp.returncode:
+                self.skipTest("dmzctl does not build here: " + cp.stderr[-200:])
+            f = os.path.join(tmp, "mwr.yml")
+            with open(f, "w") as fh:
+                yaml.safe_dump(cfg, fh, sort_keys=False)
+            r = subprocess.run([exe, "-c", f, "validate"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, (r.stdout[-400:], r.stderr[-400:]))
+
     def test_document_has_the_uplink_and_validates(self):
         import rigcfg
         macs = {"ens18": "bc:24:11:00:00:18", "ens19": "bc:24:11:00:00:19", "ens21": "bc:24:11:00:00:21"}

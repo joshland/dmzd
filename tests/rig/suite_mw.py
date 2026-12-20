@@ -19,8 +19,11 @@ server (both off-link, reached through either member); the entries are matched b
          is still reachable from sa-a (the runner's path moved to the uplink too)
     MW6  a ruleset load (`nft -f /etc/dmz/nftables.nft`) is followed by the selector's own pick again (R-MWAN-7)
     MW7  the WAN answers again: it carries new connections after its up_after (30 s) and not before; a LAN connection leaves by it
+    MWR  the rule model (Q-FW-21 phase 1, R-FW-55, R-FW-57; the bed's V32 on a real box): a block rule in on the LAN for the client's http to the
+         CI server, applied through the role; the client is blocked, the box itself is not, `dmzctl fw rules ens19 --json` counts the hits; the
+         rule removed, the client's http answers again
 
-Block ids: fixture apply status connect connect-lan traffic carrier silent connect2 connect2-lan silent-traffic reload failback connect3 connect3-lan final. Local rehearsal: tests/test_rig_suite.py (PhaseMW).
+Block ids: fixture apply status connect connect-lan traffic carrier silent connect2 connect2-lan silent-traffic reload failback connect3 connect3-lan final rule rule-lan rule-hits rule-off rule-off-lan. Local rehearsal: tests/test_rig_suite.py (PhaseMW).
 """
 import json
 import re
@@ -42,6 +45,8 @@ LEASE = "100.64.78.10"
 LAN_DST = "10.77.0.156"                      # the CI server (http, port 80): off-link from sa-a, reached through either member
 BOX_DST = L.NET["client_net"]["dns"][0]       # TCP 53 of the first DNS server: the box's own resolver uses UDP, so the entry is the test's
 DROP_TABLE = "rigmw"
+DAEMON_LOG = "/tmp/dmzd-mw.log"               # the rig nodes run no dmzd service: the suite starts `dmzd serve` itself, its log here
+SOCK = "/run/dmz/dmzd.sock"
 
 
 # ================================================================== pure helpers (unit tested in tests/test_rig_suite.py)
@@ -103,6 +108,27 @@ def undrop():
     L.sh(f"nft delete table inet {DROP_TABLE} 2>/dev/null")
 
 
+def stop_daemon(ctx):
+    p = getattr(ctx, "daemon", None)
+    if p:
+        p.terminate()
+        try:
+            p.wait(timeout=10)
+        except Exception:  # noqa: BLE001 (a daemon that will not stop is killed below)
+            p.kill()
+    L.sh(f"pkill -x dmzd; rm -f {SOCK}")
+
+
+def start_daemon(ctx):
+    """dmzd serve from the staged binaries on the applied configuration: the selector, /v1/uplinks and the alerts live in the daemon (R-MWAN-7, R-MWAN-8)."""
+    import os
+    import subprocess
+    stop_daemon(ctx)
+    ctx.daemon = subprocess.Popen([os.path.join(L.HOME_DIR, "bin", "dmzd"), "serve", "--no-resolv-conf", "--config", ctx.dut.cfg_path],
+                                  cwd=L.HOME_DIR, env=L.rig_env(), stdout=subprocess.DEVNULL, stderr=open(DAEMON_LOG, "w"))
+    return bool(L.eventually(lambda: api("/v1/uplinks") is not None, within=40, every=1))
+
+
 def d_fixture(ctx):
     ctx.sy.put("mw-mac", L.nic_mac(UP))
     d = ctx.dut = L.DUT(ctx.node, ctx.t)
@@ -124,6 +150,9 @@ def d_apply(ctx):
     rc, _ = d.apply(rigcfg.mw_single(ctx.node, macs), "MW0.apply")
     if rc:
         ctx.broken = True
+        return
+    up = start_daemon(ctx)
+    t.rec("MW0.daemon", "PASS" if up else "FAIL", "dmzd serve answers on its socket" if up else open(DAEMON_LOG).read()[-400:])
 
 
 def d_status(ctx):
@@ -141,8 +170,16 @@ def c_client(ctx):
     t = ctx.t
     c = ctx.cli = L.Client(ctx.node, t)
     t.run("MW0.client-ns", c.setup_ns)
-    with L.in_ns(NS):
-        lease = dhcpc.discover_request("ens19", rigcfg.RESERVED_MAC, hostname=rigcfg.CLIENT_NAME)
+    lease, t0 = None, time.time()
+    while lease is None and time.time() - t0 < 120:        # the box's Kea starts during the same block: ask until it answers
+        try:
+            with L.in_ns(NS):
+                lease = dhcpc.discover_request("ens19", rigcfg.RESERVED_MAC, hostname=rigcfg.CLIENT_NAME)
+        except dhcpc.NoReply:
+            time.sleep(2)
+    if lease is None:
+        t.rec("MW0.client", "FAIL", "no DHCP answer from the box within 120 s")
+        return
     c.configure(lease)
     t.rec("MW0.client", "PASS" if lease.ip == RES else "FAIL", f"the LAN client has {lease.ip} (want {RES})")
 
@@ -191,7 +228,7 @@ def d_silent(ctx):
     drop(f'oifname "{WAN}" ip daddr {L.GATEWAY} icmp type echo-request')
     got, st, el = wait_active([UP], 25)
     t.rec("MW4.silent", "PASS" if got == [UP] else "FAIL", f"the WAN does not answer: active {got} after {el:.1f}s (its down_after is 5 s), states {st}")
-    j = L.sh(f"journalctl -u dmzd --since -2min --no-pager | grep 'mwan: new connections leave by {UP} (was {WAN}; down: {WAN})'")[1]
+    j = L.sh(f"grep 'mwan: new connections leave by {UP} (was {WAN}; down: {WAN})' {DAEMON_LOG}")[1]
     t.rec("MW4.journal", "PASS" if j.strip() else "FAIL", "one journal line names the switch and why" if j.strip() else "no switch line in the journal")
     time.sleep(3)
     al = firing(api("/v1/alerts"))
@@ -225,6 +262,56 @@ def d_final(ctx):
     d_traffic(ctx, "MW7", WAN)
 
 
+# ================================================================== the rule model on a real box (R-FW-55, R-FW-57; Q-FW-21 phase 1; the bed's V32)
+RULE_ID = "r-rig"
+
+
+def mw_rules(macs, rules):
+    cfg = rigcfg.mw_single("hosta", macs)
+    cfg.setdefault("firewall", {})["rules"] = rules
+    return cfg
+
+
+def d_rule(ctx):
+    """MWR1: a block rule for the LAN client's http to the CI server, in on the LAN, applied through the role."""
+    macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", UP)}
+    rule = {"id": RULE_ID, "interface": "ens19", "action": "block", "proto": "tcp", "from": RES, "to": LAN_DST, "ports": 80,
+            "comment": "rig MWR"}
+    rc, _ = ctx.dut.apply(mw_rules(macs, [rule]), "MWR1.apply")
+    ctx.t.rec("MWR1.loaded", "PASS" if rc == 0 and "rule_r_rig" in L.sh("nft list counters table inet dmz")[1] else "FAIL",
+              "the rule's named counter is in the loaded ruleset")
+
+
+def c_http(ctx, tag, want_blocked):
+    _, code = L.sh(f"curl -s -m 6 -o /dev/null -w '%{{http_code}}' http://{LAN_DST}/", ns=NS, timeout=20)
+    code = code.strip()
+    blocked = code in ("", "000")
+    ctx.t.rec(tag, "PASS" if blocked == want_blocked else "FAIL",
+              f"the LAN client's http to {LAN_DST}: {code or 'no answer'} (want {'blocked' if want_blocked else 'an answer'})")
+
+
+def d_rule_hits(ctx):
+    """MWR3: the box itself still reaches the CI server (the rule is in on the LAN only); `fw rules --json` counts the client's attempts."""
+    t = ctx.t
+    ok, o = L.reach_forgejo()
+    t.rec("MWR3.box", "PASS" if ok else "FAIL", f"the box itself still reaches the CI server (http {o})")
+    rc, out = L.sh("dmzctl fw rules ens19 --json")
+    hits = None
+    try:
+        for row in json.loads(out)[0]["rows"]:
+            if row.get("id") == RULE_ID:
+                hits = row.get("hits")
+    except (ValueError, LookupError, TypeError):
+        pass
+    t.rec("MWR3.hits", "PASS" if isinstance(hits, int) and hits > 0 else "FAIL", f"dmzctl fw rules ens19 --json: {RULE_ID} hits {hits}")
+
+
+def d_rule_off(ctx):
+    """MWR4: the rule removed (the document as before): the client's http answers again."""
+    macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", UP)}
+    ctx.dut.apply(rigcfg.mw_single("hosta", macs), "MWR4.apply")
+
+
 def blocks():
     return [Block("fixture", {"dut": d_fixture, "isp2": i_fixture}, timeout=600),
             Block("apply", {"dut": d_apply, "client": c_client}, timeout=1500),
@@ -241,13 +328,19 @@ def blocks():
             Block("failback", {"dut": d_failback}, timeout=300),
             Block("connect3", {"dut": d_lan_clear}, timeout=60),
             Block("connect3-lan", {"client": c_connect}, timeout=60),
-            Block("final", {"dut": d_final}, timeout=120)]
+            Block("final", {"dut": d_final}, timeout=120),
+            Block("rule", {"dut": d_rule}, timeout=1500),
+            Block("rule-lan", {"client": lambda ctx: c_http(ctx, "MWR2.blocked", True)}, timeout=60),
+            Block("rule-hits", {"dut": d_rule_hits}, timeout=120),
+            Block("rule-off", {"dut": d_rule_off}, timeout=1500),
+            Block("rule-off-lan", {"client": lambda ctx: c_http(ctx, "MWR4.open", False)}, timeout=60)]
 
 
 def cleanup(node, t):
     """sa-a: the silence table goes, then the rollback (networkd and the firewall as before); sa-cli gives ens19 back; isp2 tears the fixture down."""
     if node == "hosta":
         undrop()
+        L.sh(f"pkill -x dmzd; rm -f {SOCK}")
         L.sh(f"ip link set {UP} up")
         import os
         if os.path.exists(L.ROLLBACK):

@@ -59,7 +59,7 @@ Rows are grouped by what needs action, the failing groups first:
 | DIFFERS | the export and gateway.yml both have the item, with other values | decide which is right; fix gateway.yml, or accept the change |
 | MISSING | the export has it (and the migrator could write it), gateway.yml does not | add it, or drop it on purpose |
 | NOT LIVE | gateway.yml has it, the running node does not | `dmzctl plan`, `dmzctl apply`, look at the service named |
-| BY HAND | the export has it and dmzd has no exact equivalent: a filter rule the migrator could not write (floating, out, an unmapped interface; the row says why), plus the migrator's *not migrated* list | redo it in gateway.yml (`firewall.rules`, `firewall.zones`, `port_forwards`, a VPN), or drop it on purpose |
+| BY HAND | the export has it and dmzd has no exact equivalent: a filter rule the migrator could not write (floating, out, an unmapped interface; the row says why), plus the migrator's *not migrated* list; and every filter rule when gateway.yml has no `firewall.rules` (a unit migrated before dmzd migrated rules: the row names the id `dmzctl migrate` would now give it) | redo it in gateway.yml (`firewall.rules`, `firewall.zones`, `port_forwards`, a VPN), or drop it on purpose |
 | REVIEW | notes that only the admin can settle | read and settle |
 | EXTRA | gateway.yml has it, the export does not | nothing, if it is new on purpose |
 | OK | the same everywhere, or different for the reason given | nothing |
@@ -69,7 +69,8 @@ Each row is `area  key  sense: ... | yml: ... | live: ...`, with a `->` line whe
 **How the two files are matched.** The export side is what `dmzctl migrate opnsense` would write for that export, so both sides are in
 gateway.yml terms. A filter rule is matched by the **id** the migrator gives it (R-FW-59): the row is OK when gateway.yml has a rule with that id
 and the same interface, action, protocol, ends and ports (its comment, log and enabled are not compared), DIFFERS when they differ, MISSING when
-no rule has the id, and REVIEW while a rule the migrator wrote with `enabled: false` is still disabled. LAN zones are matched by their **network**, not their name (the migrator names zones its own way, and you may have renamed
+no rule has the id, and REVIEW while a rule the migrator wrote with `enabled: false` is still disabled. Aliases and interface groups are matched by **name**
+(an alias's type and items, a group's interfaces, each as a set: their order does not count); one gateway.yml adds is EXTRA. LAN zones are matched by their **network**, not their name (the migrator names zones its own way, and you may have renamed
 them); routes by destination; port forwards by protocol, port and WAN address; SNAT by source and destination; DHCP reservations by MAC;
 DNS overrides by name; BGP neighbours by address.
 
@@ -93,7 +94,8 @@ stay OK (they say so); run it on the active node to check them.
 
 ## Limits
 
-- Filter rules are listed, not translated: dmzd's firewall is a zone matrix (R-MIG-6). Aliases are shown by name.
+- Floating and out rules are listed BY HAND, not translated (R-FW-59); a gateway.yml without `firewall.rules` keeps every filter rule BY HAND and
+  lists no aliases or groups.
 - A DNS override restricted with `only` is asked from the node itself, which may not be in the zones it is restricted to.
 - The Kea check reads the rendered file, not the running Kea process; the `kea-dhcp4.service` row says whether it runs.
 - The posture is judged from the files: the command does not ping the old box.

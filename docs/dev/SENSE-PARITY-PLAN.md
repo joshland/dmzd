@@ -11,6 +11,7 @@ milestone (the commit that changes the state changes this file).
 | [Q-RT-3](../decision/Q-RT-3.md) | Multi-WAN: single node first, proved on the KVM bed with two WANs, then one rig-sa block before any field use |
 | [Q-NET-11](../decision/Q-NET-11.md) | `dmzctl ifconfig set/unset` writes a plain interface into node.yml (systemd-networkd), on any NIC; the firewall drops it until a rule names it |
 | [Q-LINK-6](../decision/Q-LINK-6.md) | No `iftune`: `dmzctl ifconfig tune` and the `nic:` block are it |
+| [Q-WEB-20](../decision/Q-WEB-20.md) | Point 3: D, a VPN namespace is a zone with its own rule list (M-C2) |
 | [Q-FW-21](../decision/Q-FW-21.md) | The general rule model, A in four phases; GeoIP from DB-IP lite; floating out-rules not migrated first; a failed URL fetch keeps the last set and alerts |
 | Pushes | Owner, 2026-12-19: one push per proved milestone, named in the conversation; ask when 3 remain (the count is in the assistant's push-budget note) |
 
@@ -52,22 +53,27 @@ milestone (the commit that changes the state changes this file).
 - A document without `rules` renders byte-for-byte as today: the goldens do not change (a test says so).
 - Proof: unit and golden tests, the netns tier for first-match order, a bed scenario, then a rig block. One push.
 
-Status 2026-12-19 (local, not pushed; `git log origin/master..master`):
+Status 2026-12-20 (pushed to 20f7e688 unless marked local):
 
 | Piece | State | Commit |
 |---|---|---|
 | Spec R-FW-52 to R-FW-60 (firewall.md section 15) | written | 37e2e078 |
 | Model, validation, aliases as named sets, rules rendered, a counter each, the lock-out guard (R-FW-52 to R-FW-56) | built; goldens unchanged | 067d25f8 |
 | First match and the guard on a real kernel | netns test passes | fa02e8cd |
-| `dmzctl fw rules` (R-FW-57) | built; gap: the web UI | 83e77650 |
-| Migration of *Sense filter rules (R-FW-59) | built; `migrate check` compares them by id (aliases and groups not yet) | c8da3f12, this commit |
+| `dmzctl fw rules` (R-FW-57) | built, `--json` with hits (local); the API serves the same lists (31245c3e); gap: the web UI (branch `ui-next`) | 83e77650 |
+| Migration of *Sense filter rules (R-FW-59) | built; `migrate check` compares rules by id, aliases and groups by name (local); a gateway.yml without `firewall.rules` keeps them BY HAND (3a18ae85) | c8da3f12, 83b6b26c |
 | `dmzctl fw preset expand` (R-FW-58) | built for `local_ports` and the `dns` of `lan_to_local` only; the rest refused with the reason (other components read them); gap: the web UI | 4bf8c90f |
 | API by id (R-FW-60, contracts/firewall-rules-api.md) | built; gap: the web UI | 1f110eeb |
 | `explain` naming the rule | dropped from phase 1: dmzd has no firewall-wide flow explainer (only `vpn explain`); one would be a new requirement, raised with a decision when wanted | |
-| Bed scenario V32 (a block rule on a LAN client's flow, the hit count, the lock-out guard, the rollback window) | 12/12 on the local bed | this commit |
-| Rig block | not run (rides on the M-A rig run) | |
+| Bed scenario V32 (a block rule on a LAN client's flow, the hit count, the lock-out guard, the rollback window) | 12/12 on the local bed | fc1c89f8 |
+| Rig block | not written yet: run 1884 (MW) carries none; a rule block in suite_mw.py for the next MW run | |
 
 Next in M-C: the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
+
+### M-C2. VPN zones (Q-WEB-20 point 3, D; R-FW-61, planned)
+
+Each VPN namespace is a zone named after it; its rules render in the main ruleset on `vh-<ns>`; its policy shows as preset rows; `vpn explain`
+names both layers. After M-C's web table; the page shows tunnel policies read only until then.
 
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
 
