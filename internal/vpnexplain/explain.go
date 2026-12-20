@@ -301,7 +301,13 @@ func Explain(m *model.Model, src Source, q Query) (Result, error) {
 	}
 
 	steps := policy.OutboundSteps(pol)
-	var via *model.Tunnel // the tunnel whose inbound chain decided
+	var via *model.Tunnel                    // the tunnel whose inbound chain decided
+	if zr := zoneRule(m, ns, f); zr != nil { // R-FW-61: a rule on the namespace's zone comes before its policy
+		d.Allowed = zr.Action == "pass"
+		d.Notes = append(d.Notes, "zone "+ns.Name+", rule "+zr.Label()+": "+zr.Action+" (before the "+srcKind+", R-FW-61)")
+		d.Step = &policy.Step{Action: map[bool]string{true: "permit", false: "deny"}[d.Allowed], Label: "zone rule " + zr.Label()}
+		steps = nil
+	}
 steps:
 	for i := range steps {
 		st := &steps[i]

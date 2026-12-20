@@ -568,7 +568,7 @@ a floating rule, an out rule, a rule on an interface the migration does not map,
 **R-FW-60** (built, gap; TestFwRules_RFW60_ByID, TestUI_RFW57_RulesByInterface; gap: the page's calls are checked by hand on dmzd-uidemo, not by a browser test; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is a review of
 the edited document (validated and planned), applied through the same apply and confirm as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
 
-**R-FW-61** (built, gap; TestFirewall_RFW61_VPNZone (`nft -c` on the whole ruleset); gap: `vpn explain` does not name the zone rule yet, no real-kernel test, no rig block; [Q-WEB-20](../decision/Q-WEB-20.md) point 3, D; owner, 2026-12-20: "yes") **VPN zones.** Each VPN namespace (R-VPN-1: a
+**R-FW-61** (built, gap; TestFirewall_RFW61_VPNZone (`nft -c` on the whole ruleset), TestExplain_RFW61_ZoneRuleFirst; gap: no real-kernel test, no rig block; [Q-WEB-20](../decision/Q-WEB-20.md) point 3, D; owner, 2026-12-20: "yes") **VPN zones.** Each VPN namespace (R-VPN-1: a
 group's shared namespace, named after the group, or an isolated tunnel's, `<group>-<tunnel>`) is a zone of the rule model under its namespace
 name: a rule may name it as its `interface` and in `from` and `to` (its tunnels' addresses and the networks its peers route), as it names a LAN
 zone (R-FW-54). Its rules render in the main ruleset on the namespace's link `vh-<ns>`, before the presets, as any interface's. `dmzctl fw rules`,

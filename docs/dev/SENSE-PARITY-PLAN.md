@@ -78,7 +78,7 @@ names both layers. After M-C's web table; the page shows tunnel policies read on
 Status 2026-12-20 (local): step 1 built. A rule names a namespace as its interface and in `from`/`to`; it renders on `vh-<ns>` before the VPN
 jumps (which became the zone's presets: R-FW-23 item 5a, R-FW-55) behind a drop of the sources outside the zone; `fw rules`, the API and the page
 get a `vpn` list per namespace with the policies as preset rows. TestFirewall_RFW61_VPNZone (`nft -c`). Goldens unchanged (no golden has a rule).
-Next: `vpn explain` naming the zone rule; a netns test (a rule on a tunnel's flow before its policy, the spoof drop); the page's rows (the UI
+`vpn explain` names the zone rule that decides before the policy (TestExplain_RFW61_ZoneRuleFirst). Next: a netns test (a rule on a tunnel's flow before its policy, the spoof drop); the page's rows (the UI
 developer: the lists already carry kind `vpn`); a rig block on the VPN phase.
 
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
