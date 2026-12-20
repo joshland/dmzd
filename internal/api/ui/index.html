@@ -240,13 +240,27 @@
   </div>
 
   <div class="panel" id="tab-vpn" hidden>
+    <!-- Q-WEB-20 point 2, R-API-38: the VPN hub. Two tiles, Remote Access and Sites, with what GET /v1/vpn/status sees now; each opens its view -->
+    <section id="vpnhub">
+      <h2>VPN</h2>
+      <p class="mut tight">Devices that reach home from anywhere, and other sites joined to this one. Pick one to see and change it.</p>
+      <div class="vpnhub">
+        <button class="vpnbox" data-vpnview="remote"><span class="vpnbox__label">Remote Access</span><span id="vpnremote-n" class="vpnbox__value">–</span><span id="vpnremote-cap" class="vpnbox__cap mut">…</span></button>
+        <button class="vpnbox" data-vpnview="sites"><span class="vpnbox__label">Sites</span><span id="vpnsites-n" class="vpnbox__value">–</span><span id="vpnsites-cap" class="vpnbox__cap mut">…</span></button>
+      </div>
+    </section>
+    <p id="vpnback" class="tight" hidden><button class="ghost sm" id="vpnbackbtn">← VPN</button> <b id="vpnwhere"></b></p>
+    <section data-vpnview-of="remote" hidden>
+      <h2>Connected now</h2>
+      <div id="vpnremote-now" class="mut">…</div>
+    </section>
     <!-- Q-WEB-16, R-API-31: WireGuard remote access -->
-    <section>
-      <h2>Remote access (WireGuard)</h2>
+    <section data-vpnview-of="remote" hidden>
+      <h2>Remote Access (WireGuard)</h2>
       <p class="mut tight">Phones and laptops that reach home from anywhere. Remove a line to shut a device out.</p>
       <div id="ed-vpn"></div>
     </section>
-    <section>
+    <section data-vpnview-of="remote" hidden>
       <h2>Add a phone or laptop</h2>
       <p class="mut tight">The box makes the device's keys. Scan the code with the WireGuard app, or save the file: it is shown once and kept nowhere. It works when the change is applied and kept.</p>
       <div class="row"><label class="mut">Tunnel <select id="vpntunnel"></select></label>
@@ -254,14 +268,18 @@
         <button id="vpnadd" class="p">Make its keys</button></div>
       <div id="vpnnew"></div>
     </section>
+    <section data-vpnview-of="sites" hidden>
+      <h2>Sites now</h2>
+      <div id="vpnsites-now" class="mut">…</div>
+    </section>
     <!-- Q-WEB-17, R-API-32, R-API-33: site to site -->
-    <section>
+    <section data-vpnview-of="sites" hidden>
       <h2>Sites</h2>
       <p class="mut tight">Other offices and networks joined to this one by a WireGuard or IPsec tunnel. Change a site's networks and which way connections may start; remove a site to cut it off. Policy rules, BGP and certificates are changed with <span class="tag">dmzctl vpn</span>.</p>
       <div id="ed-sites"></div>
       <div id="siteremote"></div>
     </section>
-    <section>
+    <section data-vpnview-of="sites" hidden>
       <h2>Add a site</h2>
       <p class="mut tight">The box gives the site its own tunnel. Until you change it, our networks may reach the site and the site may not reach ours.</p>
       <div id="siteform"></div>

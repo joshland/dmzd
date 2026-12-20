@@ -244,3 +244,10 @@ header.top .dz-micro { text-transform:none; letter-spacing:0; font-size:.85rem; 
 .fwtable td.fwctl { white-space: nowrap; text-align: right; }
 .fwform { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .5rem 0; }
 .fwf { display: flex; flex-direction: column; gap: .15rem; }
+
+/* Q-WEB-20 point 2: the VPN hub, two tiles that open Remote Access and Sites */
+.vpnhub { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+.vpnbox { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; min-height: 8rem; padding: 1.2rem; text-align: left; cursor: pointer; }
+.vpnbox__label { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+.vpnbox__value { font-size: 2.6rem; line-height: 1; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.vpnbox__cap { text-transform: none; letter-spacing: 0; font-weight: 400; }

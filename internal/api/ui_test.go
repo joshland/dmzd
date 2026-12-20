@@ -319,3 +319,38 @@ func TestUI_RFW57_RulesByInterface(t *testing.T) {
 		}
 	}
 }
+
+// TestUI_RAPI38_VPNHub (Q-WEB-20 point 2, R-API-38): the VPN tab opens on two tiles, Remote Access and Sites, counted from GET /v1/vpn/status;
+// each opens its view, whose sections are marked with it, and a back button returns to the tiles. A tunnel is named by its zone (its VPN
+// namespace), never by a host-side link, and its policy is shown read only.
+func TestUI_RAPI38_VPNHub(t *testing.T) {
+	read := func(n string) string {
+		b, err := fs.ReadFile(UI(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	html, js := read("index.html"), read("app.js")
+	cases := []struct {
+		file, text, want string
+		count            int
+	}{
+		{"index.html", html, `data-vpnview="remote"><span class="vpnbox__label">Remote Access</span>`, 1},
+		{"index.html", html, `data-vpnview="sites"><span class="vpnbox__label">Sites</span>`, 1},
+		{"index.html", html, `<section data-vpnview-of="remote" hidden>`, 3},
+		{"index.html", html, `<section data-vpnview-of="sites" hidden>`, 3},
+		{"index.html", html, `id="vpnbackbtn"`, 1},
+		{"app.js", js, `api("GET", "/v1/vpn/status")`, 1},
+		{"app.js", js, `cell(t.namespace)`, 1},   // a device's zone
+		{"app.js", js, `cell(s.t.namespace)`, 2}, // a site's zone, WireGuard and IPsec
+		{"app.js", js, `"Zone " + vpnZoneOf(t) + ": " + polText(t.policy)`, 1},
+		{"app.js", js, `vh-`, 0},
+		{"index.html", html, `Remote access (WireGuard)`, 0},
+	}
+	for _, c := range cases {
+		if got := strings.Count(c.text, c.want); got != c.count {
+			t.Errorf("%s: %q occurs %d times, want %d", c.file, c.want, got, c.count)
+		}
+	}
+}

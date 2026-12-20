@@ -17,6 +17,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/mwansel"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
+	"git.ashbyte.com/Firewallers/dmzd/internal/vici"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,9 @@ type Service struct {
 
 	// StatusRunner runs the read-only commands of the status routes (GET /v1/system: chronyc); nil: the observer's runner, else the host.
 	StatusRunner apply.Runner
+
+	// ListSAs reads charon's IPsec SAs for GET /v1/vpn/status (R-API-38); nil: over VICI at the box's socket.
+	ListSAs func() ([]vici.SA, error)
 
 	// ReadBoxFile reads a file of the box by its path there (a tunnel's public key, R-API-31); nil: the file under Root. The demo reads its memory.
 	ReadBoxFile func(path string) ([]byte, error)
