@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/parallel"
 )
@@ -293,6 +294,53 @@ func (d *diff) firewall() {
 	if e != "" || y != "" {
 		d.add(item{area: "firewall", key: "lan_to_wan", sense: e, yml: y, inSense: e != "", inYML: y != ""})
 	}
+	// Aliases and groups by name (R-FW-59): the type and the items as a set, a group's interfaces as a set. A gateway.yml migrated before rules
+	// were (no firewall.rules) has none of them, and its rules stay BY HAND (rules.go): its aliases and groups are not listed either.
+	if get(d.dep, "firewall", "rules") == nil {
+		return
+	}
+	d.keyed("alias", aliasTexts(d.exp), aliasTexts(d.dep), "", nil)
+	d.keyed("interface group", groupTexts(d.exp), groupTexts(d.dep), "", nil)
+}
+
+// aliasTexts are a document's firewall.aliases by name: "type: items" with the items sorted, so their order does not count.
+func aliasTexts(doc any) map[string]string {
+	out := map[string]string{}
+	for _, a := range list(doc, "firewall", "aliases") {
+		n := str(get(a, "name"))
+		if n == "" {
+			continue
+		}
+		var items []string
+		for _, i := range list(a, "items") {
+			items = append(items, str(i))
+		}
+		sort.Strings(items)
+		out[n] = str(get(a, "type")) + ": " + strings.Join(items, ", ")
+	}
+	return out
+}
+
+// groupTexts are a document's firewall.groups by name: the interfaces, sorted.
+func groupTexts(doc any) map[string]string {
+	out := map[string]string{}
+	m, _ := get(doc, "firewall", "groups").(*config.Map)
+	if m == nil {
+		return out
+	}
+	for _, k := range m.Keys() {
+		v, _ := m.Get(k)
+		var ifs []string
+		for _, i := range list(v) {
+			ifs = append(ifs, str(i))
+		}
+		if len(ifs) == 0 {
+			ifs = []string{str(v)}
+		}
+		sort.Strings(ifs)
+		out[str(k)] = strings.Join(ifs, ", ")
+	}
+	return out
 }
 
 func (d *diff) bgp() {
