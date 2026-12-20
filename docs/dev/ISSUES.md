@@ -17,7 +17,8 @@ user names, addresses and exported configs of a field unit go only into `dmzd-se
 ## The tool
 
 `tools/forgejo-issues.py` (`--repo dmzd` or `dmzd-security`): `list`, `show N`, `comment N --body-file F`, `open`, `label`, `unlabel`, `close`,
-`reopen`, `labels`, `new-label`. Credentials: `credentials/joshuabot.ini`, profile `[agent]` (mode 0600, git-ignored); the token is never printed.
+`reopen`, `labels`, `new-label`. Credentials: `credentials/joshuabot.ini`, profile `[agent]` (mode 0600, git-ignored), or another account's file with `--credentials FILE
+--profile NAME` (the UI developer's session uses the same tool with its own file); the token is never printed. One tool for both sessions.
 The account can read both repositories and write issues; it cannot push.
 
 ## What an issue becomes

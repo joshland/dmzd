@@ -12,7 +12,8 @@
     forgejo-issues.py [--repo ...] labels                       the repository's labels
     forgejo-issues.py [--repo ...] new-label NAME COLOR [--description D]
 
-The credentials are credentials/joshuabot.ini, profile [agent] (url, org, token); the token is never printed. dmzd is public: what is written
+The credentials are credentials/joshuabot.ini, profile [agent] (url, org, token), or another account's with --credentials FILE and --profile NAME
+(the UI developer's session: its own file); the token is read only by this process, sent only in the Authorization header, never printed. dmzd is public: what is written
 there is public. Field details (domains, user names, addresses, exported configs) go only into dmzd-security, or as an anonymized export
 (`dmzctl config export --anonymize`, R-CLI-118). Every write prints what it did and the issue's URL.
 """
@@ -31,13 +32,13 @@ REPOS = ("dmzd", "dmzd-security")
 
 
 class API:
-    def __init__(self, repo):
+    def __init__(self, repo, cred=CRED, profile="agent"):
         c = configparser.ConfigParser()
-        if not c.read(CRED) or "agent" not in c:
-            sys.exit(f"no profile [agent] in {CRED}")
-        p = c["agent"]
-        if os.stat(CRED).st_mode & 0o077:
-            sys.exit(f"{CRED} must be mode 0600")
+        if not c.read(cred) or profile not in c:
+            sys.exit(f"no profile [{profile}] in {cred}")
+        p = c[profile]
+        if os.stat(cred).st_mode & 0o077:
+            sys.exit(f"{cred} must be mode 0600")
         self.base = p.get("url", "https://git.ashbyte.com").rstrip("/") + "/api/v1"
         self._token = p["token"]
         self.repo = f"{p.get('org', 'Firewallers')}/{repo}"
@@ -52,7 +53,7 @@ class API:
                 raw = r.read()
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
-            msg = e.read().decode(errors="replace")[:300]
+            msg = e.read().decode(errors="replace")[:300].replace(self._token, "<token>")
             sys.exit(f"{method} {path}: HTTP {e.code}: {msg}")
 
     def r(self, path=""):
@@ -80,6 +81,8 @@ def body_of(a):
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", choices=REPOS, default="dmzd")
+    ap.add_argument("--credentials", default=CRED, help="an ini file with url, org and token (mode 0600)")
+    ap.add_argument("--profile", default="agent", help="its section")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("list")
     p.add_argument("--state", choices=("open", "closed", "all"), default="open")
@@ -106,7 +109,7 @@ def main(argv):
     p.add_argument("color", help="hex, e.g. d73a4a")
     p.add_argument("--description", default="")
     a = ap.parse_args(argv[1:])
-    api = API(a.repo)
+    api = API(a.repo, a.credentials, a.profile)
 
     if a.cmd == "list":
         q = {"state": a.state, "type": "issues", "limit": "50"}
