@@ -8,7 +8,7 @@ decider: owner
 blocks: []
 spec: [spec/api.md, spec/vpn.md, spec/firewall.md]
 related: [Q-WEB-15, Q-WEB-16, Q-WEB-17, Q-WEB-19]
-issues: [dmzd#3, dmzd#6]
+issues: [dmzd#3, dmzd#6, dmzd#9]
 superseded_by:
 kind:
 ---
@@ -78,8 +78,8 @@ Spec change: R-FW-61 (planned) in [firewall.md](../spec/firewall.md).
 
 ## Actions
 
-- [ ] Rename "Between networks" to Zones (heading "Between zones"), show `firewall.between_zones`, rename the Overview's tiles; R-API-37 and its tests (branch `ui-next`).
-- [ ] A read endpoint for tunnel state (WireGuard handshake and bytes per peer, IPsec SA state), with a requirement and a test (`GET /v1/vpn/status`, branch `ui-next`, issue dmzd #6).
-- [ ] The VPN hub, Remote Access and Sites views (R-API-31, R-API-32, R-API-33 amended).
+- [x] Rename "Between networks" to Zones (heading "Between zones"), show `firewall.between_zones`, rename the Overview's tiles; R-API-37 and its tests (branch `ui-next`).
+- [x] A read endpoint for tunnel state (WireGuard handshake and bytes per peer, IPsec SA state), with a requirement and a test (`GET /v1/vpn/status`, R-API-38, 1f57756e from `ui-next`, issue dmzd #9).
+- [x] The VPN hub, Remote Access and Sites views (R-API-31, R-API-32, R-API-33 amended; 1f57756e, issue dmzd #9).
 - [x] Point 3 decided: D, the zone is the namespace; R-FW-61 (planned).
 - [ ] R-FW-61 built, after M-C (docs/dev/SENSE-PARITY-PLAN.md, M-C2); the page shows a tunnel's policy read only until then.

@@ -275,6 +275,7 @@ function showTab(t) {
   $("eyebrow").textContent = look === "bento" ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
   pendingBar();
   if (t === "between") loadRules();
+  if (t === "vpn") loadVPNStatus();
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   swirlTo(from, t, oldTitle, title);
 }
@@ -608,7 +609,8 @@ function renderVPN() {
   if (!ts.length) host.append(h("p", { class: "mut tight" }, "No WireGuard tunnel is set up. An administrator adds one with dmzctl vpn."));
   for (const t of ts) {
     const form = h("div", {}), peers = h("div", {});
-    host.append(h("h3", {}, "Tunnel " + t.name + " ", h("span", { class: "mut" }, t.address || "")), form, peers);
+    host.append(h("h3", {}, "Tunnel " + t.name + " ", h("span", { class: "mut" }, t.address || "")),
+      h("p", { class: "mut tight small" }, "Zone " + vpnZoneOf(t) + ": " + polText(t.policy) + " Changed with ", h("span", { class: "tag" }, "dmzctl vpn policy"), "."), form, peers);
     formEditor(form, t, [
       { k: "endpoint", label: "Reached at", ph: "home.example.net:51820", wide: true, help: "the name (your Dynamic DNS name) and port devices connect to" },
       { k: "listen_port", label: "Port", type: "int", ph: "51820" },
@@ -1223,6 +1225,74 @@ $("fwapply").onclick = async () => {
   } catch (e) { fwSay(e.status === 409 ? e.message + " (review again)" : e.message, "bad"); }
 };
 
+// ---- Q-WEB-20 point 2, R-API-38: the VPN hub. Two tiles, Remote Access and Sites, count what GET /v1/vpn/status sees now; a tile opens its view,
+// whose first section lists the devices or sites with their state. A tunnel is named by its VPN namespace, the zone of Q-WEB-20 point 3, never by a
+// host-side link; its policy is shown read only until rules can name the zone (R-FW-61).
+let vpnView = "";
+function setVpnView(v) {
+  vpnView = v;
+  $("vpnhub").hidden = !!v; $("vpnback").hidden = !v;
+  $("vpnwhere").textContent = v === "remote" ? "Remote Access" : v === "sites" ? "Sites" : "";
+  document.querySelectorAll("[data-vpnview-of]").forEach(e => { e.hidden = e.dataset.vpnviewOf !== v; });
+}
+document.querySelectorAll(".vpnbox").forEach(b => { b.onclick = () => setVpnView(b.dataset.vpnview); });
+$("vpnbackbtn").onclick = () => setVpnView("");
+// vpnZoneOf is the namespace a tunnel of the document ends in: its group, or group-name for a tunnel with isolate (R-CFG-40).
+function vpnZoneOf(t) {
+  for (const g of Object.keys(cur.vpn || {})) if (((cur.vpn[g] || {}).tunnels || []).includes(t)) return t.isolate ? g + "-" + t.name : g;
+  return "?";
+}
+// polText says a tunnel's policy (R-VPN-16 to R-VPN-20) in words: what its devices may reach, then the default.
+function polText(p) {
+  p = p || {};
+  const rule = r => (r.action === "permit" ? "may reach " : "may not reach ") + (Array.isArray(r.to) ? r.to.join(", ") : r.to || "anything")
+    + (r.proto ? " (" + r.proto + (r.ports ? " " + [].concat(r.ports).join(", ") : "") + ")" : "");
+  const plain = (p.rules || []).filter(r => r.action === "permit" && !r.proto && typeof r.to === "string").map(r => r.to);
+  const rs = (plain.length ? ["may reach " + plain.join(", ")] : []).concat((p.rules || []).filter(r => !(r.action === "permit" && !r.proto && typeof r.to === "string")).map(rule));
+  return (rs.length ? rs.join("; ") + "; anything else " : "everything ") + ((p.default || "deny") === "allow" ? "allowed." : "blocked.");
+}
+const ago = sec => sec < 90 ? Math.round(sec) + " s" : sec < 5400 ? Math.round(sec / 60) + " min" : sec < 172800 ? Math.round(sec / 3600) + " h" : Math.round(sec / 86400) + " days";
+function peerState(t, p, now) {
+  if (!t.running) return h("span", { class: "bad" }, "tunnel not running");
+  if (p.connected) return h("span", { class: "ok" }, p.site ? "up" : "connected");
+  return h("span", { class: "mut" }, p.handshake ? "last seen " + ago(now - p.handshake) + " ago" : "never connected");
+}
+async function loadVPNStatus() {
+  let v;
+  try { v = await api("GET", "/v1/vpn/status"); }
+  catch (e) {
+    for (const k of ["vpnremote", "vpnsites"]) { $(k + "-n").textContent = "–"; $(k + "-cap").textContent = e.message; }
+    show("vpnremote-now", h("span", { class: "bad" }, e.message)); show("vpnsites-now", h("span", { class: "bad" }, e.message));
+    return;
+  }
+  const now = Date.now() / 1000, devs = [], sites = [];
+  for (const t of v.tunnels) {
+    if (t.kind === "ipsec") { sites.push({ t, ipsec: t.ipsec }); continue; }
+    for (const p of t.peers) (p.site ? sites : devs).push({ t, p });
+  }
+  const up = s => s.ipsec ? s.ipsec.state === "up" : s.p.connected;
+  const nd = devs.filter(d => d.p.connected).length, ns = sites.filter(up).length;
+  $("vpnremote-n").textContent = devs.length ? String(nd) : "–";
+  $("vpnremote-cap").textContent = devs.length ? "of " + devs.length + " device" + (devs.length > 1 ? "s" : "") + " connected now" : "No device yet.";
+  $("vpnsites-n").textContent = sites.length ? String(ns) : "–";
+  $("vpnsites-cap").textContent = sites.length ? "of " + sites.length + " site" + (sites.length > 1 ? "s" : "") + " up now" : "No site yet.";
+  const cell = x => h("td", {}, x), num = x => h("td", { class: "num" }, x);
+  show("vpnremote-now", devs.length ? h("table", { class: "fwtable" }, h("tr", {}, ["Device", "Zone", "Address", "State", "From", "In", "Out"].map(c => h("th", {}, c))),
+    devs.map(({ t, p }) => h("tr", {}, cell(p.name), cell(t.namespace), cell(p.address), cell(peerState(t, p, now)), cell(p.endpoint || ""),
+      num(fmtBytes(p.rx_bytes)), num(fmtBytes(p.tx_bytes))))) : h("span", { class: "mut" }, "No device is set up."));
+  show("vpnsites-now", sites.length ? h("table", { class: "fwtable" }, h("tr", {}, ["Site", "Kind", "Zone", "State", "Since", "In", "Out"].map(c => h("th", {}, c))),
+    sites.map(s => {
+      if (s.ipsec) {
+        const i = s.ipsec, st = i.error ? h("span", { class: "bad", title: i.error }, "unknown") : h("span", { class: i.state === "up" ? "ok" : i.state === "down" ? "bad" : "mut" }, i.state);
+        return h("tr", { title: i.proposal || "" }, cell(s.t.name), cell("IPsec, " + i.peer), cell(s.t.namespace), cell(st),
+          cell(i.child_seconds ? "rekeyed " + ago(i.child_seconds) + " ago" : ""), num(fmtBytes(i.bytes_in || 0)), num(fmtBytes(i.bytes_out || 0)));
+      }
+      const p = s.p;
+      return h("tr", { title: p.address }, cell(p.name), cell("WireGuard"), cell(s.t.namespace), cell(peerState(s.t, p, now)),
+        cell(p.handshake ? "handshake " + ago(now - p.handshake) + " ago" : ""), num(fmtBytes(p.rx_bytes)), num(fmtBytes(p.tx_bytes)));
+    })) : h("span", { class: "mut" }, "No site is set up."));
+}
+
 async function loadHome() {
   loadFiles();
   try {
@@ -1282,3 +1352,4 @@ setLook((() => { try { return localStorage.getItem("dmzd.look"); } catch (e) { r
 start();
 setInterval(() => { if (!$("app").hidden) { loadAlerts(); refresh(); } }, 15000);
 setInterval(() => { if (!$("app").hidden && !$("tab-overview").hidden) loadOverview(); }, 10000);
+setInterval(() => { if (!$("app").hidden && !$("tab-vpn").hidden) loadVPNStatus(); }, 15000); // R-API-38

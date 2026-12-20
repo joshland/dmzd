@@ -421,6 +421,20 @@
         }
       }
     },
+    "/v1/vpn/status": {
+      "get": {
+        "summary": "the VPN tunnels now (R-API-38): each WireGuard tunnel of each VPN namespace with its peers (site or device, address or networks, endpoint, latest handshake, connected within 180 s, bytes) and whether its interface could be read, and each IPsec tunnel with its SA state (up, connecting, down), ages, proposal and bytes, or why charon could not be asked; a tunnel is named by its namespace",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{tunnels: [{name, namespace, group, kind, site, address, listen_port, running, peers: [{name, site, address, endpoint, handshake, connected, rx_bytes, tx_bytes}], ipsec: {peer, state, error, ike_seconds, child_seconds, proposal, bytes_in, bytes_out}}]}"
+          },
+          "409": {
+            "description": "{error}: the configuration on disk does not resolve"
+          }
+        }
+      }
+    },
     "/v1/config/files": {
       "get": {
         "summary": "the configuration's files as they are on disk, for the Advanced tab (R-API-34): dmzd.yml and node.yml with their paths, or the one file of a box without node.yml",

@@ -73,6 +73,7 @@ R-API-34	API	built, gap	The Advanced tab edits dmzd.yml. When the page loads, an
 R-API-35	API	built, gap	The page's look is the dmzd design system. The web UI shall ...	Q-WEB-14	4,TestUI_RAPI35_DesignSystemAndBento,TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode,TestHome_RAPI26_EveryFormOfLanIsANetwork	unit	3,internal/api/ui/app.js,internal/webbs/server.go,internal/webbs/style.go
 R-API-36	API	built, gap	A tab change whirls and fans. When the page changes tab in ...		1,TestUI_RAPI36_TabSwirl	unit	1,internal/api/ui/app.js
 R-API-37	API	built, gap	Three looks over one page. The page shall offer three looks, one ...	Q-WEB-19	3,TestUI_RAPI37_ThreeLooks,TestUI_RAPI37_SideLayoutGroupsEveryTab,TestUI_RAPI35_TheShieldIsTheTabIcon	unit	1,internal/api/ui/app.js
+R-API-38	API	built, gap	The tunnels now. GET /v1/vpn/status (scope read) shall answer every tunnel of ...	Q-WEB-20	3,TestVPNStatus_RAPI38_TunnelsPeersAndSAs,TestVPNStatus_RAPI38_CharonNotReachable,TestUI_RAPI38_VPNHub	unit	7,cmd/dmzd-uidemo/main.go,cmd/dmzd-uidemo/vpn.go,internal/api/server.go,internal/api/service.go,internal/api/ui/app.js,internal/api/vpnstatus.go,internal/vpnstatus/vpnstatus.go
 R-APPLY-1	APPLY	built	dmzctl apply [--check] [--tags T] [--force-network] shall run the apply engine in ...		0	none	2,internal/apply/env.go,internal/apply/options.go
 R-APPLY-2	APPLY	built	Role switches. The defaults are the contract; the others exist for tests ...		1,TestServeOptions_RAPPLY2	rig+unit	3,cmd/dmzd/main.go,internal/apply/options.go,internal/cli/core.go
 R-APPLY-3	APPLY	built	With package management on, the apply shall fail unless the OS family ...	Q-FED-1,Q-PKG-1,Q-PKG-9	8,TestDetect_RAPPLY3_Table,TestByOSFamily_RAPPLY3,TestPlatform_RAPPLY3_FedoraPasses	unit	17,cmd/dmzd/main.go,internal/apply/component.go,internal/apply/engine.go,internal/apply/handlers.go,internal/apply/manager.go,internal/apply/options.go,internal/cli/core.go,internal/ctl/ctlnet/ctlnet.go,internal/ctl/dhcp/dhcp.go,internal/ctl/host/before.go,internal/ctl/host/host.go,internal/ctl/selftest/selftest.go,internal/ctl/status/status.go,internal/distro/distro.go,internal/dnsnames/daemon.go,internal/model/model.go,internal/render/family.go
@@ -190,7 +191,7 @@ R-CFG-36	CFG	built	LAN values:		0	unit	1,internal/model/resolve.go
 R-CFG-37	CFG	built	WAN values: dhcp = (address == "dhcp"), then addr is none; wan_addresses ...		0	none	1,internal/model/model.go
 R-CFG-38	CFG	built	Shared WAN defaults (SharedWan): mac = ha.wan.mac normalised, else 02:dd:7a:00:<vrid>:01 with vrid ...		0	unit	1,internal/model/model.go
 R-CFG-39	CFG	built	HA values: vrid 10, preempt true, vip_secondary [], vip_wan none when absent; ...		0	none	1,internal/model/resolve.go
-R-CFG-40	CFG	built	VPN namespaces, in this order: for each vpn key in file order, ...		0	unit	1,internal/model/model.go
+R-CFG-40	CFG	built	VPN namespaces, in this order: for each vpn key in file order, ...		0	unit	2,internal/api/ui/app.js,internal/model/model.go
 R-CFG-41	CFG	built	DNS values: mode, servers from dns.upstream; when the dns mapping has no ...		0	unit	1,internal/model/resolve.go
 R-CFG-42	CFG	built	Link values: kind per R-CFG-7; bond mode 802.3ad, miimon 100; bridge stp, ...		0	none	2,internal/ctl/doctor/mtu.go,internal/model/model.go
 R-CFG-43	CFG	built	Monitor and performance values: nflog_group 1, monitor_detail false, nflog_rate 100 (an explicit ...		0	unit	1,internal/model/resolve.go
@@ -243,7 +244,7 @@ R-CLI-24	CLI	built	- addr list: table ZONE KIND ADDRESS INTERFACE: wan primary (
 R-CLI-25	CLI	built	- fw show [--all]: stdout of nft list table inet dmz (failure: ...		0	unit	1,internal/ctl/fw/fw.go
 R-CLI-26	CLI	built	- ha status: without HA HA is not configured on this node ...	Q-HA-29	0	unit	1,internal/ctl/ha/ha.go
 R-CLI-27	CLI	built	ipv6 tunnel status|update [--if-changed]: behaviour and output in ipv6.md (R-HE). Without a ...	Q-V6-2	0	unit	1,internal/ctl/ipv6/ipv6.go
-R-CLI-28	CLI	built	Inspection:	Q-CLI-11	0	unit	3,internal/ctl/vpn/access.go,internal/ctl/vpn/status.go,internal/ctl/vpn/vpn.go
+R-CLI-28	CLI	built	Inspection:	Q-CLI-11	0	unit	4,internal/ctl/vpn/access.go,internal/ctl/vpn/status.go,internal/ctl/vpn/vpn.go,internal/vpnstatus/vpnstatus.go
 R-CLI-29	CLI	built	vpn map text format (box-drawing characters U+2514, U+2500, U+251C, U+2502, arrow U+2192; ...		0	none	1,internal/ctl/vpn/access.go
 R-CLI-30	CLI	built	Enrolment (store and rules: 08 R-ENR-7, R-ENR-8):	Q-CLI-8	0	unit	1,internal/ctl/vpn/request.go
 R-CLI-31	CLI	built	Access lines (approve, client show, site show): default: <allow|deny> <i>. <rule label> ...		0	none	1,internal/enrol/approve.go
@@ -505,7 +506,7 @@ R-FW-57	FW	built, gap	One list per interface. dmzctl fw rules [INTERFACE] prints
 R-FW-58	FW	built, gap	Expanding a preset. dmzctl fw preset expand KEY [--zone ZONE] replaces a ...	Q-FW-21	3,TestExpand_RFW58_ExactPresets,TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows,TestFwExpand_RFW58_Review	unit	5,internal/api/fwrules.go,internal/cli/core.go,internal/ctl/fw/fw.go,internal/fwedit/expand.go,internal/model/rules.go
 R-FW-59	FW	built	Migration. The OPNsense and pfSense migrators turn each filter rule that is ...	Q-FW-21	7,TestConvert_RFW59_FilterRulesInPlace,TestConvert_RMIG6_PortForwards,TestConvert_RMIG6_Report53_LegacyFilterRules	unit	5,internal/ctl/migrate/check/compare.go,internal/ctl/migrate/check/rules.go,internal/migrate/opnsense/convert.go,internal/migrate/opnsense/firewall.go,internal/migrate/opnsense/rules.go
 R-FW-60	FW	built, gap	API. The API serves the rules and aliases by id: list, read, ...	Q-FW-21	2,TestFwRules_RFW60_ByID,TestUI_RFW57_RulesByInterface	unit	5,internal/api/auth.go,internal/api/fwrules.go,internal/api/server.go,internal/api/ui/app.js,internal/model/rulelist.go
-R-FW-61	FW	planned	VPN zones. Each VPN namespace (R-VPN-1: a group's shared namespace, named after ...	Q-WEB-20	0	none	0
+R-FW-61	FW	planned	VPN zones. Each VPN namespace (R-VPN-1: a group's shared namespace, named after ...	Q-WEB-20	0	none	1,internal/api/ui/app.js
 R-HA-1	HA	built	ha.enabled: true turns HA on. Keys: role (primary | secondary, required), interface ...		1,TestHA_RHA1_RHA2_Refused	unit	3,internal/render/keepalived.go,internal/secretfiles/psk.go,internal/validate/text.go
 R-HA-2	HA	built	The following are refused with HA (texts in validation.md): - several LAN ...		1,TestHA_RHA1_RHA2_Refused	unit	2,internal/ctl/ha/convert.go,internal/render/keepalived.go
 R-HA-3	HA	built	With HA the plan shall have packages keepalived and conntrack-tools, services keepalived.service ...		1,TestHA_RHA3_StandaloneEmitsNothing	unit	6,internal/ha/damping.go,internal/haguardd/split.go,internal/model/model.go,internal/render/conntrackd.go,internal/render/keepalived.go,internal/validate/hawancheck.go
@@ -578,9 +579,9 @@ R-IPSEC-12	IPSEC	built	Proposals shall be validated against an allow list. Defau
 R-IPSEC-13	IPSEC	built, gap	Staging: (1) single node and shared-WAN pair, (2) VIP-HA. Each stage is ...	Q-VPN-2	1,TestIPsec_RIPSEC19_Golden	unit	0
 R-IPSEC-14	IPSEC	built, gap	On a shared-WAN pair the guard decides who holds the WAN and ...	Q-VPN-2	1,TestIPsec_RIPSEC14_LocalAddressAndRole	golden+unit	4,internal/model/ipsec.go,internal/render/hapin.go,internal/render/ipsec.go,internal/render/keepalived.go
 R-IPSEC-15	IPSEC	built, gap	On a VIP-HA pair each node has its own XFRM interface (a ...	Q-HA-6,Q-VPN-2	1,TestIPsec_RIPSEC14_LocalAddressAndRole	rig+golden+unit	3,internal/model/ipsec.go,internal/render/ipsec.go,internal/render/keepalived.go
-R-IPSEC-16	IPSEC	built	dmzctl vpn status shall show each IPsec tunnel beside the WireGuard ones: ...	Q-VPN-2	3,TestStatus_RIPSEC16_IPsecBesideWireGuard,TestStream_RIPSEC16_ListSAs,TestFind_RIPSEC16_Report126_FedorasSocket	unit	4,internal/ctl/vpn/ipsecstatus.go,internal/ctl/vpn/status.go,internal/vici/sa.go,internal/vici/vici.go
+R-IPSEC-16	IPSEC	built	dmzctl vpn status shall show each IPsec tunnel beside the WireGuard ones: ...	Q-VPN-2	3,TestStatus_RIPSEC16_IPsecBesideWireGuard,TestStream_RIPSEC16_ListSAs,TestFind_RIPSEC16_Report126_FedorasSocket	unit	6,internal/api/vpnstatus.go,internal/ctl/vpn/ipsecstatus.go,internal/ctl/vpn/status.go,internal/vici/sa.go,internal/vici/vici.go,internal/vpnstatus/vpnstatus.go
 R-IPSEC-17	IPSEC	built, gap	GET /metrics shall export, for every tunnel peer of either kind (labels ...	Q-VPN-2	2,TestCollect_RIPSEC17_WireGuardPacketsRekeysAndRTT,TestIPsec_RIPSEC17_TunnelFamily	unit	5,internal/api/observe.go,internal/metrics/ipsec.go,internal/metrics/metrics.go,internal/metrics/wgtunnel.go,internal/vici/vici.go
-R-IPSEC-18	IPSEC	built	The engine shall raise an alert for a tunnel that stays down ...	Q-VPN-2	1,TestTunnelDown_ALVPN1	unit	4,internal/alerts/rules.go,internal/api/observe.go,internal/metrics/ipsec.go,internal/metrics/metrics.go
+R-IPSEC-18	IPSEC	built	The engine shall raise an alert for a tunnel that stays down ...	Q-VPN-2	1,TestTunnelDown_ALVPN1	unit	5,internal/alerts/rules.go,internal/api/observe.go,internal/metrics/ipsec.go,internal/metrics/metrics.go,internal/vpnstatus/vpnstatus.go
 R-IPSEC-19	IPSEC	built, gap	Gap: the goldens are internal/render/testdata/ipsec-single, ipsec-vip-ha and ipsec-shared-wan (PSK, certificate, a weak ...	Q-VPN-2	1,TestIPsec_RIPSEC19_Golden	unit	0
 R-IPSEC-20	IPSEC	built, gap	Rig phase IP, the IPsec twin of phase X (X.S2S): one apparatus, ...	Q-VPN-2	0	rig+unit	1,tools/dev-setup.sh
 R-IPSEC-21	IPSEC	built	A tunnel takes an outbound policy (default, rules) beside inbound, with the ...	Q-VPN-4	2,TestIPsec_RIPSEC4_NamesAndPolicy,TestIPsec_RIPSEC9_PolicyAgreesWithExplain	unit	0
@@ -915,11 +916,11 @@ R-VPN-12	VPN	built	Server keys live outside gateway.yml. The apply creates /etc/
 R-VPN-13	VPN	built	A preshared key for a peer is /etc/dmz/wg/<tunnel>/<peer>.psk (0600, one line), written ...		0	none	1,internal/vpnrun/vpnrun.go
 R-VPN-14	VPN	built	Under HA both nodes must carry the same tunnel private key. dmzd ...		0	rig	1,internal/api/tunnelkeys.go
 R-VPN-15	VPN	built	The main ruleset (firewall.md) carries, for VPN:	Q-FW-8	0	unit	3,internal/metrics/metrics.go,internal/render/firewall.go,internal/vpnexplain/explain.go
-R-VPN-16	VPN	built	A policy has default (allow|deny, default deny), ordered rules, inbound (default allow|deny, ...		0	rig+unit	3,internal/policy/policy.go,internal/sysctl/schema_ipsec.go,internal/validate/ranges.go
+R-VPN-16	VPN	built	A policy has default (allow|deny, default deny), ordered rules, inbound (default allow|deny, ...		0	rig+unit	4,internal/api/ui/app.js,internal/policy/policy.go,internal/sysctl/schema_ipsec.go,internal/validate/ranges.go
 R-VPN-17	VPN	built	The outbound *steps* of a policy, in order: one per rule (first ...		0	unit	3,internal/policy/policy.go,internal/render/firewall.go,internal/vpnexplain/explain.go
 R-VPN-18	VPN	built	default: allow permits *internal* destinations only: the LAN networks and, when the ...		0	unit	1,internal/policy/policy.go
 R-VPN-19	VPN	built	The internet target matches a packet leaving through the WAN interface whose ...		0	unit	1,internal/policy/policy.go
-R-VPN-20	VPN	built	Towards another tunnel the destination's inbound policy decides as well: an outbound ...	Q-FW-7	0	none	3,internal/policy/policy.go,internal/render/firewall.go,internal/vpnexplain/explain.go
+R-VPN-20	VPN	built	Towards another tunnel the destination's inbound policy decides as well: an outbound ...	Q-FW-7	0	none	4,internal/api/ui/app.js,internal/policy/policy.go,internal/render/firewall.go,internal/vpnexplain/explain.go
 R-VPN-21	VPN	built	Internet egress NAT: for each unit whose policy has a permit internet ...		0	unit	1,internal/vpnexplain/explain.go
 R-VPN-22	VPN	built	explain PEER --to IP [--proto tcp|udp|icmp (default tcp)] [--port N]. PEER resolves ...		0	unit	3,internal/ctl/vpn/access.go,internal/policy/policy.go,internal/vpnexplain/explain.go
 R-VPN-23	VPN	built	explain evaluates the same step list in the same order as the ...		0	none	2,internal/policy/policy.go,internal/vpnexplain/explain.go

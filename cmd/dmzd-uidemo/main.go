@@ -43,6 +43,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
+	"git.ashbyte.com/Firewallers/dmzd/internal/vici"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
 	"gopkg.in/yaml.v3"
 )
@@ -97,11 +98,12 @@ func main() {
 		Root:          state,
 		Version:       "demo",
 		TokensPath:    filepath.Join(state, "api-tokens.json"),
-		NamesSocket:   filepath.Join(state, "names.sock"), // nothing listens: no lease names
-		NodeExporter:  "http://127.0.0.1:1/",              // nothing listens: no node metrics
-		CaptureRunner: &apply.FakeRunner{},                // never tcpdump on this host
-		StatusRunner:  demoStatus(doc),                    // chrony and ip addr on the pretend box (R-API-28, R-API-29)
-		ReadBoxFile:   mem.ReadFile,                       // the tunnel keys the pretend box made (R-API-31)
+		NamesSocket:   filepath.Join(state, "names.sock"),                                                             // nothing listens: no lease names
+		NodeExporter:  "http://127.0.0.1:1/",                                                                          // nothing listens: no node metrics
+		CaptureRunner: &apply.FakeRunner{},                                                                            // never tcpdump on this host
+		StatusRunner:  &demoVPN{next: demoStatus(doc), cfg: filepath.Join(state, config.MainFile), start: time.Now()}, // chrony, ip addr and wg on the pretend box (R-API-28, R-API-29, R-API-38)
+		ListSAs:       func() ([]vici.SA, error) { return nil, nil },                                                  // charon has no SA: every IPsec site is down (R-API-38)
+		ReadBoxFile:   mem.ReadFile,                                                                                   // the tunnel keys the pretend box made (R-API-31)
 	}
 	if !*fresh {
 		// the seed is root on the pretend box, as dmzctl on the socket; the browser is not (below)
