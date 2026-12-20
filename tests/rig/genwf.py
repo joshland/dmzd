@@ -33,6 +33,8 @@ import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml: phases W, S, L, N); "single" = the single-node lane (rig-single-suite.yml: phase T)
 SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("H", ["hosta", "hostb", "cli1", "cliw"], 200), ("N", ["hosta", "hostb", "cli1", "cliw"], 150), ("I", ["hosta", "hostb", "cli1", "cliw"], 150), ("WT", ["hosta", "hostb", "cli1", "cliw"], 90), ("MW", ["hosta", "cli1", "cliw", "isp2"], 60)] + list(filter(lambda ph: ph[0] in ("R", "Z"), PHASES))    # W, S, L, K, H, N, I, WT (WT: the lease witness, sa only; no hostc, cli2 on the sa rig)
+# the coordinator builds dmzd and the Kea hook: a cold Go and Zig cache took more than 10 minutes (run 1888, killed in the zig build)
+COORD_MINUTES = 25
 SINGLE_PHASES = [("T", ["hostc", "cli2", "clic"], 90), ("U", ["hostc", "cli2", "clic"], 60), ("Y", ["hostc", "cli2", "clic"], 150)]      # the single-node lane (rig-single-suite.yml, profile single): hostc the DUT, cli2 the LAN client, clic the coordinator and WAN side
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300),
                ("IP", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
@@ -218,7 +220,7 @@ def build():
         else:
             out = out.replace('        default: ""\n      impl:', '        default: "phases: W; he: off"\n      impl:', 1)
             out = out.replace("# The rig suite (", f"# THE {PROFILE.upper()} RIG (shared-ha, phases W, S, L and N; the roles hosta, hostb, cli1, cliw run on sa-a, sa-b, sa-cli, sa-isp). The rig suite (", 1)
-    out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+    out += job("coord", "cliw", COORD_MINUTES, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
     prev = ["coord"]
     for ph, nodes, minutes in phases:
         stories = []
@@ -266,7 +268,7 @@ def build_xrig():
         out = out.replace('        default: ""\n      impl:', '        default: "phases: X"\n      impl:', 1)
         out = out.replace("# The rig suite (", "# THE CROSS-RIG SUITE (phase X only: the shared-ha rig's sa-a, sa-b, sa-cli as the roles hosta, hostb, cli1, and the main rig's hostc, cli2, cliw;\n"
                           "# WireGuard site-to-site and a road warrior with HA; it reconfigures hosts on BOTH rigs and must not run beside any other rig run). The rig suite (", 1)
-        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out += job("coord", "cliw", COORD_MINUTES, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
         prev = ["coord"]
         for ph, nodes, minutes in XRIG_PHASES:
             stories = []
@@ -296,7 +298,7 @@ def build_mesh():
         out = out.replace('        default: ""\n      impl:', '        default: "phases: M"\n      impl:', 1)
         out = out.replace("# The rig suite (", "# THE INTEGRATION MESH (phase M): rig-1 (vip-ha, HE tunnel 1), rig-2 (single) and rig-sa (shared-ha, HE tunnel 2, lease 10.77.9.170 from\n"
                           "# sa-isp) in one WireGuard mesh with the clients on each LAN; it reconfigures hosts on all three rigs. The rig suite (", 1)
-        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out += job("coord", "cliw", COORD_MINUTES, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
         out = out.replace('DMZ_RIG_PROFILE: xrig', 'DMZ_RIG_PROFILE: mesh')
         prev = ["coord"]
         for ph, nodes, minutes in MESH_PHASES:
@@ -327,7 +329,7 @@ def build_failover():
         out = out.replace('        default: ""\n      impl:', '        default: "phases: F G"\n      impl:', 1)
         out = out.replace("# The rig suite (", "# THE FAILOVER SUITE (phases F and G): the integration mesh under iperf3 traffic between the three clients, with a manual failover (F) and then a\n"
                           "# violent one (G: kill -9 of dmzd and a forced reboot of each master). It reconfigures hosts on all three rigs. The rig suite (", 1)
-        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out += job("coord", "cliw", COORD_MINUTES, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
         out = out.replace('DMZ_RIG_PROFILE: xrig', 'DMZ_RIG_PROFILE: mesh')
         prev = ["coord"]
         for ph, nodes, minutes in FAILOVER_PHASES:
@@ -364,7 +366,7 @@ def build_perf():
         out = out.replace('        default: ""\n      impl:', '        default: "phases: P Q"\n      impl:', 1)
         out = out.replace("# The rig suite (", "# THE PERFORMANCE TEST (phases P and Q, docs/ci/PERFORMANCE_TEST.md): the mesh with a three-way client-to-client iperf3 load for seven\n"
                           "# minutes, once with the tunnels' accounting on (P) and once off (Q). It reconfigures hosts on all three rigs. The rig suite (", 1)
-        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out += job("coord", "cliw", COORD_MINUTES, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
         out = out.replace('DMZ_RIG_PROFILE: xrig', 'DMZ_RIG_PROFILE: mesh')
         prev = ["coord"]
         for ph, nodes, minutes in PERF_PHASES:

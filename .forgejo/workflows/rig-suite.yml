@@ -47,7 +47,7 @@ concurrency:
 jobs:
   coord:
     runs-on: rig1-isp
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Fetch the commit
         run: |
