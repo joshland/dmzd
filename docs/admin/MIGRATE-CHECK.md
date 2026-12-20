@@ -59,7 +59,7 @@ Rows are grouped by what needs action, the failing groups first:
 | DIFFERS | the export and gateway.yml both have the item, with other values | decide which is right; fix gateway.yml, or accept the change |
 | MISSING | the export has it (and the migrator could write it), gateway.yml does not | add it, or drop it on purpose |
 | NOT LIVE | gateway.yml has it, the running node does not | `dmzctl plan`, `dmzctl apply`, look at the service named |
-| BY HAND | the export has it and dmzd has no exact equivalent: a filter rule the migrator could not write (floating, out, an unmapped interface; the row says why), plus the migrator's *not migrated* list | redo it in gateway.yml (`firewall.rules`, `firewall.zones`, `port_forwards`, a VPN), or drop it on purpose |
+| BY HAND | the export has it and dmzd has no exact equivalent: a filter rule the migrator could not write (floating, out, an unmapped interface; the row says why), plus the migrator's *not migrated* list; and every filter rule when gateway.yml has no `firewall.rules` (a unit migrated before dmzd migrated rules: the row names the id `dmzctl migrate` would now give it) | redo it in gateway.yml (`firewall.rules`, `firewall.zones`, `port_forwards`, a VPN), or drop it on purpose |
 | REVIEW | notes that only the admin can settle | read and settle |
 | EXTRA | gateway.yml has it, the export does not | nothing, if it is new on purpose |
 | OK | the same everywhere, or different for the reason given | nothing |

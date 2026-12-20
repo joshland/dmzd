@@ -588,4 +588,36 @@ func TestRules_RFW59_DisabledAndNotMigrated(t *testing.T) {
 	if r := byText(build(strings.Replace(res.YAML, "    comment: policy\n    enabled: false\n", "    comment: policy\n", 1)), `"policy"`); r.V != OK || !strings.Contains(r.Why, "enables it") {
 		t.Errorf("the rule enabled in gateway.yml: %+v", r)
 	}
+
+	// A unit migrated before R-FW-59 has no firewall.rules: its rules stay BY HAND, and nothing fails on them; one rule in the file and the
+	// comparison by id is back.
+	var kept []string
+	in := false
+	for _, l := range strings.SplitAfter(res.YAML, "\n") {
+		switch {
+		case l == "  rules:\n":
+			in = true
+			continue
+		case in && (strings.HasPrefix(l, "  - ") || strings.HasPrefix(l, "    ")):
+			continue
+		}
+		in = false
+		kept = append(kept, l)
+	}
+	old := strings.Join(kept, "")
+	if strings.Contains(old, "  rules:") || !strings.Contains(res.YAML, "  rules:") {
+		t.Fatal("the test did not remove firewall.rules")
+	}
+	rep = build(old)
+	if r := byText(rep, `"policy"`); r.V != ByHand || !strings.Contains(r.Why, "migrated before filter rules") {
+		t.Errorf("the disabled rule on an older unit: %+v", r)
+	}
+	for _, r := range rep.Rows {
+		if r.Area == "filter rule" && (r.V == Missing || r.V == Review) {
+			t.Errorf("an older unit's rule fails: %+v", r)
+		}
+	}
+	if r := byText(build(strings.Replace(old, "firewall:\n", "firewall:\n  rules: []\n", 1)), `"policy"`); r.V != Review {
+		t.Errorf("with firewall.rules present the rule is compared again: %+v", r)
+	}
 }
