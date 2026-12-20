@@ -45,9 +45,19 @@ Proposed in the session: the VPN tab becomes a hub of tiles (Remote Access: devi
 - **B. `firewall.zones` takes tunnel names.** `{from: wgr0, to: iot, action: allow}` is rendered into the tunnel's policy chains. One table in the configuration; but two ways to say the same thing (the zone rule and the tunnel's own policy), and an order between them to define.
 - **C. A policy target names a LAN zone** (`permit zone:iot`, `from: zone:iot`), beside `lan`, `internet`, a tunnel and a CIDR. The tunnel's policy stays the one place its traffic is decided (R-VPN-16); the page shows every rule, LAN and tunnel, in one "Between zones" table and writes LAN rules to `firewall.zones` and tunnel rules to the tunnel's policy. A new target kind in the validator, the renderer, `dmzctl vpn explain` and a golden.
 
+- **D. A tunnel is an interface with its own list** (proposed by the UI developer's session, issue dmzd #6, 2026-12-19, after Q-FW-21). As
+  `dmzctl fw rules` shows the WAN, each zone and each uplink (R-FW-57), each tunnel gets a list: its policy (R-VPN-16 to R-VPN-20) shown as
+  preset rows, and user rules (R-FW-52) that name the tunnel as their `interface`, rendered into the tunnel's namespace chains before its policy.
+  One vocabulary with Q-FW-21 (no `zone:` target), anchored on interfaces as the owner asked for the rule model; the page's "Between zones" view
+  becomes the per-interface lists. Cost: the rule renderer gains a second place (a tunnel's namespace ruleset), `fw rules`, the API lists,
+  `vpn explain` and the migration learn tunnels, a golden per tunnel kind; a later phase of Q-FW-21, after M-C, where C is a smaller change now.
+
 ## Recommendation
 
-C: it keeps one enforcement path per tunnel, names zones rather than copying their networks, and gives the page the single table the owner asked for. Build points 1 and 2 first (page only), then the status endpoint, then the VPN hub; point 3 after its answer.
+C: it keeps one enforcement path per tunnel, names zones rather than copying their networks, and gives the page the single table the owner asked for.
+Since Q-FW-21 (2026-12-19) D is the consistent end state (one rule model, anchored on interfaces); C remains the smaller step if tunnels must
+have zone policies before the rule model reaches the tunnels' namespaces. The sense-parity session recommends D as the direction, built after
+M-C, and the page showing a tunnel's policy read only until then. Build points 1 and 2 first (page only), then the status endpoint, then the VPN hub; point 3 after its answer.
 
 ## Decision
 
