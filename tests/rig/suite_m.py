@@ -588,6 +588,12 @@ def m_doctor(ctx):
     except ValueError:
         code = None
     t.rec(f"M.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on {n}: exit {code} (0 and 1 are fine, 2 is a defect){why}")
+    if code not in (0, 1) and "wait-online" in why:
+        # run 1902: wait-online had failed at the boot doctor reads, and the early boot never reaches Loki: the node's own journal says which link
+        cp = subprocess.run("journalctl -b -o short-precise --no-pager -u systemd-networkd-wait-online -u systemd-networkd | head -120; networkctl list --no-pager; "
+                            "cat /etc/systemd/system/systemd-networkd-wait-online.service.d/*.conf 2>&1",
+                            shell=True, capture_output=True, text=True, timeout=60)
+        print(f"--- {n}: this boot's networkd and wait-online:\n{cp.stdout}{cp.stderr}", flush=True)
 
 
 def m_harness(ctx):
