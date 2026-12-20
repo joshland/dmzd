@@ -2853,6 +2853,42 @@ def v30():
     sh("v30", "nft delete table inet v30")
     got, out = mwan_wait("v30", ["wan0"], 40)
     rec("V30.back", got == ["wan0"], "wan0 answers again and carries new connections" if got == ["wan0"] else out)
+    # the DHCP uplink's carrier goes and comes back (rig run 1887, MW3: wan1 stayed down): it is down at once and up again after its up_after
+    vm.qmp("v30", "set_link", name="wan1", up=False)
+    down = ""
+    for _ in range(15):
+        down = sh("v30", "dmzctl status uplinks 2>&1")[1]
+        if re.search(r"\bwan1\s+\d+\s+down\b", down):
+            break
+        time.sleep(1)
+    rec("V30.uplink-carrier", bool(re.search(r"\bwan1\s+\d+\s+down\b", down)), "wan1 lost its carrier: down" if "down" in down else down)
+    t0 = time.time()
+    vm.qmp("v30", "set_link", name="wan1", up=True)
+    up = ""
+    for _ in range(60):
+        up = sh("v30", "dmzctl status uplinks 2>&1")[1]
+        if re.search(r"\bwan1\s+\d+\s+up\b", up):
+            break
+        time.sleep(1)
+    ok = bool(re.search(r"\bwan1\s+\d+\s+up\b", up))
+    _, diag = sh("v30", "ip route show table 201; networkctl status wan1 --no-pager 2>&1 | tail -8; journalctl -u dmzd --since -2min --no-pager | grep mwan | tail -8")
+    rec("V30.uplink-back", ok, f"wan1's carrier back: up after {time.time() - t0:.1f}s (its up_after is 10 s)" if ok else up + "\n" + diag)
+    # an administrative down and up of the uplink (what a driver reset does; rig run 1887 MW3): the kernel drops its routes, so table 201's default
+    # route must come back with the link, or the selector has no gateway to probe
+    t0 = time.time()
+    sh("v30", "ip link set wan1 down; sleep 3; ip link set wan1 up")
+    up = ""
+    for _ in range(90):
+        up = sh("v30", "dmzctl status uplinks 2>&1")[1]
+        if re.search(r"\bwan1\s+\d+\s+up\b", up) and time.time() - t0 > 8:
+            break
+        time.sleep(1)
+    ok = bool(re.search(r"\bwan1\s+\d+\s+up\b", up))
+    _, diag = sh("v30", "ip route show table 201; networkctl status wan1 --no-pager 2>&1 | tail -8; journalctl -u dmzd --since -2min --no-pager | grep mwan | tail -8")
+    fixed = "no route in table 201" in diag and "networkctl reconfigure wan1" in diag
+    rec("V30.uplink-bounce", ok and "default via" in diag and fixed,
+        f"wan1 set down and up: the selector had networkd configure it again, up after {time.time() - t0:.1f}s, table 201 has its default route (R-MWAN-6)"
+        if ok and "default via" in diag and fixed else up + "\n" + diag)
     stop_("v30c")
 
 def v31():

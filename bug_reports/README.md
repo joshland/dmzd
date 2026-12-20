@@ -150,3 +150,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-162](report-162.md) | A Debian upgrade leaves the old dmzd running beside the new dmzctl | fixed (rig proof pending) |
 | [report-163](report-163.md) | The Overview samples only the WAN: an uplink's traffic is missing | fixed in 2.5.13 (rig proof pending) |
 | [report-164](report-164.md) | GET /v1/interfaces gives an uplink no role | fixed in 2.5.13 |
+| [report-165](report-165.md) | A multi-WAN member whose link went down and up stays down: its routes are not put back | fixed in 2.5.14 (rig proof pending) |

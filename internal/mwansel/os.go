@@ -40,6 +40,16 @@ func (o OS) Probe(dev string, mark uint32, dst netip.Addr, seq uint16, timeout t
 	return ok, rtt
 }
 
+// Reconfigure runs networkctl reconfigure dev: only to recover a member whose routes the kernel deleted, never on the failover path (Q-HA-43).
+func (o OS) Reconfigure(dev string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if r := o.Run.Run(ctx, apply.Cmd{Argv: []string{"networkctl", "reconfigure", dev}}); !r.OK() {
+		return fmt.Errorf("%s", strings.TrimSpace(r.Stderr))
+	}
+	return nil
+}
+
 func (o OS) Gateway(table int) (netip.Addr, bool) { return mwan.TableGateway(table) }
 
 // LeaseDNS reads the DNS servers of networkd's lease of dev (/run/systemd/netif/leases/<ifindex>).

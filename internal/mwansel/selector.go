@@ -73,8 +73,17 @@ type Env interface {
 	ReadChains(ctx context.Context) (pick, own []uint32, err error) // the marks the live mwan_pick and mwan_own set
 	WriteChains(ctx context.Context, c Chains) error                // both chains, one transaction
 	ForgetMark(ctx context.Context, mark uint32) error              // delete the conntrack entries that carry mark
+	Reconfigure(dev string) error                                   // have networkd configure dev again (its routes, its lease)
 	Logf(format string, args ...any)                                // one journal line
 }
+
+// RouteLostAfter and RouteRetry (R-MWAN-6): a member with carrier whose table has had no default route for RouteLostAfter (the kernel deletes a link's
+// routes when it goes down, a driver reset or `ip link set down`, and networkd, which keeps the member's configuration through a carrier loss, does
+// not put them back) is configured again by networkd, at most once per RouteRetry. A DHCP lease that is still being acquired is well inside the wait.
+const (
+	RouteLostAfter = 10 * time.Second
+	RouteRetry     = time.Minute
+)
 
 // Status is one member as `dmzctl status uplinks` shows it (multiwan.md section 4).
 type Status struct {
@@ -98,8 +107,10 @@ type Selector struct {
 	rtt      []time.Duration
 	hist     [][]bool
 	active   []mwan.Member
-	own      []uint32 // the marks pinned in mwan_own, sorted
-	written  bool     // the chains have been written once
+	own      []uint32    // the marks pinned in mwan_own, sorted
+	written  bool        // the chains have been written once
+	noRoute  []time.Time // since when member i has had carrier and no route in its table (zero: it has one, or no carrier)
+	fixed    []time.Time // when member i was last configured again
 	switches int
 	seq      uint16
 }
@@ -116,6 +127,7 @@ func (s *Selector) SetTargets(ts []Target) bool {
 	}
 	now := s.env.Now()
 	s.targets, s.trackers, s.rtt, s.hist, s.active, s.own, s.written = ts, make([]*mwan.Tracker, len(ts)), make([]time.Duration, len(ts)), make([][]bool, len(ts)), nil, nil, false
+	s.noRoute, s.fixed = make([]time.Time, len(ts)), make([]time.Time, len(ts))
 	for i, t := range ts {
 		s.trackers[i] = mwan.NewTracker(t.Check, now)
 	}
@@ -184,7 +196,21 @@ func (s *Selector) Round(i int) {
 	if i >= len(s.targets) || s.targets[i].Name != t.Name {
 		return // the members changed meanwhile
 	}
-	s.trackers[i].Observe(s.env.Now(), answered, carrier)
+	now := s.env.Now()
+	s.trackers[i].Observe(now, answered, carrier)
+	if _, routed := s.env.Gateway(t.Table); !carrier || routed {
+		s.noRoute[i] = time.Time{}
+	} else if s.noRoute[i].IsZero() {
+		s.noRoute[i] = now
+	} else if now.Sub(s.noRoute[i]) >= RouteLostAfter && now.Sub(s.fixed[i]) >= RouteRetry {
+		s.fixed[i] = now
+		s.env.Logf("mwan: %s has carrier but no route in table %d for %s: networkctl reconfigure %s", t.Name, t.Table, now.Sub(s.noRoute[i]).Round(time.Second), t.Name)
+		go func() {
+			if err := s.env.Reconfigure(t.Name); err != nil {
+				s.env.Logf("mwan: networkctl reconfigure %s: %v", t.Name, err)
+			}
+		}()
+	}
 	if answered {
 		s.rtt[i] = best
 	}

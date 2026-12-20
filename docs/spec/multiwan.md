@@ -73,12 +73,15 @@ not a spoof), and `net.ipv4.conf.all.src_valid_mark = 1`.
 
 ## 3. The selector
 
-**R-MWAN-6** (built, gap; TestTracker_RMWAN6, TestNetns_RMWAN6_ProbeAndGateway (a real kernel: the probe through a member's mark and table, the gateway read over netlink, a cut link), bed `tests/vm/flow.py V30` (down at once without carrier, down after `down_after` with carrier and no answer, up after `up_after`)) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
+**R-MWAN-6** (built, gap; TestTracker_RMWAN6, TestSelector_RMWAN6_RouteLostIsConfiguredAgain, TestNetns_RMWAN6_ProbeAndGateway (a real kernel: the probe through a member's mark and table, the gateway read over netlink, a cut link), bed `tests/vm/flow.py V30` (down at once without carrier, down after `down_after` with carrier and no answer, up after `up_after`)) **The check.** dmzd shall, per member, send one ICMP echo per target every `interval` from an in-process socket with `SO_MARK` set to
 the member's mark and `SO_BINDTODEVICE` to its interface (no started tool: [Q-HA-43](../decision/Q-HA-43.md)), and read `gateway` from the member's own
 table (netlink, not `ip`). A member is `up` while any target answered within `down_after`; it goes `down` when none has for `down_after`; a `down` member
 goes `up` after answers for `up_after` without a gap longer than `down_after`. A member with no carrier is `down` at once. Before the first verdict a member
 is `unknown` (counted as up for the WAN and down for the uplinks); its first answer makes it `up`, and `down_after` without one makes it `down`. The
-probes of one round go to every target at once, each with a timeout of the interval or one second, whichever is shorter.
+probes of one round go to every target at once, each with a timeout of the interval or one second, whichever is shorter. A member with carrier whose own
+table has had no default route for 10 s (the kernel deletes a link's routes when the link goes down, and networkd, which keeps a member's
+configuration through a carrier loss, does not put them back when it comes up) is configured again by networkd (`networkctl reconfigure`, one
+journal line), at most once a minute (report-165; recovery, not the failover path, so a started tool is within Q-HA-43).
 
 **R-MWAN-7** (built, gap; TestChoose_RMWAN7, TestPickRule_RMWAN7, TestSelector_RMWAN7_FailoverAndBack, TestSelector_RMWAN7_VerifyRewritesAReset, TestSelector_RMWAN7_OwnPinsFollowTheState, TestPickMarks_RMWAN7, bed `tests/vm/flow.py V30` (the switch, the journal line, the pick written again after a ruleset load); gap: the hash pick for a tier of several members has not been loaded by a kernel (R-MWAN-5)) **The choice.** The active set is the members of the lowest tier that has a member up; with none up anywhere, the lowest tier (the
 box keeps trying). One member active: `mwan_pick` is `ct mark set <mark>`. Several: `ct mark set jhash ip saddr mod <n> map { 0 : <mark>, ... }`, one
