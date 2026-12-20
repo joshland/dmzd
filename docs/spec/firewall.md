@@ -226,6 +226,7 @@ A VPN peer never reaches ssh on the box.
 | 3 | `ct state established meta l4proto { tcp, udp } flow add @ft` | `performance.flowtable` | `software flow offload` |
 | 4 | `ct state established,related accept` | always | none |
 | 5 | `meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept` | `ipv6_on` | `icmpv6 errors (path MTU discovery)` |
+| 5a | the VPN zones' source drops (R-FW-61), then `firewall.rules` (R-FW-55) | rules | |
 | 6 | VPN outbound jumps, unit order (R-FW-30) | tunnels | |
 | 7 | VPN inbound jumps, unit order (R-FW-30) | tunnels | |
 | 8 | `firewall.zones` rules, file order (R-FW-24) | | |
@@ -508,7 +509,8 @@ the UI) shows the group with its members.
 - `id` (optional; `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`, unique): stable across reorders. `dmzctl`, the UI and the migrator write `r-` and eight hex
   digits when they add a rule; a rule without `id` is counted by its position.
 - `interface` (required): an interface name, a list of them or a group. The names a rule may name are the WAN, every LAN zone, every uplink
-  (R-MWAN-1) and every plain interface (R-NET-17, which opens it, R-FW-51); not the HA link, the underlay or a tunnel.
+  (R-MWAN-1), every plain interface (R-NET-17, which opens it, R-FW-51) and every VPN namespace by its name (R-FW-61); not the HA link, the
+  underlay, a tunnel or a namespace's link.
 - `action` (required): `pass`, `block` (dropped silently) or `reject` (`tcp reset` for `proto: tcp`, otherwise ICMP administratively prohibited).
 - `proto`: `any` (default), `tcp`, `udp`, `tcp/udp`, `icmp` (IPv4 only), `ipv6-icmp` (IPv6 only).
 - `from`, `to`: `any` (default), or one value or a list of: an address or network of either family, an alias of type `host` or `network`, an
@@ -528,9 +530,9 @@ of the box's addresses matches there as in *Sense. Per family the rule has (IPv4
 `from: any`, `to: any` and `proto: any` renders once with no family match. A `<set>` is `@al_<name>_4|6` for an alias and an inline list (R-FW-12)
 otherwise; a negated value whose family has no element adds no address match, and the rule then matches its family with `meta nfproto ipv4|ipv6`. `<verdict>` is `accept`, `drop`, or the reject of R-FW-54. A position-counted
 rule's counter is `rule_n<position>`. Every rule counter is declared as a named counter object in `table inet dmz`.
-Placement: input chain after item 7 of R-FW-17 (the HA peer rules) and the lock-out guard (R-FW-56); forward chain after item 7 of R-FW-23 (the
-VPN jumps). Everything before them (invalid drop, flood limits, established, ICMPv6, HA peers, anti-spoof, MSS clamp, VPN jumps) is fixed and no
-rule precedes it. The presets follow (items 8 onward), then `drop_log`. A user rule can therefore block what a preset allows and allow what it
+Placement: input chain after item 7 of R-FW-17 (the HA peer rules) and the lock-out guard (R-FW-56); forward chain after item 5 of R-FW-23
+(ICMPv6 errors), before the VPN jumps, which are the VPN zones' presets (R-FW-61). Everything before them (invalid drop, flood limits,
+established, ICMPv6, HA peers, anti-spoof, MSS clamp, and a VPN zone's source drop, R-FW-61) is fixed and no rule precedes it. The presets follow (items 8 onward), then `drop_log`. A user rule can therefore block what a preset allows and allow what it
 denies.
 
 **R-FW-56** (built; bed V32 12/12 2026-12-19, TestFirewall_RFW52_RFW55_RFW56_Rules, TestFirewall_RFW56_GuardOnlyWithRules, TestNetns_RFW55_RFW56_RulesComeFirstAndFirstMatchWins; Q-FW-21 A) **The lock-out guard.** With at least one enabled rule, unless `firewall.allow_lockout: true`, the input chain holds,
@@ -566,13 +568,17 @@ a floating rule, an out rule, a rule on an interface the migration does not map,
 **R-FW-60** (built, gap; TestFwRules_RFW60_ByID, TestUI_RFW57_RulesByInterface; gap: the page's calls are checked by hand on dmzd-uidemo, not by a browser test; Q-FW-21 A) **API.** The API serves the rules and aliases by id: list, read, add, change, move, delete; each change is a review of
 the edited document (validated and planned), applied through the same apply and confirm as any other change ([firewall-rules-api](../contracts/firewall-rules-api.md)).
 
-**R-FW-61** (planned; [Q-WEB-20](../decision/Q-WEB-20.md) point 3, D; owner, 2026-12-20: "yes") **VPN zones.** Each VPN namespace (R-VPN-1: a
+**R-FW-61** (built, gap; TestFirewall_RFW61_VPNZone (`nft -c` on the whole ruleset); gap: `vpn explain` does not name the zone rule yet, no real-kernel test, no rig block; [Q-WEB-20](../decision/Q-WEB-20.md) point 3, D; owner, 2026-12-20: "yes") **VPN zones.** Each VPN namespace (R-VPN-1: a
 group's shared namespace, named after the group, or an isolated tunnel's, `<group>-<tunnel>`) is a zone of the rule model under its namespace
 name: a rule may name it as its `interface` and in `from` and `to` (its tunnels' addresses and the networks its peers route), as it names a LAN
 zone (R-FW-54). Its rules render in the main ruleset on the namespace's link `vh-<ns>`, before the presets, as any interface's. `dmzctl fw rules`,
 the API's lists (R-FW-57, R-FW-60) and the page show one list per VPN zone, kind `vpn`, with the namespace's own policy (R-VPN-16 to R-VPN-20)
 as preset rows; `dmzctl vpn explain` names both the zone rule and the policy line that decide a flow. The link and the WireGuard interface names
-are never names a rule takes. Built after the phase 1 web table (M-C).
+are never names a rule takes; a namespace and an interface of the same name are refused when a rule names it. A rule may move ahead of the
+tunnel's policy only what came from the zone: when an enabled rule names a VPN zone as its interface, the input and forward chains first drop
+what comes in on `vh-<ns>` from outside the zone's networks, per family (`jump drop_log`, comment `vpn zone <ns>: only its own sources
+(R-FW-61)`), as the policy jumps, which match the tunnels' sources only, did alone. The zone's list (kind `vpn`) shows that drop as a fixed row,
+the rules, the policies (the peers' first, R-VPN-15) as preset rows, then the default.
 
 ## Old-ID map
 

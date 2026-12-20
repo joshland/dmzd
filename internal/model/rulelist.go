@@ -15,7 +15,7 @@ import (
 // IfaceList is one interface's list.
 type IfaceList struct {
 	Iface string    `json:"interface"`
-	Kind  string    `json:"kind"`           // wan, zone, uplink, interface
+	Kind  string    `json:"kind"`           // wan, zone, uplink, interface, vpn (R-FW-61)
 	Zone  string    `json:"zone,omitempty"` // a zone's name (lan.zone, else its interface), as the page names it (Q-WEB-20 point 1)
 	Nets  []string  `json:"networks"`
 	Rows  []ListRow `json:"rows"`
@@ -39,7 +39,7 @@ type ListRow struct {
 // serviceRow is what a to_local service accepts (R-FW-18, R-API-8).
 var serviceRow = map[string][2]string{"ssh": {"tcp", "22"}, "dhcp": {"udp", "67"}, "dns": {"tcp/udp", "53"}, "icmp": {"icmp", "-"}, "api": {"tcp", "8443"}}
 
-// RuleLists are the lists of every interface a rule may name, in the order WAN, zones, uplinks, plain interfaces (R-FW-57).
+// RuleLists are the lists of every interface a rule may name, in the order WAN, zones, uplinks, plain interfaces, VPN zones (R-FW-57, R-FW-61).
 func (m *Model) RuleLists() []IfaceList {
 	var out []IfaceList
 	nets := func(name string) []string {
@@ -71,6 +71,11 @@ func (m *Model) RuleLists() []IfaceList {
 	for _, it := range m.Interfaces {
 		out = append(out, IfaceList{Iface: it.Name, Kind: "interface", Nets: nets(it.Name)})
 	}
+	for _, ns := range m.Namespaces {
+		if !m.isDevice(ns.Name) {
+			out = append(out, IfaceList{Iface: ns.Name, Kind: "vpn", Zone: ns.Name, Nets: nets(ns.Name)})
+		}
+	}
 	for i := range out {
 		out[i].Rows = m.ruleRows(&out[i])
 	}
@@ -85,6 +90,9 @@ func (m *Model) ruleRows(il *IfaceList) []ListRow {
 	lan := m.zoneByIface(il.Iface)
 	if lan != nil && lan.Mode != "bird" {
 		rows = append(rows, fixed("anti-spoof: sources outside "+strings.Join(il.Nets, ", ")+" dropped"))
+	}
+	if il.Kind == "vpn" {
+		rows = append(rows, fixed("only the zone's sources ("+strings.Join(il.Nets, ", ")+"); others dropped"))
 	}
 	enabled := slices.ContainsFunc(m.Firewall.Rules, func(r FwRule) bool { return r.Enabled })
 	if lan != nil && enabled && !m.Firewall.AllowLockout {
@@ -154,6 +162,17 @@ func (m *Model) ruleRows(il *IfaceList) []ListRow {
 		if slices.Contains(m.ZonesToWan(), lan.Name) {
 			add(ListRow{Action: "pass", Proto: "any", From: "any", To: "wan", Ports: "-", Origin: "preset lan_to_wan"})
 		}
+	case "vpn": // the namespace's own policy (R-VPN-16 to R-VPN-20) as preset rows, the peers' policies first (R-VPN-15)
+		if ns := m.Namespace(il.Iface); ns != nil {
+			for _, t := range ns.PolicyTunnels() {
+				for _, p := range t.Peers {
+					if p.Policy != nil {
+						policyRows(add, t.Name+"/"+p.Name, p.Policy, prefixes(p.Networks()))
+					}
+				}
+				policyRows(add, t.Name, &t.Policy, prefixes(t.Networks()))
+			}
+		}
 	case "wan", "uplink":
 		if il.Kind == "wan" {
 			for _, s := range m.Firewall.WanToLocal {
@@ -190,6 +209,38 @@ func (m *Model) ruleRows(il *IfaceList) []ListRow {
 		}
 	}
 	return append(rows, ListRow{Action: "block", Proto: "any", From: "any", To: "any", Ports: "-", Origin: "default (drop_log)"})
+}
+
+// policyRows are a VPN policy's outbound rules and its default as preset rows of its zone's list (R-FW-61).
+func policyRows(add func(ListRow), unit string, p *Policy, from string) {
+	if from == "" {
+		from = "any"
+	}
+	for _, r := range p.Rules {
+		w := strings.Fields(r.Describe())
+		act := map[string]string{"permit": "pass", "deny": "block"}[r.Action]
+		proto, ports := "any", "-"
+		if r.Proto != nil {
+			proto = *r.Proto
+		}
+		if len(r.Ports) > 0 {
+			ps := make([]string, len(r.Ports))
+			for i, x := range r.Ports {
+				ps[i] = portSpan(x[0], x[1])
+			}
+			ports = strings.Join(ps, ", ")
+		}
+		to := "-"
+		if len(w) > 1 {
+			to = w[1]
+		}
+		add(ListRow{Action: act, Proto: proto, From: from, To: to, Ports: ports, Origin: "preset policy " + unit + ": " + r.Describe()})
+	}
+	if p.Default == "allow" {
+		add(ListRow{Action: "pass", Proto: "any", From: from, To: "internal", Ports: "-", Origin: "preset policy " + unit + ": default allow (internal destinations only)"})
+	} else {
+		add(ListRow{Action: "block", Proto: "any", From: from, To: "any", Ports: "-", Origin: "preset policy " + unit + ": default deny"})
+	}
 }
 
 func (m *Model) zoneByIface(name string) *Lan {

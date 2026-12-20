@@ -167,7 +167,76 @@ func (m *Model) IfaceNets(name string) []netip.Prefix {
 			return out
 		}
 	}
+	if ns := m.Namespace(name); ns != nil {
+		return ns.ZoneNets()
+	}
 	return nil
+}
+
+// ZoneNets are a VPN namespace's networks as a zone (R-FW-61): its WireGuard tunnels' address networks and every network its peers route (a
+// device's address, a site's networks, an IPsec tunnel's peer networks), in order, without repeats and without a network inside another. The traffic the namespace may send through
+// its link is from these.
+func (ns *Namespace) ZoneNets() []netip.Prefix {
+	var out []netip.Prefix
+	add := func(n netip.Prefix) {
+		if n.IsValid() && !containsPrefix(out, n) {
+			out = append(out, n)
+		}
+	}
+	for _, t := range ns.Tunnels {
+		add(t.Addr.Net)
+	}
+	for _, t := range ns.PolicyTunnels() {
+		for _, n := range t.Networks() {
+			add(n)
+		}
+	}
+	// a network inside another is dropped: nft refuses overlapping intervals in one set, and the wider one already covers it
+	var kept []netip.Prefix
+	for i, n := range out {
+		inside := false
+		for j, o := range out {
+			if i != j && o.Bits() < n.Bits() && o.Contains(n.Addr()) {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			kept = append(kept, n)
+		}
+	}
+	return kept
+}
+
+// RuleDev is the device a rule's interface name matches (R-FW-61): a VPN namespace's link vh-<ns>, otherwise the name itself.
+func (m *Model) RuleDev(name string) string {
+	if ns := m.Namespace(name); ns != nil && !m.isDevice(name) {
+		return ns.VethHost()
+	}
+	return name
+}
+
+// isDevice reports a name of the WAN, a LAN zone, an uplink or a plain interface.
+func (m *Model) isDevice(name string) bool {
+	if m.Wan.Name == name {
+		return true
+	}
+	for _, l := range m.Lans {
+		if l.Name == name {
+			return true
+		}
+	}
+	for _, u := range m.Uplinks {
+		if u.Name == name {
+			return true
+		}
+	}
+	for _, it := range m.Interfaces {
+		if it.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveFwRules reads firewall.aliases, firewall.groups and firewall.rules from a validated document (R-FW-52 to R-FW-54).
