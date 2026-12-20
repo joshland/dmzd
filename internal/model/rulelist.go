@@ -29,6 +29,7 @@ type ListRow struct {
 	To       string `json:"to"`
 	Ports    string `json:"ports"`
 	Origin   string `json:"origin"`
+	ID       string `json:"id,omitempty"` // a user rule's id, as POST /v1/firewall/edit names it (R-FW-60)
 	Counter  string `json:"counter,omitempty"`
 	Disabled bool   `json:"disabled,omitempty"`
 }
@@ -110,7 +111,7 @@ func (m *Model) ruleRows(il *IfaceList) []ListRow {
 		if !r.FromPorts.Empty() {
 			ports = strings.TrimSpace(ports + " from " + r.FromPorts.String())
 		}
-		row := ListRow{Action: r.Action, Proto: r.Proto, From: r.From.String(), To: r.To.String(), Ports: orDash(ports), Origin: origin, Disabled: !r.Enabled}
+		row := ListRow{Action: r.Action, Proto: r.Proto, From: r.From.String(), To: r.To.String(), Ports: orDash(ports), Origin: origin, ID: r.ID, Disabled: !r.Enabled}
 		if r.Enabled {
 			row.Counter = r.CounterName()
 		}

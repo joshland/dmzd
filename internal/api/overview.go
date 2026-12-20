@@ -14,9 +14,13 @@ import (
 // OverviewPath is the landing view's data (R-API-27, Q-WEB-15): each zone's traffic, CPU, memory, storage and the conntrack table over the last hour.
 const OverviewPath = "/v1/overview"
 
-// OverviewZones are the networks the landing view shows: the WAN, then each LAN zone in the document's order, each with its interface.
+// OverviewZones are the networks the landing view shows: the WAN, each uplink (named by its interface, R-MWAN-1; report-163), then each LAN
+// zone in the document's order, each with its interface. The WAN and the uplinks are the internet side.
 func OverviewZones(m *model.Model) []overview.Zone {
-	out := []overview.Zone{{Name: "wan", Iface: m.Wan.Name}}
+	out := []overview.Zone{{Name: "wan", Iface: m.Wan.Name, Internet: true}}
+	for _, u := range m.Uplinks {
+		out = append(out, overview.Zone{Name: u.Name, Iface: u.Name, Internet: true})
+	}
 	for _, l := range m.Lans {
 		name := l.Zone
 		if name == "" {

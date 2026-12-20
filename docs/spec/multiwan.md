@@ -29,7 +29,7 @@ IPv4 address; default `[gateway]`), `interval` (duration 200ms-60s, default `1s`
 
 Member index `i`: the WAN is 0, the uplinks 1 to n in file order. Table `200+i`, mark `0x100+i` (decimal in the networkd files, `256+i`; hex in nftables).
 
-**R-MWAN-3** (built, gap; TestNetwork_RMWAN3_TablesAndRules, TestNetwork_RMWAN3_DHCPWanTakesItsTable, TestExtras_RMWAN3_UplinkNICIsNamed, TestNumbering_RMWAN3, TestNetns_RMWAN5_PickInboundAndOwnAddress (the WAN's table emptied), bed `tests/vm/flow.py V30` (a real networkd: the tables, the rules kept through the WAN's carrier loss); gap: an uplink is not in the NIC tuning list of R-NET-10 nor shown as a role by `dmzctl ifconfig`) **networkd.** With `uplinks`:
+**R-MWAN-3** (built, gap; TestNetwork_RMWAN3_TablesAndRules, TestNetwork_RMWAN3_DHCPWanTakesItsTable, TestExtras_RMWAN3_UplinkNICIsNamed, TestNumbering_RMWAN3, TestNetns_RMWAN5_PickInboundAndOwnAddress (the WAN's table emptied), bed `tests/vm/flow.py V30` (a real networkd: the tables, the rules kept through the WAN's carrier loss); gap: an uplink is not in the NIC tuning list of R-NET-10) **networkd.** With `uplinks`:
 - The WAN's `10-dmz-wan.network` renders its default route into table 200: static `[Route]` `Gateway=<g>` `Table=200` in place of `Gateway=` in
   `[Network]`; DHCP `[DHCPv4]` `RouteTable=200`. Everything else in the file is unchanged (R-NET-3).
 - Each uplink gets `10-dmz-uplink-<name>.link` (a `match`) and `10-dmz-uplink-<name>.network`: `[Match] Name=<name>`; `[Network]` `Address=<a>` or

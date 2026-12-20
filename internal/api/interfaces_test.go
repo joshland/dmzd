@@ -31,7 +31,7 @@ func TestInterfaces_RAPI29_RolesAndOrder(t *testing.T) {
 	}
 	tests := []struct{ name, role, state, addr string }{
 		{"wan0", "WAN", "up", "203.0.113.2/29"},
-		{"lan0", "network ", "up", "10.10.0.1/24"},
+		{"lan0", "zone ", "up", "10.10.0.1/24"}, // Q-WEB-20 point 1
 		{"eth9", "", "down", ""},
 	}
 	for i, tc := range tests {

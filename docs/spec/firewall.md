@@ -537,12 +537,13 @@ denies.
 right before the first rule, `iifname <zones with ssh in lan_to_local> tcp dport 22 accept` (comment `lock-out guard: ssh from the LAN`) and, with
 the `api` service, the same for the API port (comment `lock-out guard: dmzd api`). No rule can come before it, so no rule locks the admin out.
 
-**R-FW-57** (built, gap; TestRules_RFW57_OneListPerInterface; gap: the web UI does not show the lists yet; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
+**R-FW-57** (built, gap; TestRules_RFW57_OneListPerInterface, TestFwRules_RFW57_ListsPerInterface; gap: the web UI does not show the lists yet; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
 each plain interface), its address line and a table `#  ACTION  PROTO  FROM  TO  PORTS  HITS  ORIGIN`: the fixed rules that concern the interface
 (`-`, origin `fixed: <what>`), the user rules that name it (numbered, origin `rule <id>`, a group shown as `group <name> (a, b)`, `[disabled]`),
 the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, `wan_to_local`, `lan_to_wan`, `zones`, `between_zones`,
 `port_forwards`, `inbound`, `local_ports`, `publish`), and the default (`-`, `default (drop_log)`). HITS reads the rule's named counter when the
-ruleset is loaded, `-` otherwise. `--json` prints the same rows.
+ruleset is loaded, `-` otherwise. `--json` prints the same rows. `GET /v1/firewall/rules` (R-FW-60) answers the same lists as `lists`, each row of a
+user rule with its `id`, without HITS (the page reads them from the metrics); `lists` is absent when the document on disk does not resolve.
 
 **R-FW-58** (built, gap; TestExpand_RFW58_ExactPresets, TestNetns_RFW58_ExpandedPresetsAcceptTheSameFlows; gap: the web UI has no expand button yet; Q-FW-21 A) **Expanding a preset.** `dmzctl fw preset expand KEY [--zone ZONE]` replaces a preset by the user rules it
 stands for, appended after the existing rules, through the edit path (R-VAL-14, the confirm). The expanded rules accept exactly what the preset

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"net/http"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
@@ -25,12 +26,15 @@ const (
 	FwEditPath  = "/v1/firewall/edit"
 )
 
-// FwListView is the answer of GET /v1/firewall/rules: the entries as the document writes them.
+// FwListView is the answer of GET /v1/firewall/rules: the entries as the document writes them, and one list per interface as `dmzctl fw
+// rules` shows it (R-FW-57): the fixed rows, the user rules with their ids, the presets with their origin, the default. Lists is absent when
+// the document on disk does not resolve.
 type FwListView struct {
 	Base    string            `json:"base"`
 	Rules   []json.RawMessage `json:"rules"`
 	Aliases []json.RawMessage `json:"aliases"`
 	Groups  json.RawMessage   `json:"groups,omitempty"`
+	Lists   []model.IfaceList `json:"lists,omitempty"`
 }
 
 // FwEditRequest is the body of POST /v1/firewall/edit.
@@ -111,6 +115,9 @@ func (s *Service) FwList() (*FwListView, error) {
 		var b bytes.Buffer
 		writeJSON(&b, g)
 		v.Groups = b.Bytes()
+	}
+	if m, err := s.currentModel(); err == nil {
+		v.Lists = m.RuleLists()
 	}
 	return v, nil
 }

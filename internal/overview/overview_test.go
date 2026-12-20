@@ -74,7 +74,7 @@ func TestHistory_RAPI27_RatesResetsAndCap(t *testing.T) {
 			Disks: []Disk{{"/", 10, 5, 5}}}
 	}
 	h := &History{Cap: 4}
-	zones := []Zone{{"wan", "wan0"}, {"home", "lan0"}}
+	zones := []Zone{{Name: "wan", Iface: "wan0", Internet: true}, {Name: "home", Iface: "lan0"}}
 	for _, r := range []Raw{
 		raw(0, 0, 0, 0, 0),
 		raw(10, 1000, 100, 50, 100),
