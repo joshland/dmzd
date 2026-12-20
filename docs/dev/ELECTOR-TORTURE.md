@@ -70,7 +70,7 @@ Rig stages as in [../ci/RIG-CAMPAIGN-2026-11.md](../ci/RIG-CAMPAIGN-2026-11.md):
   | Fault on the MASTER | Moves | Dual hold | Gap | Test |
   |---|---|---|---|---|
   | keepalived capped at 0.1 % of a CPU for 20 s | nothing | 0 | 0 | starve.sh A |
-  | keepalived at weight 1 against 16 busy loops at weight 10000, 20 s | nothing | 0 | 0 | starve.sh B |
+  | keepalived at weight 1 against 16 busy loops at weight 10000, 20 s | nothing | 0 | 0 | starve.sh B (judged only with `KA_STRICT=1`: on a busy development machine the scheduler moves the VIP for seconds, issue dmzd#7) |
   | keepalived frozen 2 s (under the master-down interval) | nothing | 0 | 0 | starve.sh C |
   | frozen 5 s | the peer takes over | 1.4 s | 0 | starve.sh C |
   | frozen 10 s | the peer takes over | 6.4 s | 0 | starve.sh C |
