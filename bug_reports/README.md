@@ -7,7 +7,7 @@ A defect is fixed in this repository, in the commit that carries its test. The r
 tests that prove the fix, and, where output changes, the golden and the DEVIATIONS row. Reports 01 to 03 were found while the Go rebuild was compared with the formula it
 grew from; that formula is deprecated and nothing is fixed there any more, so those three keep their text as history.
 
-Each report has: Status, Found, Area, Requirements, Severity, What happens, Expected, Reproduction, Where in the code, Fix and test, Related decisions.
+Each report has: Status, Found, Issue (the issue on git.ashbyte.com it came from, `dmzd#4` form, or `-`), Area, Requirements, Severity, What happens, Expected, Reproduction, Where in the code, Fix and test, Related decisions.
 Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig block has run on the fix) or `fixed`.
 
 | Report | Title | Status |

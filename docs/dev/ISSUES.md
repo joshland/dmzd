@@ -30,6 +30,9 @@ The account can read both repositories and write issues; it cannot push.
 | a request (a UI need, a feature) | a line in `docs/dev/NEXT-RELEASE.md` | where it was put |
 | an answer the spec already gives | nothing | the requirement id and the answer |
 
+Each record keeps its issue: a decision record lists it in `issues:` (front matter, `dmzd#6` form; shown in `docs/decision/INDEX.tsv`), a bug
+report on its `**Issue:**` line, a NEXT-RELEASE line names it in brackets; and the issue names the record. The link outlives both sessions.
+
 An issue is closed by whoever opened it, or by the agent when the commit that settles it is pushed (with the commit named).
 
 ## What an agent posts without asking

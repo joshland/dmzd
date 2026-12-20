@@ -2,6 +2,7 @@
 
 **Status:** fixed in 2.5.13 (rig proof pending: a multi-WAN run with the pick on the uplink)
 **Found:** 2026-12-19, the UI developer's session reading the code (issue dmzd #4)
+**Issue:** dmzd#4
 **Area:** API (`internal/api/overview.go`)
 **Requirements:** R-API-27, R-MWAN-1
 **Severity:** low: nothing is lost and nothing alerts wrongly, but the Overview's numbers are wrong on a multi-WAN box

@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: [spec/api.md, spec/vpn.md, spec/firewall.md]
 related: [Q-WEB-15, Q-WEB-16, Q-WEB-17, Q-WEB-19]
+issues: [dmzd#3, dmzd#6]
 superseded_by:
 kind:
 ---

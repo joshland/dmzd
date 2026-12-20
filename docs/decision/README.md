@@ -44,6 +44,6 @@ FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by
 
 ## Fields
 
-Every record has the same front matter: `id`, `title`, `status`, `raised`, `decided`, `decider`, `blocks`, `spec`, `related`, `superseded_by`, and optionally `kind`. Entries of `spec:` name
+Every record has the same front matter: `id`, `title`, `status`, `raised`, `decided`, `decider`, `blocks`, `spec`, `related`, `issues`, `superseded_by`, and optionally `kind`. `issues:` lists the issues on git.ashbyte.com the record answers or came from, as `<repository>#<number>` (`dmzd#6`, `dmzd-security#2`; [../dev/ISSUES.md](../dev/ISSUES.md)), so the link between a question and the people or agents who asked it survives (owner, 2026-12-20); empty when none. Entries of `spec:` name
 the repository they point into: `formula:docs/spec/10-ha.md R-HA-9` (the formula's spec, which dmzd implements) or `dmzd:docs/dev/DEVIATIONS.md`. A decision that makes
 dmzd differ from the pinned reference also gets a row in [../DEVIATIONS.md](../dev/DEVIATIONS.md) with the decision id.

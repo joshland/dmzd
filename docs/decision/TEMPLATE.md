@@ -8,6 +8,7 @@ decider: owner
 blocks: []
 spec: []
 related: []
+issues: []
 superseded_by:
 kind:
 ---
