@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!-- A synthetic OPNsense export for the rule replay (TestNetns_RFW59_ExportReplay): invented addresses and names, no field data. Its rules are
+     written to exercise the places where a migration can change what a ruleset decides: aliases (nested, ranges in both spellings), negation,
+     an interface group whose rules pf evaluates before the member's own, a non-quick rule (pf: the last match wins), a rule whose sequence differs from its place in the XML, the default allow rule in
+     the middle of the list, reject, both the MVC rule list and the legacy one, and rules dmzd does not migrate. -->
+<opnsense>
+  <system><hostname>fw-replay</hostname><domain>lab.example</domain><dnsserver>9.9.9.9</dnsserver><ssh><enabled>enabled</enabled></ssh></system>
+  <interfaces>
+    <wan><if>ix0</if><descr>WAN</descr><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.1</ipaddr><subnet>24</subnet></lan>
+    <opt1><if>ix2</if><descr>DMZ</descr><enable>1</enable><ipaddr>10.30.0.1</ipaddr><subnet>24</subnet></opt1>
+  </interfaces>
+  <ifgroups><ifgroupentry><ifname>Inside</ifname><members>lan opt1</members></ifgroupentry></ifgroups>
+  <filter>
+    <rule><type>pass</type><interface>opt1</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>opt1</network></source><destination><address>10.20.0.80</address><port>8443</port></destination><descr>dmz to the lan app (legacy list)</descr></rule>
+    <rule><type>block</type><interface>opt1</interface><ipprotocol>inet</ipprotocol><source><any/></source><destination><network>lan</network></destination><descr>dmz nothing else to the lan (legacy list)</descr></rule>
+  </filter>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <Firewall>
+      <Alias><aliases>
+        <alias><enabled>1</enabled><name>web_servers</name><type>host</type><content>10.30.0.10
+10.30.0.11</content></alias>
+        <alias><enabled>1</enabled><name>all_servers</name><type>host</type><content>web_servers
+10.30.0.20</content></alias>
+        <alias><enabled>1</enabled><name>partner_nets</name><type>network</type><content>198.51.100.0/24
+192.0.2.128/25</content></alias>
+        <alias><enabled>1</enabled><name>web_ports</name><type>port</type><content>80
+443
+8000:8010</content></alias>
+        <alias><enabled>1</enabled><name>mail_ports</name><type>port</type><content>25
+587</content></alias>
+        <alias><enabled>1</enabled><name>admins</name><type>host</type><content>10.20.0.5
+10.20.0.6</content></alias>
+      </aliases></Alias>
+      <Filter><rules>
+        <rule><enabled>1</enabled><sequence>65</sequence><action>block</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>lan</source_net><destination_net>any</destination_net><destination_port>8444</destination_port><description>first in the XML, after the default allow by sequence (report-169)</description></rule>
+        <rule><enabled>1</enabled><sequence>10</sequence><action>pass</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>admins</source_net><destination_net>all_servers</destination_net><destination_port>22</destination_port><description>admins ssh to the servers</description></rule>
+        <rule><enabled>1</enabled><sequence>20</sequence><action>block</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>lan</source_net><destination_net>all_servers</destination_net><destination_port>22</destination_port><description>nobody else ssh to the servers</description></rule>
+        <rule><enabled>1</enabled><sequence>30</sequence><action>pass</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>TCP</protocol><source_net>lan</source_net><destination_net>web_servers</destination_net><destination_port>web_ports</destination_port><description>lan to the web servers</description></rule>
+        <rule><enabled>1</enabled><sequence>40</sequence><action>reject</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>lan</source_net><destination_net>any</destination_net><destination_port>mail_ports</destination_port><description>no mail out from the lan</description></rule>
+        <rule><enabled>1</enabled><sequence>50</sequence><action>block</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>udp</protocol><source_net>lan</source_net><destination_net>partner_nets</destination_net><destination_not>1</destination_not><destination_port>5000</destination_port><description>lan udp/5000 only to the partners</description></rule>
+        <rule><enabled>1</enabled><sequence>60</sequence><action>pass</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>lan</source_net><destination_net>any</destination_net><description>Default allow LAN to any</description></rule>
+        <rule><enabled>1</enabled><sequence>70</sequence><action>block</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>lan</source_net><destination_net>any</destination_net><destination_port>6667</destination_port><description>after the default allow: never reached on *Sense</description></rule>
+        <rule><enabled>1</enabled><sequence>80</sequence><action>block</action><quick>1</quick><interface>Inside</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>any</source_net><destination_net>any</destination_net><destination_port>3389</destination_port><description>group: no rdp from inside (pf: before the members' rules)</description></rule>
+        <rule><enabled>1</enabled><sequence>90</sequence><action>pass</action><quick>0</quick><interface>opt1</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>udp</protocol><source_net>opt1</source_net><destination_net>any</destination_net><destination_port>53</destination_port><description>dmz dns, not quick (pf: a later match wins)</description></rule>
+        <rule><enabled>1</enabled><sequence>100</sequence><action>block</action><quick>0</quick><interface>opt1</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>udp</protocol><source_net>opt1</source_net><destination_net>192.0.2.53</destination_net><destination_port>53</destination_port><description>but not that resolver, not quick</description></rule>
+        <rule><enabled>1</enabled><sequence>110</sequence><action>pass</action><quick>1</quick><interface>opt1</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp/udp</protocol><source_net>web_servers</source_net><destination_net>any</destination_net><destination_port>80:443</destination_port><description>web servers out</description></rule>
+        <rule><enabled>1</enabled><sequence>120</sequence><action>pass</action><quick>1</quick><interface>wan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>partner_nets</source_net><destination_net>web_servers</destination_net><destination_port>web_ports</destination_port><description>partners to the web servers</description></rule>
+        <rule><enabled>1</enabled><sequence>130</sequence><action>pass</action><quick>1</quick><interface>wan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>ICMP</protocol><source_net>any</source_net><destination_net>(self)</destination_net><description>ping the box</description></rule>
+        <rule><enabled>1</enabled><sequence>140</sequence><action>pass</action><quick>1</quick><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source_net>lan</source_net><destination_net>any</destination_net><sched>office</sched><description>a schedule: not migrated</description></rule>
+        <rule><enabled>0</enabled><sequence>150</sequence><action>block</action><quick>1</quick><interface>wan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>any</source_net><destination_net>any</destination_net><description>off</description></rule>
+      </rules></Filter>
+    </Firewall>
+  </OPNsense>
+</opnsense>
