@@ -105,7 +105,7 @@
     var lv = el('label'); lv.appendChild(rv); lv.appendChild(document.createTextNode(' a VLAN on the LAN NIC (no third NIC: the heartbeat shares the NIC with LAN traffic, and the switch must carry the VLAN)'));
     kp.appendChild(el('p')).appendChild(ld); kp.appendChild(el('p')).appendChild(lv); f.appendChild(kp);
     var ded = el('div'); ded.id = 'ha-ded';
-    if (nics) { var s = choice('ha_link', 'a', nics.self); ded.appendChild(s); }
+    if (nics && !nics.workstation) { var s = choice('ha_link', 'a', nics.self); ded.appendChild(s); }
     ded.appendChild(typed('ha_link', 'a'));
     if (pair) { ded.appendChild(el('span', '  pair: ')); if (nics) { ded.appendChild(choice('ha_link', 'b', nics.peer)); } ded.appendChild(typed('ha_link', 'b')); }
     f.appendChild(ded);
@@ -283,7 +283,9 @@
 
   function mapRows(devs) {
     var pair = hasPeer();
-    if (nics) {
+    if (nics && nics.workstation) {
+      macBox.appendChild(el('p', 'This page runs on a workstation, not on the firewall, so it cannot list the firewall\'s interfaces. Type the MAC of each interface (ip -br link on the firewall shows them).', 'mut'));
+    } else if (nics) {
       macBox.appendChild(nicTable('Interfaces of this firewall (' + nics.self.name + '):', nics.self));
       if (pair) { macBox.appendChild(nicTable('Interfaces of its pair (' + nics.peer.name + '):', nics.peer)); }
     } else {
@@ -300,7 +302,7 @@
       row.appendChild(label);
       var pick = el('div');
       var note = '';
-      if (nics) { var s = choice(d, 'a', nics.self); pick.appendChild(s); note = prefill(s, uses, nics.self); }
+      if (nics && !nics.workstation) { var s = choice(d, 'a', nics.self); pick.appendChild(s); note = prefill(s, uses, nics.self); }
       pick.appendChild(typed(d, 'a'));
       if (pair) {
         pick.appendChild(el('span', '  pair: '));
@@ -334,7 +336,7 @@
     buildHA();
     var warn = el('p', '', 'bad'); warn.id = 'macwarn'; macBox.appendChild(warn);
     var bar = el('p');
-    if (nics) {
+    if (nics && !nics.workstation) {
       var sug = el('button', 'Suggest by order'); sug.type = 'button';
       sug.title = 'a starting point: the devices in the order of the export get the interfaces in the order of their names. Check it.';
       sug.addEventListener('click', function () {
