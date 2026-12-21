@@ -107,11 +107,19 @@ Owner (2026-12-20), to the three points, verbatim:
 - Point 2: "I don't think that we want to time it - can we reliably detect the end of the CARP or the box being paused?"
 - Point 3: "Build `ha swap`"
 
+Owner (2026-12-20), verbatim: "Additioanl notes here; when we migrate and put it into a forced maintenacne, the goal is to take over the box,
+set the interface addresses, but keep all of the VIPs offline."
+
 **Decided:**
 
 - **1. Held means every shared address offline.** A persistent hold, set by `dmzctl` only, kept on disk and read at boot, released
   by typing the host name. While held the node brings up none of its shared addresses (`ha.vip`, the shared WAN address), before or after
   `ha add`, and in a pair keepalived stays BACKUP; `ha status` and the MOTD say so, and AL-HA-17 is an info notice, not a warning.
+- **1a. What a held migration does.** The migrated node takes the box over (`dmzctl host takeover`) and sets the **interface addresses of the
+  box it replaces** (the *Sense secondary's own addresses, from its export), not test addresses: that box is gone, so its addresses are free.
+  Only the shared addresses (the CARP ones) stay offline. Read here, for the owner to correct: while held, the node also serves no DHCP and
+  announces nothing by BGP for the shared networks (the old primary still serves them; a second DHCP server or a second announcement of the
+  same prefixes is the beside node's risk of R-MIG-16), and the cutover turns those on with the addresses.
 - **3. `dmzctl ha swap` is built:** the base priorities, the Kea server names (R-HA-16) and the seal (R-HA-53) move together on both nodes in
   one confirmed change.
 - **2. No timer.** The window is decided by what the old pair does, not by a clock.
