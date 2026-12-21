@@ -1909,9 +1909,21 @@ def b_diag(ctx):
           f"timing history {len(series)} readings, {len(num.get('interrupts_per_second', {}))} interrupt lines with a rate, devices {sorted(num.get('devices', {}))[:6]}")
     macs, ips, names = _raw_identifiers(ctx.node)
     text = "\n".join(a.values()).lower()
-    hits = [k for k, vals in (("mac", macs), ("ip", ips), ("name", names)) for v in vals if re.search(r"(?<![0-9a-z:.-])" + re.escape(v) + r"(?![0-9a-z:.-])", text)]
+    hits, where = [], set()
+    for k, vals in (("mac", macs), ("ip", ips), ("name", names)):
+        for v in vals:
+            pat = re.compile(r"(?<![0-9a-z:.-])" + re.escape(v) + r"(?![0-9a-z:.-])")
+            if not pat.search(text):
+                continue
+            hits.append(k)
+            for member, body in a.items():   # run 1919: say where; the value and its context go to the node's journal (Loki), never to the public log
+                for m in pat.finditer(body.lower()):
+                    where.add(f"{k}:{member}")
+                    ctxt = body[max(0, m.start() - 80):m.end() + 80].replace("\n", " | ")
+                    L.sh(["logger", "-t", "dmz-test-aq", f"AQ.no-leak {k} {v} in {member}: {ctxt}"])
     t.rec("AQ.no-leak", "PASS" if not hits and (macs or ips) else "FAIL",
-          f"checked {len(macs)} MACs, {len(ips)} addresses, {len(names)} names against the anonymized archive: leaked kinds {sorted(set(hits)) or 'none'}")
+          f"checked {len(macs)} MACs, {len(ips)} addresses, {len(names)} names against the anonymized archive: leaked kinds {sorted(set(hits)) or 'none'}"
+          + (f"; in {sorted(where)[:8]} (context in the journal, tag dmz-test-aq)" if where else ""))
     devs = [l["ifname"] for l in json.loads(L.sh(["ip", "-j", "link"])[1] or "[]") if l.get("ifname") not in ("lo",)]
     t.rec("AQ.structure", "PASS" if devs and all(x in a.get("cmd/ip-addr.txt", "") for x in devs) and " inet " in a.get("cmd/ip-addr.txt", "") else "FAIL",
           f"device names and the shape of `ip addr` survive: {devs[:6]}")
