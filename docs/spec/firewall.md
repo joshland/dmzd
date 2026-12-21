@@ -505,7 +505,7 @@ writes them.
 interface names) to a list of 2 to 32 interface names. A rule's interface may be a group; every place that shows the rule (`dmzctl fw rules`,
 the UI) shows the group with its members.
 
-**R-FW-54** (built; TestRules_RFW52_RFW53_RFW54_Validation, snippet firewall-rules.yml; Q-FW-21 A) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
+**R-FW-54** (built; TestRules_RFW52_RFW53_RFW54_Validation, TestRules_QNET12_DummyIsNoRuleInterface, snippet firewall-rules.yml; Q-FW-21 A; Q-NET-12) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
 - `id` (optional; `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`, unique): stable across reorders. `dmzctl`, the UI and the migrator write `r-` and eight hex
   digits when they add a rule; a rule without `id` is counted by its position.
 - `interface` (required): an interface name, a list of them or a group. The names a rule may name are the WAN, every LAN zone, every uplink
@@ -516,6 +516,8 @@ the UI) shows the group with its members.
 - `from`, `to`: `any` (default), or one value or a list of: an address or network of either family, an alias of type `host` or `network`, an
   interface name (its configured networks: a zone's networks and prefix, a static WAN's or uplink's network, a plain interface's networks; an
   interface whose network is only learnt from DHCP is refused). `to` also takes `self` (the box). A single value may start with `!` (not).
+  A dummy interface (R-NET-17 `kind: dummy`, Q-NET-12) is no rule's interface and no group member: nothing arrives on a loopback, and the
+  refusal says to name the interface the traffic comes in on. `to` may name it or its address: every rule is in the input chain too (R-FW-55).
 - `ports` (destination) and `from_ports` (source): a port, a range `a-b`, a list, or a port alias; only with `tcp`, `udp` or `tcp/udp`.
 - `log` (default false), `enabled` (default true; a disabled rule is validated and not rendered), `comment` (optional).
 - `schedule` and `gateway` are refused with the phase that brings them (Q-FW-21 phases 3 and 4).
@@ -539,8 +541,8 @@ denies.
 right before the first rule, `iifname <zones with ssh in lan_to_local> tcp dport 22 accept` (comment `lock-out guard: ssh from the LAN`) and, with
 the `api` service, the same for the API port (comment `lock-out guard: dmzd api`). No rule can come before it, so no rule locks the admin out.
 
-**R-FW-57** (built, gap; TestRules_RFW57_OneListPerInterface, TestFwRules_RFW57_ListsPerInterface, TestFwRules_RFW57_ZoneNamed, TestUI_RFW57_RulesByInterface; gap: the page's view is checked by hand on dmzd-uidemo (add, keep, move, change, off, a refused rule, delete), not by a browser test; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
-each plain interface), its address line and a table `#  ACTION  PROTO  FROM  TO  PORTS  HITS  ORIGIN`: the fixed rules that concern the interface
+**R-FW-57** (built, gap; TestRules_RFW57_OneListPerInterface, TestRules_QNET12_LoopbackListHasNoRows, TestFwRules_RFW57_ListsPerInterface, TestFwRules_RFW57_ZoneNamed, TestUI_RFW57_RulesByInterface; gap: the page's view is checked by hand on dmzd-uidemo (add, keep, move, change, off, a refused rule, delete), not by a browser test; Q-FW-21 A) **One list per interface.** `dmzctl fw rules [INTERFACE]` prints, per interface (the WAN, each zone, each uplink,
+each plain interface; a dummy, Q-NET-12, is listed as kind `loopback` with its address, a line that it is the box's own address, and no rows), its address line and a table `#  ACTION  PROTO  FROM  TO  PORTS  HITS  ORIGIN`: the fixed rules that concern the interface
 (`-`, origin `fixed: <what>`), the user rules that name it (numbered, origin `rule <id>`, a group shown as `group <name> (a, b)`, `[disabled]`),
 the presets in their order (numbered on, origin `preset <key>`: `lan_to_local`, `wan_to_local`, `lan_to_wan`, `zones`, `between_zones`,
 `port_forwards`, `inbound`, `local_ports`, `publish`), and the default (`-`, `default (drop_log)`). HITS reads the rule's named counter when the

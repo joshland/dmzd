@@ -87,6 +87,10 @@ func runRules(c *cli.Ctx, a *cli.Args) int {
 			c.Println()
 		}
 		c.Printf("%s  (%s, %s)\n", l.Iface, l.Kind, orNone(strings.Join(l.Nets, ", ")))
+		if l.Kind == "loopback" { // Q-NET-12: the box's own address; rules for it name the interface the traffic arrives on, with `to:` this address or self
+			c.Println("  the box's own address: no rule names this interface; traffic to it arrives on another interface (to: self matches it)")
+			continue
+		}
 		t := [][]string{{"#", "ACTION", "PROTO", "FROM", "TO", "PORTS", "HITS", "ORIGIN"}}
 		for _, r := range l.Rows {
 			num, hit := "-", "-"

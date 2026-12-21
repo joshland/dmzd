@@ -15,7 +15,7 @@ import (
 // IfaceList is one interface's list.
 type IfaceList struct {
 	Iface string    `json:"interface"`
-	Kind  string    `json:"kind"`           // wan, zone, uplink, interface, vpn (R-FW-61)
+	Kind  string    `json:"kind"`           // wan, zone, uplink, interface, loopback (Q-NET-12), vpn (R-FW-61)
 	Zone  string    `json:"zone,omitempty"` // a zone's name (lan.zone, else its interface), as the page names it (Q-WEB-20 point 1)
 	Nets  []string  `json:"networks"`
 	Rows  []ListRow `json:"rows"`
@@ -69,7 +69,11 @@ func (m *Model) RuleLists() []IfaceList {
 		out = append(out, il)
 	}
 	for _, it := range m.Interfaces {
-		out = append(out, IfaceList{Iface: it.Name, Kind: "interface", Nets: nets(it.Name)})
+		kind := "interface"
+		if it.Dummy { // Q-NET-12: the box's own address; nothing arrives on it, so it has no rows (filled below as an empty list)
+			kind = "loopback"
+		}
+		out = append(out, IfaceList{Iface: it.Name, Kind: kind, Nets: nets(it.Name)})
 	}
 	for _, ns := range m.Namespaces {
 		if !m.isDevice(ns.Name) {
@@ -77,6 +81,10 @@ func (m *Model) RuleLists() []IfaceList {
 		}
 	}
 	for i := range out {
+		if out[i].Kind == "loopback" {
+			out[i].Rows = []ListRow{}
+			continue
+		}
 		out[i].Rows = m.ruleRows(&out[i])
 	}
 	return out

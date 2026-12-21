@@ -32,7 +32,11 @@ type ruleIface struct {
 	dhcp  bool
 	vpn   bool // a VPN namespace (R-FW-61)
 	clash bool // a VPN namespace and an interface share the name: a rule may not name it
+	dummy bool // a dummy interface (Q-NET-12): nothing arrives on it, so a rule may not name it as its interface; `to:` may name its address
 }
+
+// dummyNote is the error for a dummy named as a rule's interface (Q-NET-12).
+const dummyNote = "is a dummy loopback: nothing arrives on it. Name the interface the traffic comes in on, with `to:` its address or self"
 
 // setIface puts an interface in the table; a VPN namespace of the same name makes it a clash.
 func setIface(out map[string]ruleIface, name string, ri ruleIface) {
@@ -87,7 +91,7 @@ func ruleIfaces(cfg dict) map[string]ruleIface {
 		if has(d, "link") {
 			name = pystr(get(d, "link"))
 		}
-		var ri ruleIface
+		ri := ruleIface{dummy: pyEqStr(get(d, "kind"), "dummy")}
 		for _, a := range listOf(get(d, "addresses")) {
 			if p, err := netip.ParsePrefix(strings.TrimSpace(pystr(a))); err == nil {
 				ri.nets = append(ri.nets, p.Masked())
@@ -304,8 +308,10 @@ func checkRules(cfg dict) []string {
 				dup := map[string]bool{}
 				for j, x := range l {
 					s, _ := x.(string)
-					if _, isIf := ifaces[s]; !isIf {
+					if ri, isIf := ifaces[s]; !isIf {
 						err(fmt.Sprintf("%s[%d]", p, j), fmt.Sprintf("%s is not an interface a rule may name (%s)", pyrepr(x), ifaceList(ifaces)))
+					} else if ri.dummy {
+						err(fmt.Sprintf("%s[%d]", p, j), "'"+s+"' "+dummyNote)
 					} else if dup[s] {
 						err(fmt.Sprintf("%s[%d]", p, j), "'"+s+"' is listed twice")
 					}
@@ -425,6 +431,9 @@ func ruleInterface(p string, v any, ifaces map[string]ruleIface, groups map[stri
 		if ri, ok := ifaces[s]; ok {
 			if ri.clash {
 				err(p+".interface", "'"+s+"' is both a VPN namespace and an interface: rename one (R-FW-61)")
+			}
+			if ri.dummy {
+				err(p+".interface", "'"+s+"' "+dummyNote)
 			}
 			continue
 		}

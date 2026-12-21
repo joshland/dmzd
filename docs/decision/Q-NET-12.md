@@ -59,5 +59,6 @@ A: each node may carry loopback addresses (`loopbacks:` in node.yml, a networkd 
   firewall treatment (R-FW-51). A neighbour's `source` (it exists: an address or a zone, BIRD `local <addr> as`) also takes an interface name.
 - [x] R-NET-17 `kind: dummy`, R-RTG-5 `source` naming an interface, the migrator (R-MIG-5), a netns test with BIRD sourcing from the
   loopback (TestNetns_QNET12_BGPFromADummyLoopback): 2.5.16.
-- [ ] The validator checks of the rules answer: a rule naming the dummy as an interface, a forward rule to its address ("use self"); the
-  rule list showing it among the box's own addresses.
+- [x] The rules answer, built: a dummy is refused as a rule's interface or a group member (R-FW-54); the rule list shows it as kind
+  `loopback` with its address and no rows (R-FW-57, the CLI and the page). The forward-rule check of that answer is not needed and not built:
+  every rule is rendered in the input chain as well (R-FW-55), so `to: <its address>` already matches traffic to the loopback.
