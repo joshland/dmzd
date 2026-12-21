@@ -14,6 +14,7 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_link_{rx,tx}_{bytes,errors,dropped}_total` | `iface` | interface counters |
 | `dmz_conntrack_entries`, `dmz_conntrack_max` | | connection table use and size |
 | `dmz_ha_state` | `state` | 1 for this node's VRRP state (MASTER, BACKUP, FAULT) |
+| `dmz_ha_held` | | 1 while `dmzctl ha hold on` keeps every shared address of this node offline (R-HA-59); no sample without the file |
 | `dmz_service_active` | `unit` | a unit the plan starts is active |
 | `dmz_unit_cpu_user_seconds_total`, `dmz_unit_cpu_system_seconds_total` | `unit` | CPU time of the unit's processes, user and kernel (its cgroup; R-API-16) |
 | `dmz_unit_memory_bytes`, `dmz_unit_memory_peak_bytes`, `dmz_unit_swap_bytes` | `unit` | the unit's memory now (page cache included), its peak since it started, its swap |

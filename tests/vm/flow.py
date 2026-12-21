@@ -675,6 +675,74 @@ def v10():
     stop_("v10c", "v10b", "v10a", "v10i")
 
 
+def v33():
+    """Q-HA-60, R-HA-59: the persistent hold on V10's VIP pair. fw-a, the master, is held: the VIPs move to fw-b; a reboot keeps fw-a held; with
+    fw-b's keepalived stopped fw-a is alone and still takes nothing (maintenance, R-HA-6, would take them: -80 does not matter to a lone node);
+    the release needs the host name typed, and then fw-a takes the VIPs back."""
+    boot("v33i", idx=5, push=False, lans=(12350,))
+    sh("v33i", "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > "
+               "/etc/systemd/network/31-wan.network; systemctl restart systemd-networkd")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "v33" + n
+        boot(name, idx=idx, wan=False, lans=(12350, 12345, 12351))
+        vm.put(name, os.path.join(REPO, "packaging/arch/dmzd.tmpfiles"), "/usr/lib/tmpfiles.d/dmzd.conf")  # as the package installs it
+        sh(name, "systemd-tmpfiles --create /usr/lib/tmpfiles.d/dmzd.conf; "
+                 f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        rec(f"V33.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:]))
+    _, d = sh("v33a", "stat -c '%a %U' /var/lib/dmz/ha")
+    rec("V33.dir", d.strip() == "700 root", f"the tmpfiles line made /var/lib/dmz/ha: {d.strip()!r}")
+
+    def vips(name):
+        _, o = sh(name, "ip -br addr show wan0; ip -br addr show lan0; cat /run/dmz/ha.state")
+        return ("203.0.113.3/29" in o) + ("10.20.0.1/24" in o), " ".join(o.split())
+
+    def wait(name, want, secs):
+        t0, got, o = time.time(), -1, ""
+        while time.time() - t0 < secs:
+            got, o = vips(name)
+            if got == want:
+                break
+            time.sleep(1)
+        return got == want, time.time() - t0, o
+
+    ok, _, o = wait("v33a", 2, 30)
+    rec("V33.master", ok, "fw-a holds both VIPs: " + o)
+    _, out = sh("v33a", "dmzctl ha hold on 2>&1")
+    ok, el, o = wait("v33a", 0, 20)
+    okb, _, ob = wait("v33b", 2, 20)
+    rec("V33.hold-moves", ok and okb, f"held: fw-a gave the VIPs up after {el:.1f}s ({o}); fw-b: {ob}; {out.strip()[-160:]}")
+    _, st = sh("v33a", "cat /run/dmz/ha.state; dmzctl ha status 2>&1 | grep -c 'hold         ON'; dmzctl doctor 2>&1 | grep 'ha.vrrp'")
+    rec("V33.status", st.startswith("FAULT") and "\n1\n" in st and "held" in st, " | ".join(st.split("\n")))
+    _, motd = sh("v33a", "dmzctl motd")
+    rec("V33.motd", "HELD" in motd, motd.strip().splitlines()[-1] if motd.strip() else "no motd")
+    rec("V33.reboot", reboot("v33a") in ("running", "degraded"), "fw-a rebooted")
+    time.sleep(15)  # keepalived up for a while: a held node must still hold nothing
+    got, o = vips("v33a")
+    _, f = sh("v33a", "cat /var/lib/dmz/ha/hold")
+    rec("V33.after-reboot", got == 0 and o.endswith("FAULT") and f.strip() == "1", "after the reboot fw-a is still held: " + o)
+    sh("v33b", "systemctl stop keepalived")
+    time.sleep(15)
+    got, o = vips("v33a")
+    rec("V33.alone", got == 0, "fw-b's keepalived stopped: fw-a, alone and held, takes nothing: " + o)
+    sh("v33b", "systemctl start keepalived")
+    wait("v33b", 2, 20)
+    rc, out = sh("v33a", "echo fw-x | dmzctl ha hold off 2>&1")
+    rec("V33.wrong-name", rc != 0 and "not confirmed" in out and sh("v33a", "cat /var/lib/dmz/ha/hold")[1].strip() == "1", out.strip()[-160:])
+    _, host = sh("v33a", "uname -n")
+    rc, out = sh("v33a", f"echo {host.strip()} | dmzctl ha hold off 2>&1")
+    ok, el, o = wait("v33a", 2, 30)
+    rec("V33.release", rc == 0 and ok, f"released with the host name {host.strip()!r}: fw-a took the VIPs back after {el:.1f}s: {o}" + ("" if rc == 0 else " " + out.strip()[-200:]))
+    if not ok:
+        print(sh("v33a", "cat /var/lib/dmz/ha/hold /run/dmz/ha.maint; ls -la /var/lib/dmz/ha; journalctl -b -u keepalived --no-pager | tail -40")[1])
+    stop_("v33b", "v33a", "v33i")
+
+
 def v26(cold=False):
     """Disk loss on a VIP pair (owner, 2026-12-10: "If we lose disk, can we still successfully failover?"; Q-HA-52, Q-HA-53). A pair as V10,
     keepalived as dmzd renders it. The referee is the ISP: every half second it ARPs the WAN VIP and logs the MACs that answer (two MACs: two
@@ -3009,7 +3077,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "V33": v33, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

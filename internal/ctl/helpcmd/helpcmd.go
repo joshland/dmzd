@@ -16,6 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/holdflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -180,6 +181,9 @@ func runMotd(c *cli.Ctx, a *cli.Args) int {
 	c.Printf("%s", Motd(err == nil, wm, applied.Wording(st, m != nil)))
 	if err == nil {
 		c.Printf("%s", haBlock(c)) // R-CLI-97: a shared-WAN pair's role, failover and emergency commands
+	}
+	if st, _ := holdflag.Read(c.RP(paths.HAHeldFile)); st.On { // R-HA-59: the persistent hold, also before a pair exists
+		c.Printf("%s", wrap("HELD: this node brings up no shared address (VIPs, shared WAN), across reboots: run "+holdflag.Command+" to release it", 78, "  ", "    "))
 	}
 	return 0 // a login never fails (R-CLI-61)
 }

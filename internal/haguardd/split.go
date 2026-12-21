@@ -18,6 +18,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/elector"
 	electorhost "git.ashbyte.com/Firewallers/dmzd/internal/ha/elector/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/holdflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -152,7 +153,9 @@ func runSplit(o Options, m *model.Model, key []byte) int {
 		_, err := electorhost.ARPProbe(m.Wan.Name, gw, time.Second)
 		return err == nil
 	}}
-	cfg.Inputs = func() elector.Inputs { return elector.Inputs{Maintenance: maintOn(o.Root), WANDown: wc.isDown()} }
+	cfg.Inputs = func() elector.Inputs { // R-HA-59: the persistent hold is FAULT on every slice (no VIP), as a lost carrier is
+		return elector.Inputs{Maintenance: maintOn(o.Root), WANDown: wc.isDown(), CarrierDown: holdflag.On(o.Root + paths.HAHeldFile)}
+	}
 	// Q-HA-54 C: the key before a rotation, if the admin kept it beside the key (<sync_key_file>.prev); A: a peer heard with another key
 	if prev, err := LoadKey(o.Root, m.Ha.SyncKeyFile+".prev"); err == nil {
 		cfg.PrevKey = prev

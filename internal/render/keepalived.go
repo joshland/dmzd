@@ -124,6 +124,12 @@ func kaConfText(m *model.Model) string {
 		fmt.Sprintf("    weight %d", maintW),
 		"    init_file 0",
 		"}",
+		"",
+		"track_file dmz_held {",
+		fmt.Sprintf("    file %q", paths.HAHeldFile),
+		"    weight 0                # R-HA-59: `dmzctl ha hold on` = FAULT, no shared address; on disk, so a reboot keeps it",
+		"    init_file 0",
+		"}",
 		"")
 	if kaGuarded(m) {
 		add("track_file dmz_hold {",
@@ -213,7 +219,7 @@ func kaConfText(m *model.Model) string {
 		}
 		add("    }")
 	}
-	add("    track_file {", "        dmz_maint")
+	add("    track_file {", "        dmz_maint", "        dmz_held")
 	if kaGuarded(m) {
 		add("        dmz_hold")
 	}

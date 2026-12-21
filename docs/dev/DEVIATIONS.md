@@ -94,3 +94,4 @@ Every rendered file carries the single word `dmzd` where the inherited goldens s
 | report-134 (R-LINK-1) | Every `.link` that matches a NIC by MAC also has `Type=!vlan bridge bond`. |
 | Q-LINK-4 C, report-138 (R-LINK-3) | The `.network` that configures a declared link with `mtu` ends its `[Link]` with `MTUBytes=<mtu>` (networkd sets it at the apply); bond and bridge members excepted. |
 | Q-LINK-5 (R-NET-10, R-NET-16) | `dmz-nic-tune.service` runs `dmzctl ifconfig tune <d> <settings>` per device instead of `ethtool -K <d> rx-udp-gro-forwarding on`: `nic:` keys set NIC features and rings, the NIC's own values come back when a key goes or an apply is rolled back. |
+| Q-HA-60 (R-HA-59) | keepalived.conf tracks a second file with weight 0, `dmz_held` on `/var/lib/dmz/ha/hold` (on disk), in every instance: `dmzctl ha hold on` keeps every shared address offline across reboots. |

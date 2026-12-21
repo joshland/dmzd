@@ -31,6 +31,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ctstat"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/holdflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 	"git.ashbyte.com/Firewallers/dmzd/internal/lldp"
@@ -543,6 +544,9 @@ func checkVRRP(root string) []Finding {
 	case "MASTER", "BACKUP":
 		return []Finding{{Check: "ha.vrrp", Level: OK, Text: "VRRP " + s}}
 	case "FAULT":
+		if holdflag.On(paths.RP(root, paths.HAHeldFile)) { // R-HA-59: FAULT on purpose; AL-HA-35 (information) says so
+			return []Finding{{Check: "ha.vrrp", Level: OK, Alert: "AL-HA-35", Text: "VRRP FAULT on purpose: held (`dmzctl ha hold on`), no shared address on this node"}}
+		}
 		return []Finding{{Check: "ha.vrrp", Level: Defect, Alert: "AL-HA-20", Text: "VRRP state FAULT: this node carries no traffic"}}
 	default:
 		return []Finding{{Check: "ha.vrrp", Level: Warn, Text: "unknown VRRP state " + fmt.Sprintf("%q", s)}}

@@ -11,7 +11,7 @@ import (
 // writes (at the weight the script had) instead of running its own ping; without the key (no guard) the script stays.
 func TestVipGuard_RHA25_WanVerdictIsATrackFile(t *testing.T) {
 	ka, _ := fileText(Render(vipModel(t, "/etc/dmz/ha/sync.key")), "/etc/keepalived/keepalived.conf")
-	for _, want := range []string{"track_file dmz_wan {", `file "/run/dmz/ha.wan"`, "weight -60", "init_file 0", "        dmz_maint\n        dmz_hold\n        dmz_wan\n"} {
+	for _, want := range []string{"track_file dmz_wan {", `file "/run/dmz/ha.wan"`, "weight -60", "init_file 0", "        dmz_maint\n        dmz_held\n        dmz_hold\n        dmz_wan\n"} {
 		if !strings.Contains(ka, want) {
 			t.Errorf("keepalived.conf lacks %q:\n%s", want, ka)
 		}

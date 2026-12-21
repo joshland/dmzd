@@ -144,6 +144,6 @@ starts a test; resuming it or re-enabling CARP ends it.
 - [x] The owner answers points 1 to 3 (2026-12-20; point 2 answered with a question, explained above).
 - [ ] The owner confirms point 2: the cutover waits for the old pair to let go and gives the addresses back when it returns.
 - [ ] R-MIG-18 `migrate cutover` built (bed first: a beside node, the old addresses, the rollback).
-- [ ] The hold: a requirement, its tests, `ha status` and MOTD lines, AL-HA-17 as info while held, every shared address offline.
+- [x] The hold: R-HA-59, `dmzctl ha hold`, `ha status` and MOTD lines, AL-HA-35 (info) in place of AL-HA-20, every shared address offline (2.5.15; local bed V33). A rig block is still to come.
 - [ ] The CARP watcher: let go and came back (after the owner confirms point 2).
 - [ ] `dmzctl ha swap`: a requirement, its tests, a rig block.
