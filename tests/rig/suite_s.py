@@ -505,6 +505,10 @@ def s_dut(ctx):
           f"{json.dumps(stress.counter_delta(k0, kernel_counters()))[:600]}")
     t.rec("S.ctsync", "PASS", f"{ctx.node}: conntrackd counters that rose during the run (information, never a verdict; INV-8): "
           f"{json.dumps(stress.counter_delta(c0, ctsync_counts()))[:700]}")
+    jd = stress.judge_disk(out, first_min=min(60, o["minutes"] // 2))
+    print("--- disk verdict " + ctx.node + "\n" + json.dumps(jd, indent=1), flush=True)
+    t.rec("S.disk", "PASS" if not jd["problems"] else "FAIL", f"{ctx.node}: {jd['problems'] or 'no directory of dmzd and no part of /run kept growing'}; "
+          f"{json.dumps({k: v['per_day_kb'] for k, v in jd['disk'].items()})[:400]} kB/day; free {json.dumps({k: v['lowest_free_pct'] for k, v in jd['fs'].items()})}")
     t.rec("S.memory", "PASS" if j.get("swap_max_mb", 0) < 200 else "FAIL", f"{ctx.node}: lowest MemAvailable {j.get('mem_avail_min_mb')} MB, swap peak {j.get('swap_max_mb')} MB, conntrack peak {j.get('ct_peak')}")
     with open(out) as fh:
         print(f"--- samples {ctx.node}: {sum(1 for _ in fh) - 1} rows in {out}", flush=True)

@@ -265,6 +265,56 @@ class Sampling(unittest.TestCase):
         j = self._csv_kresd([20000] * 3 + [20000] * len(priv), [10300] * 3 + priv)
         self.assertEqual(j["problems"], [], j)
 
+    # disk (owner, 2026-12-21: "We do want to sample disk usage")
+    def _csv_disk(self, dmz_run, journal=None, run_free=500000):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "disk.csv")
+        cols = ["t", "fs_run_used_kb", "fs_run_free_kb", "du_dmz_run_kb", "du_journal_kb"]
+        with open(p, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols)
+            w.writeheader()
+            for i, v in enumerate(dmz_run):
+                w.writerow({"t": 1000 + i * 600, "fs_run_used_kb": 8000 + v, "fs_run_free_kb": run_free, "du_dmz_run_kb": v,
+                            "du_journal_kb": (journal or [0] * len(dmz_run))[i]})
+        return stress.judge_disk(p, first_min=15)
+
+    def test_disk_a_dmz_directory_that_keeps_growing_is_a_problem(self):
+        j = self._csv_disk([100 + i * 200 for i in range(13)])                 # 200 kB every 10 min: 28 MB a day
+        self.assertTrue(any(x.startswith("dmz_run (/run/dmz) grew") for x in j["problems"]), j)
+        self.assertTrue(any(x.startswith("/run grew") for x in j["problems"]), j)
+
+    def test_disk_a_level_seen_before_and_the_journal_are_not(self):
+        # a log rotated back down is not growth; the journal grows by design (journald caps it) and is information only
+        j = self._csv_disk([100, 900, 1800, 200, 900, 1800, 150, 900, 1800, 200, 900, 1700, 300], journal=[i * 100000 for i in range(13)])
+        self.assertEqual(j["problems"], [], j)
+        self.assertGreater(j["disk"]["journal (/var/log/journal)"]["per_day_kb"], 0)
+
+    def test_disk_a_file_system_nearly_full_is_a_problem(self):
+        j = self._csv_disk([100] * 13, run_free=100)
+        self.assertTrue(any("/run fell to" in x for x in j["problems"]), j)
+
+    def test_disk_an_old_csv_without_disk_columns_has_no_verdict(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "old.csv")
+        with open(p, "w") as fh:
+            fh.write("t,mem_avail_kb\n" + "".join(f"{1000 + i * 600},5\n" for i in range(5)))
+        self.assertEqual(stress.judge_disk(p), {"disk": {}, "fs": {}, "problems": []})
+
+    def test_disk_columns_from_a_fake_tree(self):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "run/dmz/sub"))
+        with open(os.path.join(d, "run/dmz/sub/keepalived.log"), "wb") as fh:
+            fh.write(b"x" * 64 * 1024)
+        old = stress.ROOT
+        stress.ROOT = d
+        try:
+            r = stress.disk_once()
+        finally:
+            stress.ROOT = old
+        self.assertGreaterEqual(r["du_dmz_run_kb"], 64)
+        self.assertEqual(r["du_dmz_state_kb"], "")                              # no /var/lib/dmz in the tree
+        self.assertGreater(r["fs_run_free_kb"], 0)
+
     def test_a_floor_above_everything_before_is_growth(self):
         priv = [10300, 12400, 10300, 12400, 10300, 12400, 13000, 13100, 13200, 13300]
         j = self._csv_kresd([20000] * 13, [10300] * 3 + priv)

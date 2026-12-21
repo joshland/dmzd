@@ -32,6 +32,20 @@ PROC = "/proc"                  # a test points it at a fake tree
 # reads a bounded fill as a leak (runs 647 and 656: +9.6 % and +23 % at the last sample, which fell just after a STOP->BACKUP bulk sync, 160k flows peak).
 # A leak shows as a crossing of this ceiling: ~52 MB base (measured with an empty table) + 2 caches x 131072 entries x ~0.4 kB, rounded up.
 RSS_CEILING_KB = {"conntrackd": 160 * 1024}
+ROOT = ""                       # a test points it at a fake tree (the disk columns)
+# Disk (owner, 2026-12-21: "We do want to sample disk usage"): the file systems' use and inodes, and the size of the directories dmzd and its
+# daemons write. DISK_DIRS: column -> (path, the daily growth that is a problem in kB, or None for information only). /run is memory (tmpfs).
+DISK_FS = {"root": "/", "var": "/var", "run": "/run"}
+DISK_DIRS = {
+    "dmz_state": ("/var/lib/dmz", 100 * 1024),
+    "dmz_etc": ("/etc/dmz", 100 * 1024),
+    "kea": ("/var/lib/kea", 100 * 1024),
+    "dmz_run": ("/run/dmz", 10 * 1024),
+    "journal": ("/var/log/journal", None),        # journald caps itself (SystemMaxUse): information
+    "journal_run": ("/run/log/journal", None),
+}
+DISK_FS_RUN_PER_DAY_KB = 10 * 1024                # /run as a whole, the same bound as /run/dmz
+DISK_FREE_MIN_PCT = 5.0
 # conntrackd forks a short-lived copy of itself for some requests; the copy shares its parent's pages, so adding both reads one cache as two
 # (run 1816: 204612 kB and 35 descriptors in one sample, 103312 kB and 17 before and after). Only the parent is sampled.
 FORKING = ("conntrackd",)
@@ -499,6 +513,43 @@ def _meminfo():
     return d
 
 
+def _du_kb(path):
+    """The space a directory tree takes (allocated blocks, kB), not crossing into another file system; "" when it does not exist."""
+    try:
+        top = os.lstat(path)
+    except OSError:
+        return ""
+    total = top.st_blocks * 512
+    for d, dirs, files in os.walk(path, onerror=lambda e: None):
+        for n in dirs + files:
+            try:
+                st = os.lstat(os.path.join(d, n))
+            except OSError:
+                continue
+            if st.st_dev != top.st_dev:
+                if n in dirs:
+                    dirs.remove(n)
+                continue
+            total += st.st_blocks * 512
+    return total // 1024
+
+
+def disk_once():
+    """The disk columns of one row: per file system used and free kB and used inodes; per directory of DISK_DIRS its size in kB."""
+    row = {}
+    for k, mnt in DISK_FS.items():
+        try:
+            v = os.statvfs(ROOT + mnt)
+            row[f"fs_{k}_used_kb"] = (v.f_blocks - v.f_bfree) * v.f_frsize // 1024
+            row[f"fs_{k}_free_kb"] = v.f_bavail * v.f_frsize // 1024
+            row[f"fs_{k}_inodes_used"] = v.f_files - v.f_ffree
+        except OSError:
+            row[f"fs_{k}_used_kb"] = row[f"fs_{k}_free_kb"] = row[f"fs_{k}_inodes_used"] = ""
+    for k, (path, _) in DISK_DIRS.items():
+        row[f"du_{k}_kb"] = _du_kb(ROOT + path)
+    return row
+
+
 def sample_once(ha_state=None, nft_size=None):
     """One CSV row: time, per-daemon RSS (kB), fds, cumulative CPU ticks and threads, loadavg, NIC byte totals, memory, conntrack, optional HA state and the nft ruleset size."""
     row = {"t": round(time.time(), 1)}
@@ -526,6 +577,7 @@ def sample_once(ha_state=None, nft_size=None):
     row["net_tx_bytes"] = "" if tx is None else tx
     row["ha_state"] = ha_state() if ha_state else ""
     row["nft_bytes"] = nft_size() if nft_size else ""
+    row.update(disk_once())
     return row
 
 
@@ -605,6 +657,45 @@ def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
     states = [r["ha_state"] for r in rows if r["ha_state"]]
     res["ha_changes"] = sum(1 for a, b in zip(states, states[1:]) if a != b)
     res["swap_max_mb"] = round(max(int(r["swap_used_kb"] or 0) for r in rows) / 1024)
+    return res
+
+
+def judge_disk(path, first_min=15):
+    """Disk verdicts from a sample CSV: a directory of DISK_DIRS with a bound, or /run as a whole, whose low point keeps rising (floor_rises, as
+    a leak's) at a pace over its daily bound after the warm-up; a file system under DISK_FREE_MIN_PCT free. The journal is information.
+    -> {"disk": {column: {"first_kb", "last_kb", "per_day_kb"}}, "fs": {...}, "problems": [..]}; an old CSV without the columns gives none."""
+    with open(path, newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    res = {"disk": {}, "fs": {}, "problems": []}
+    if len(rows) < 3:
+        return res
+    t0 = float(rows[0]["t"])
+    steady = [r for r in rows if float(r["t"]) - t0 >= first_min * 60] or rows[len(rows) // 2:]
+
+    def series(col):
+        return [int(r[col]) for r in steady if (r.get(col) or "").strip() not in ("",)]
+
+    def check(name, col, bound):
+        v = series(col)
+        if len(v) < 3:
+            return
+        mins = (float(steady[-1]["t"]) - float(steady[0]["t"])) / 60
+        per_day = round((v[-1] - v[0]) * 1440 / mins) if mins > 0 else 0
+        res["disk"][name] = {"first_kb": v[0], "last_kb": v[-1], "per_day_kb": per_day}
+        if bound is not None and per_day > bound and floor_rises(v):
+            res["problems"].append(f"{name} grew {v[-1] - v[0]} kB in {round(mins)} min ({per_day} kB a day, over {bound}) and does not come back down")
+
+    for k, (p, bound) in DISK_DIRS.items():
+        check(f"{k} ({p})", f"du_{k}_kb", bound)
+    check("/run", "fs_run_used_kb", DISK_FS_RUN_PER_DAY_KB)
+    for k, mnt in DISK_FS.items():
+        used, free = series(f"fs_{k}_used_kb"), series(f"fs_{k}_free_kb")
+        if not used or not free:
+            continue
+        low = min(100.0 * f / (u + f) for u, f in zip(used, free) if u + f > 0)
+        res["fs"][mnt] = {"used_kb": used[-1], "free_kb": free[-1], "lowest_free_pct": round(low, 1), "inodes_used": series(f"fs_{k}_inodes_used")[-1:]}
+        if low < DISK_FREE_MIN_PCT:
+            res["problems"].append(f"{mnt} fell to {round(low, 1)} % free")
     return res
 
 

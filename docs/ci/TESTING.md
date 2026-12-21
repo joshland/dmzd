@@ -46,12 +46,17 @@ Goal: nothing leaks or drifts over days. One DUT pair in HA with a steady, modes
 - Every 15 min: `dmzctl apply` of an unchanged config (must be a no-op, R-APPLY idempotence) and of a config with one rule toggled.
 - Sampled every minute into one CSV: dmzd RSS and open file descriptors, goroutine count, nft ruleset size, conntrack count, Kea and
   resolver memory, DHCP lease count, HA state (no flap), WAN and LAN packet loss.
+- Disk (owner, 2026-12-21: "We do want to sample disk usage"): each file system's used and free space and used inodes (`/`, `/var`, `/run`),
+  and the size of `/var/lib/dmz`, `/etc/dmz`, `/var/lib/kea`, `/run/dmz` and the journal (`/var/log/journal`, `/run/log/journal`).
+  `S.disk` fails when a directory of dmzd keeps growing after the warm-up (its low point rises, as a leak's) faster than 100 MB a day
+  on disk or 10 MB a day in `/run/dmz` or `/run` as a whole (memory), or a file system falls under 5 % free; the journal is information
+  (journald caps it).
 - Pass: RSS growth under 5 % after the first hour (a process may also grow up to 2 MB: conntrackd's cache warms up; growth is judged on private memory, RssAnon + RssShmem, because a mapped cache file such as kresd's LMDB counts in VmRSS: run 950), fd and goroutine counts flat, zero HA flaps, zero failed applies, loss under 0.1 %.
 
 ### Reading a soak
 
 Phase S (`tests/rig/suite_s.py`) has each DUT sample every 30 s (`tests/rig/stress.py sample_once`) into `stress-<node>.csv` in the rig's state directory: per daemon RSS (kB),
-fds, cumulative CPU ticks (`cpu_<name>`, utime+stime) and threads (`thr_<name>`), plus load average, NIC byte totals, memory, swap, conntrack, HA state and nft size.
+fds, cumulative CPU ticks (`cpu_<name>`, utime+stime) and threads (`thr_<name>`), plus load average, NIC byte totals, memory, swap, conntrack, HA state, nft size and the disk columns (`fs_<root|var|run>_used_kb`, `_free_kb`, `_inodes_used`; `du_<dir>_kb`).
 The file stays on the node, so at the end the job log carries it verbatim between the lines `--- samples-csv BEGIN <node>` and `--- samples-csv END <node>`,
 after `--- soak verdict <node>` (JSON) and `--- samples <node>: N rows`. To report on a finished run:
 
