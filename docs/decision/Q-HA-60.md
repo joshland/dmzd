@@ -1,7 +1,7 @@
 ---
 id: Q-HA-60
 title: "Moving a *Sense HA pair to dmzd one box at a time: a persistent hold, test windows and a role swap"
-status: open
+status: needs-discussion
 raised: 2026-12-20
 decided:
 decider: owner
@@ -15,7 +15,7 @@ kind:
 
 # Q-HA-60: Moving a *Sense HA pair to dmzd one box at a time: a persistent hold, test windows and a role swap
 
-Decision: Not decided.
+Decision: Held keeps every shared address offline; `ha swap` is built; no timer: the cutover follows the old CARP pair (point 2 to confirm).
 
 ## Question
 
@@ -99,11 +99,43 @@ AL-HA-17 as info while held), then the window. The swap waits until a pair has r
 
 ## Decision
 
-Not decided.
+Owner (2026-12-20), verbatim: "ok.  I can also pause pfSense.  We need to get the changes in place for sustained maintenance before I can do this."
+
+Owner (2026-12-20), to the three points, verbatim:
+
+- Point 1: "When HELD, we keep all VIPs off line."
+- Point 2: "I don't think that we want to time it - can we reliably detect the end of the CARP or the box being paused?"
+- Point 3: "Build `ha swap`"
+
+**Decided:**
+
+- **1. Held means every shared address offline.** A persistent hold, set by `dmzctl` only, kept on disk and read at boot, released
+  by typing the host name. While held the node brings up none of its shared addresses (`ha.vip`, the shared WAN address), before or after
+  `ha add`, and in a pair keepalived stays BACKUP; `ha status` and the MOTD say so, and AL-HA-17 is an info notice, not a warning.
+- **3. `dmzctl ha swap` is built:** the base priorities, the Kea server names (R-HA-16) and the seal (R-HA-53) move together on both nodes in
+  one confirmed change.
+- **2. No timer.** The window is decided by what the old pair does, not by a clock.
+
+**Point 2, needs discussion: detecting that the old pair has let go.** Yes, with one condition. A CARP master (OPNsense or pfSense) sends
+an advertisement every second or so (advbase 1 plus its skew) to 224.0.0.18 on every segment that has a shared address, and its MAC answers
+ARP for those addresses. dmzd can watch both without sending anything:
+
+- **Let go:** no CARP advertisement for the export's VHIDs on any of those segments for a few seconds, and no ARP answer for any of the shared
+  addresses. "Temporarily Disable CARP" and a paused box both end in that state; OPNsense's persistent CARP maintenance does **not** (a lone
+  node in maintenance keeps advertising, so it stays master and the node correctly waits).
+- **Came back:** an advertisement for one of those VHIDs while the dmzd node holds the addresses. The node then releases them at once and
+  goes back to held, with an alert and a journal line. This is what replaces the timer: the test window ends when the old box returns.
+- **The condition:** the dmzd node must see the segments the CARP addresses are on (the export says which). A shared address on a segment the
+  node has no interface on can't be watched, and the cutover refuses to take it.
+
+So `migrate cutover` waits for "let go" (no override needed in the normal case) and follows "came back". Pausing pfSense or disabling CARP
+starts a test; resuming it or re-enabling CARP ends it.
 
 ## Actions
 
-- [ ] The owner answers points 1 to 3.
+- [x] The owner answers points 1 to 3 (2026-12-20; point 2 answered with a question, explained above).
+- [ ] The owner confirms point 2: the cutover waits for the old pair to let go and gives the addresses back when it returns.
 - [ ] R-MIG-18 `migrate cutover` built (bed first: a beside node, the old addresses, the rollback).
-- [ ] The hold: a requirement, its tests, `ha status` and MOTD lines, AL-HA-17 as info while held.
-- [ ] The window (if 2B), the swap (if 3B).
+- [ ] The hold: a requirement, its tests, `ha status` and MOTD lines, AL-HA-17 as info while held, every shared address offline.
+- [ ] The CARP watcher: let go and came back (after the owner confirms point 2).
+- [ ] `dmzctl ha swap`: a requirement, its tests, a rig block.
