@@ -19,6 +19,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 3 | [install/HA-SETUP.md](install/HA-SETUP.md) | Two nodes as a pair from the start: VIP or shared WAN, the checks, `ha.vip.zones` |
 | 4 | [install/HA-ADD.md](install/HA-ADD.md) | Adding a second node with one command over ssh (`dmzctl ha add`, shared WAN) |
 | 4 | [install/HA-CONVERT.md](install/HA-CONVERT.md) | Turning a running standalone box into a pair |
+| 4 | [install/SENSE-HA-TAKEOVER.md](install/SENSE-HA-TAKEOVER.md) | Replacing an OPNsense or pfSense HA pair one box at a time, secondary first (`ha hold`, Q-HA-60) |
 | 5 | [install/WEBBS-IMPORT.md](install/WEBBS-IMPORT.md) | Cutting over from OPNsense or pfSense (the browser import) |
 | 6 | [install/BOOTSTRAP.md](install/BOOTSTRAP.md) | `dmzctl bootstrap`: drafting the config from the box, `--join` for the second node |
 | 7 | [install/INSTALL.md](install/INSTALL.md) | Background: packages, what the install puts where |
