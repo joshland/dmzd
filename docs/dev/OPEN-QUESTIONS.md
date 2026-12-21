@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-NET-12](../decision/Q-NET-12.md) | open | A loopback address on the box, and BGP sessions sourced from it (a field pair's export, report-166) | A, B or C: a loopback key and a neighbour source, the source only, or change the peers |
 | [Q-HA-60](../decision/Q-HA-60.md) | needs discussion | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Points 1 and 3 decided; point 2: confirm that the cutover follows the old CARP pair (waits for it to let go, gives back when it returns) |
 
 ## Work lists that are not decisions
