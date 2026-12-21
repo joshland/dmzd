@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-60](../decision/Q-HA-60.md) | open | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Points 1 to 3: what a hold means before pairing, the test window, swap or not |
 
 ## Work lists that are not decisions
 

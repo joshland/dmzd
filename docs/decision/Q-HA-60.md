@@ -1,0 +1,101 @@
+---
+id: Q-HA-60
+title: "Moving a *Sense HA pair to dmzd one box at a time: a persistent hold, test windows and a role swap"
+status: open
+raised: 2026-12-20
+decided:
+decider: owner
+blocks: [R-MIG-18]
+spec: [docs/spec/ha.md, docs/spec/migrate.md, docs/spec/cli.md]
+related: [Q-MIG-5, Q-APPLY-11, Q-CLI-22]
+issues: [dmzd#11]
+superseded_by:
+kind:
+---
+
+# Q-HA-60: Moving a *Sense HA pair to dmzd one box at a time: a persistent hold, test windows and a role swap
+
+Decision: Not decided.
+
+## Question
+
+The owner wants to convert an OPNsense HA pair one box at a time, with as much time between the steps as needed, and asked for a plan
+(2026-12-20, to the UI developer's session, issue dmzd#11). Owner, verbatim:
+
+> "for HA cut overs, we should make a plan to convert the pairs one at a time. We have complex cut-over mechanics. We want to be able to bring
+> up the secondary as a forced-maintenance and have maintenance persist. In my plan, I would migrate the secondary, with the master online. THen
+> we would arrange a maintenance period where we coudl bring the secondary online."
+
+> "This is for routing testing prior to cutover. We need a path to allow conversions to dmzd. THink of an HA Pair, we can create a migration
+> window, but maybe we want to keep them handy or else it might take a while. I need to be able to bring this up, run a safe test by scheduling
+> time to test the backup, then take the master down, then some separate process to take over the master once we have confidence. That means I
+> need to "ha add" a new node, but that new node will be the primary. Maybe the right approach is just to have this new node be the dmzd primary,
+> and once I confirm the migration to dmzd, to swap the identities of primary/secondary"
+
+Already answered (owner, to the same session, multiple choice):
+
+| Question | Answer |
+|---|---|
+| How is the persistent hold switched on? | "dmzctl only" (not a gateway.yml key) |
+| How is it released? | "Typed host name (Recommended)": as the protected-mode seal (R-HA-52) |
+| What does AL-HA-17 (maintenance on for more than 4 h) do for a persistent hold? | "Info, not warning (Recommended)": shown in `ha status` and the MOTD |
+
+Three points are still open; they are the options below.
+
+## Context
+
+The flow, as the UI developer's session read it and as checked here:
+
+1. **Beside.** The OPNsense secondary's hardware gets dmzd with the migrated configuration in the parallel posture (Q-MIG-5, R-MIG-16: its own
+   addresses, DHCP off, no CARP address in `ha.vip`) while the OPNsense primary serves. A dmzd node cannot join the OPNsense pair (CARP and
+   pfsync against VRRP and conntrackd): it is a standalone node.
+2. **Held.** It stays held for as long as needed and survives reboots.
+3. **Test window.** In a scheduled window the OPNsense primary goes down, the dmzd node takes the old addresses (`migrate cutover`, R-MIG-18),
+   routing is tested; then either keep it, or go back to OPNsense and hold the node again.
+4. **Pair.** `dmzctl ha add` on the dmzd node makes it the primary and the OPNsense primary's hardware the secondary (what `ha add` does today).
+5. **Swap**, optional: the roles back to the original hardware layout.
+
+What exists: maintenance is `/run/dmz/ha.maint` (R-HA-6), on tmpfs (a reboot clears it) and a priority weight of -80, so a node with no peer
+still becomes MASTER; dmzd never reverts it (R-CLI-39); AL-HA-17 warns after 4 h; scheduled maintenance (R-CLI-40) is planned. The seal
+(R-HA-52, R-HA-53) is the model for a persistent state released by typing the host name. **`dmzctl migrate cutover` (R-MIG-18) is planned, not
+built**: step 3 needs it whatever is decided here.
+
+## Options
+
+**Point 1, what "held" means.** Before step 4 the node has no VRRP, so maintenance in the R-HA-6 sense has nothing to act on.
+
+- **A. A hold is a migration state** (recommended): kept under `/var/lib/dmz`, read at boot before anything takes an address; while held,
+  `migrate cutover` refuses (naming the hold) and the node stays in the beside posture; after step 4 the same hold makes keepalived's node
+  stay BACKUP (a `track_file` with a weight that cannot be overcome, not the -80 of R-HA-6). One state, both before and after pairing.
+- **B. Two states**: a migration hold before pairing, and persistent maintenance (R-HA-6 kept on disk) after. Closer to today's words, but two
+  things for the admin to know and release.
+
+**Point 2, the test window.**
+
+- **A. The cutover's confirm window** (R-CLI-54, minutes) is the test: not confirmed, it rolls back to the beside posture and the hold.
+- **B. A timed window** (recommended): `dmzctl migrate cutover --window 2h` applies and confirms, and at the end of the window goes back to the
+  beside posture and the hold unless `dmzctl migrate keep` was run; routing tests take longer than a confirm window, and a forgotten test window
+  must not leave the node serving.
+
+**Point 3, the roles.**
+
+- **A. No swap** (recommended first): the dmzd node stays primary; the roles say which box was migrated first. A swap later is a new decision.
+- **B. `dmzctl ha swap`**: exchanges the base priorities (150/100), the Kea server names (`dmz-primary`/`dmz-secondary`, R-HA-16) and the seal
+  (R-HA-53 seals the primary) on both nodes in one confirmed change. Every role-keyed piece has to move together; it is real work and its own
+  rig block.
+
+## Recommendation
+
+1A, 2B, 3A, built in this order: R-MIG-18 (`migrate cutover`) first, then the hold (a new R-HA requirement, the seal's file and release model,
+AL-HA-17 as info while held), then the window. The swap waits until a pair has run on dmzd and its absence is felt.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] The owner answers points 1 to 3.
+- [ ] R-MIG-18 `migrate cutover` built (bed first: a beside node, the old addresses, the rollback).
+- [ ] The hold: a requirement, its tests, `ha status` and MOTD lines, AL-HA-17 as info while held.
+- [ ] The window (if 2B), the swap (if 3B).
