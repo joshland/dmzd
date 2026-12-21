@@ -122,6 +122,18 @@ func probeKernel() {
 	}
 }
 
+// canReject is whether this kernel loads nft's reject expressions (nft_reject_inet), which no other lab needs; a host without the module still runs the
+// rest of the rule matrix (R-FW-55).
+func (l *lab) canReject() bool {
+	cmd := exec.Command("ip", "netns", "exec", l.router, "nft", "-f", "-")
+	cmd.Stdin = strings.NewReader("table inet dmzrej { chain c { type filter hook input priority filter; policy accept; tcp dport 9 reject with tcp reset; udp dport 9 reject with icmpx admin-prohibited; } }\n")
+	if cmd.Run() != nil {
+		return false
+	}
+	_ = exec.Command("ip", "netns", "exec", l.router, "nft", "delete", "table", "inet", "dmzrej").Run()
+	return true
+}
+
 func needLab(t *testing.T) {
 	t.Helper()
 	if skipReason == "" {
@@ -296,6 +308,15 @@ func (l *lab) probe(ns, proto, src, dst string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// probeFrom is probe over TCP from a fixed source port.
+func (l *lab) probeFrom(ns, src string, sport int, dst string) (string, error) {
+	out, err := l.helper(ns, "dial-tcp-sport", src, strconv.Itoa(sport), dst).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("tcp %s:%d -> %s: %s", src, sport, dst, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 func (l *lab) ping(ns, src, dst string) error {
 	out, err := l.helper(ns, "ping", src, dst).CombinedOutput()
 	if err != nil {
@@ -340,6 +361,20 @@ func helperMain(mode string, a []string) int {
 	case "dial-tcp":
 		d := net.Dialer{Timeout: wait, LocalAddr: &net.TCPAddr{IP: net.ParseIP(a[0])}}
 		c, err := d.Dial("tcp", a[1])
+		if err != nil {
+			return fail(err)
+		}
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(wait))
+		line, err := bufio.NewReader(c).ReadString('\n')
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Print(line)
+		return 0
+	case "dial-tcp-sport": // src, sport, dst: a TCP client from a fixed source port (R-FW-54 from_ports)
+		d := net.Dialer{Timeout: wait, LocalAddr: &net.TCPAddr{IP: net.ParseIP(a[0]), Port: atoi(a[1])}}
+		c, err := d.Dial("tcp", a[2])
 		if err != nil {
 			return fail(err)
 		}

@@ -937,7 +937,7 @@ func (m *Model) LanNetworks() []netip.Prefix {
 	return out
 }
 
-// IPv6On reports that the WAN or any zone uses IPv6.
+// IPv6On reports that the WAN, any zone or any plain interface (R-NET-17, report-167: also a dummy loopback) uses IPv6.
 func (m *Model) IPv6On() bool {
 	if m.PD != nil {
 		return true
@@ -948,6 +948,13 @@ func (m *Model) IPv6On() bool {
 	for _, l := range m.Lans {
 		if l.IPv6 != nil {
 			return true
+		}
+	}
+	for _, it := range m.Interfaces { // report-167: without this an interface's IPv6 address is disabled by sysctl and has no neighbour discovery
+		for _, a := range it.Addrs {
+			if a.Addr.Is6() {
+				return true
+			}
 		}
 	}
 	return false

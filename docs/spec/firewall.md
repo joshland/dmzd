@@ -492,7 +492,7 @@ list, and the migration of *Sense filter rules. Schedules, URL and GeoIP aliases
 floating out-rules are not migrated (decision point 3). A document without `firewall.rules`, `firewall.aliases` and `firewall.groups` renders
 byte for byte as before: no golden changes.
 
-**R-FW-52** (built; TestRules_RFW52_RFW53_RFW54_Validation, TestFirewall_RFW52_RFW55_RFW56_Rules, snippet firewall-rules.yml; Q-FW-21 A) **Aliases.** `firewall.aliases` (schema 2, dmzd.yml) is a list of `{name, type, items, comment}`: `name`
+**R-FW-52** (built; TestNetns_RFW54_RuleMatrix, TestRules_RFW52_RFW53_RFW54_Validation, TestFirewall_RFW52_RFW55_RFW56_Rules, snippet firewall-rules.yml; Q-FW-21 A) **Aliases.** `firewall.aliases` (schema 2, dmzd.yml) is a list of `{name, type, items, comment}`: `name`
 `^[a-z][a-z0-9_]{0,30}$`, unique among aliases, groups and the document's interface names, not one of `any`, `self`, `wan`, `lan`, `local`;
 `type` `host` (addresses), `network` (networks and addresses) or `port` (ports 1 to 65535 and ranges `a-b`, a < b); `items` 1 to 4096 entries
 of the type, IPv4 and IPv6 mixed freely in `host`/`network` (a network with host bits is refused); an alias names no other alias (the migrator
@@ -501,11 +501,11 @@ flattens nested *Sense aliases); `comment` optional. An alias no rule uses is ke
 `al_<name>_6` (`ipv6_addr`) when it has an IPv6 item, `al_<name>_p` (`type inet_service; flags interval;`) for a port alias, elements as R-FW-10
 writes them.
 
-**R-FW-53** (built; TestRules_RFW52_RFW53_RFW54_Validation, TestFirewall_RFW52_RFW55_RFW56_Rules; Q-FW-21 A) **Groups.** `firewall.groups` is a mapping of a group name (the alias name rule, unique among aliases, groups and
+**R-FW-53** (built; TestNetns_RFW54_RuleMatrix, TestRules_RFW52_RFW53_RFW54_Validation, TestFirewall_RFW52_RFW55_RFW56_Rules; Q-FW-21 A) **Groups.** `firewall.groups` is a mapping of a group name (the alias name rule, unique among aliases, groups and
 interface names) to a list of 2 to 32 interface names. A rule's interface may be a group; every place that shows the rule (`dmzctl fw rules`,
 the UI) shows the group with its members.
 
-**R-FW-54** (built; TestRules_RFW52_RFW53_RFW54_Validation, TestRules_QNET12_DummyIsNoRuleInterface, snippet firewall-rules.yml; Q-FW-21 A; Q-NET-12) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
+**R-FW-54** (built; TestNetns_RFW54_RuleMatrix, TestRules_RFW52_RFW53_RFW54_Validation, TestRules_QNET12_DummyIsNoRuleInterface, snippet firewall-rules.yml; Q-FW-21 A; Q-NET-12) **Rules.** `firewall.rules` is a list of mappings, first match wins per interface, in file order:
 - `id` (optional; `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`, unique): stable across reorders. `dmzctl`, the UI and the migrator write `r-` and eight hex
   digits when they add a rule; a rule without `id` is counted by its position.
 - `interface` (required): an interface name, a list of them or a group. The names a rule may name are the WAN, every LAN zone, every uplink
@@ -524,7 +524,7 @@ the UI) shows the group with its members.
 Validation refuses an unknown key, an undefined alias or group, an alias of the wrong type, `self` in `from`, `self` with `!`, and a rule whose
 `from`, `to` and `proto` have no address family in common.
 
-**R-FW-55** (built; bed V32 12/12 2026-12-19, TestFirewall_RFW52_RFW55_RFW56_Rules (nft -c on the whole ruleset), TestNetns_RFW55_RFW56_RulesComeFirstAndFirstMatchWins (a real kernel: a rule before the preset, first match, a pass to self); Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
+**R-FW-55** (built; TestNetns_RFW54_RuleMatrix, bed V32 12/12 2026-12-19, TestFirewall_RFW52_RFW55_RFW56_Rules (nft -c on the whole ruleset), TestNetns_RFW55_RFW56_RulesComeFirstAndFirstMatchWins (a real kernel: a rule before the preset, first match, a pass to self); Q-FW-21 A) **Rendering.** A rule is *in on its interfaces*. One with `to: self` renders in the input chain only, without a
 destination match; every other rule renders in the input chain and in the forward chain with the same match, so that a destination that holds one
 of the box's addresses matches there as in *Sense. Per family the rule has (IPv4 when `from`, `to` and `proto` admit IPv4, the same for IPv6):
 `iifname <ifs> [ip|ip6 saddr [!=] <set>] [ip|ip6 daddr [!=] <set>] [meta l4proto <p> | meta l4proto { tcp, udp }] [th sport <ports>]

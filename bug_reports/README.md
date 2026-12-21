@@ -152,3 +152,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-164](report-164.md) | GET /v1/interfaces gives an uplink no role | fixed in 2.5.13 |
 | [report-165](report-165.md) | A multi-WAN member whose link went down and up stays down: its routes are not put back | fixed in 2.5.14 (rig proof: run 1908) |
 | [report-166](report-166.md) | The OPNsense migrator drops a routable loopback without a word and loses outbound NAT rows dmzd could carry | fixed in 2.5.16 |
+| [report-167](report-167.md) | An IPv6 address on a plain interface is disabled by sysctl and has no neighbour discovery | fixed in 2.5.17 |
