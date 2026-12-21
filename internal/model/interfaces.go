@@ -11,6 +11,7 @@ import (
 // Interface is one `interfaces` entry (R-NET-17, Q-NET-11 A): a NIC with addresses and no role. Link.Addr is nil; the addresses are in Addrs.
 type Interface struct {
 	Link
+	Dummy  bool      `json:"dummy,omitempty"` // Q-NET-12: `kind: dummy`, a device dmzd creates (a loopback address); no NIC
 	Addrs  []Iface   `json:"addresses"`
 	Routes []IfRoute `json:"routes"`
 }
@@ -30,7 +31,7 @@ func resolveInterfaces(cfg dict) []*Interface {
 	out := make([]*Interface, 0, len(list))
 	for _, x := range list {
 		d := x.(dict)
-		it := &Interface{Link: physLink(d, ""), Addrs: []Iface{}, Routes: []IfRoute{}}
+		it := &Interface{Link: physLink(d, ""), Dummy: str(get(d, "kind")) == "dummy", Addrs: []Iface{}, Routes: []IfRoute{}}
 		for _, a := range items(d, "addresses") {
 			if ifc, ok := parseIfaceAny(str(a)); ok {
 				it.Addrs = append(it.Addrs, ifc)

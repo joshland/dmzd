@@ -175,7 +175,7 @@ func TestMigrateOPNsense_RMIG19_AddressListAndParallelFile(t *testing.T) {
 		"addresses (gateway.yml replaces the *Sense box; gateway-parallel.yml runs beside it):",
 		"zone lan0 10.20.0.0/24  10.20.0.2/24    10.20.0.2/24 (duplicate of the *Sense box)    10.20.0.3/24",
 		"wan                     203.0.113.2/29  203.0.113.2/29 (duplicate of the *Sense box)  203.0.113.3/29",
-		"firewall: 3 SNAT or port-forward rules on the *Sense WAN address 203.0.113.2 moved to 203.0.113.3",
+		"firewall: 6 SNAT or port-forward rules on the *Sense WAN address 203.0.113.2 moved to 203.0.113.3", // 3 more since report-166 added a routed source and a host with two rules
 		"dmzctl migrate check --sense",
 	} {
 		if !strings.Contains(out, want) {

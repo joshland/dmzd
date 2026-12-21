@@ -1,9 +1,9 @@
 ---
 id: Q-NET-12
 title: "A loopback address on the box, and BGP sessions sourced from it"
-status: open
+status: decided
 raised: 2026-12-20
-decided:
+decided: 2026-12-20
 decider: owner
 blocks: []
 spec: [docs/spec/network.md, docs/spec/routing.md, docs/spec/migrate.md]
@@ -15,7 +15,7 @@ kind:
 
 # Q-NET-12: A loopback address on the box, and BGP sessions sourced from it
 
-Decision: Not decided.
+Decision: A, as an `interfaces` entry with `kind: dummy` (R-NET-17) and a BGP neighbour `source` naming it; the migrator writes both.
 
 ## Question
 
@@ -30,7 +30,7 @@ session. The migrator now reports the loopback (report-166) but cannot carry it.
 ## Options
 
 - **A. A loopback in the configuration, and a source per neighbour** (recommended). A node key, e.g. `loopbacks: [{name: lo1, address:
-  10.12.160.1/32}]`, rendered as a networkd `dummy` device with the address; the address counts as the box's own (`self` in the rules, answered
+  10.255.0.1/32}]`, rendered as a networkd `dummy` device with the address; the address counts as the box's own (`self` in the rules, answered
   by the services that listen on all addresses); a BGP neighbour takes `source: lo1` (or the address), rendered as BIRD's `source address`.
   In a pair each node has its own loopback in its `node.yml`; it is never a shared address. The migrator writes both from the export.
 - **B. Only the BGP source address.** The admin keeps the loopback by hand (a networkd file dmzd does not own); dmzd writes `source address`.
@@ -44,10 +44,20 @@ BGP sessions up on the cutover.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-20), verbatim: "q-net-12: I think that A is correct.  There are times when the loopback address is the correct solution and we need to support it.  How will impact our existing rules configuration?"
+
+A: each node may carry loopback addresses (`loopbacks:` in node.yml, a networkd dummy device each), never shared; a BGP neighbour may name one as its `source`; the migrator writes both from the export.
 
 ## Actions
 
-- [ ] The owner chooses.
-- [ ] (A) Requirements in network.md and routing.md, the dummy device and its address, `source` on a neighbour, the migrator, a netns test
-  with BIRD sourcing from the loopback.
+- [x] The owner chooses (2026-12-20): A.
+- The rules, as answered to the owner's question: the input chain matches by arrival interface, so `self` and the BGP admit rule
+  (iifname, saddr, dport 179, no daddr) already cover the loopback; it is not a zone (a rule cannot name it as an interface), a forward rule to
+  its address is refused with "use self", and the rule list shows it among the box's own addresses.
+- The shape, decided (owner, 2026-12-20, verbatim: "yeah, dummy is fine"): an entry of the plain `interfaces` list (R-NET-17, schema 2, node.yml) with
+  `kind: dummy` and no `match`/`link`, rather than a new `loopbacks:` key; it keeps R-NET-17's `addresses`, `routes`, file ownership and
+  firewall treatment (R-FW-51). A neighbour's `source` (it exists: an address or a zone, BIRD `local <addr> as`) also takes an interface name.
+- [x] R-NET-17 `kind: dummy`, R-RTG-5 `source` naming an interface, the migrator (R-MIG-5), a netns test with BIRD sourcing from the
+  loopback (TestNetns_QNET12_BGPFromADummyLoopback): 2.5.16.
+- [ ] The validator checks of the rules answer: a rule naming the dummy as an interface, a forward rule to its address ("use self"); the
+  rule list showing it among the box's own addresses.

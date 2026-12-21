@@ -58,6 +58,7 @@ func InterfacesSchemaFragment() map[string]any {
 		"items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"addresses"},
 			"properties": map[string]any{
 				"name":  str("The interface name (IFNAME), unless link names it."),
+				"kind":  map[string]any{"type": "string", "enum": []string{"dummy"}, "description": "dummy: a device dmzd creates, with no NIC (a loopback address, Q-NET-12); neither match nor link."},
 				"match": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"mac"}, "properties": map[string]any{"mac": map[string]any{"type": "string"}}},
 				"link":  str("A declared link (links:) that carries the addresses."),
 				"addresses": map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "items": map[string]any{"type": "string"},

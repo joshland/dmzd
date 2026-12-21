@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -118,6 +119,7 @@ type conv struct {
 	linked    map[string]bool
 	macUsed   map[string]bool
 	lanNets   []netip.Prefix
+	loopbacks []*iface        // Q-NET-12: lo1 and the like with a routable address, written as dummy interfaces
 	wanOwn    map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
 	haOn      bool
 	consumed  map[*Node]bool // filter rules already expressed in gateway.yml
@@ -248,6 +250,13 @@ func (c *conv) build() pyyaml.Map {
 	if rts := c.routes(wanIf); len(rts) > 0 {
 		out = append(out, pyyaml.KV{K: "routes", V: rts})
 	}
+	if len(c.loopbacks) > 0 { // Q-NET-12: each loopback as a dummy interface (R-NET-17)
+		var l []any
+		for _, i := range c.loopbacks {
+			l = append(l, pyyaml.M("name", i.dev, "kind", "dummy", "addresses", []any{i.addr.String()}))
+		}
+		out = append(out, pyyaml.KV{K: "interfaces", V: l})
+	}
 	if rt := c.bgp(); rt != nil { // R-RTG-9
 		out = append(out, pyyaml.KV{K: "routing", V: rt})
 	}
@@ -273,7 +282,13 @@ func tunnelDev(dev string) bool {
 
 func (c *conv) isLAN(i *iface) bool {
 	if !i.addr.IsValid() || tunnelDev(i.dev) {
-		if i.key != "lan" && i.key != "wan" && !strings.HasPrefix(i.dev, "lo") && i.dev != "" && i.addr.IsValid() {
+		if strings.HasPrefix(i.dev, "lo") && i.addr.IsValid() && !i.addr.Addr().IsLoopback() { // report-166, Q-NET-12: lo1 with a routable address
+			if !slices.Contains(c.loopbacks, i) {
+				c.loopbacks = append(c.loopbacks, i)
+				c.rep.add(Mapped, "interface "+i.key, "`%s` (%s) %s: a dummy interface `%s` in `interfaces` (Q-NET-12); in a pair each node has its own: "+
+					"give the other node its loopback address", i.dev, i.descr, i.addr, i.dev)
+			}
+		} else if i.key != "lan" && i.key != "wan" && !strings.HasPrefix(i.dev, "lo") && i.dev != "" && i.addr.IsValid() {
 			c.rep.add(Unmapped, "interface "+i.key, "`%s` (%s) is a tunnel or virtual interface with an address: not a LAN zone", i.dev, i.descr)
 		} else if i.key != "wan" && !strings.HasPrefix(i.dev, "lo") && i.dev != "" {
 			c.rep.add(Unmapped, "interface "+i.key, "`%s` has no static IPv4 address: not migrated as a LAN zone", i.dev)

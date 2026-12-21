@@ -575,6 +575,13 @@
             "minItems": 1,
             "type": "array"
           },
+          "kind": {
+            "description": "dummy: a device dmzd creates, with no NIC (a loopback address, Q-NET-12); neither match nor link.",
+            "enum": [
+              "dummy"
+            ],
+            "type": "string"
+          },
           "link": {
             "description": "A declared link (links:) that carries the addresses.",
             "type": "string"

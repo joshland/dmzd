@@ -1,6 +1,7 @@
 # node.yml part: plain interfaces (R-NET-17, R-FW-51; Q-NET-11): NICs with addresses and no role, such as a management or storage network the box only
 # reaches out to. `dmzctl ifconfig set ens21 10.20.0.1/24 --route 10.30.0.0/16,10.20.0.254` writes the first entry; `dmzctl ifconfig unset ens21` removes it.
 # The firewall admits nothing from such an interface (the box's own connections out of it get their replies); give it a role, such as a zone, to open it.
+# A dummy (Q-NET-12) is a loopback address of this node, with no NIC: a BGP neighbour may source from it (`source: lo1`). Each node of a pair has its own.
 # Starts, in the real file, with schema_version: 2, the hostname, wan and lan.
 interfaces:
   - name: ens21
@@ -10,3 +11,6 @@ interfaces:
       - {to: 10.30.0.0/16, via: 10.20.0.254}          # never a default route: that belongs to the WAN or an uplink
   - link: trunk0                                    # a link declared in dmzd.yml (links-nic.yml) names the interface: its MTU and NIC tuning apply
     addresses: [10.40.0.1/24]
+  - name: lo1
+    kind: dummy                                     # a device dmzd creates; neither match nor link
+    addresses: [10.255.0.1/32]

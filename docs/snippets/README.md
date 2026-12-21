@@ -20,7 +20,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [sync-block.yml](sync-block.yml) | dmzd.yml part | Block a section from the pair's config sync for an upgrade, with the `reason`; `all` and `dmzctl ha sync off` (R-HA-57) |
 | [node-wan-static.yml](node-wan-static.yml) | node.yml part | One box: a static WAN address, gateway, DNS and one LAN zone (R-CFG-58) |
 | [node-wan-dhcp.yml](node-wan-dhcp.yml) | node.yml part | One box whose WAN address is leased from the ISP (`address: dhcp`) (R-CFG-58) |
-| [node-interfaces.yml](node-interfaces.yml) | node.yml part | Plain interfaces: addresses and routes on a NIC with no role, closed by the firewall; set with `dmzctl ifconfig set` (R-NET-17, R-FW-51, R-CLI-117) |
+| [node-interfaces.yml](node-interfaces.yml) | node.yml part | Plain interfaces: addresses and routes on a NIC with no role, closed by the firewall, and a dummy loopback (Q-NET-12); set with `dmzctl ifconfig set` (R-NET-17, R-FW-51, R-CLI-117) |
 | [node-multiwan.yml](node-multiwan.yml) | node.yml part | Multi-WAN: a static WAN on tier 1, a DHCP backup line under `uplinks` on tier 2, each with its `check`; `dmzctl status uplinks` shows them (R-MWAN-1, R-MWAN-2, R-MWAN-8) |
 | [node-two-zones.yml](node-two-zones.yml) | node.yml part | Two LAN zones (office, guest) on two NICs, with a per-zone `to_local` (R-CFG-58) |
 | [node-ha-vip.yml](node-ha-vip.yml) | node.yml part | The `ha` block of a vip-ha pair, the primary's: link, peer, VIPs, vrid, secret files; what differs on the secondary (R-CFG-58) |

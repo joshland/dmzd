@@ -147,3 +147,28 @@ func TestInterfaces_RNET17_Validation(t *testing.T) {
 		t.Errorf("schema 1: got %q", got)
 	}
 }
+
+// Q-NET-12: `kind: dummy` is an interface with no NIC (a loopback address); a BGP neighbour's source may name it, or any interface with an IPv4
+// address, and nothing else that is not an address or a zone.
+func TestInterfaces_QNET12_DummyAndBGPSource(t *testing.T) {
+	lo := "interfaces:\n  - {name: lo1, kind: dummy, addresses: [10.255.0.1/32]}\n"
+	bgp := func(src string) string {
+		return "routing:\n  router_id: 10.255.0.1\n  bgp:\n    enabled: true\n    asn: 64512\n    neighbors:\n      - {name: core0, address: 10.10.0.2, asn: 64513, source: " + src + "}\n"
+	}
+	for _, tc := range []struct{ name, tail, want string }{
+		{"a dummy", lo, ""},
+		{"a dummy as a BGP source", lo + bgp("lo1"), ""},
+		{"an unknown source", lo + bgp("lo9"), "source: must be an IPv4 address of this node, the name of a LAN zone, or the name of an interface"},
+		{"another kind", "interfaces:\n  - {name: lo1, kind: bridge, addresses: [10.255.0.1/32]}\n", "interfaces[0].kind: must be dummy"},
+		{"a dummy with a MAC", "interfaces:\n  - {name: lo1, kind: dummy, match: {mac: 'aa:bb:cc:dd:ee:05'}, addresses: [10.255.0.1/32]}\n", "a dummy interface has no NIC"},
+		{"a dummy over the LAN", "interfaces:\n  - {name: lo1, kind: dummy, addresses: [10.10.0.77/32]}\n", "overlaps lan[0]"},
+		{"a dummy named like the WAN", "interfaces:\n  - {name: wan0, kind: dummy, addresses: [10.255.0.1/32]}\n", "'wan0' is already the name of wan"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := strings.Join(uplinksDoc(t, "", tc.tail), "; ")
+			if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

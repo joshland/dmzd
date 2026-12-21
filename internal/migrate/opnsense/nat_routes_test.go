@@ -167,3 +167,25 @@ func TestConvert_RMIG6_Report63_WanAnswersPingByDefault(t *testing.T) {
 		t.Errorf("report lacks the WAN ping row:\n%s", md)
 	}
 }
+
+// report-166: a field export's outbound NAT. A source behind a migrated route is migrated (R-NAT-7 lets SNAT reach networks behind a zone's
+// router); OPNsense's outbound NAT keeps a static rule's source ports in <sourceport>, not <source><port>, so a host's static ports for some ports and
+// its plain rule for the rest become two entries that validate; a loopback with a routable address (lo1, not lo0) is reported, not dropped silently.
+func TestConvert_Report166_RoutedSNATSourcePortAndLoopback(t *testing.T) {
+	res := natRoutesRes(t) // it validates: the two entries of 10.20.0.63 are not "already pinned"
+	y, md := res.YAML, res.Report.Markdown()
+	for _, want := range []string{
+		"- from: 10.88.5.0/24\n    wan_ip: 203.0.113.2\n",
+		"- from: 10.20.0.63\n    wan_ip: 203.0.113.2\n    static_ports: true\n    ports:\n    - 5060\n    - 10000-20000\n  - from: 10.20.0.63\n    wan_ip: 203.0.113.2\n",
+	} {
+		if !strings.Contains(y, want) {
+			t.Errorf("gateway.yml lacks %q\n%s", want, y)
+		}
+	}
+	if !strings.Contains(md, "`lo1` (Lo1) 10.255.0.1/32: a dummy interface `lo1` in `interfaces` (Q-NET-12)") || strings.Contains(md, "`lo0`") {
+		t.Errorf("the report must name lo1, and not lo0\n%s", md)
+	}
+	if !strings.Contains(y, "interfaces:\n- name: lo1\n  kind: dummy\n  addresses:\n  - 10.255.0.1/32\n") { // Q-NET-12
+		t.Errorf("the loopback is not a dummy interface\n%s", y)
+	}
+}

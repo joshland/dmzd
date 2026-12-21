@@ -1,6 +1,6 @@
 # report-165: A multi-WAN member whose link went down and up stays down: its routes are not put back
 
-**Status:** fixed in 2.5.14 (rig proof pending)
+**Status:** fixed in 2.5.14 (rig proof: run 1908, MW3.up: the uplink back 24.3 s after its link came up)
 **Found:** 2026-12-20, rig run 1887 (phase MW, MW3.up: ens21 still `down` 90 s after its link came back); reproduced on the bed (V30.uplink-bounce)
 **Issue:** none
 **Area:** multi-WAN selector (`internal/mwansel`), networkd files (`internal/render/network.go`)

@@ -608,6 +608,9 @@ func (r *run) checkFirewall() {
 			if toP != nil {
 				key += toP.String()
 			}
+			if ps := get(e, "ports"); ps != nil { // report-166: a host's static ports for some ports, then its other traffic, is two matches, not one pinned twice
+				key += "|" + fmt.Sprint(ps)
+			}
 			if slices.Contains(seenSrc, key) {
 				r.err(p+".from", src.String()+" is already pinned")
 			}

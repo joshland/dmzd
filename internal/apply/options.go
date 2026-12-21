@@ -117,7 +117,9 @@ func ExtrasFromModel(m *model.Model) Extras {
 		add(u.Link, u.Name)
 	}
 	for _, it := range m.Interfaces { // R-NET-17: a plain interface's NIC too
-		add(it.Link, it.Name)
+		if !it.Dummy { // Q-NET-12: a dummy has no NIC to name
+			add(it.Link, it.Name)
+		}
 	}
 	if m.Ha != nil {
 		add(m.Ha.Link, m.Ha.Link.Name)
