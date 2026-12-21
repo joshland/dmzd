@@ -230,8 +230,13 @@ def d_silent(ctx):
     t.rec("MW4.silent", "PASS" if got == [UP] else "FAIL", f"the WAN does not answer: active {got} after {el:.1f}s (its down_after is 5 s), states {st}")
     j = L.sh(f"grep 'mwan: new connections leave by {UP} (was {WAN}; down: {WAN})' {DAEMON_LOG}")[1]
     t.rec("MW4.journal", "PASS" if j.strip() else "FAIL", "one journal line names the switch and why" if j.strip() else "no switch line in the journal")
-    time.sleep(3)
-    al = firing(api("/v1/alerts"))
+    want = [("AL-MWAN-1", WAN), ("AL-MWAN-3", "uplinks")]
+    al = []
+    for _ in range(25):  # the engine evaluates every 10 s (cmd/dmzd Watch): run 1908 read after 3 s and saw nothing yet
+        al = firing(api("/v1/alerts"))
+        if all(w in al for w in want):
+            break
+        time.sleep(1)
     t.rec("MW4.alerts", "PASS" if ("AL-MWAN-1", WAN) in al and ("AL-MWAN-3", "uplinks") in al else "FAIL", f"firing: {al}")
 
 
