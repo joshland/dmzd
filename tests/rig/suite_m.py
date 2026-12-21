@@ -343,7 +343,13 @@ def m_ipv6(ctx):
             break
         time.sleep(5)
     t.rec(f"M.ipv6.{n}", "PASS" if V6[n] in got else "FAIL", f"{n} has a global address from {V6[n]}/64 (router advertisements): {got.strip()[:120]}")
-    _, routes = L.sh("ip -6 route show default dev ens19")
+    # run 1935 (phase P): the address can be left from an earlier phase, so the loop above ends at once; the default route comes with the next RA
+    end2 = max(end, time.time() + 120)
+    while True:
+        _, routes = L.sh("ip -6 route show default dev ens19")
+        if routes.strip() or time.time() >= end2:
+            break
+        time.sleep(5)
     if routes.strip():
         t.rec(f"M.ipv6.route.{n}", "PASS", f"{n} has an IPv6 default route via ens19: {routes.strip()[:120]}")
     else:
