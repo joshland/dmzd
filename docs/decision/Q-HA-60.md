@@ -60,6 +60,14 @@ still becomes MASTER; dmzd never reverts it (R-CLI-39); AL-HA-17 warns after 4 h
 (R-HA-52, R-HA-53) is the model for a persistent state released by typing the host name. **`dmzctl migrate cutover` (R-MIG-18) is planned, not
 built**: step 3 needs it whatever is decided here.
 
+**Why the dmzd node cannot be the pair's secondary** (owner's question, 2026-12-20). OPNsense shares addresses with CARP, dmzd with
+VRRP (keepalived). Both are IP protocol 112 to 224.0.0.18 with the same virtual MAC range, but the packets differ (CARP signs each one with
+an HMAC of its password), so neither side can read the other's adverts, and states sync through pfsync against conntrackd. A dmzd node in
+the CARP group would hear no master it understands, become master itself, and both boxes would answer for the shared addresses. The migrator
+copies the CARP VHID into `ha.vrid` (internal/migrate/opnsense/ha.go), so a converted file with `ha.vip` beside a live CARP pair collides
+on the same id; the parallel posture (R-MIG-16) leaves `ha.vip` out for that reason. On the OPNsense side, Interfaces > Virtual IPs > Status
+"Temporarily Disable CARP" releases the addresses without powering the box off, which makes going back after a test window quick.
+
 ## Options
 
 **Point 1, what "held" means.** Before step 4 the node has no VRRP, so maintenance in the R-HA-6 sense has nothing to act on.
