@@ -156,6 +156,8 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 		{"node-remote-networks.yml remote-networks.yml R-CFG-53 R-RTG-15 Q-RTG-9", "gateway-ipsec.yml",
 			[]snippetPart{{"node-remote-networks.yml", true, []string{"lan"}}, {"remote-networks.yml", false, []string{"firewall", "ipsec", "routes", "routing", "zones"}}},
 			[]string{"allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]", "learn: bgp", "to: 10.40.0.10", "from: 10.50.0.0/16", "to: 10.88.0.0/16"}},
+		{"vpn-remote-access.yml R-VPN-1 R-VPN-4 R-VPN-16", "gateway-ipsec.yml", []snippetPart{{"vpn-remote-access.yml", false, []string{"vpn", "ipsec"}}},
+			[]string{"endpoint: vpn.example.net:51820", "client_isolation: true", "to: internet"}},
 		{"metrics-api.yml R-API-8 R-API-14", "gateway-ipsec.yml", []snippetPart{{"metrics-api.yml", false, []string{"api", "firewall"}}},
 			[]string{"listen: 10.10.0.1:8443", "icmp, api]"}},
 	}

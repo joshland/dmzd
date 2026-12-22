@@ -1,0 +1,27 @@
+# dmzd.yml part: WireGuard remote access, one tunnel for laptops and phones (R-VPN-1, R-VPN-4, R-VPN-16 to R-VPN-20); the guide is
+# docs/admin/WIREGUARD-REMOTE-ACCESS.md. The listen port is opened on the WAN by itself; nothing else in `firewall` is needed.
+vpn:
+  remote:                                   # a group = a network namespace; its name is the VPN zone's name (R-FW-61)
+    transit: 10.99.255.0/30                 # the link between the namespace and the box (`dmzctl vpn init` picks one)
+    tunnels:
+      - name: wg0
+        listen_port: 51820                  # udp on the WAN
+        address: 10.99.0.1/24               # the box in the tunnel; clients get .2, .3, ...
+        endpoint: vpn.example.net:51820     # what clients dial: a name or the WAN address (under HA the WAN VIP)
+        dns: [10.10.0.1]                    # the resolver clients are given: the box's LAN address
+        client_isolation: true              # clients do not reach each other
+        policy:                             # what every client may reach; no policy at all means nothing
+          default: deny
+          rules:
+            - {action: permit, to: lan, proto: tcp, ports: [22, 443]}
+            - {action: permit, to: 10.10.0.20}            # the file server, every protocol
+        peers:                              # added by `dmzctl vpn request approve` or the web page's VPN tab, not by hand
+          - {name: alice-laptop, ip: 10.99.0.2, public_key: "K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA="}
+          - name: bob-phone
+            ip: 10.99.0.3
+            public_key: "TCbZB0wn2J7eWScMCsFLceBxsVI5UZ91R0svO6Y0gfU="
+            policy:                         # a peer's own policy replaces the tunnel's as a whole
+              default: deny
+              rules:
+                - {action: permit, to: lan}
+                - {action: permit, to: internet}          # full tunnel: the phone's internet goes through the box, masqueraded

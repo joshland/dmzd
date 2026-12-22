@@ -908,7 +908,7 @@ R-VAL-459	VAL	built	firewall.publish. Refused: schema 1; a wan_ip that is no WAN
 R-VPN-1	VPN	built	Each key of vpn: is a *group*. The tunnels of a group ...		0	unit	3,internal/model/resolve.go,internal/validate/ipsec.go,internal/validate/rules.go
 R-VPN-2	VPN	built	A namespace name (group name or derived <group>-<tunnel>) matches ^[a-z][a-z0-9-]{0,11}$ (at most ...		0	none	2,internal/validate/ipsec.go,internal/validate/parse.go
 R-VPN-3	VPN	built	The transit network is a /30. Host end = first host (.1), ...		0	none	1,internal/model/model.go
-R-VPN-4	VPN	built	A peer without remote_prefixes is a *client* (road warrior); a peer with ...		0	none	2,internal/model/model.go,internal/model/resolve.go
+R-VPN-4	VPN	built	A peer without remote_prefixes is a *client* (road warrior); a peer with ...		0	unit	2,internal/model/model.go,internal/model/resolve.go
 R-VPN-5	VPN	built	When at least one namespace exists the plan has packages wireguard-tools, iproute2 ...		0	none	1,internal/render/vpn.go
 R-VPN-6	VPN	built	State JSON fields: version 1, namespace, group, isolated (bool), veth_host (vh-<ns>), veth_ns ...		0	none	1,internal/render/vpn.go
 R-VPN-7	VPN	built	Host routes of a namespace, de-duplicated in first-seen order: for each tunnel ...		0	none	1,internal/render/vpn.go

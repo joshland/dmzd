@@ -43,6 +43,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 5 | [admin/BGP.md](admin/BGP.md) | Internal BGP, including under HA |
 | 5a | [admin/DDNS.md](admin/DDNS.md) | Dynamic DNS: a Route53 or Cloudflare name kept at the WAN address |
 | 5a2 | [admin/IPSEC.md](admin/IPSEC.md) | IPsec site-to-site (IKEv2, route-based, strongSwan): a first tunnel, the keys, the secret files, status, metrics, the alert, HA |
+| 5a3 | [admin/WIREGUARD-REMOTE-ACCESS.md](admin/WIREGUARD-REMOTE-ACCESS.md) | WireGuard remote access: the tunnel, its policy, a laptop with dmz-client, a phone (QR code or by hand), checking it |
 | 5b | [admin/WITNESS.md](admin/WITNESS.md) | The lease witness `dmzd-witness`: what it is for, where to run it, how to set it up (the guard does not use it yet) |
 | 6 | [admin/OBSERVABILITY.md](admin/OBSERVABILITY.md) | Metrics (scraping a node with Prometheus, step by step), alerts, dashboards |
 | 7 | [admin/ALERT-CATALOGUE.md](admin/ALERT-CATALOGUE.md) | Every alert id: what it means, what to do |
