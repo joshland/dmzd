@@ -144,6 +144,17 @@ The same rule binds keepalive-dmzd's host (R-ELECT): its logging never blocks th
 6. keepalived locks its own memory (R-HA-4: `vrrp_no_swap`, `checker_no_swap`).
 On the development machine the list of a VIP pair with NAT and BIRD holds 36 files, 48 MiB (dmzctl 29 MiB). V27 (tests/vm, 2026-12-11, 2.1.77): with the backup's page cache dropped, the failover's files evicted and its disk hung, notify.sh's MASTER step finished while the disk still hung, in 59 ms with the journal off and 60 and 80 ms with it on (two runs) (the takeover's nat-heal in the journal through the spool, R-LOG-12); before the pinning it waited about 37 s, until the disk came back. Each run before that found the next lookup on the disk (a library's own library, `/etc/localtime`, a link's text, the zone file, the journal marker, Go's zone directories, a missing node.yml), each now in the list. Gap: the rig-fed round for SELinux (module 1.5.2 allows keepalived `ipc_lock`). Residual: what cannot be locked (a name a lookup does not find, a link's text on btrfs) survives a cache drop only because the guard looks it up again every second, so a disk that hangs within that second of a full cache drop can still stall a step there (V27 waits 3 s after its eviction; at once, `date` waited on `/usr/share/zoneinfo/UTC0`, which TZ=UTC0 makes glibc look for). Later (Q-HA-55 B, keepalive-dmzd) the guard does notify's work in-process and the pinning goes.
 
+
+**R-HA-59** (built, gap; TestHold_RHA59_OnSurvivesAndOffNeedsTheHostName, TestHold_RHA59_DamagedFileCountsAsHeld, TestKeepalived_RHA59_EveryInstanceTracksTheHold, TestAlerts_RHA59_HeldIsInformationNotFault, TestDoctor_RHA59_HeldFaultIsOK, TestMotd_RHA59_SaysHeld; [Q-HA-60](../decision/Q-HA-60.md); local bed V33; gap: a rig block) **The persistent hold.**
+`dmzctl ha hold on|off|status` (set by dmzctl only, never by a configuration key) shall keep every shared address of this node offline (the VIPs,
+the shared WAN address, every split-ha slice) until it is released, across reboots: the flag is `/var/lib/dmz/ha/hold` (on disk; `1` held; `0`, an empty file or
+no file not held; a file that cannot be read or holds anything else counts as held). keepalived tracks it with weight 0 (`track_file dmz_held`,
+`init_file 0`) on every instance, so a held node is in FAULT from the moment keepalived starts; the split-ha elector takes it as a lost carrier
+(FAULT on every slice); the HA guard counts it as maintenance (no lease request). `off` asks for the host name, as the seal does (R-HA-52), and
+`--yes` skips the question; each change is a line in the pair log. It works before a pair exists (a node migrated beside the old pair), where
+it is only shown. `dmzctl ha status`, `ha hold status` and the console MOTD say so; `dmz_ha_held` is 1 and AL-HA-35 (information) is raised in
+place of AL-HA-20 (FAULT, critical); `dmzctl doctor` reports the held FAULT as OK. dmzd never releases it by itself. `migrate cutover`
+(R-MIG-18) refuses while held.
 **R-HA-10** (built) `/run/dmz/ha.state` holds the last VRRP state (`MASTER` | `BACKUP` | `FAULT` | `STOP`) and is the only state source for `dmzctl ha status`, conntrackd's role step (R-HA-35),
 `dmzctl status` and `bird-gate.sh`. Missing (no transition since boot): `dmzctl ha status` infers the state from whether the VIPs are on this node and says so; `bird-gate.sh`
 treats it as BACKUP.

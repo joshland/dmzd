@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
@@ -136,7 +137,7 @@ func rules(root *xnode) []rule {
 			lans[k] = true
 		}
 	}
-	for _, r := range root.at("OPNsense/Firewall/Filter/rules").all("rule") {
+	for _, r := range bySequence(root.at("OPNsense/Firewall/Filter/rules").all("rule")) { // report-169: OPNsense's order
 		if r.str("enabled") == "0" {
 			continue
 		}
@@ -251,6 +252,14 @@ func ruleRows(root *xnode, exp, dep any, fates []opnsense.RuleFate) []Row {
 		case f.Fate == "not migrated":
 			row.Why = f.Why
 		}
+		if r.lanAny && f.Fate == "rule" && !legacy { // report-170: a zone's "pass any" is lan_to_wan: allow (the internet) and a rule (the other zones)
+			switch {
+			case !allowed:
+				row.V, row.Why = Differs, "lan_to_wan is not allow: the rule's way to the internet is missing (the migrator writes lan_to_wan: allow and "+f.ID+")"
+			case row.V == OK:
+				row.YML = "lan_to_wan: allow; " + row.YML
+			}
+		}
 		out = append(out, row)
 	}
 	// One interface's rules together, in the export's order (the order *Sense evaluates them in).
@@ -291,4 +300,27 @@ func ruleText(r any) string {
 		parts = append(parts, k+"="+s)
 	}
 	return strings.Join(parts, " ")
+}
+
+// bySequence orders OPNsense's MVC filter rules by `sequence` as OPNsense evaluates them, equal ones in the export's order; with a rule that has
+// no readable sequence the export's order is kept (report-169; the migrator does the same).
+func bySequence(rules []*xnode) []*xnode {
+	keys := make([]int, len(rules))
+	for i, r := range rules {
+		n, err := strconv.Atoi(strings.TrimSpace(r.str("sequence")))
+		if err != nil {
+			return rules
+		}
+		keys[i] = n
+	}
+	out := append([]*xnode(nil), rules...)
+	idx := make([]int, len(rules))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return keys[idx[a]] < keys[idx[b]] })
+	for i, j := range idx {
+		out[i] = rules[j]
+	}
+	return out
 }

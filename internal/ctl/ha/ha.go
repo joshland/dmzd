@@ -18,6 +18,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ctstat"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/holdflag"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/lease"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -54,6 +55,7 @@ func Spec() *cli.Spec {
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
 			pairSpec(),
 			sealSpec(),
+			holdSpec(),
 			convertSpec(),
 			syncSpec(),
 		},
@@ -203,7 +205,10 @@ func status(c *cli.Ctx, m *model.Model) error {
 	}
 	c.Printf("role         %s\n", m.Ha.Role)
 	c.Printf("state        %s%s\n", state, note)
-	printSince(c) // R-HA-51: since when, and how long the last takeover took
+	printSince(c)                                              // R-HA-51: since when, and how long the last takeover took
+	if st, _ := holdflag.Read(c.RP(paths.HAHeldFile)); st.On { // R-HA-59: the persistent hold, before maintenance
+		c.Println(HoldLine(st, c.Now()))
+	}
 	if maintenanceOn(c) {
 		c.Println("maintenance  ON (this node is demoted; `dmzctl ha maintenance off` to clear)")
 	} else {

@@ -51,8 +51,9 @@ func TestConvert_RMIG1_PairValidates(t *testing.T) {
 			t.Errorf("gateway.yml lacks %q\n%s", want, res.YAML)
 		}
 	}
-	if strings.Contains(res.YAML, "lo1") || strings.Contains(res.YAML, "10.99.0.1") {
-		t.Errorf("a loopback became a zone\n%s", res.YAML)
+	// Q-NET-12: the loopback is a dummy interface, never a zone
+	if !strings.Contains(res.YAML, "interfaces:\n- name: lo1\n  kind: dummy\n") || strings.Count(res.YAML, "10.99.0.1") != 1 {
+		t.Errorf("the loopback is not one dummy interface, or became a zone too\n%s", res.YAML)
 	}
 }
 

@@ -921,7 +921,7 @@ func buildFirewall(m *model.Model) string {
 			inp.add(r.rule, r.comment)
 		}
 	}
-	for _, r := range append(fwGuard(m), fwUserRules(m, true)...) { // R-FW-56, R-FW-55: after the fixed rules, before the presets
+	for _, r := range append(append(fwVPNSpoof(m), fwGuard(m)...), fwUserRules(m, true)...) { // R-FW-61, R-FW-56, R-FW-55: after the fixed rules, before the presets
 		inp.addNamed(r.rule, r.comment)
 	}
 	for _, l := range m.Lans {
@@ -1101,6 +1101,10 @@ func buildFirewall(m *model.Model) string {
 		fwd.add("meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept",
 			"icmpv6 errors (path MTU discovery)")
 	}
+	// R-FW-55, R-FW-61: the user rules before the VPN jumps, which are a VPN zone's presets; a VPN zone a rule names first drops what is not from it
+	for _, r := range append(fwVPNSpoof(m), fwUserRules(m, false)...) {
+		fwd.addNamed(r.rule, r.comment)
+	}
 	var polChains []*fwChain
 	for _, u := range units {
 		v := m.NsOf(u.t).VethHost()
@@ -1147,9 +1151,6 @@ func buildFirewall(m *model.Model) string {
 			}
 		}
 		polChains = append(polChains, c)
-	}
-	for _, r := range fwUserRules(m, false) { // R-FW-55: after the VPN jumps, before the presets
-		fwd.addNamed(r.rule, r.comment)
 	}
 	// R-FW-24: each firewall.zones entry renders its from/to/action rule
 	for _, z := range m.Firewall.Zones { // explicit zone-to-zone rules first: the first match wins

@@ -42,7 +42,7 @@ func TestVipGuard_RHA33_UnitAndHoldTrackFile(t *testing.T) {
 		t.Errorf("guard settings: %v\n%s", ok, set)
 	}
 	ka, _ := fileText(p, "/etc/keepalived/keepalived.conf")
-	for _, want := range []string{"track_file dmz_hold {", `file "/run/dmz/ha.hold"`, "init_file 1", "        dmz_maint\n        dmz_hold\n"} {
+	for _, want := range []string{"track_file dmz_hold {", `file "/run/dmz/ha.hold"`, "init_file 1", "        dmz_maint\n        dmz_held\n        dmz_hold\n"} {
 		if !strings.Contains(ka, want) {
 			t.Errorf("keepalived.conf lacks %q:\n%s", want, ka)
 		}

@@ -135,7 +135,8 @@ func TestCompare_CarriedAddressSaysWhere(t *testing.T) {
 // A filter rule is one row each; the default LAN rule is OK only while gateway.yml lets the LANs out.
 func TestRules_OneRowPerRuleAndTheDefaultLANRule(t *testing.T) {
 	rep := edited(t, "pair.xml", nil)
-	if r, _ := find(rep, "filter rule", "lan #1"); r.V != OK || r.YML != "lan_to_wan: allow" {
+	// report-170: the default LAN rule is lan_to_wan: allow and, beside a second zone, a rule to it
+	if r, _ := find(rep, "filter rule", "lan #1"); r.V != OK || !strings.HasPrefix(r.YML, "lan_to_wan: allow; rule r-") || !strings.Contains(r.YML, "to=[") {
 		t.Fatalf("default LAN rule: %+v", r)
 	}
 	// R-FW-59: the migrator writes the WAN rule; the check finds it in gateway.yml by its id
@@ -154,7 +155,7 @@ func TestRules_OneRowPerRuleAndTheDefaultLANRule(t *testing.T) {
 		}
 	}
 	rep = edited(t, "pair.xml", nil, "lan_to_wan: allow", "lan_to_wan: deny")
-	if r, _ := find(rep, "filter rule", "lan #1"); r.V != ByHand {
+	if r, _ := find(rep, "filter rule", "lan #1"); r.V != Differs || !strings.Contains(r.Why, "lan_to_wan is not allow") {
 		t.Fatalf("default LAN rule with lan_to_wan deny: %+v", r)
 	}
 }
@@ -175,7 +176,7 @@ func TestRules_LegacyListIsRead(t *testing.T) {
 	}
 	// report-53 fixed: the migrator reads the legacy list too, so the converted file allows the LANs out and the rule is covered
 	rep := edited(t, "pfsense.xml", nil)
-	if r, ok := find(rep, "filter rule", rs[0].iface+" #1"); !ok || r.V != OK || r.YML != "lan_to_wan: allow" {
+	if r, ok := find(rep, "filter rule", rs[0].iface+" #1"); !ok || r.V != OK || !strings.HasPrefix(r.YML, "lan_to_wan: allow") {
 		t.Fatalf("the legacy LAN rule: %+v", r)
 	}
 }

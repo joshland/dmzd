@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -122,6 +123,18 @@ func probeKernel() {
 	}
 }
 
+// canReject is whether this kernel loads nft's reject expressions (nft_reject_inet), which no other lab needs; a host without the module still runs the
+// rest of the rule matrix (R-FW-55).
+func (l *lab) canReject() bool {
+	cmd := exec.Command("ip", "netns", "exec", l.router, "nft", "-f", "-")
+	cmd.Stdin = strings.NewReader("table inet dmzrej { chain c { type filter hook input priority filter; policy accept; tcp dport 9 reject with tcp reset; udp dport 9 reject with icmpx admin-prohibited; } }\n")
+	if cmd.Run() != nil {
+		return false
+	}
+	_ = exec.Command("ip", "netns", "exec", l.router, "nft", "delete", "table", "inet", "dmzrej").Run()
+	return true
+}
+
 func needLab(t *testing.T) {
 	t.Helper()
 	if skipReason == "" {
@@ -153,6 +166,9 @@ type lab struct {
 	nss    []string
 	procs  []*exec.Cmd
 	router string
+	// rejectAsDrop loads `reject ...` as `drop`, for a lab that compares only whether a packet got through (the replay) on a kernel without
+	// nft_reject_inet; set it after canReject says no.
+	rejectAsDrop bool
 }
 
 func newLab(t *testing.T) *lab {
@@ -253,6 +269,9 @@ func (l *lab) loadDoc(doc, what string) {
 	if rules == "" {
 		l.t.Fatalf("%s renders no /etc/dmz/nftables.nft", path)
 	}
+	if l.rejectAsDrop {
+		rules = regexp.MustCompile(`reject with (tcp reset|icmpx [a-z-]+)`).ReplaceAllString(rules, "drop")
+	}
 	file := filepath.Join(l.t.TempDir(), "nftables.nft")
 	if err := os.WriteFile(file, []byte(rules), 0o600); err != nil {
 		l.t.Fatal(err)
@@ -292,6 +311,15 @@ func (l *lab) probe(ns, proto, src, dst string) (string, error) {
 	out, err := l.helper(ns, "dial-"+proto, src, dst).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%s %s -> %s: %s", proto, src, dst, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// probeFrom is probe over TCP from a fixed source port.
+func (l *lab) probeFrom(ns, src string, sport int, dst string) (string, error) {
+	out, err := l.helper(ns, "dial-tcp-sport", src, strconv.Itoa(sport), dst).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("tcp %s:%d -> %s: %s", src, sport, dst, strings.TrimSpace(string(out)))
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -340,6 +368,20 @@ func helperMain(mode string, a []string) int {
 	case "dial-tcp":
 		d := net.Dialer{Timeout: wait, LocalAddr: &net.TCPAddr{IP: net.ParseIP(a[0])}}
 		c, err := d.Dial("tcp", a[1])
+		if err != nil {
+			return fail(err)
+		}
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(wait))
+		line, err := bufio.NewReader(c).ReadString('\n')
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Print(line)
+		return 0
+	case "dial-tcp-sport": // src, sport, dst: a TCP client from a fixed source port (R-FW-54 from_ports)
+		d := net.Dialer{Timeout: wait, LocalAddr: &net.TCPAddr{IP: net.ParseIP(a[0]), Port: atoi(a[1])}}
+		c, err := d.Dial("tcp", a[2])
 		if err != nil {
 			return fail(err)
 		}
@@ -412,6 +454,35 @@ func helperMain(mode string, a []string) int {
 			return fail(fmt.Errorf("no default route in table %d", table))
 		}
 		fmt.Println(gw)
+		return 0
+	case "fire": // a file of "proto,src,dst,port" lines: each probe is sent once and not awaited (the replay counts it at the router, R-FW-59)
+		b, err := os.ReadFile(a[0])
+		if err != nil {
+			return fail(err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			f := strings.Split(line, ",")
+			if len(f) != 4 {
+				continue
+			}
+			switch f[0] {
+			case "tcp":
+				d := net.Dialer{Timeout: 30 * time.Millisecond, LocalAddr: &net.TCPAddr{IP: net.ParseIP(f[1])}}
+				if c, err := d.Dial("tcp", net.JoinHostPort(f[2], f[3])); err == nil {
+					c.Close()
+				}
+			case "udp":
+				d := net.Dialer{LocalAddr: &net.UDPAddr{IP: net.ParseIP(f[1])}}
+				if c, err := d.Dial("udp", net.JoinHostPort(f[2], f[3])); err == nil {
+					_, _ = c.Write([]byte("probe"))
+					c.Close()
+				}
+			case "icmp":
+				_ = echo(f[1], f[2], 30*time.Millisecond)
+				time.Sleep(110 * time.Millisecond) // under the per-source ICMP limit (10/s)
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
 		return 0
 	case "ping":
 		if err := echo(a[0], a[1], wait); err != nil {

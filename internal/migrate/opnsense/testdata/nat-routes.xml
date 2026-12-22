@@ -4,6 +4,8 @@
   <interfaces>
     <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
     <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+    <lo0><if>lo0</if><descr>Loopback</descr><enable>1</enable><ipaddr>127.0.0.1</ipaddr><subnet>8</subnet><virtual>1</virtual></lo0>
+    <opt1><if>lo1</if><descr>Lo1</descr><enable>1</enable><ipaddr>10.255.0.1</ipaddr><subnet>32</subnet></opt1>
   </interfaces>
   <staticroutes>
     <route><network>10.88.0.0/16</network><gateway>CORE_GW</gateway><descr>core</descr><disabled>0</disabled></route>
@@ -20,6 +22,9 @@
       <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><staticnatport>1</staticnatport><source><network>10.20.0.61</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>static host</descr></rule>
       <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><staticnatport>1</staticnatport><source><network>10.20.0.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>static net</descr></rule>
       <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>192.0.2.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>outside lan</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.88.5.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>behind route</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp/udp</protocol><staticnatport>1</staticnatport><sourceport>sip_ports</sourceport><source><network>10.20.0.63</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>sourceport field</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.63</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>rest of the host</descr></rule>
       <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><not>1</not><network>10.20.0.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>negated</descr></rule>
       <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.0/24</network></source><destination><network>198.51.100.0/24</network><port>443</port></destination><target>203.0.113.2</target><descr>dest port</descr></rule>
       <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.0/24</network></source><destination><any>1</any></destination><descr>interface address</descr></rule>

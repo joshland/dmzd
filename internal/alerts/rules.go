@@ -94,8 +94,12 @@ func HALeak(cur, prev *metrics.Snapshot) []Cond {
 	return nil
 }
 
-// HAFault: this node's VRRP state is FAULT.
+// HAFault: this node's VRRP state is FAULT. A held node (R-HA-59) is in FAULT on purpose: it raises AL-HA-35, information, in its place.
 func HAFault(cur, _ *metrics.Snapshot) []Cond {
+	if v, ok := cur.Get("dmz_ha_held"); ok && v == 1 {
+		return []Cond{{ID: "AL-HA-35", Subject: "hold", Class: Problem, Severity: "info", Req: "R-HA-59",
+			Reason: "`dmzctl ha hold on` keeps every shared address of this node offline, also across reboots; `dmzctl ha hold off` releases it"}}
+	}
 	if v, ok := cur.Get("dmz_ha_state", "state", "FAULT"); ok && v == 1 {
 		return []Cond{{ID: "AL-HA-20", Subject: "vrrp", Class: Problem, Severity: "critical", For: 5 * time.Second, Reason: "this node is in VRRP state FAULT and carries no traffic"}}
 	}

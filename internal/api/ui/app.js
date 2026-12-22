@@ -1107,7 +1107,7 @@ function fwNames(lists) {
   return m;
 }
 function fwTitle(l, names) {
-  const what = l.kind === "zone" ? "Zone " + names[l.interface] : l.kind === "interface" ? "Interface " + l.interface : names[l.interface];
+  const what = l.kind === "zone" ? "Zone " + names[l.interface] : l.kind === "interface" ? "Interface " + l.interface : l.kind === "loopback" ? "Loopback " + l.interface : names[l.interface];
   return [what + " ", h("span", { class: "mut" }, [l.kind === "zone" && names[l.interface] === l.interface ? "" : l.interface, ...(l.networks || [])].filter(Boolean).join(" · "))];
 }
 const fwEnd = (v, names) => v === "self" ? "this box" : v === "any" ? "any" : String(v).split(", ").map(x => { const n = x.startsWith("!"), y = n ? x.slice(1) : x; return (n ? "not " : "") + (names[y] || y); }).join(", ");
@@ -1167,6 +1167,9 @@ function renderRules(hits) {
   (fw.rules || []).forEach((r, i) => { if (r.id) byId[r.id] = i; });
   const ro = readOnly();
   show("fwlists", fw.lists.map(l => {
+    if (l.kind === "loopback") // Q-NET-12: the box's own address, no rules of its own
+      return h("section", { class: "fwlist" }, h("h3", {}, fwTitle(l, names)),
+        h("p", { class: "mut tight" }, "The box's own address. Nothing arrives on a loopback: a rule for it is on the interface the traffic comes in on, to this address or to this box."));
     const users = l.rows.filter(r => r.origin.startsWith("rule "));
     const formBox = h("div", {});
     const rows = l.rows.map(r => {

@@ -11,6 +11,8 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-MIG-6](../decision/Q-MIG-6.md) | open | Should the migrator carry *Sense's access to the box exactly, instead of dmzd's default `lan_to_local: [icmp, ssh]` on every zone and `wan_to_local: [icmp]`? | A (recommended): derive it from the export's rules, the lock-out guard keeps ssh from the LAN; or B: keep the defaults and report each widening |
+| [Q-HA-60](../decision/Q-HA-60.md) | needs discussion | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Points 1 and 3 decided; point 2: confirm that the cutover follows the old CARP pair (waits for it to let go, gives back when it returns) |
 
 ## Work lists that are not decisions
 
@@ -26,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-20 | [Q-NET-12](../decision/Q-NET-12.md) | A loopback address on the box, and BGP sessions sourced from it | A: `loopbacks:` per node and a neighbour `source` |
 | 2026-12-20 | [Q-WEB-20](../decision/Q-WEB-20.md) | Zones on the page; a VPN tab of Remote Access and Sites; tunnels with zone policies | Zones everywhere; "Remote Access"; D: a VPN namespace is a zone with its own rule list, after M-C (R-FW-61, planned) |
 | 2026-12-19 | [Q-CLI-27](../decision/Q-CLI-27.md) | An anonymized configuration export for diagnosis and examples | A: `config export --anonymize` (R-CLI-118) |
 | 2026-12-19 | [Q-FW-21](../decision/Q-FW-21.md) | A general rule model with today's keys as presets | A, phased; GeoIP DB-IP lite; floating out-rules not migrated first |

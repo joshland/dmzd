@@ -1,6 +1,8 @@
 # Runtime directories of dmzd (R-APPLY-12, 16-paths). /run is a tmpfs: the HA flags live there and a reboot clears them.
 d /run/dmz 0755 root root -
 d /var/lib/dmz 0755 root root -
+# The pair key, pin, seal and the persistent hold (R-HA-52, R-HA-59): keepalived creates the hold file here (init_file 0), so the directory exists from boot.
+d /var/lib/dmz/ha 0700 root root -
 d /var/lib/dmz/vpn 0700 root root -
 d /var/lib/dmz/vpn/requests 0700 root root -
 # The per-kind secret directories (R-SEC-41, Q-SEC-3): every *_file key names a file directly in one of them. A `d` line also resets the mode and

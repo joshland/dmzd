@@ -90,3 +90,23 @@ func TestRules_RFW52_RFW53_RFW54_Validation(t *testing.T) {
 		t.Errorf("schema 1: got %q", got)
 	}
 }
+
+// TestRules_QNET12_DummyIsNoRuleInterface: nothing arrives on a dummy loopback, so a rule or a group may not name it as an interface; `to:` its address
+// or the dummy's name (its address) stays valid, since every rule is in the input chain too (R-FW-55).
+func TestRules_QNET12_DummyIsNoRuleInterface(t *testing.T) {
+	lo := "interfaces:\n  - {name: lo1, kind: dummy, addresses: [10.255.0.1/32]}\n"
+	for _, tc := range []struct{ name, fw, want string }{
+		{"to its address", "  rules:\n    - {interface: lan0, action: pass, proto: tcp, to: 10.255.0.1, ports: 179}\n", ""},
+		{"to its name", "  rules:\n    - {interface: lan0, action: pass, to: lo1}\n", ""},
+		{"as the interface", "  rules:\n    - {interface: lo1, action: pass}\n", "firewall.rules[0].interface: 'lo1' is a dummy loopback: nothing arrives on it"},
+		{"in a list", "  rules:\n    - {interface: [lan0, lo1], action: pass}\n", "'lo1' is a dummy loopback"},
+		{"in a group", "  groups:\n    edge: [lan0, lo1]\n", "firewall.groups.edge[1]: 'lo1' is a dummy loopback"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := strings.Join(rulesDoc(t, tc.fw, lo), "; ")
+			if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

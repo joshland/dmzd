@@ -27,6 +27,15 @@ func birdBGPSource(m *model.Model, n model.BGPNeighbor) string {
 			return l.Addr.Addr.String() + " "
 		}
 	}
+	for _, it := range m.Interfaces { // Q-NET-12: a plain or dummy interface, by its first IPv4 address
+		if it.Name == n.Source {
+			for _, a := range it.Addrs {
+				if a.Addr.Is4() {
+					return a.Addr.String() + " "
+				}
+			}
+		}
+	}
 	return n.Source + " " // an IPv4 address, as written
 }
 

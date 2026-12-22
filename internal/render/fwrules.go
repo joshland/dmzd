@@ -75,6 +75,48 @@ func fwGuard(m *model.Model) []fwRuleLine {
 	return out
 }
 
+// ruleDevs are the devices of a rule's interface names: a VPN zone's link vh-<ns> for its name (R-FW-61).
+func ruleDevs(m *model.Model, names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = m.RuleDev(n)
+	}
+	return out
+}
+
+// fwVPNSpoof are, for each VPN zone an enabled rule names as its interface (R-FW-61), the drop of what comes in on its link from outside its
+// networks, per family: without a rule the VPN jumps only match the tunnels' sources, and a rule placed before them must not widen that.
+func fwVPNSpoof(m *model.Model) []fwRuleLine {
+	named := map[string]bool{}
+	for _, r := range m.Firewall.Rules {
+		if r.Enabled {
+			for _, n := range r.Ifaces {
+				named[n] = true
+			}
+		}
+	}
+	var out []fwRuleLine
+	for _, ns := range m.Namespaces {
+		if !named[ns.Name] || m.RuleDev(ns.Name) == ns.Name {
+			continue
+		}
+		head := `iifname "` + ns.VethHost() + `" `
+		c := "vpn zone " + ns.Name + ": only its own sources (R-FW-61)"
+		nets := ns.ZoneNets()
+		for _, f := range []struct {
+			fam, proto string
+			n          []netip.Prefix
+		}{{"ip", "ipv4", model.Nets4(nets)}, {"ip6", "ipv6", model.Nets6(nets)}} {
+			if len(f.n) == 0 {
+				out = append(out, fwRuleLine{head + "meta nfproto " + f.proto + " jump drop_log", c})
+			} else {
+				out = append(out, fwRuleLine{head + f.fam + " saddr != " + fwNets(f.n) + " jump drop_log", c})
+			}
+		}
+	}
+	return out
+}
+
 // fwUserRules are the enabled rules for the input (input true) or the forward chain (R-FW-55): every rule in input, every rule but a self-only
 // one in forward; per family where from, to and proto admit it, once without a family match when neither side names an address.
 func fwUserRules(m *model.Model, input bool) []fwRuleLine {
@@ -83,7 +125,7 @@ func fwUserRules(m *model.Model, input bool) []fwRuleLine {
 		if !r.Enabled || (!input && r.To.Self && len(r.To.Items) == 0) {
 			continue
 		}
-		head := "iifname " + fwIfs(r.Ifaces) + " "
+		head := "iifname " + fwIfs(ruleDevs(m, r.Ifaces)) + " "
 		tail := fwRuleTail(r)
 		comment := "rule " + r.Label()
 		if r.Comment != "" {

@@ -96,3 +96,38 @@ func TestRules_RFW57_OneListPerInterface(t *testing.T) {
 		t.Errorf("json hits: r-web %v (want 7), r-edge %v (want none: no counter loaded)\n%s", h, lists[1].Rows[4].Hits, e.out)
 	}
 }
+
+// TestRules_QNET12_LoopbackListHasNoRows: a dummy interface is listed as a loopback with its address and no rows (Q-NET-12, R-FW-57).
+func TestRules_QNET12_LoopbackListHasNoRows(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	b, _ := os.ReadFile(e.cfg)
+	doc := string(b) + "schema_version: 2\ninterfaces:\n  - {name: lo1, kind: dummy, addresses: [10.255.0.1/32]}\n"
+	if err := os.WriteFile(e.cfg, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.run.On(`^nft -j list counters`, apply.Result{Stdout: `{"nftables": []}`})
+	if rc := e.ctl("rules", "lo1"); rc != 0 {
+		t.Fatalf("%d %s", rc, e.err)
+	}
+	out := e.out.String()
+	if !strings.Contains(out, "lo1  (loopback, 10.255.0.1/32)") || !strings.Contains(out, "the box's own address") || strings.Contains(out, "ACTION") {
+		t.Errorf("the loopback list:\n%s", out)
+	}
+	e.out.Reset()
+	if rc := e.ctl("rules", "--json"); rc != 0 {
+		t.Fatal(rc)
+	}
+	var lists []struct {
+		Iface string `json:"interface"`
+		Kind  string `json:"kind"`
+		Rows  []any  `json:"rows"`
+	}
+	if err := json.Unmarshal(e.out.Bytes(), &lists); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lists {
+		if l.Iface == "lo1" && (l.Kind != "loopback" || l.Rows == nil || len(l.Rows) != 0) {
+			t.Errorf("lo1: %+v", l)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -101,5 +102,34 @@ func TestImportNICs_RWEB30_IncludesThePairedPeer(t *testing.T) {
 	}
 	if r.Peer == nil || r.Peer.Name != "fw2" {
 		t.Fatalf("peer = %+v", r.Peer)
+	}
+}
+
+// R-WEB-30, R-WEB-70 (issue dmzd#11): on the workstation the import lists none of this machine's NICs, which are not the device's, and says why; the edit
+// page's MAC hint names none either. On the device both still list them.
+func TestImportNICs_RWEB30_WorkstationListsNone(t *testing.T) {
+	old := importNICRoot
+	importNICRoot = fakeNICRoot(t, map[string][2]string{"wlp2s0": {"aa:bb:cc:00:00:01", "1"}})
+	defer func() { importNICRoot = old }()
+	for _, ws := range []bool{false, true} {
+		f := newFlow(t, 3)
+		f.s.opt.Workstation = ws
+		f.login("testcode")
+		var r struct {
+			Self        struct{ NICs []json.RawMessage }
+			Workstation bool
+		}
+		if err := json.Unmarshal(f.do(http.MethodGet, "/import/nics", nil, nil).Body.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[bool]int{false: 1, true: 0}[ws]; len(r.Self.NICs) != want || r.Workstation != ws {
+			t.Errorf("workstation %v: %d NICs, flag %v; want %d, %v", ws, len(r.Self.NICs), r.Workstation, want, ws)
+		}
+		d := editData{YAML: "wan: {match: {mac: FILL-IN-MAC-OF-ha0}}\n"}
+		editHints(&d, ws)
+		all := strings.Join(d.Hints, "\n")
+		if strings.Contains(all, "aa:bb:cc:00:00:01") == ws || strings.Contains(all, "is open") {
+			t.Errorf("workstation %v: hints %q", ws, all)
+		}
 	}
 }

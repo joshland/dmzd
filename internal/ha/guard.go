@@ -462,6 +462,9 @@ func (g *Guard) observe() Obs {
 	if m, ok := g.readStripped(paths.HAMaintFile); ok && m != "" && m != "0" {
 		o.Maint = true
 	}
+	if h, ok := g.readStripped(paths.HAHeldFile); ok && h != "" && h != "0" { // R-HA-59: the persistent hold (keepalived is in FAULT) counts as maintenance
+		o.Maint = true
+	}
 	g.mu.Lock()
 	if g.maintSeen && g.prevMaint != o.Maint {
 		g.operatorAt = g.Clock.Now() // Q-HA-41: the operator switched maintenance

@@ -157,6 +157,13 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 			add("dmz_ha_state", v, "state", name)
 		}
 	}
+	if b, err := os.ReadFile(s.path(paths.HAHeldFile)); err == nil { // R-HA-59: the persistent hold; no file = no hold, so no sample
+		v := 0.0
+		if t := strings.TrimSpace(string(b)); t != "" && t != "0" {
+			v = 1
+		}
+		add("dmz_ha_held", v)
+	}
 	if s.Units != nil && s.Run != nil {
 		units := s.Units()
 		if len(units) > 0 {
@@ -407,6 +414,7 @@ var help = map[string]string{
 	"dmz_conntrack_entries":                   "connection tracking entries in use",
 	"dmz_conntrack_max":                       "connection tracking table size",
 	"dmz_ha_state":                            "this node's VRRP state (1 for the current one)",
+	"dmz_ha_held":                             "1 while `dmzctl ha hold on` keeps every shared address of this node offline (R-HA-59)",
 	"dmz_service_active":                      "a managed systemd unit is active",
 	"dmz_unit_cpu_user_seconds_total":         "CPU time the unit's processes spent in user mode (its cgroup)",
 	"dmz_unit_cpu_system_seconds_total":       "CPU time the unit's processes spent in the kernel (its cgroup)",

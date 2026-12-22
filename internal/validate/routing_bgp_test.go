@@ -53,7 +53,7 @@ func TestRouting_RRTG5_Validation(t *testing.T) {
 		{"neighbor asn required", routingBase(t, strings.Replace(routingBGP, "        asn: 64513\n", "", 1)), "routing.bgp.neighbors[0].asn: required"},
 		{"neighbor name chars", routingBase(t, strings.Replace(routingBGP, "name: core0", "name: a b", 1)), "routing.bgp.neighbors[0].name: required: letters"},
 		{"multihop range", routingBase(t, strings.Replace(routingBGP, "next_hop_self: true", "multihop: 300", 1)), "routing.bgp.neighbors[0].multihop: must be an integer from 1 to 255"},
-		{"source must be known", routingBase(t, strings.Replace(routingBGP, "source: lan0", "source: lan9", 1)), "routing.bgp.neighbors[0].source: must be an IPv4 address of this node or the name of a LAN zone"},
+		{"source must be known", routingBase(t, strings.Replace(routingBGP, "source: lan0", "source: lan9", 1)), "routing.bgp.neighbors[0].source: must be an IPv4 address of this node, the name of a LAN zone, or the name of an interface"},
 		{"export filter exists", routingBase(t, strings.Replace(routingBGP, "export: bgp-out", "export: nope", 1)), "routing.bgp.neighbors[0].export: no filter named nope"},
 		{"import filter exists", routingBase(t, strings.Replace(routingBGP, "import: bgp-in", "import: nope", 1)), "routing.bgp.neighbors[0].import: no filter named nope"},
 		{"redistribute and export are exclusive", routingBase(t, strings.Replace(routingBGP, "        export: bgp-out\n", "        export: bgp-out\n        redistribute: [connected]\n", 1)), "redistribute: is not given together with export"},

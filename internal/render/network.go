@@ -423,14 +423,20 @@ func networkUplinks(m *model.Model, add func(string, string, string), carried fu
 // routes, no DHCP, no router advertisements and no link-local address; never required for online. The firewall closes it (R-FW-51).
 func networkInterfaces(m *model.Model, add func(string, string, string), carried func(*string) ([]string, string)) {
 	for _, it := range m.Interfaces {
-		if !networkSet(it.Via) {
+		switch {
+		case it.Dummy: // Q-NET-12: dmzd creates the device; nothing to match, no LLDP
+			add("10-dmz-if-"+it.Name+".netdev", fmt.Sprintf("# dmzd (dummy interface %s, Q-NET-12).\n[NetDev]\nName=%s\nKind=dummy\n", it.Name, it.Name), "")
+		case !networkSet(it.Via):
 			add("10-dmz-if-"+it.Name+".link", networkLinkFile(it.Link, "interface "+it.Name), "")
 		}
 		net := []string{"[Network]"}
 		for _, a := range it.Addrs {
 			net = append(net, "Address="+a.String())
 		}
-		net = append(append(net, "DHCP=no", "IPv6AcceptRA=no", "LinkLocalAddressing=no", "ConfigureWithoutCarrier=yes"), networkLLDP(m, it.Link, false)...)
+		net = append(net, "DHCP=no", "IPv6AcceptRA=no", "LinkLocalAddressing=no", "ConfigureWithoutCarrier=yes")
+		if !it.Dummy {
+			net = append(net, networkLLDP(m, it.Link, false)...)
+		}
 		kids, extra := carried(it.Via)
 		text := fmt.Sprintf("# dmzd (interface %s).\n[Match]\nName=%s\n\n", it.Name, it.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
 		for _, r := range it.Routes {

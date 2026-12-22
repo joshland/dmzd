@@ -257,3 +257,23 @@ func TestMotd_RCLI61_ManagedBoxDriftWording(t *testing.T) {
 		}
 	}
 }
+
+// R-HA-59: a held node says so on the console, also with no configuration (a node beside the old pair before its takeover).
+func TestMotd_RHA59_SaysHeld(t *testing.T) {
+	d := t.TempDir()
+	if out, _ := run(t, d, "motd"); strings.Contains(out, "HELD") {
+		t.Fatalf("no hold file, yet:\n%s", out)
+	}
+	p := filepath.Join(d, "var/lib/dmz/ha/hold")
+	_ = os.MkdirAll(filepath.Dir(p), 0o700)
+	_ = os.WriteFile(p, []byte("1\n"), 0o644)
+	out, _ := run(t, d, "motd")
+	if !strings.Contains(out, "HELD: this node brings up no shared address") || !strings.Contains(out, "dmzctl ha hold off") {
+		t.Errorf("motd:\n%s", out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) > 80 {
+			t.Errorf("line over 80 columns: %q", l)
+		}
+	}
+}

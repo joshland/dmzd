@@ -170,8 +170,8 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 		checkBGPAdmission(err, p, nd, attached, zones)
 		if sv, ok := nd.Get("source"); ok {
 			s, isS := sv.(string)
-			if !isS || (!isIP4Text(s) && !zonesHas(zones, s)) {
-				err(p+".source", "must be an IPv4 address of this node or the name of a LAN zone")
+			if !isS || (!isIP4Text(s) && !zonesHas(zones, s) && !ifaceHasIP4(cfg, s)) {
+				err(p+".source", "must be an IPv4 address of this node, the name of a LAN zone, or the name of an interface with an IPv4 address (a dummy loopback, Q-NET-12)")
 			}
 		}
 		for _, k := range []string{"next_hop_self", "default_originate", "allow_default"} {
@@ -293,4 +293,20 @@ func checkBGPAdmission(err rtgErr, p string, nd dict, attached bgpAttach, zones 
 		err(p, "the firewall cannot admit this neighbor: its address is on no attached network (a LAN zone or the WAN), so nothing says where its packets arrive. "+
 			"Give `via: <zone|wan>` (the interface its session arrives on), or `connect_only: true` if this node always opens the session and nothing is admitted inbound")
 	}
+}
+
+// ifaceHasIP4 is whether `interfaces` (R-NET-17) has an entry of this name with an IPv4 address: a BGP neighbour may source from it (Q-NET-12).
+func ifaceHasIP4(cfg dict, name string) bool {
+	for _, e := range listOf(get(cfg, "interfaces")) {
+		d, ok := e.(dict)
+		if !ok || pystr(get(d, "name")) != name {
+			continue
+		}
+		for _, a := range listOf(get(d, "addresses")) {
+			if parseIface4(a).err == "" {
+				return true
+			}
+		}
+	}
+	return false
 }

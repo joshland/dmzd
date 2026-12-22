@@ -8,7 +8,7 @@ import (
 )
 
 // interfaceKeys is the closed key set of an `interfaces` entry (R-NET-17).
-var interfaceKeys = []string{"name", "match", "link", "addresses", "routes"}
+var interfaceKeys = []string{"name", "kind", "match", "link", "addresses", "routes"}
 
 const (
 	maxIfAddresses = 8
@@ -70,6 +70,14 @@ func checkInterfaces(cfg dict) []string {
 				err(p+"."+pystr(k), "unknown key")
 			}
 		}
+		dummy := false // Q-NET-12: `kind: dummy` is a device dmzd creates (a loopback address); it has no NIC
+		if kv, ok := d.Get("kind"); ok {
+			if pystr(kv) != "dummy" || nonstr(kv) {
+				err(p+".kind", "must be dummy (or absent: a NIC by match or link)")
+			} else {
+				dummy = true
+			}
+		}
 		name := get(d, "name")
 		if has(d, "link") {
 			if has(d, "name") {
@@ -88,6 +96,10 @@ func checkInterfaces(cfg dict) []string {
 			names[pystr(name)], linkOnly[pystr(name)] = p, false
 		}
 		switch {
+		case dummy:
+			if has(d, "match") || has(d, "link") {
+				err(p, "a dummy interface has no NIC: neither 'match' nor 'link'")
+			}
 		case has(d, "match") && has(d, "link"):
 			err(p, "exactly one of 'match' or 'link' is allowed")
 		case has(d, "link"):

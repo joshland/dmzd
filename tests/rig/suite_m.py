@@ -343,7 +343,13 @@ def m_ipv6(ctx):
             break
         time.sleep(5)
     t.rec(f"M.ipv6.{n}", "PASS" if V6[n] in got else "FAIL", f"{n} has a global address from {V6[n]}/64 (router advertisements): {got.strip()[:120]}")
-    _, routes = L.sh("ip -6 route show default dev ens19")
+    # run 1935 (phase P): the address can be left from an earlier phase, so the loop above ends at once; the default route comes with the next RA
+    end2 = max(end, time.time() + 120)
+    while True:
+        _, routes = L.sh("ip -6 route show default dev ens19")
+        if routes.strip() or time.time() >= end2:
+            break
+        time.sleep(5)
     if routes.strip():
         t.rec(f"M.ipv6.route.{n}", "PASS", f"{n} has an IPv6 default route via ens19: {routes.strip()[:120]}")
     else:
@@ -588,6 +594,12 @@ def m_doctor(ctx):
     except ValueError:
         code = None
     t.rec(f"M.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on {n}: exit {code} (0 and 1 are fine, 2 is a defect){why}")
+    if code not in (0, 1) and "wait-online" in why:
+        # run 1902: wait-online had failed at the boot doctor reads, and the early boot never reaches Loki: the node's own journal says which link
+        cp = subprocess.run("journalctl -b -o short-precise --no-pager -u systemd-networkd-wait-online -u systemd-networkd | head -120; networkctl list --no-pager; "
+                            "cat /etc/systemd/system/systemd-networkd-wait-online.service.d/*.conf 2>&1",
+                            shell=True, capture_output=True, text=True, timeout=60)
+        print(f"--- {n}: this boot's networkd and wait-online:\n{cp.stdout}{cp.stderr}", flush=True)
 
 
 def m_harness(ctx):

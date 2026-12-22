@@ -53,27 +53,33 @@ milestone (the commit that changes the state changes this file).
 - A document without `rules` renders byte-for-byte as today: the goldens do not change (a test says so).
 - Proof: unit and golden tests, the netns tier for first-match order, a bed scenario, then a rig block. One push.
 
-Status 2026-12-20 (pushed to 20f7e688 unless marked local):
+Status 2026-12-20, evening (pushed to 855cdb67 unless marked local):
 
 | Piece | State | Commit |
 |---|---|---|
 | Spec R-FW-52 to R-FW-60 (firewall.md section 15) | written | 37e2e078 |
 | Model, validation, aliases as named sets, rules rendered, a counter each, the lock-out guard (R-FW-52 to R-FW-56) | built; goldens unchanged | 067d25f8 |
 | First match and the guard on a real kernel | netns test passes | fa02e8cd |
-| `dmzctl fw rules` (R-FW-57) | built, `--json` with hits (local); the API serves the same lists (31245c3e); gap: the web UI (branch `ui-next`) | 83e77650 |
-| Migration of *Sense filter rules (R-FW-59) | built; `migrate check` compares rules by id, aliases and groups by name (local); a gateway.yml without `firewall.rules` keeps them BY HAND (3a18ae85) | c8da3f12, 83b6b26c |
-| `dmzctl fw preset expand` (R-FW-58) | built for `local_ports` and the `dns` of `lan_to_local` only; the rest refused with the reason (other components read them); gap: the web UI | 4bf8c90f |
-| API by id (R-FW-60, contracts/firewall-rules-api.md) | built; gap: the web UI | 1f110eeb |
+| `dmzctl fw rules` (R-FW-57) | built, `--json` with hits; the API serves the same lists (31245c3e); the web Zones tab lists them by interface and edits a user rule by id (from `ui-next`, issue dmzd#8) | 83e77650, 7f9abade |
+| Migration of *Sense filter rules (R-FW-59) | built; `migrate check` compares rules by id, aliases and groups by name; a gateway.yml without `firewall.rules` keeps them BY HAND (3a18ae85) | c8da3f12, 83b6b26c |
+| `dmzctl fw preset expand` (R-FW-58) | built for `local_ports` and the `dns` of `lan_to_local` only; the rest refused with the reason (other components read them); `POST /v1/firewall/expand` gives it to the page as a review (c43190aa); gap: the page's button | 4bf8c90f, c43190aa |
+| API by id (R-FW-60, contracts/firewall-rules-api.md) | built; the web table edits by id | 1f110eeb |
 | `explain` naming the rule | dropped from phase 1: dmzd has no firewall-wide flow explainer (only `vpn explain`); one would be a new requirement, raised with a decision when wanted | |
 | Bed scenario V32 (a block rule on a LAN client's flow, the hit count, the lock-out guard, the rollback window) | 12/12 on the local bed | fc1c89f8 |
-| Rig block | not written yet: run 1884 (MW) carries none; a rule block in suite_mw.py for the next MW run | |
+| Rig block (MWR in phase MW: a block rule on the LAN client, its hits, the rule taken out) | passed whole in run 1887 (sa-a) | 1e5086d0 |
 
-Next in M-C: the web UI table (one list per interface, from `dmzctl fw rules --json` and the API). The rig block rides on the M-A rig run.
+M-C is built and proved on the bed and the rig; what is left is the page's expand button (the UI developer). Next: M-C2.
 
 ### M-C2. VPN zones (Q-WEB-20 point 3, D; R-FW-61, planned)
 
 Each VPN namespace is a zone named after it; its rules render in the main ruleset on `vh-<ns>`; its policy shows as preset rows; `vpn explain`
 names both layers. After M-C's web table; the page shows tunnel policies read only until then.
+
+Status 2026-12-20 (local): step 1 built. A rule names a namespace as its interface and in `from`/`to`; it renders on `vh-<ns>` before the VPN
+jumps (which became the zone's presets: R-FW-23 item 5a, R-FW-55) behind a drop of the sources outside the zone; `fw rules`, the API and the page
+get a `vpn` list per namespace with the policies as preset rows. TestFirewall_RFW61_VPNZone (`nft -c`). Goldens unchanged (no golden has a rule).
+`vpn explain` names the zone rule that decides before the policy (TestExplain_RFW61_ZoneRuleFirst). Next: a netns test (a rule on a tunnel's flow before its policy, the spoof drop); the page's rows (the UI
+developer: the lists already carry kind `vpn`); a rig block on the VPN phase.
 
 ### M-D. Phase 2: port-forward extensions (source, ranges, reflection), 1:1 (`binat`), NPTv6
 

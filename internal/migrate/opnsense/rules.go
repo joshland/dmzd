@@ -53,7 +53,7 @@ type ruleMig struct {
 
 // migrateRules writes the rules of every filter rule not already expressed (c.consumed); names maps the *Sense interface keys to dmzd names and
 // statics their static IPv4 addresses (for `<key>ip`).
-func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Prefix, v6 map[string]bool) (aliases []any, groups pyyaml.Map, rules []any) {
+func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Prefix, v6 map[string]bool, lanKeys []string) (aliases []any, groups pyyaml.Map, rules []any) {
 	m := &ruleMig{c: c, names: names, statics: statics, v6: v6, groups: map[string][]string{}, gnames: map[string]string{}, aliases: map[string]string{},
 		used: map[string]bool{"any": true, "self": true, "wan": true, "lan": true, "local": true}, ids: map[string]bool{}}
 	for _, n := range names {
@@ -81,10 +81,38 @@ func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Pr
 		groups = append(groups, pyyaml.KV{K: name, V: ms})
 	}
 	var moved, off, skipped []string
+	var groupRules []any // report-168: pf evaluates an interface group's rules before the member's own, so they are written first
+	type lateID struct {
+		r    fwRule
+		rule pyyaml.Map
+		fate int
+	}
+	var late []lateID
 	usedGroups := map[string]bool{}
 	for _, r := range c.filterRules() {
 		if c.consumed[r.n] {
-			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "preset"})
+			// report-170: the zone's "pass any" is lan_to_wan: allow for the internet; on *Sense it also let the zone reach the other zones and the
+			// networks routed behind them, which the preset does not. That part is written in its place as a rule, to those networks.
+			var to []any
+			for _, k := range lanKeys {
+				if p, ok := statics[k]; ok && k != strings.TrimSpace(r.iface) && p.IsValid() {
+					to = append(to, p.Masked().String())
+				}
+			}
+			for _, p := range c.routeNets {
+				to = append(to, p.String())
+			}
+			if len(to) == 0 || names[strings.TrimSpace(r.iface)] == "" {
+				c.ruleFates = append(c.ruleFates, RuleFate{Fate: "preset"})
+				continue
+			}
+			rule := pyyaml.Map{{K: "id", V: ""}, {K: "interface", V: names[strings.TrimSpace(r.iface)]}, {K: "action", V: "pass"}, {K: "to", V: to},
+				{K: "comment", V: strings.TrimSpace(r.descr + " (to the other zones; the internet is lan_to_wan: allow)")}}
+			// its id is made after every other rule's, so the ids an earlier migration wrote (some count the ids before them) stay as they were
+			late = append(late, lateID{r: r, rule: rule, fate: len(c.ruleFates)})
+			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "rule"})
+			moved = append(moved, fmt.Sprintf("%s pass any: %s (to the other zones)", r.iface, r.descr))
+			rules = append(rules, rule)
 			continue
 		}
 		label := fmt.Sprintf("%s %s %s: %s", r.iface, r.action, orAny(r.proto), r.descr)
@@ -122,7 +150,16 @@ func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Pr
 		}
 		c.ruleFates = append(c.ruleFates, fate)
 		moved = append(moved, label)
-		rules = append(rules, rule)
+		if grp != "" {
+			groupRules = append(groupRules, rule)
+		} else {
+			rules = append(rules, rule)
+		}
+	}
+	rules = append(groupRules, rules...)
+	for _, x := range late {
+		x.rule[0].V = m.id(x.r)
+		c.ruleFates[x.fate].ID = fmt.Sprint(x.rule[0].V)
 	}
 	var keep pyyaml.Map
 	for _, g := range groups {

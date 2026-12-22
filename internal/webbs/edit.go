@@ -117,12 +117,12 @@ func (s *Server) editCheck(d *editData) {
 			d.Valid = false
 		}
 	}
-	editHints(d)
+	editHints(d, s.opt.Workstation)
 }
 
 // editHints says what to do about the messages that have no obvious fix: the MAC placeholders the migrator writes (R-MIG-3) and an HA link with no NIC to
-// carry it (Q-WEB-5 is open: this only says so, it decides nothing).
-func editHints(d *editData) {
+// carry it. On the workstation (R-WEB-70) it names no NIC: this machine's are not the device's.
+func editHints(d *editData, workstation bool) {
 	if d.Valid {
 		return
 	}
@@ -130,22 +130,27 @@ func editHints(d *editData) {
 	if !strings.Contains(all, "FILL-IN-MAC-OF-") {
 		return
 	}
-	nics, _ := ListNICs(importNICRoot)
+	var nics []NIC
+	if !workstation {
+		nics, _ = ListNICs(importNICRoot)
+	}
 	var names []string
 	for _, n := range nics {
 		names = append(names, n.Name+" "+n.MAC)
 	}
 	list := "no physical interface was found on this machine"
-	if len(names) > 0 {
+	if workstation {
+		list = "this page runs on a workstation, so type the firewall's own MACs (ip -br link on the firewall shows them)"
+	} else if len(names) > 0 {
 		list = "this machine has " + strings.Join(names, ", ")
 	}
 	d.Hints = append(d.Hints, "A FILL-IN-MAC-OF-... value is an interface of the old firewall that was not matched to one here. Write the MAC of the interface that takes its place (or choose it in step 2 of the import and convert again); "+list+".")
 	if strings.Contains(all, "FILL-IN-MAC-OF-ha0") {
 		note := ""
-		if len(nics) < 3 {
+		if len(nics) < 3 && !workstation {
 			note = " This machine has fewer than three network interfaces, so a dedicated link has none to use."
 		}
-		d.Hints = append(d.Hints, "ha0 is the link between the two firewalls; it needs an interface of its own, or a VLAN carried on another one (which webbs does not offer yet: decision Q-WEB-5 is open)."+note+" Until then the pair cannot be saved from this page: add a network interface for the link, or ask the owner's decision to be made.")
+		d.Hints = append(d.Hints, "ha0 is the link between the two firewalls; it needs an interface of its own, or a VLAN carried on the LAN interface (Q-WEB-5)."+note+" Choose the link in the HA step of the import and convert again; the pair cannot be saved from this page until ha0 has a MAC or is a VLAN.")
 	}
 }
 

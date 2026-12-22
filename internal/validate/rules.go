@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -27,19 +28,34 @@ const (
 
 // ruleIface is an interface a rule may name, with its configured networks; dhcp says its network is only learnt from DHCP.
 type ruleIface struct {
-	nets []netip.Prefix
-	dhcp bool
+	nets  []netip.Prefix
+	dhcp  bool
+	vpn   bool // a VPN namespace (R-FW-61)
+	clash bool // a VPN namespace and an interface share the name: a rule may not name it
+	dummy bool // a dummy interface (Q-NET-12): nothing arrives on it, so a rule may not name it as its interface; `to:` may name its address
 }
 
-// ruleIfaces are the interfaces a rule may name (R-FW-54): the WAN, every LAN zone, every uplink and every plain interface.
+// dummyNote is the error for a dummy named as a rule's interface (Q-NET-12).
+const dummyNote = "is a dummy loopback: nothing arrives on it. Name the interface the traffic comes in on, with `to:` its address or self"
+
+// setIface puts an interface in the table; a VPN namespace of the same name makes it a clash.
+func setIface(out map[string]ruleIface, name string, ri ruleIface) {
+	if prev, ok := out[name]; ok && prev.vpn {
+		ri.clash = true
+	}
+	out[name] = ri
+}
+
+// ruleIfaces are the interfaces a rule may name (R-FW-54): the WAN, every LAN zone, every uplink and every plain interface; and every VPN
+// namespace by its name (R-FW-61), its networks the tunnels' addresses and the networks their peers route.
 func ruleIfaces(cfg dict) map[string]ruleIface {
-	out := map[string]ruleIface{}
+	out := vpnZones(cfg)
 	if w, ok := get(cfg, "wan").(dict); ok {
 		name := pystr(getd(w, "name", "wan0"))
 		if has(w, "link") {
 			name = pystr(get(w, "link"))
 		}
-		out[name] = ruleIface{nets: routeWANNets(cfg), dhcp: pyEqStr(get(w, "address"), "dhcp")}
+		setIface(out, name, ruleIface{nets: routeWANNets(cfg), dhcp: pyEqStr(get(w, "address"), "dhcp")})
 	}
 	lans := listOf(get(cfg, "lan"))
 	if l, ok := get(cfg, "lan").(dict); ok {
@@ -48,7 +64,7 @@ func ruleIfaces(cfg dict) map[string]ruleIface {
 	for _, e := range lans {
 		if d, ok := e.(dict); ok {
 			z := zoneOfDict(d)
-			out[z.name] = ruleIface{nets: z.nets}
+			setIface(out, z.name, ruleIface{nets: z.nets})
 		}
 	}
 	for _, e := range listOf(get(cfg, "uplinks")) {
@@ -64,7 +80,7 @@ func ruleIfaces(cfg dict) map[string]ruleIface {
 		if res := parseIface4(get(d, "address")); res.err == "" {
 			ri.nets = []netip.Prefix{res.v.net}
 		}
-		out[name] = ri
+		setIface(out, name, ri)
 	}
 	for _, e := range listOf(get(cfg, "interfaces")) {
 		d, ok := e.(dict)
@@ -75,13 +91,88 @@ func ruleIfaces(cfg dict) map[string]ruleIface {
 		if has(d, "link") {
 			name = pystr(get(d, "link"))
 		}
-		var ri ruleIface
+		ri := ruleIface{dummy: pyEqStr(get(d, "kind"), "dummy")}
 		for _, a := range listOf(get(d, "addresses")) {
 			if p, err := netip.ParsePrefix(strings.TrimSpace(pystr(a))); err == nil {
 				ri.nets = append(ri.nets, p.Masked())
 			}
 		}
-		out[name] = ri
+		setIface(out, name, ri)
+	}
+	return out
+}
+
+// vpnZones are the VPN namespaces (R-VPN-1: a group's shared one, named after the group; an isolated tunnel's, <group>-<tunnel>; an IPsec tunnel's
+// namespace, IPsecDefaultNamespace when unset) with their networks (R-FW-61).
+func vpnZones(cfg dict) map[string]ruleIface {
+	out := map[string]ruleIface{}
+	add := func(ns string, nets ...netip.Prefix) {
+		z := out[ns]
+		z.vpn = true
+		for _, n := range nets {
+			if n.IsValid() && !slices.Contains(z.nets, n) {
+				z.nets = append(z.nets, n)
+			}
+		}
+		out[ns] = z
+	}
+	if vpn, ok := get(cfg, "vpn").(dict); ok {
+		for _, k := range vpn.Keys() {
+			group := pystr(k)
+			g, _ := vpn.Get(k)
+			gd, ok := g.(dict)
+			if !ok {
+				continue
+			}
+			for _, tv := range listOf(get(gd, "tunnels")) {
+				t, ok := tv.(dict)
+				if !ok {
+					continue
+				}
+				ns := group
+				if truthy(get(t, "isolate")) {
+					ns = group + "-" + pystr(get(t, "name"))
+				}
+				var nets []netip.Prefix
+				if res := parseIface4(get(t, "address")); res.err == "" {
+					nets = append(nets, res.v.net)
+				}
+				for _, pv := range listOf(get(t, "peers")) {
+					p, ok := pv.(dict)
+					if !ok {
+						continue
+					}
+					if a, err := netip.ParseAddr(strings.TrimSpace(pystr(get(p, "ip")))); err == nil && get(p, "ip") != nil {
+						nets = append(nets, netip.PrefixFrom(a, a.BitLen()))
+					}
+					for _, x := range listOf(get(p, "remote_prefixes")) {
+						if n, err := netip.ParsePrefix(strings.TrimSpace(pystr(x))); err == nil {
+							nets = append(nets, n.Masked())
+						}
+					}
+				}
+				add(ns, nets...)
+			}
+		}
+	}
+	if sec, ok := get(cfg, "ipsec").(dict); ok {
+		for _, tv := range listOf(get(sec, "tunnels")) {
+			t, ok := tv.(dict)
+			if !ok {
+				continue
+			}
+			ns := IPsecDefaultNamespace
+			if get(t, "namespace") != nil {
+				ns = pystr(get(t, "namespace"))
+			}
+			var nets []netip.Prefix
+			for _, x := range listOf(get(t, "peer_networks")) {
+				if n, err := netip.ParsePrefix(strings.TrimSpace(pystr(x))); err == nil {
+					nets = append(nets, n.Masked())
+				}
+			}
+			add(ns, nets...)
+		}
 	}
 	return out
 }
@@ -217,8 +308,10 @@ func checkRules(cfg dict) []string {
 				dup := map[string]bool{}
 				for j, x := range l {
 					s, _ := x.(string)
-					if _, isIf := ifaces[s]; !isIf {
+					if ri, isIf := ifaces[s]; !isIf {
 						err(fmt.Sprintf("%s[%d]", p, j), fmt.Sprintf("%s is not an interface a rule may name (%s)", pyrepr(x), ifaceList(ifaces)))
+					} else if ri.dummy {
+						err(fmt.Sprintf("%s[%d]", p, j), "'"+s+"' "+dummyNote)
 					} else if dup[s] {
 						err(fmt.Sprintf("%s[%d]", p, j), "'"+s+"' is listed twice")
 					}
@@ -335,7 +428,13 @@ func ruleInterface(p string, v any, ifaces map[string]ruleIface, groups map[stri
 	}
 	for _, x := range vals {
 		s, _ := x.(string)
-		if _, ok := ifaces[s]; ok {
+		if ri, ok := ifaces[s]; ok {
+			if ri.clash {
+				err(p+".interface", "'"+s+"' is both a VPN namespace and an interface: rename one (R-FW-61)")
+			}
+			if ri.dummy {
+				err(p+".interface", "'"+s+"' "+dummyNote)
+			}
 			continue
 		}
 		if groups[s] && !isL {

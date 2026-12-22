@@ -532,3 +532,28 @@ func TestHAPin_RHA58_GoZoneDirectoriesAreGos(t *testing.T) {
 		t.Errorf("only %d directories read from %q", n, block)
 	}
 }
+
+// R-HA-59: every keepalived instance tracks the persistent hold with weight 0 (FAULT, no shared address), from a file on disk that a reboot keeps.
+func TestKeepalived_RHA59_EveryInstanceTracksTheHold(t *testing.T) {
+	exs, _ := filepath.Glob(filepath.Join("..", "..", "reference", "examples", "*.yml"))
+	n := 0
+	for _, f := range exs {
+		ex := strings.TrimSuffix(filepath.Base(f), ".yml")
+		conf, ok := fileText(renderExample(t, ex), kaConf)
+		if !ok {
+			continue
+		}
+		n++
+		want := "track_file dmz_held {\n    file \"" + paths.HAHeldFile + "\"\n    weight 0 "
+		if !strings.Contains(conf, want) || strings.HasPrefix(paths.HAHeldFile, "/run/") {
+			t.Errorf("%s: no on-disk dmz_held track_file with weight 0", ex)
+		}
+		inst, held := strings.Count(conf, "\nvrrp_instance "), strings.Count(conf, "        dmz_held\n")
+		if inst == 0 || held != inst {
+			t.Errorf("%s: %d instances, %d track dmz_held", ex, inst, held)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no example renders keepalived")
+	}
+}

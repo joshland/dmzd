@@ -25,8 +25,9 @@ type importHost struct {
 }
 
 type importNICsReply struct {
-	Self importHost  `json:"self"`
-	Peer *importHost `json:"peer"`
+	Self        importHost  `json:"self"`
+	Peer        *importHost `json:"peer"`
+	Workstation bool        `json:"workstation,omitempty"` // R-WEB-30, R-WEB-70: this machine is not the device, so Self lists none of its NICs
 }
 
 // getImportNICs answers the import page with this machine's interfaces and MACs, and the paired peer's when there is one (R-WEB-30): what a backup does not
@@ -34,7 +35,8 @@ type importNICsReply struct {
 func (s *Server) getImportNICs(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	reply := importNICsReply{Self: importHost{Name: cleanName(host), NICs: []importNIC{}}}
-	if nics, err := ListNICs(importNICRoot); err == nil {
+	reply.Workstation = s.opt.Workstation
+	if nics, err := ListNICs(importNICRoot); err == nil && !s.opt.Workstation { // the workstation's own MACs would bind the device's zones to NICs it does not have
 		for _, n := range nics {
 			reply.Self.NICs = append(reply.Self.NICs, importNIC{Name: n.Name, MAC: n.MAC, Carrier: n.Carrier, State: n.State, IPv4: IPv4Addrs(n.Name)})
 		}

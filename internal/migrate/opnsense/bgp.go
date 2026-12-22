@@ -296,6 +296,8 @@ func (c *conv) bgp() pyyaml.Map {
 		if us := strings.TrimSpace(n.Str("updatesource")); us != "" {
 			if z := c.zoneOfKey(us); z != "" {
 				nm = append(nm, pyyaml.KV{K: "source", V: z})
+			} else if lb := c.loopbackOfKey(us); lb != "" { // Q-NET-12: the loopback, now a dummy interface
+				nm = append(nm, pyyaml.KV{K: "source", V: lb})
 			} else {
 				c.rep.add(Unmapped, "bgp neighbor", "neighbor `%s`: update source `%s` is not a LAN zone: not migrated (BIRD picks the source address)", desc, us)
 			}
@@ -412,6 +414,16 @@ func (c *conv) zoneOfKey(key string) string {
 	for _, z := range c.zones {
 		if z.name == zoneName(i) {
 			return z.name
+		}
+	}
+	return ""
+}
+
+// loopbackOfKey is the dummy interface name of the export's loopback interface key (opt1), or "" (Q-NET-12).
+func (c *conv) loopbackOfKey(key string) string {
+	for _, i := range c.loopbacks {
+		if i.key == key {
+			return i.dev
 		}
 	}
 	return ""

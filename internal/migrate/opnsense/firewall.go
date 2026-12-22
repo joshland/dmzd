@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -161,7 +162,11 @@ func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Ma
 	if sn := c.snat(wan); len(sn) > 0 {
 		fw = append(fw, pyyaml.KV{K: "snat", V: sn})
 	}
-	aliases, groups, rules := c.migrateRules(c.ifNames, c.ifStatics, c.ifV6) // R-FW-59: every other filter rule, in its place
+	var lanKeys []string
+	for _, l := range lans {
+		lanKeys = append(lanKeys, l.key)
+	}
+	aliases, groups, rules := c.migrateRules(c.ifNames, c.ifStatics, c.ifV6, lanKeys) // R-FW-59: every other filter rule, in its place
 	if len(aliases) > 0 {
 		fw = append(fw, pyyaml.KV{K: "aliases", V: aliases})
 	}
@@ -246,7 +251,7 @@ type fwRule struct {
 // its action is `<type>` (default pass), its ends `<network>`, `<address>` or `<any/>`, negated by `<not/>`.
 func (c *conv) filterRules() []fwRule {
 	var out []fwRule
-	for _, r := range c.root.At("OPNsense/Firewall/Filter/rules").Children("rule") {
+	for _, r := range bySequence(c.root.At("OPNsense/Firewall/Filter/rules").Children("rule"), func(n *Node) string { return n.Str("sequence") }) {
 		if r.Str("enabled") == "0" || r.Flag("disabled") {
 			continue
 		}
@@ -502,13 +507,13 @@ func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map
 	}
 	for _, s := range src {
 		in := false
-		for _, l := range c.lanNets {
+		for _, l := range append(append([]netip.Prefix{}, c.lanNets...), c.routeNets...) { // report-166: a network behind a LAN router too (R-NAT-7)
 			if l.Bits() <= s.Bits() && l.Contains(s.Addr()) {
 				in = true
 			}
 		}
 		if !in {
-			return nil, nil, "the source " + s.String() + " is not inside a LAN network"
+			return nil, nil, "the source " + s.String() + " is not inside a LAN network or a migrated route"
 		}
 	}
 	if d := n.Str("destination/port"); d != "" && d != "any" {
@@ -526,7 +531,11 @@ func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map
 	}
 	var ports []portSpec
 	if static {
-		if sp := n.Str("source/port"); sp != "" && sp != "any" {
+		sp := n.Str("source/port")
+		if sp == "" || sp == "any" {
+			sp = n.Str("sourceport") // report-166: OPNsense's outbound NAT keeps the source port here, not under source/
+		}
+		if sp != "" && sp != "any" {
 			p, ok := c.ports(sp, 0)
 			if !ok {
 				return nil, nil, "the source port `" + sp + "` is not a port, a port range or a port alias"
@@ -653,3 +662,26 @@ func (c *conv) inLAN(ip string) bool {
 }
 
 var dnsNameRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+
+// bySequence is OPNsense's order of its MVC filter rules: by `sequence`, ascending, equal ones in the export's order (report-169: the export's
+// XML order is not the evaluation order). When a rule has no readable sequence the export's order is kept.
+func bySequence[T any](rules []T, seq func(T) string) []T {
+	keys := make([]int, len(rules))
+	for i, r := range rules {
+		n, err := strconv.Atoi(strings.TrimSpace(seq(r)))
+		if err != nil {
+			return rules
+		}
+		keys[i] = n
+	}
+	idx := make([]int, len(rules))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return keys[idx[a]] < keys[idx[b]] })
+	out := make([]T, len(rules))
+	for i, j := range idx {
+		out[i] = rules[j]
+	}
+	return out
+}
