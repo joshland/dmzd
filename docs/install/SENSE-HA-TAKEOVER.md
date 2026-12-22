@@ -26,12 +26,22 @@ The migrator copies the CARP VHID into `ha.vrid`, so it would also collide on th
 
 ## 1. Convert the secondary's export
 
-    dmzctl migrate opnsense --in secondary-config.xml --out /root/mig --node b
+    dmzctl migrate opnsense --in secondary-config.xml --out /root/mig --node b \
+        --mac vtnet0=aa:bb:cc:dd:ee:01 --mac vtnet1=aa:bb:cc:dd:ee:02 --mac ha0=aa:bb:cc:dd:ee:03
+
+`--mac` binds each *Sense device (left of `=`, the names in the export: `vtnet0`, `ix0`, ...; the report's `no MAC for ...` rows list them)
+to the MAC of this host's NIC that is on the same segment (`ip -br link` shows `ens18` and its MAC). `ha0` is the HA link. The left side is
+never this host's name: `--name ens18=wan` is refused. `--name DEV=NAME` only renames a link in the file (`--name vtnet1=lan0`); the MAC is
+what ties it to a NIC. Without `--mac` the file has `FILL-IN-MAC-OF-...` placeholders to edit.
+
+The command prints an address table with two files. For a takeover use **`gateway.yml`**: it carries the secondary's own addresses (the
+column marked *duplicate of the *Sense box*), which are free once the secondary is off. `gateway-parallel.yml` (the next free addresses)
+is for running a node beside a box that stays up, not for this guide.
 
 `--node b` makes this file the pair's secondary, with the *Sense primary as its peer. The CARP addresses on the WAN and the first LAN become
 `ha.vip` with the VHID as `ha.vrid` (R-MIG-8); the addresses of the zones are the secondary's own, which are free now that its hardware is
 yours. Read `/root/mig/migration-report.md`: BY HAND rows are not carried over (see [MIGRATE-CHECK.md](../admin/MIGRATE-CHECK.md)).
-Fill in the MACs (`FILL-IN-MAC-OF-...`, `ip -br link` shows them) and copy the file to `/etc/dmz/gateway.yml`.
+Check that `gateway.yml` validates (`dmzctl validate /root/mig/gateway.yml`) and copy it to `/etc/dmz/gateway.yml`.
 
 ## 2. Turn DHCP off in the file (until the test window)
 

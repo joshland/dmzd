@@ -97,7 +97,7 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 			return c.Fail(cli.Errorf("--ha-role is primary or secondary, got %q", haOpt.Role))
 		}
 	}
-	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, HA: haOpt, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
+	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, StrictDevices: true, HA: haOpt, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
 	if err != nil {
 		return c.Fail(cli.Errorf("%v", err))
 	}

@@ -200,3 +200,32 @@ func TestMigrateOPNsense_RMIG19_AddressListAndParallelFile(t *testing.T) {
 		t.Errorf("gateway.yml is beside itself")
 	}
 }
+
+// R-MIG-13, R-MIG-3: a --name or --mac for a device the export does not have is refused and lists the export's devices; before, `--name ens18=wan`
+// (this host's NIC on the left) changed nothing and said nothing (field, 2026-12-22).
+func TestMigrateOPNsense_RMIG13_UnknownDeviceIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"name the wrong way round", []string{"--name", "ens18=wan"}, []string{"--name ens18=wan", "not a device of this export", "vtnet0, vtnet1", "this host's ens18"}},
+		{"mac for a missing device", []string{"--mac", "ens19=02:00:00:00:00:09"}, []string{"--mac ens19=02:00:00:00:00:09", "not a device of this export"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			code, out, errb := run(t, append([]string{"migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--out", dir}, tc.args...)...)
+			if code == 0 {
+				t.Fatalf("accepted:\n%s", out)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(errb, w) {
+					t.Errorf("stderr lacks %q:\n%s", w, errb)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "gateway.yml")); err == nil {
+				t.Error("wrote gateway.yml although a flag was refused")
+			}
+		})
+	}
+}
