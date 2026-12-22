@@ -42,6 +42,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/overview"
 	"git.ashbyte.com/Firewallers/dmzd/internal/vici"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webauth"
@@ -217,9 +218,22 @@ type nic struct {
 	MAC  string `json:"address"`
 }
 
-// nicsOf is the NICs a box built for the example has: the WAN and every LAN zone that names a MAC, already renamed as the document asks (as after
-// the first apply and a reboot), so the apply does not stop at "not named as configured yet".
+// nicsOf is the NICs a box built for the example has, already renamed as the document asks (as after the first apply and a reboot), so the
+// apply does not stop at "not named as configured yet": the links the apply itself expects (apply.ExtrasFromModel: the WAN, or its underlay
+// on a shared WAN, each zone, uplink, the HA link and each ethernet link), each that names a MAC. A document that does not resolve falls back
+// to the WAN and the LAN zones as written.
 func nicsOf(doc []byte) []nic {
+	if parsed, err := config.Parse(doc); err == nil {
+		if m, err := model.Resolve(parsed); err == nil {
+			var out []nic
+			for _, l := range apply.ExtrasFromModel(m).Links {
+				if l.Mac != "" {
+					out = append(out, nic{l.Name, l.Mac})
+				}
+			}
+			return out
+		}
+	}
 	type iface struct {
 		Name  string `yaml:"name"`
 		Match struct {
