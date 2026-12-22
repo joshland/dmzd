@@ -1,0 +1,28 @@
+# dmzd.yml part: what remote networks are used for (R-NAT-7, R-RTG-15, Q-RTG-9); the zones are in node-remote-networks.yml. `dmzctl validate`
+# prints each neighbour's effective accept set: the zone's envelope, less the box's own networks and the deny list.
+zones:
+  lan0:
+    dhcp: {range: 10.10.0.100 - 10.10.0.199}
+  lab:
+    dhcp: {enabled: false}                               # lab's hosts are addressed by hand
+routes:
+  - {to: 10.88.0.0/16, via: 10.30.0.9, name: lab bench}   # behind lab's router; inside lan0's envelope, so lan0 does not claim it
+routing:
+  router_id: 10.10.0.1
+  bgp:
+    enabled: true
+    asn: 64512
+    neighbors:
+      - name: core0                                       # the core router on lan0 announces the sites behind it
+        address: 10.10.0.2
+        asn: 64513
+        accept: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]   # inside lan0's envelope; a wider entry would be narrowed to it (Q-RTG-8)
+        announce: [connected]
+firewall:
+  lan_to_wan: allow                                       # a remote network's clients go out like the zone's own
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.40.0.10}             # a host on a site behind core0: a remote network may be a forward's target
+  snat:
+    - {from: 10.50.0.0/16, wan_ip: 203.0.113.2}           # a site behind core0 leaves on a named WAN address

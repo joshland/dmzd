@@ -153,6 +153,9 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 			[]string{"credentials_file: /etc/dmz/loki.cred", "buffer_mb: 512"}},
 		{"links-nic.yml R-NET-16 R-LINK-3", "gateway-ipsec.yml", []snippetPart{{"links-nic.yml", false, []string{"links", "performance"}}},
 			[]string{"mtu: 9000", "lro: false", "ring: {rx: 4096, tx: 4096}"}},
+		{"node-remote-networks.yml remote-networks.yml R-CFG-53 R-RTG-15 Q-RTG-9", "gateway-ipsec.yml",
+			[]snippetPart{{"node-remote-networks.yml", true, []string{"lan"}}, {"remote-networks.yml", false, []string{"firewall", "ipsec", "routes", "routing", "zones"}}},
+			[]string{"allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]", "learn: bgp", "to: 10.40.0.10", "from: 10.50.0.0/16", "to: 10.88.0.0/16"}},
 		{"metrics-api.yml R-API-8 R-API-14", "gateway-ipsec.yml", []snippetPart{{"metrics-api.yml", false, []string{"api", "firewall"}}},
 			[]string{"listen: 10.10.0.1:8443", "icmp, api]"}},
 	}

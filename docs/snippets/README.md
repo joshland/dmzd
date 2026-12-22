@@ -38,6 +38,8 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [firewall-zones.yml](firewall-zones.yml) | dmzd.yml part | Which LAN zones may talk to each other: `between_zones` and `zones` rules (R-CFG-22) |
 | [dns.yml](dns.yml) | dmzd.yml part | DNS: upstream mode and servers, local host records, a forwarded and a blocked zone |
 | [routes.yml](routes.yml) | dmzd.yml part | Static routes `routes:` through a router on a LAN zone, with `metric` and `name`, a more specific route inside another (R-RT-1, Q-RT-2) |
+| [node-remote-networks.yml](node-remote-networks.yml) | node.yml part | Remote networks: a zone's envelope over private space (`allow`, `deny`, `learn: bgp`), the list form, and a second zone carved out of it (R-CFG-53, R-RTG-15, Q-RTG-9) |
+| [remote-networks.yml](remote-networks.yml) | dmzd.yml part | What remote networks are used for: a BGP neighbour's accept set inside the envelope, a port forward and a SNAT for sites behind the router, a static route on another zone (R-NAT-7, R-RTG-16) |
 | [routing-ospf.yml](routing-ospf.yml) | dmzd.yml part | OSPF version 2, area 0 on a zone, md5 key file, an export filter for connected and static routes (R-RTG-1, R-RTG-3) |
 | [routing-filters.yml](routing-filters.yml) | dmzd.yml part | Named `routing.filters` (match with `ge`/`le` or `or_longer`, source, `set` local_pref/med) used as a BGP neighbor's import and export; `static.export_routes` (R-RTG-1, R-RTG-6) |
 | [bgp-upstream.yml](bgp-upstream.yml) | dmzd.yml part | eBGP to the ISP on the WAN with `allow_default`, and a multihop neighbor reached through a zone (`source`, `via`, `connect_only`) (R-RTG-2, R-RTG-13, R-RTG-16) |

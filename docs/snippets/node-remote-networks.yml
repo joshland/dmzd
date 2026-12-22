@@ -1,0 +1,22 @@
+# node.yml part: remote networks, the networks behind a router on a zone (R-CFG-53, R-NAT-7, R-RTG-15, Q-RTG-9). Its dmzd.yml side is remote-networks.yml.
+# A remote network is trusted on its zone: a legal source there, translated to the WAN, served by the resolver and the time service, and the ceiling
+# of what the zone's BGP neighbours may announce. It may be an envelope over the box's own networks (Q-RTG-9): they are carved out of it.
+lan:
+  - name: lan0
+    match: {mac: "aa:bb:cc:dd:ee:02"}
+    mode: flat
+    address: 10.10.0.1/24
+    domain: lan.example.net
+    dns: {enabled: true}
+    remote_networks:
+      allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]   # private space behind the core router; holds 10.10.0.0/24 and lab's 10.30.0.0/24 (carved out)
+      deny: [10.99.0.0/16]                                 # never believed from a neighbour, and no client of lan0
+      learn: bgp                                           # the routes come from BGP (routing in remote-networks.yml)
+    # the list form is allow without learning:  remote_networks: [10.40.0.0/16, 10.50.0.0/16]
+  - name: lab
+    match: {mac: "aa:bb:cc:dd:ee:04"}
+    mode: flat
+    address: 10.30.0.1/24
+    dns: {enabled: true}
+    # no remote_networks: the network behind lab's router has a static route (routes: in remote-networks.yml), and a route's network is
+    # already a client of its zone; it lies inside lan0's envelope and is carved out of lan0
