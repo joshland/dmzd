@@ -156,3 +156,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-168](report-168.md) | The migrator writes an interface group's rules in export order, after the member interfaces' own rules | fixed in 2.5.17 |
 | [report-169](report-169.md) | The migrator and migrate check read OPNsense's MVC filter rules in XML order, not by their sequence | fixed in 2.5.17 |
 | [report-170](report-170.md) | A zone's "pass any to any" becomes lan_to_wan: allow, which loses its way to the other zones | fixed in 2.5.17 |
+| [report-171](report-171.md) | Routes a BGP neighbour sends outside its zone's allow set are refused silently | open |
