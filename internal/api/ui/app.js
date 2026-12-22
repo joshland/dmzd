@@ -62,16 +62,18 @@ async function start() {
 }
 const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
 
-// R-API-37: three looks over the one page, one set of stylesheets on at a time, the choice kept in the browser. Bento (the default): the top rail, the
+// R-API-37: four looks over the one page, one set of stylesheets on at a time, the choice kept in the browser. Bento (the default): the top rail, the
 // design system and the swirl (R-API-36). dmzd: the design system with the side navigation (Q-WEB-19). Classic: its own sheet, the side navigation.
-// A look changes classes, which navigation is shown and where the account controls sit; the panels, their ids and the script are the same in all three.
-const LOOKS = ["bento", "dmzd", "classic"];
+// A look changes classes, which navigation is shown and where the account controls sit; the panels, their ids and the script are the same in all four.
+// Bento lite (owner, 2026-12-21): Bento's sheets and layout without the swirl or any other motion (dz-still).
+const LOOKS = ["bento", "bento-lite", "dmzd", "classic"];
 let look = "bento";
 function setLook(l) {
   if (!LOOKS.includes(l)) l = "bento";
   look = l;
   document.querySelectorAll("link[data-look]").forEach(k => { k.disabled = !k.dataset.look.split(" ").includes(l); });
-  const bento = l === "bento";
+  const bento = l === "bento" || l === "bento-lite";
+  document.documentElement.classList.toggle("dz-still", l === "bento-lite");
   $("frame").classList.toggle("dz-app", bento);
   $("app").className = bento ? "dz-sheet" : l === "dmzd" ? "dz-shell dz-shell--band" : "";
   $("rail").hidden = !bento; $("top").hidden = bento; $("tabs-side").hidden = bento;
@@ -273,7 +275,7 @@ function showTab(t) {
     if (on) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; const g = b.closest(".grp"); if (g) group = g.querySelector(".gl").textContent; }
     else b.removeAttribute("aria-current");
   });
-  $("eyebrow").textContent = look === "bento" ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
+  $("eyebrow").textContent = look.startsWith("bento") ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
   pendingBar();
   if (t === "between") loadRules();
   if (t === "vpn") loadVPNStatus();

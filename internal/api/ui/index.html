@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dmzd</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<!-- R-API-35, R-API-37: three looks over one page, one loaded at a time, the choice kept in the browser.
+<!-- R-API-35, R-API-37: four looks over one page, one loaded at a time, the choice kept in the browser.
      Bento (the default): the dmzd design system (tokens, its components unchanged), then this page's layer, style.css; the top rail and the swirl.
      dmzd: the same design system with the side navigation, side.css. Classic: one sheet of its own. -->
-<link rel="stylesheet" href="tokens.css" data-look="bento dmzd">
-<link rel="stylesheet" href="dmzd-ui.css" data-look="bento dmzd">
-<link rel="stylesheet" href="style.css" data-look="bento">
+<link rel="stylesheet" href="tokens.css" data-look="bento bento-lite dmzd">
+<link rel="stylesheet" href="dmzd-ui.css" data-look="bento bento-lite dmzd">
+<link rel="stylesheet" href="style.css" data-look="bento bento-lite">
 <link rel="stylesheet" href="side.css" data-look="dmzd" disabled>
 <link rel="stylesheet" href="classic.css" data-look="classic" disabled>
 </head>
@@ -35,7 +35,7 @@
   </div>
   <div id="railend" class="rail-end">
    <div id="account" class="account">
-    <label class="look">Look <select id="look"><option value="bento">Bento</option><option value="dmzd">dmzd</option><option value="classic">Classic</option></select></label>
+    <label class="look">Look <select id="look"><option value="bento">Bento</option><option value="bento-lite">Bento lite</option><option value="dmzd">dmzd</option><option value="classic">Classic</option></select></label>
     <span id="who" class="dz-micro"></span><button id="logout" class="sm" hidden>Log out</button>
     <details id="tokbox"><summary>API token</summary>
       <div class="tokpop">

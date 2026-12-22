@@ -222,3 +222,6 @@ svg.qr path { fill: #25373a; }
 .vpnbox__label { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
 .vpnbox__value { font-size: 2.6rem; line-height: 1; font-weight: 700; text-transform: none; letter-spacing: 0; }
 .vpnbox__cap { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* Bento lite (R-API-37): the same look, nothing moves: no transition, no animation (the swirl is skipped in app.js) */
+.dz-still *, .dz-still *::before, .dz-still *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
