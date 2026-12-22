@@ -164,16 +164,19 @@ func TestUI_RAPI36_TabSwirl(t *testing.T) {
 	}
 }
 
-// R-API-35, R-DHCP-10, R-DHCP-13: the Overview gives each subnet a network serves through a relay its own row, and counts a reservation in the subnet
-// that holds its address, as Kea places it; the network's own row has the rest. A pair node with a relayed office network once showed one row, its
-// own range, and every reservation under it. The helpers and the row builder run under node when it is installed; the source check runs always.
+// R-API-35, R-DHCP-10, R-DHCP-13: the Overview gives each subnet a zone serves through a relay its own row under the zone, marked as served through
+// the relay (it is no zone of the box), and counts a reservation in the subnet that holds its address, as Kea places it; the zone's own row has the
+// rest. A pair node with a relayed office network once showed one row, its own range, and every reservation under it. On a pair the zone's row
+// shows the shared address (R-HA-19) and this node's own beside it. The port forwards are counted by host, a port forwarded for tcp and for udp
+// once (a production pair's 21 forwards were 12 ports). The helpers and the row builder run under node when it is installed; the source check
+// runs always.
 func TestUI_RAPI35_RelaySubnetsAreRowsOfTheNetworks(t *testing.T) {
 	b, err := fs.ReadFile(UI(), "app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
 	js := string(b)
-	for _, want := range []string{"d.relay_subnets", "inNet4(x.ip, net4(r.subnet))", "relay via "} {
+	for _, want := range []string{"d.relay_subnets", "inNet4(x.ip, net4(r.subnet))", "↳ served through ", "zoneVIP(n, home.networks.indexOf(n))"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("renderOverview lacks %q", want)
 		}
@@ -182,19 +185,22 @@ func TestUI_RAPI35_RelaySubnetsAreRowsOfTheNetworks(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed: the rows are checked from the source only")
 	}
-	from, to := strings.Index(js, "function ip4("), strings.Index(js, "\n  const fw = orig[\"firewall.port_forwards\"]")
+	from, to := strings.Index(js, "function ip4("), strings.Index(js, "\n  show(\"ovnets\"")
 	if from < 0 || to < from {
 		t.Fatal("the overview's helpers or row builder moved: update this test")
 	}
 	script := `
-const h = (tag, attrs, ...kids) => ({ tag, kids: kids.flat().filter(k => k !== null && k !== undefined) });
+const h = (tag, attrs, ...kids) => ({ tag, kids: kids.flat(Infinity).filter(k => k !== null && k !== undefined) });
 const text = n => typeof n === "string" ? n : n.kids.map(text).join("");
 const home = { networks: [{ name: "lan0", address: "10.76.2.6/24" }] };
 const orig = { "lan[lan0].dhcp": { enabled: true, range: "10.76.2.100 - 10.76.2.230",
   relay_subnets: [{ subnet: "10.12.1.0/24", range: "10.12.1.100 - 10.12.1.200", via: "10.76.2.9" }],
-  reservations: [{ ip: "10.76.2.20" }, { ip: "10.12.1.148" }, { ip: "10.12.1.151" }, { ip: "10.12.1.49" }] } };
+  reservations: [{ ip: "10.76.2.20" }, { ip: "10.12.1.148" }, { ip: "10.12.1.151" }, { ip: "10.12.1.49" }] },
+  "ha.vip": { lan: "10.76.2.5/24" } };
 ` + js[from:to] + `
-  console.log(JSON.stringify({ rows: rows.map(r => r.kids.map(text)), fixed, dhcpNets }));
+  const g = fwGroups([{ proto: "tcp", port: 80, to: "10.12.1.10" }, { proto: "udp", port: 80, to: "10.12.1.10" }, { proto: "tcp", port: 443, to: "10.12.1.10" },
+    { proto: "tcp", port: 22, to: "10.12.1.9" }]);
+  console.log(JSON.stringify({ rows: rows.map(r => r.kids.map(text)), fixed, dhcpNets, ports: g.ports, hosts: g.groups.map(x => x.to + " " + x.ports.map(p => p.p + "/" + p.protos).join(",")) }));
 }
 renderOverview();
 `
@@ -206,11 +212,13 @@ renderOverview();
 		Rows     [][]string `json:"rows"`
 		Fixed    int        `json:"fixed"`
 		DhcpNets int        `json:"dhcpNets"`
+		Ports    int        `json:"ports"`
+		Hosts    []string   `json:"hosts"`
 	}
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	want := [][]string{{"lan0", "10.76.2.6/24", "10.76.2.100 - 10.76.2.230", "1"}, {"lan0 relay via 10.76.2.9", "10.12.1.0/24", "10.12.1.100 - 10.12.1.200", "3"}}
+	want := [][]string{{"lan0", "10.76.2.5/24 10.76.2.6", "10.76.2.100 - 10.76.2.230", "1"}, {"↳ served through 10.76.2.9", "10.12.1.0/24", "10.12.1.100 - 10.12.1.200", "3"}}
 	if len(got.Rows) != len(want) {
 		t.Fatalf("rows %q, want %q", got.Rows, want)
 	}
@@ -221,6 +229,9 @@ renderOverview();
 	}
 	if got.Fixed != 4 || got.DhcpNets != 2 {
 		t.Errorf("fixed %d on %d networks, want 4 on 2", got.Fixed, got.DhcpNets)
+	}
+	if hosts := strings.Join(got.Hosts, " | "); got.Ports != 3 || hosts != "10.12.1.9 22/tcp | 10.12.1.10 80/tcp+udp,443/tcp" {
+		t.Errorf("forwards: %d ports, %s; want 3 ports, 10.12.1.9 22/tcp | 10.12.1.10 80/tcp+udp,443/tcp", got.Ports, hosts)
 	}
 }
 
@@ -306,8 +317,9 @@ func TestUI_RFW58_ExpandButton(t *testing.T) {
 		{`r.origin === "preset local_ports") return "local_ports"`, 1},
 		{`r.origin === "preset lan_to_local: dns") return "lan_to_local"`, 1},
 		{`return "wan_to_local"`, 0},
-		{`r.summary ? r.summary + " " : ""`, 1}, // the summary dmzctl prints, above the plan
-		{`kids.flat(Infinity)`, 1},              // the review's files are a list in a list: shown as files, not "[object HTMLDetailsElement]"
+		{`r.summary ? r.summary + " " : ""`, 1},                    // the summary dmzctl prints, above the plan
+		{`replaceChildren(...kids.flat(Infinity)`, 1},              // show(): the review's files are a list in a list: shown as files, not "[object HTMLDetailsElement]"
+		{`for (const c of kids.flat(Infinity)) if (c !== null`, 1}, // h(): the same for an element's children (the forwards by host)
 	} {
 		if got := strings.Count(js, c.want); got != c.count {
 			t.Errorf("app.js: %q occurs %d times, want %d", c.want, got, c.count)
