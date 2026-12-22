@@ -194,8 +194,6 @@ var notShown = map[string]string{
 	"ha.witness_lease.key_file":     "a *_file key: Confine and the plain-name rule",
 	"ha.witness_lease.revert_after": "a duration",
 	"lan.dhcp.ntp_servers[]":        "an IPv4 address",
-	"lan.remote_networks.allow[]":   "a zone name",
-	"lan.remote_networks.deny[]":    "a zone name",
 	"prompt":                        "a fixed word set",
 	"wan.monitor.down_after":        "a duration",
 	"wan.monitor.interval":          "a duration",

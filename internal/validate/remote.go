@@ -115,7 +115,9 @@ func checkRemoteNetworks(cfg dict) []string {
 				if c.net == res.v && strings.HasPrefix(c.label, z.path+".dhcp.relay_subnets[") {
 					continue
 				}
-				if c.net.Overlaps(res.v) {
+				// Q-RTG-9: an envelope may hold the box's own networks, routes and relay subnets (they are carved out of it); it may not sit
+				// inside one of them, equal one, or overlap another remote network
+				if c.net.Overlaps(res.v) && !(c.net.Bits() > res.v.Bits() && !strings.Contains(c.label, ".remote_networks")) {
 					err(p, fmt.Sprintf("%s overlaps %s (%s)", res.v, c.label, c.net))
 				}
 			}

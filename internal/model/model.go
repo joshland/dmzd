@@ -361,7 +361,8 @@ type Lan struct {
 }
 
 // ClientNets are the networks whose clients this zone serves (R-NAT-7, R-DHCP-12): its own, the static routes and relay subnets of the zone (m.Routes holds both) and its remote networks.
-// They are the masquerade source set, the resolver's and the time service's clients, and the legal sources on the zone.
+// They are the masquerade source set, the resolver's and the time service's clients, and the legal sources on the zone. A remote network is an
+// envelope (Q-RTG-9): the networks the box has elsewhere are carved out of it, so the list holds disjoint prefixes.
 func (m *Model) ClientNets(l *Lan) []netip.Prefix {
 	out := append([]netip.Prefix{}, l.Networks()...)
 	add := func(p netip.Prefix) {
@@ -374,8 +375,11 @@ func (m *Model) ClientNets(l *Lan) []netip.Prefix {
 			add(r.To)
 		}
 	}
+	holes := append(append([]netip.Prefix{}, out...), m.envelopeHoles(l)...) // Q-RTG-9: what the zone already lists and what the box has elsewhere
 	for _, p := range l.Remote {
-		add(p)
+		for _, q := range subtractPrefixes(p, holes) {
+			add(q)
+		}
 	}
 	return out
 }

@@ -38,7 +38,7 @@ func remoteErrs(t *testing.T, text string) string {
 	return strings.Join(Validate(doc), "\n")
 }
 
-// R-VAL-443, R-NAT-7 (Q-FW-13). TestRemoteNetworks_RVAL443_Section: what lan.remote_networks may contain and the error each mistake gets.
+// R-VAL-443, R-NAT-7 (Q-FW-13, Q-RTG-9). TestRemoteNetworks_RVAL443_Section: what lan.remote_networks may contain and the error each mistake gets.
 func TestRemoteNetworks_RVAL443_Section(t *testing.T) {
 	rn := func(items string) string { return "  remote_networks: " + items + "\n" }
 	cases := []struct {
@@ -61,19 +61,23 @@ func TestRemoteNetworks_RVAL443_Section(t *testing.T) {
 		{"loopback", true, rn("[127.9.0.0/24]"), "", "must not be in 127.0.0.0/8"},
 		{"link local", true, rn("[169.254.1.0/24]"), "", "must not be in 169.254.0.0/16"},
 		{"multicast", true, rn("[224.1.0.0/24]"), "", "must be a unicast network"},
-		{"overlaps the zone", true, rn("[10.10.0.0/16]"), "", "10.10.0.0/16 overlaps the LAN zone lan0 (10.10.0.0/24)"},
-		{"overlaps the wan", true, rn("[203.0.113.0/24]"), "", "overlaps wan.address network (203.0.113.0/29)"},
-		{"overlaps a route", true, rn("[10.40.0.0/16]"), "routes:\n  - {to: 10.40.1.0/24, via: 10.10.0.9}\n", "10.40.0.0/16 overlaps routes[0] (10.40.1.0/24)"},
-		{"overlaps a relay subnet", true, rn("[10.60.0.0/16]"), "", "lan.remote_networks[0]: 10.60.0.0/16 overlaps lan.dhcp.relay_subnets[0] (10.60.1.0/24)"},
+		// Q-RTG-9: an envelope may hold the box's own networks, a route and a relay subnet (they are carved out of it), never sit inside or equal one
+		{"envelope holds the zone", true, rn("[10.0.0.0/8]"), "", ""},
+		{"envelope holds the wan", true, rn("[203.0.113.0/24]"), "", ""},
+		{"envelope holds a route", true, rn("[10.40.0.0/16]"), "routes:\n  - {to: 10.40.1.0/24, via: 10.10.0.9}\n", ""},
+		{"envelope holds a relay subnet", true, rn("[10.60.0.0/16]"), "", ""},
+		{"inside the zone", true, rn("[10.10.0.0/25]"), "", "10.10.0.0/25 overlaps the LAN zone lan0 (10.10.0.0/24)"},
+		{"equal to the zone", true, rn("[10.10.0.0/24]"), "", "10.10.0.0/24 overlaps the LAN zone lan0 (10.10.0.0/24)"},
+		{"inside the wan", true, rn("[203.0.113.0/30]"), "", "overlaps wan.address network (203.0.113.0/29)"},
+		{"inside a route", true, rn("[10.40.1.0/25]"), "routes:\n  - {to: 10.40.1.0/24, via: 10.10.0.9}\n", "10.40.1.0/25 overlaps routes[0] (10.40.1.0/24)"},
 		{"overlaps another remote network", true, rn("[10.40.0.0/16, 10.40.9.0/24]"), "", "lan.remote_networks[1]: 10.40.9.0/24 overlaps lan.remote_networks[0] (10.40.0.0/16)"},
 		{"equal to a relay subnet of its zone", true, rn("[10.60.1.0/24]"), "", ""}, // Q-VAL-11: accepted
-		{"wider than a relay subnet", true, rn("[10.60.0.0/16]"), "", "lan.remote_networks[0]: 10.60.0.0/16 overlaps lan.dhcp.relay_subnets[0] (10.60.1.0/24)"},
 		{"the same twice", true, rn("[10.40.0.0/16, 10.40.0.0/16]"), "", "lan.remote_networks[1]: 10.40.0.0/16 overlaps lan.remote_networks[0] (10.40.0.0/16)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			text := remoteDoc(t, c.v2, c.lines, c.tail)
-			if c.name == "overlaps a relay subnet" || c.name == "equal to a relay subnet of its zone" || c.name == "wider than a relay subnet" { // the example's dhcp block gets a relay subnet inside the remote network
+			if c.name == "envelope holds a relay subnet" || c.name == "equal to a relay subnet of its zone" { // the example's dhcp block gets a relay subnet inside the remote network
 				text = strings.Replace(text, "    lease_time: 3600\n", "    lease_time: 3600\n    relay_subnets:\n      - {subnet: 10.60.1.0/24, range: 10.60.1.10 - 10.60.1.250, via: 10.10.0.9}\n", 1)
 			}
 			errs := remoteErrs(t, text)
@@ -129,5 +133,17 @@ func TestRemoteNetworks_RNAT7_ForwardsAndSNATsMayNameHostsBehindTheRouter(t *tes
 	outside := strings.Replace(base, "firewall:\n", "firewall:\n  snat:\n    - {from: 10.77.0.0/24, wan_ip: 203.0.113.2}\n", 1)
 	if got := remoteErrs(t, outside); !strings.Contains(got, "10.77.0.0/24 is not inside a LAN network") {
 		t.Errorf("a SNAT of a subnet outside every network is still refused:\n%s", got)
+	}
+}
+
+// Q-RTG-9: the mapping form's allow is the same envelope; two zones' envelopes still may not overlap.
+func TestRemoteNetworks_QRTG9_EnvelopeOverTheZone(t *testing.T) {
+	ok := remoteErrs(t, remoteDoc(t, true, "  remote_networks:\n    allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]\n    deny: [10.99.0.0/16]\n", ""))
+	if ok != "" {
+		t.Errorf("the private-space envelope over the zone must validate:\n%s", ok)
+	}
+	two := remoteErrs(t, remoteDoc(t, true, "  remote_networks: [10.0.0.0/8, 10.40.0.0/16]\n", ""))
+	if !strings.Contains(two, "lan.remote_networks[1]: 10.40.0.0/16 overlaps lan.remote_networks[0] (10.0.0.0/8)") {
+		t.Errorf("a remote network inside another must still be refused:\n%s", two)
 	}
 }

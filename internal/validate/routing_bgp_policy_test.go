@@ -47,7 +47,7 @@ func TestRouting_RRTG15_RRTG16_AcceptValidation(t *testing.T) {
 		{"allow is required", policyDoc(t, "\n    deny: [10.20.0.0/16]", "", ""), "remote_networks.allow: required"},
 		{"deny must be a network", policyDoc(t, "\n    allow: [10.20.0.0/16]\n    deny: [nope]", "", ""), "remote_networks.deny[0]"},
 		{"learn is bgp", policyDoc(t, "\n    allow: [10.20.0.0/16]\n    learn: ospf", "", ""), "remote_networks.learn: must be bgp"},
-		{"allow keeps the overlap checks", policyDoc(t, "\n    allow: [10.10.0.0/16]", "", ""), "overlaps the LAN zone lan0"},
+		{"allow keeps the overlap checks", policyDoc(t, "\n    allow: [10.10.0.0/25]", "", ""), "overlaps the LAN zone lan0"}, // Q-RTG-9: inside the zone; an envelope over it is valid
 		{"prefix set name is not a keyword", policyDoc(t, "", "", "  prefix_sets:\n    any: [10.20.0.0/16]\n"), "routing.prefix_sets.any: the name is a keyword"},
 		{"prefix set needs networks", policyDoc(t, "", "", "  prefix_sets:\n    empty: []\n"), "routing.prefix_sets.empty: must be a non-empty list"},
 		{"prefix set entries are networks", policyDoc(t, "", "", "  prefix_sets:\n    bad: [nope]\n"), "routing.prefix_sets.bad[0]"},

@@ -1,0 +1,51 @@
+# Q-RTG-9 test data: a zone whose remote_networks is the private-space envelope over its own network, beside a second zone with a static
+# route, a relay subnet on the first zone and a BGP neighbour that accepts 10.0.0.0/8. Documentation and private addresses only.
+schema_version: 2
+hostname: fw-envelope
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+lan:
+  - match: {mac: "aa:bb:cc:dd:ee:02"}
+    name: lan0
+    mode: flat
+    address: 10.10.0.1/24
+    domain: lan.example.net
+    remote_networks:
+      allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+      deny: [10.99.0.0/16]
+      learn: bgp
+    dhcp:
+      enabled: true
+      range: 10.10.0.100 - 10.10.0.199
+      relay_subnets:
+        - {subnet: 10.60.1.0/24, range: 10.60.1.10 - 10.60.1.250, via: 10.10.0.9}
+    dns:
+      enabled: true
+  - match: {mac: "aa:bb:cc:dd:ee:03"}
+    name: dmz
+    mode: flat
+    address: 10.30.0.1/24
+    dhcp:
+      enabled: false
+    dns:
+      enabled: true
+routes:
+  - {to: 10.88.0.0/16, via: 10.30.0.9}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 8443, to: 10.40.0.10, to_port: 443}
+routing:
+  router_id: 10.10.0.1
+  bgp:
+    enabled: true
+    asn: 65001
+    neighbors:
+      - {name: edge, address: 10.10.0.9, asn: 65100, source: lan0, accept: [10.0.0.0/8]}
