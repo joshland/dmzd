@@ -4,10 +4,12 @@ package scrub
 
 import (
 	"encoding/xml"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -279,5 +281,61 @@ func TestScrub_RMIG22_SameKeySameOutput(t *testing.T) {
 	_, c := scrubbed(t, export, Options{Key: []byte("another key, also thirty-two by")})
 	if a != b || a == c {
 		t.Error("the output follows the key")
+	}
+}
+
+// R-MIG-22: the two nodes of a pair scrubbed as one keep the same pseudonym for every shared value, so the pair still lines up (field,
+// 2026-12-22: two exports scrubbed one at a time had different shared addresses and domains, and could not be planned as a pair).
+func TestScrub_RMIG22_APairScrubbedAsOneStaysAPair(t *testing.T) {
+	raw, err := os.ReadFile("../opnsense/testdata/pair.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := []byte(strings.ReplaceAll(string(raw), "lab.example", "acme-lab.net")) // a documentation domain is kept on purpose
+	// node b: its own name and addresses, the same CARP addresses and domain; a host only it has comes first in its file
+	b := strings.NewReplacer("fw-a", "fw-b", ">203.0.113.2<", ">203.0.113.4<", ">10.20.0.2<", ">10.20.0.3<", "<advskew>0</advskew>", "<advskew>100</advskew>",
+		"<hostname>fw-b</hostname>", "<hostname>fw-b</hostname><!-- zebra.only-b.net -->").Replace(string(a))
+	rs, err := ScrubSet([][]byte{a, []byte(b)}, Options{Key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outA, outB := string(rs[0].XML), string(rs[1].XML)
+	for _, raw := range []string{"fw-a", "fw-b", "acme-lab", "only-b", "203.0.113.3", "10.20.0.1<", "SECRET-CARP"} {
+		if strings.Contains(outA, raw) || strings.Contains(outB, raw) {
+			t.Errorf("%q is in a scrubbed file", raw)
+		}
+	}
+	vips := func(out string) []string {
+		var v []string
+		for _, m := range regexp.MustCompile(`<mode>carp</mode><subnet>([^<]+)</subnet>`).FindAllStringSubmatch(out, -1) {
+			v = append(v, m[1])
+		}
+		return v
+	}
+	if va, vb := vips(outA), vips(outB); len(va) != 2 || !slices.Equal(va, vb) {
+		t.Errorf("the shared addresses differ between the nodes: %v and %v", va, vb)
+	}
+	dom := regexp.MustCompile(`<domain>([^<]+)</domain>`)
+	if da, db := dom.FindStringSubmatch(outA), dom.FindStringSubmatch(outB); da == nil || db == nil || da[1] != db[1] {
+		t.Errorf("the domain differs between the nodes: %v and %v", da, db)
+	}
+	inv := map[string]string{}
+	for p, raw := range rs[0].Map {
+		inv[raw] = p
+	}
+	if !maps.Equal(rs[0].Map, rs[1].Map) {
+		t.Error("the files of one set have different maps")
+	}
+	if inv["fw-a"] == "" || inv["fw-b"] == "" || inv["fw-a"] == inv["fw-b"] {
+		t.Errorf("each node's name has its own pseudonym in the map: %q %q", inv["fw-a"], inv["fw-b"])
+	}
+	// the map reads the plan back: the shared address and each node's own address have their originals
+	for _, raw := range []string{"203.0.113.3", "10.20.0.1", "10.20.0.2", "10.20.0.3"} {
+		if inv[raw] == "" {
+			t.Errorf("the map lacks the address %s", raw)
+		}
+	}
+	if p := inv["203.0.113.3"]; p != "" && !strings.Contains(outB, "<subnet>"+p+"</subnet>") {
+		t.Errorf("node b does not carry the shared address as %s", p)
 	}
 }

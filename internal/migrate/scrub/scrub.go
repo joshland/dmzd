@@ -213,6 +213,88 @@ func (s *scrubber) chunk(path []string, text string) {
 
 // Scrub returns the export with secrets, certificates and identifying details removed (R-MIG-22).
 func Scrub(data []byte, opt Options) (*Result, error) {
+	rs, err := ScrubSet([][]byte{data}, opt)
+	if err != nil {
+		return nil, err
+	}
+	return rs[0], nil
+}
+
+// ScrubSet scrubs several exports as one (R-MIG-22): one key and one table of names, e-mail addresses and descriptions, so the same address,
+// name or description has the same pseudonym in every file (the two nodes of a pair stay a pair). Every name and secret of every file is
+// registered before any file is rewritten, and each file's output is checked for every file's raw values. Each Result's Map holds the
+// pseudonyms of the whole set, the addresses included.
+func ScrubSet(files [][]byte, opt Options) ([]*Result, error) {
+	sets := make([][]tok, len(files))
+	for i, data := range files {
+		toks, err := readExport(data)
+		if err != nil {
+			if len(files) > 1 {
+				return nil, fmt.Errorf("file %d: %w", i+1, err)
+			}
+			return nil, err
+		}
+		sets[i] = toks
+	}
+	a := anon.New(opt.Key, opt.Strict)
+	a.KeepHost()
+	s := &scrubber{opt: opt, a: a, secrets: map[string]bool{}, emails: map[string]string{}, descrs: map[string]string{}}
+
+	// pass 1: register every name before any text is rewritten, so a name seen late is replaced early too
+	// vocabulary: the interface keys (wan, lan, opt1) and every whole value of a field that is not a name, a list of hosts or free text
+	// (<type>network</type>, <interface>lan</interface>): a host called so is not renamed, or the references to the word would be too
+	vocab := map[string]bool{}
+	for _, toks := range sets {
+		for _, t := range toks {
+			if _, ok := t.t.(xml.StartElement); ok && len(t.path) == 3 && t.path[1] == "interfaces" {
+				vocab[t.path[2]] = true
+			}
+			if cd, ok := t.t.(xml.CharData); ok {
+				local := last(t.path, 0)
+				v := strings.ToLower(strings.TrimSpace(string(cd)))
+				if v != "" && !isNameField(local) && !userNames[local] && !freeText[local] && !listNames[local] && local != "name" && !isSecretName(local, last(t.path, 1)) {
+					vocab[v] = true
+				}
+			}
+		}
+	}
+	var names []string
+	for _, toks := range sets {
+		names = append(names, s.namesAndSecrets(toks)...)
+	}
+	for _, n := range names {
+		s.addName(n, vocab)
+	}
+
+	// pass 2: rewrite each file
+	all := map[string]string{}
+	var out []*Result
+	for _, toks := range sets {
+		s.res, s.chunks = &Result{Map: map[string]string{}}, nil
+		s.res.XML = s.rewrite(toks)
+		if err := s.leakCheck(); err != nil {
+			return nil, err
+		}
+		for p, raw := range s.res.Map {
+			all[p] = raw
+		}
+		out = append(out, s.res)
+	}
+	for p, raw := range a.Names() {
+		all[p] = raw
+	}
+	for p, raw := range a.Addresses() {
+		all[p] = raw
+	}
+	for _, r := range out {
+		r.Names = len(a.Names())
+		r.Map = all
+	}
+	return out, nil
+}
+
+// readExport reads an export's tokens and refuses what is not a readable OPNsense or pfSense export.
+func readExport(data []byte) ([]tok, error) {
 	if bytes.Contains(data, []byte("---- BEGIN config.xml ----")) {
 		return nil, ErrEncrypted
 	}
@@ -233,26 +315,11 @@ func Scrub(data []byte, opt Options) (*Result, error) {
 	if root != "opnsense" && root != "pfsense" {
 		return nil, fmt.Errorf("not an OPNsense or pfSense export: the root element is <%s>, not <opnsense> or <pfsense>", root)
 	}
-	a := anon.New(opt.Key, opt.Strict)
-	a.KeepHost()
-	s := &scrubber{opt: opt, a: a, res: &Result{Map: map[string]string{}}, secrets: map[string]bool{}, emails: map[string]string{}, descrs: map[string]string{}}
+	return toks, nil
+}
 
-	// pass 1: register every name before any text is rewritten, so a name seen late is replaced early too
-	// vocabulary: the interface keys (wan, lan, opt1) and every whole value of a field that is not a name, a list of hosts or free text
-	// (<type>network</type>, <interface>lan</interface>): a host called so is not renamed, or the references to the word would be too
-	vocab := map[string]bool{}
-	for _, t := range toks {
-		if _, ok := t.t.(xml.StartElement); ok && len(t.path) == 3 && t.path[1] == "interfaces" {
-			vocab[t.path[2]] = true
-		}
-		if cd, ok := t.t.(xml.CharData); ok {
-			local := last(t.path, 0)
-			v := strings.ToLower(strings.TrimSpace(string(cd)))
-			if v != "" && !isNameField(local) && !userNames[local] && !freeText[local] && !listNames[local] && local != "name" && !isSecretName(local, last(t.path, 1)) {
-				vocab[v] = true
-			}
-		}
-	}
+// namesAndSecrets registers the secrets of one file (for the leak check and for text elsewhere) and returns its names.
+func (s *scrubber) namesAndSecrets(toks []tok) []string {
 	var names []string
 	for _, t := range toks {
 		cd, ok := t.t.(xml.CharData)
@@ -282,11 +349,11 @@ func Scrub(data []byte, opt Options) (*Result, error) {
 			}
 		}
 	}
-	for _, n := range names {
-		s.addName(n, vocab)
-	}
+	return names
+}
 
-	// pass 2: rewrite
+// rewrite is pass 2 for one file.
+func (s *scrubber) rewrite(toks []tok) []byte {
 	var out bytes.Buffer
 	for _, t := range toks {
 		switch e := t.t.(type) {
@@ -329,15 +396,7 @@ func Scrub(data []byte, opt Options) (*Result, error) {
 			out.WriteString("<!" + string(e) + ">")
 		}
 	}
-	if err := s.leakCheck(); err != nil {
-		return nil, err
-	}
-	for p, raw := range a.Names() {
-		s.res.Map[p] = raw
-	}
-	s.res.Names = len(a.Names())
-	s.res.XML = out.Bytes()
-	return s.res, nil
+	return out.Bytes()
 }
 
 func (s *scrubber) addName(n string, vocab map[string]bool) {

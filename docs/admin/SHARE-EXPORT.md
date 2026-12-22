@@ -10,7 +10,8 @@ Export the backup **without encryption** (OPNsense: System > Configuration > Bac
 machine with `dmzctl` (package `dmzd-tools`; no root needed):
 
     dmzctl migrate scrub config.xml                         # writes config.scrubbed.xml
-    dmzctl migrate scrub config.xml --keep-map map.tsv      # and which pseudonym is which name (keep map.tsv, do not share it)
+    dmzctl migrate scrub config.xml --keep-map map.tsv      # and what each pseudonym stands for: addresses, names (keep map.tsv, do not share it)
+    dmzctl migrate scrub fw1.xml fw2.xml --keep-map map.tsv # an HA pair: both nodes with one key, so they still line up
 
 It prints what it replaced:
 
@@ -26,7 +27,7 @@ It prints what it replaced:
 | e-mail addresses | `mail-1@example.invalid`, ... |
 | descriptions and notes | `descr-1`, ... (an interface's description stays: it names the zone; `--keep-descriptions` keeps all) |
 | SNMP contact and location, coordinates | `REDACTED` |
-| IP addresses | mapped with a key made for this run and then forgotten: networks stay networks, a public address keeps its last octet, a private one its last two, so gateways and DHCP pools still fit |
+| IP addresses | mapped with a key made for this run and then forgotten (the files of one run share it: scrub a pair's exports together): networks stay networks, a public address keeps its last octet, a private one its last two, so gateways and DHCP pools still fit |
 | MAC addresses | mapped; the vendor prefix stays unless `--strict` |
 
 Every element stays where it was. Public service names (`pool.ntp.org`, `opnsense.org`, `netgate.com`) and the export's own keywords stay.

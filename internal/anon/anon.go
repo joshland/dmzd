@@ -24,8 +24,9 @@ type Anonymizer struct {
 	strict bool
 	keep   bool // KeepHost: host bits stay (R-MIG-22)
 
-	rawMAC, rawIP, rawName map[string]bool // identifiers that were replaced (lower case, canonical)
-	made                   map[string]bool // values this anonymizer produced
+	rawMAC, rawIP, rawName map[string]bool   // identifiers that were replaced (lower case, canonical)
+	made                   map[string]bool   // values this anonymizer produced
+	addrs                  map[string]string // pseudonym -> the original, for every IP and MAC address replaced (Addresses)
 	names                  []string
 	nameMap                map[string]string
 	perm                   map[byte]byte
@@ -34,7 +35,7 @@ type Anonymizer struct {
 // New returns an anonymizer keyed with key (32 random bytes per report). Strict also hides the vendor prefix of MAC addresses.
 func New(key []byte, strict bool) *Anonymizer {
 	return &Anonymizer{key: append([]byte(nil), key...), strict: strict, rawMAC: map[string]bool{}, rawIP: map[string]bool{}, rawName: map[string]bool{},
-		made: map[string]bool{}, nameMap: map[string]string{}}
+		made: map[string]bool{}, nameMap: map[string]string{}, addrs: map[string]string{}}
 }
 
 // KeepHost makes the IP mapping keep what a configuration needs to stay valid (R-MIG-22): the last octet of a public IPv4 address, the last two
@@ -43,6 +44,16 @@ func New(key []byte, strict bool) *Anonymizer {
 // after the prefix length. The bits before stay prefix-preserving, so a host is still inside its mapped network and a network address is still
 // one. A mapping cannot keep both prefixes and order, so a range across a public /24 can come out reversed. diag does not use it.
 func (a *Anonymizer) KeepHost() { a.keep = true }
+
+// Addresses returns each IP and MAC address replaced so far by its pseudonym (the mapped address -> the original), so the owner of the key can
+// read a scrubbed report against the real network (R-MIG-22). It is as private as the original.
+func (a *Anonymizer) Addresses() map[string]string {
+	m := make(map[string]string, len(a.addrs))
+	for p, raw := range a.addrs {
+		m[p] = raw
+	}
+	return m
+}
 
 // Names returns each registered name by its pseudonym (name-1 -> the original, lower case).
 func (a *Anonymizer) Names() map[string]string {
@@ -219,6 +230,7 @@ func (a *Anonymizer) token(core string, pfx int) string {
 		a.rawMAC[macText(hw, ':')] = true
 		r := macText(out, sepOf(core))
 		a.made[macText(out, ':')] = true
+		a.addrs[macText(out, ':')] = macText(hw, ':')
 		return r
 	}
 	ip, err := netip.ParseAddr(core)
@@ -234,6 +246,7 @@ func (a *Anonymizer) token(core string, pfx int) string {
 	}
 	a.rawIP[ip.String()] = true
 	a.made[out.String()] = true
+	a.addrs[out.String()] = ip.String()
 	return out.String()
 }
 
