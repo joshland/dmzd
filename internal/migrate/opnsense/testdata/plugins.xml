@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- R-MIG-24: plugin and section states. Documentation addresses only. -->
+<opnsense>
+  <system><hostname>fw-plugins</hostname><domain>lab.example</domain></system>
+  <interfaces>
+    <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+  </interfaces>
+  <openvpn/>
+  <schedules><schedule><name>office</name></schedule></schedules>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <IDS><general><enabled>0</enabled><ips>0</ips></general></IDS>
+    <IPsec><general><enabled/><threads>16</threads></general></IPsec>
+    <QemuGuestAgent><Enabled>1</Enabled><LogDebug>0</LogDebug></QemuGuestAgent>
+    <Syslog><destinations><destination><enabled>1</enabled><hostname>192.0.2.5</hostname></destination></destinations></Syslog>
+    <monit><alert><enabled>0</enabled></alert><alert><enabled>0</enabled></alert></monit>
+    <wireguard><general><!--off--><enabled>0</enabled><!--/off--><enabled>1</enabled></general><server><servers/></server></wireguard>
+    <DHCRelay/>
+    <cron><jobs/></cron>
+    <OpenVPN><Overwrites/><Instances/><StaticKeys/></OpenVPN>
+    <TrafficShaper><pipes><pipe><bandwidth>100</bandwidth></pipe></pipes></TrafficShaper>
+  </OPNsense>
+</opnsense>

@@ -126,6 +126,11 @@ type conv struct {
 	zones     []zoneNet      // the LAN zones written, for the route checks (routes.go)
 	// routeNets are the destinations of the routes written (R-MIG-10): a port forward may target one (R-MIG-6).
 	routeNets []netip.Prefix
+	// R-MIG-23: networks behind a router on a zone, from the outbound NAT sources, by zone name in the order first written
+	remote        map[string][]netip.Prefix
+	remoteOrder   []string
+	remoteBGPZone string
+	remoteVPN     []netip.Prefix
 	// what the overview shows beside the file (R-WEB-37): the static routes with their fate, the HE tunnels, and the WAN's IPv4 gateway
 	routeRows []OvRoute
 	tunnels   []OvTunnel
@@ -261,7 +266,9 @@ func (c *conv) build() pyyaml.Map {
 		out = append(out, pyyaml.KV{K: "routing", V: rt})
 	}
 	c.ifNames, c.ifStatics, c.ifV6 = ifaceNames(wanIf, wan, lanIfs, lans) // R-FW-59
+	c.remoteBGPZone, c.remoteVPN = c.bgpZone(), c.vpnNets()               // R-MIG-23
 	out = append(out, pyyaml.KV{K: "firewall", V: c.firewall(wanIf, lanIfs, lans)})
+	out = c.withRemote(out, lans, lanIfs)
 	if d := c.dns(); d != nil {
 		out = append(out, pyyaml.KV{K: "dns", V: d})
 	}
@@ -959,7 +966,7 @@ func (c *conv) unmappedSections() {
 	skip := map[string]bool{"theme": true, "sysctl": true, "system": true, "interfaces": true, "dhcpd": true, "snmpd": true, "syslog": true, "ntpd": true, "widgets": true, "revision": true,
 		"cert": true, "ca": true, "crl": true, "ppps": true, "gateways": true, "virtualip": true, "staticroutes": true, "vlans": true, "ifgroups": true, "laggs": true, "bridges": true,
 		"hasync": true, "gres": true, "gifs": true, "rrddata": true, "wireless": true, "load_balancer": true, "nat": true, "filter": true, "dnsmasq": true, "aliases": true, "unbound": true, "OmsVN": true, "dhcpdv6": true, "dyndnses": true} // dyndnses: dynDNSRows reports each entry
-	seen := map[string]int{}
+	seen, full := map[string]int{}, map[string]int{}
 	var order []string
 	for _, k := range c.root.Kids {
 		if k.Name == "OPNsense" || skip[k.Name] {
@@ -969,23 +976,56 @@ func (c *conv) unmappedSections() {
 			order = append(order, k.Name)
 		}
 		seen[k.Name]++
+		if !emptyNode(k) {
+			full[k.Name]++
+		}
 	}
 	sort.Strings(order)
 	for _, n := range order {
-		c.rep.add(Unmapped, "section "+n, "%d element(s): no dmzd equivalent", seen[n])
+		if full[n] == 0 { // R-MIG-24: `<openvpn/>` is a section the box never used
+			c.rep.add(Off, "section "+n, "empty in the export: nothing configured")
+			continue
+		}
+		c.rep.add(Unmapped, "section "+n, "%d element(s): no dmzd equivalent", full[n])
 	}
-	var plug []string
+	byState := map[pluginState][]string{}
 	handled := map[string]bool{"Firewall": true, "Gateways": true, "Kea": true, "unboundplus": true, "Interfaces": true, "trust": true, "quagga": true, "DynDNS": true} // quagga: bgp.go reports every item of it; DynDNS: dynDNSRows
 	if ops := c.root.At("OPNsense"); ops != nil {                                                                                                                       // a pfSense export has no <OPNsense> section
 		for _, k := range ops.Kids {
 			if !handled[k.Name] {
-				plug = append(plug, k.Name)
+				st := stateOf(k)
+				byState[st] = append(byState[st], k.Name)
 			}
 		}
 	}
-	if len(plug) > 0 {
-		sort.Strings(plug)
-		c.rep.add(Unmapped, "plugins and services", "present in the export and not migrated: %s (WireGuard, OpenVPN and IPsec have dmzd features, but no automatic mapping yet)", strings.Join(plug, ", "))
+	vpnNote := func(l []string) string { // the note only where a VPN is in the list
+		for _, n := range l {
+			switch strings.ToLower(n) {
+			case "wireguard", "openvpn", "ipsec", "swanctl":
+				return " (WireGuard, OpenVPN and IPsec have dmzd features, but no automatic mapping yet)"
+			}
+		}
+		return ""
+	}
+	// R-MIG-24: what the box ran is work for the admin; what was off or never set up is not
+	for _, s := range []struct {
+		st    pluginState
+		level Level
+		text  string
+	}{
+		{pluginOn, Unmapped, "enabled in the export and not migrated: %s"},
+		{pluginSet, Unmapped, "configured in the export and not migrated (whether each one ran is not recorded in a form the migrator reads): %s"},
+		{pluginOff, Off, "disabled in the export: %s"},
+		{pluginEmpty, Off, "nothing configured in the export: %s"},
+	} {
+		if l := byState[s.st]; len(l) > 0 {
+			sort.Strings(l)
+			note := ""
+			if s.level == Unmapped {
+				note = vpnNote(l)
+			}
+			c.rep.add(s.level, "plugins and services", s.text+note, strings.Join(l, ", "))
+		}
 	}
 	for _, t := range []string{"laggs/lagg", "bridges/bridged", "gres/gre"} {
 		n := 0
@@ -1007,4 +1047,70 @@ var ddnsServiceProvider = map[string]string{
 	"digitalocean": "digitalocean", "gandi": "gandi", "hetzner": "hetzner", "porkbun": "porkbun", "godaddy": "godaddy", "ionos-v4": "ionos",
 	"netcup": "netcup", "domeneshop": "domeneshop", "hostinger": "hostinger", "dnsmadeeasy": "dnsmadeeasy", "nfsn": "nfsn", "dnspodcn": "dnspodcn",
 	"azure": "azure", "powerdns": "powerdns", "rfc2136": "rfc2136",
+}
+
+// pluginState is what an OPNsense plugin section says about its use (R-MIG-24).
+type pluginState int
+
+const (
+	pluginEmpty pluginState = iota // no value set anywhere in it
+	pluginOff                      // its switch is off, or every entry of it is
+	pluginOn                       // its switch is on, or an entry of it is
+	pluginSet                      // values set, no switch the migrator reads
+)
+
+// stateOf reads a plugin section: its own switch (`enabled`, `enable`, `Enabled`, directly or under `general` or `settings`) decides; without one, the
+// switches of its entries (on when any is on, off when all are off); without any switch, whether any value is set at all.
+func stateOf(n *Node) pluginState {
+	isSwitch := func(k *Node) bool {
+		return len(k.Kids) == 0 && strings.EqualFold(strings.TrimSuffix(k.Name, "d"), "enable")
+	}
+	on := func(k *Node) bool { return strings.TrimSpace(k.Text) != "" && (&Node{Kids: []*Node{k}}).Flag(k.Name) }
+	for _, parent := range []*Node{n, n.Child("general"), n.Child("settings")} {
+		if parent == nil {
+			continue
+		}
+		for _, k := range parent.Kids {
+			if isSwitch(k) {
+				if on(k) {
+					return pluginOn
+				}
+				return pluginOff
+			}
+		}
+	}
+	seenSwitch, anyOn := false, false
+	var walk func(*Node)
+	walk = func(x *Node) {
+		for _, k := range x.Kids {
+			if isSwitch(k) {
+				seenSwitch = true
+				anyOn = anyOn || on(k)
+			}
+			walk(k)
+		}
+	}
+	walk(n)
+	switch {
+	case anyOn:
+		return pluginOn
+	case seenSwitch:
+		return pluginOff
+	case emptyNode(n):
+		return pluginEmpty
+	}
+	return pluginSet
+}
+
+// emptyNode is whether no element below n (n included) holds a value.
+func emptyNode(n *Node) bool {
+	if strings.TrimSpace(n.Text) != "" {
+		return false
+	}
+	for _, k := range n.Kids {
+		if !emptyNode(k) {
+			return false
+		}
+	}
+	return true
 }

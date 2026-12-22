@@ -14,6 +14,7 @@ const (
 	Mapped   Level = "mapped"   // written to gateway.yml
 	Review   Level = "review"   // written, or needs a value only the admin has: check it
 	Unmapped Level = "unmapped" // not written: no dmzd equivalent, or no exact one (R-MIG-4)
+	Off      Level = "off"      // not written because the export does not use it: disabled or empty there, nothing to redo (R-MIG-24)
 )
 
 // Item is one line of the report.
@@ -52,7 +53,11 @@ func (r *Report) Count(l Level) int {
 func (r *Report) Markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s migration report\n\nSource: `%s`. Secrets (passwords, keys, certificates) are never copied (R-MIG-2).\n\n", r.product(), r.Source)
-	fmt.Fprintf(&b, "%d to review, %d not migrated, %d mapped.\n\n", r.Count(Review), r.Count(Unmapped), r.Count(Mapped))
+	fmt.Fprintf(&b, "%d to review, %d not migrated, %d mapped.", r.Count(Review), r.Count(Unmapped), r.Count(Mapped))
+	if n := r.Count(Off); n > 0 { // R-MIG-24
+		fmt.Fprintf(&b, " %d off or empty in the export.", n)
+	}
+	b.WriteString("\n\n")
 	if len(r.Errors) == 0 {
 		b.WriteString("The written `gateway.yml` passes `dmzctl validate`.\n\n")
 	} else {
@@ -65,7 +70,10 @@ func (r *Report) Markdown() string {
 	for _, sec := range []struct {
 		l     Level
 		title string
-	}{{Review, "To review or fill in"}, {Unmapped, "Not migrated"}, {Mapped, "Mapped"}} {
+	}{{Review, "To review or fill in"}, {Unmapped, "Not migrated"}, {Mapped, "Mapped"}, {Off, "Off or empty in the export (nothing to carry over)"}} {
+		if sec.l == Off && r.Count(Off) == 0 {
+			continue
+		}
 		fmt.Fprintf(&b, "## %s\n\n", sec.title)
 		n := 0
 		for _, it := range r.Items {

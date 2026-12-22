@@ -80,7 +80,7 @@ func (c *conv) routes(wan *iface) []any {
 		c.rep.add(Mapped, "static routes", "%d route(s) as `routes:`, next hops on the LAN zones", len(out))
 	}
 	if disabled > 0 {
-		c.rep.add(Mapped, "static routes", "%d disabled route(s) left out", disabled)
+		c.rep.add(Off, "static routes", "%d disabled route(s) left out", disabled)
 	}
 	return out
 }

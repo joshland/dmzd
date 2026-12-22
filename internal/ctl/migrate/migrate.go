@@ -113,8 +113,12 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(cli.Errorf("%v", err))
 	}
 	r := &res.Report
-	fmt.Fprintf(c.Stdout, "wrote %s and %s: %d mapped, %d to review, %d not migrated\n",
-		filepath.Join(out, "gateway.yml"), filepath.Join(out, "migration-report.md"), r.Count(opnsense.Mapped), r.Count(opnsense.Review), r.Count(opnsense.Unmapped))
+	off := ""
+	if n := r.Count(opnsense.Off); n > 0 { // R-MIG-24
+		off = fmt.Sprintf(", %d off or empty in the export", n)
+	}
+	fmt.Fprintf(c.Stdout, "wrote %s and %s: %d mapped, %d to review, %d not migrated%s\n",
+		filepath.Join(out, "gateway.yml"), filepath.Join(out, "migration-report.md"), r.Count(opnsense.Mapped), r.Count(opnsense.Review), r.Count(opnsense.Unmapped), off)
 	if err := writeParallel(c, out, res.YAML); err != nil {
 		return c.Fail(cli.Errorf("%v", err))
 	}

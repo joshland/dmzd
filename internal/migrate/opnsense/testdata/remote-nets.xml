@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!-- R-MIG-23: outbound NAT sources behind the routers BGP learns from. Documentation and private addresses only. -->
+<opnsense>
+  <system><hostname>fw-remote</hostname><domain>lab.example</domain></system>
+  <interfaces>
+    <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+    <opt1><if>ix2</if><descr>DMZ</descr><enable>1</enable><ipaddr>10.30.0.1</ipaddr><subnet>24</subnet></opt1>
+  </interfaces>
+  <nat>
+    <outbound><mode>hybrid</mode>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.170.0.0/16</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>pods</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.170.5.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>inside pods</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>core_nets</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>core alias</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.8.0.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>vpn clients</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.190.0.0/16</network></source><destination><any>1</any><port>443</port></destination><target>203.0.113.2</target><descr>dest port</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.0/16</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>over the lan</descr></rule>
+    </outbound>
+  </nat>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <Firewall><Alias><aliases>
+      <alias><enabled>1</enabled><name>core_nets</name><type>network</type><content>10.177.5.0/24
+10.20.0.0/24</content></alias>
+    </aliases></Alias></Firewall>
+    <OpenVPN><Instances><Instance><role>server</role><server>10.8.0.0/24</server></Instance></Instances></OpenVPN>
+    <quagga>
+      <general><enabled>1</enabled></general>
+      <bgp>
+        <enabled>1</enabled><asnumber>64512</asnumber>
+        <neighbors>
+          <neighbor uuid="n-core0"><enabled>1</enabled><description>core0</description><address>10.20.0.10</address><remoteas>64513</remoteas></neighbor>
+          <neighbor uuid="n-core1"><enabled>1</enabled><description>core1</description><address>10.20.0.11</address><remoteas>64513</remoteas></neighbor>
+          <neighbor uuid="n-off"><enabled>0</enabled><description>retired</description><address>10.30.0.12</address><remoteas>64515</remoteas></neighbor>
+          <neighbor uuid="n-dmz"><!--dmz--><enabled>1</enabled><description>dmz</description><address>10.30.0.10</address><remoteas>64514</remoteas></neighbor><!--/dmz-->
+        </neighbors>
+      </bgp>
+    </quagga>
+  </OPNsense>
+</opnsense>

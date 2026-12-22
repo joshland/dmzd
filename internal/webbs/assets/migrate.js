@@ -438,12 +438,13 @@
   function byLevel(items) {
     var box = el('div');
     var counts = el('div', '', 'cnt');
-    [['review', 'to review', 'bad'], ['unmapped', 'not migrated', ''], ['mapped', 'mapped', 'ok']].forEach(function (L) {
+    [['review', 'to review', 'bad'], ['unmapped', 'not migrated', ''], ['mapped', 'mapped', 'ok'], ['off', 'off in the export', '']].forEach(function (L) {
       var n = items.filter(function (i) { return i.Level === L[0]; }).length;
+      if (!n && L[0] === 'off') { return; }
       counts.appendChild(tag(n + ' ' + L[1], L[2]));
     });
     box.appendChild(counts);
-    [['review', 'To review or fill in', true], ['unmapped', 'Not migrated', false], ['mapped', 'Mapped', false]].forEach(function (L) {
+    [['review', 'To review or fill in', true], ['unmapped', 'Not migrated', false], ['mapped', 'Mapped', false], ['off', 'Off or empty in the export (nothing to carry over)', false]].forEach(function (L) {
       var list = items.filter(function (i) { return i.Level === L[0]; });
       if (!list.length) { return; }
       var d = el('details', '', 'items'); d.open = L[2];

@@ -702,3 +702,14 @@ func TestRules_RFW59_AliasesAndGroups(t *testing.T) {
 		t.Error("a gateway.yml without firewall.rules lists the aliases")
 	}
 }
+
+// TestMigratorRows_RMIG24_OffIsNoRow: what the export had off or empty is no work for the cutover: no BY HAND row; an unmapped item still is one.
+func TestMigratorRows_RMIG24_OffIsNoRow(t *testing.T) {
+	rows := migratorRows(opnsense.Report{Items: []opnsense.Item{
+		{Level: opnsense.Off, Area: "plugins and services", Text: "disabled in the export: IDS"},
+		{Level: opnsense.Unmapped, Area: "plugins and services", Text: "enabled in the export and not migrated: Syslog"},
+	}})
+	if len(rows) != 1 || rows[0].V != ByHand || !strings.Contains(rows[0].Sense, "Syslog") {
+		t.Fatalf("rows = %+v, want one BY HAND row for Syslog", rows)
+	}
+}

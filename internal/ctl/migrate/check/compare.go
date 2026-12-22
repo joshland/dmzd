@@ -392,13 +392,14 @@ func (d *diff) rows() ([]Row, []probe) {
 	return rows, probes
 }
 
-// migratorRows are the migrator's own notes: what it could not write (BY HAND) and what only the admin can settle (REVIEW). The MAC and
+// migratorRows are the migrator's own notes: what it could not write (BY HAND) and what only the admin can settle (REVIEW); what the export had off
+// or empty is no work for the cutover and gets no row (R-MIG-24). The MAC and
 // interface-name notes are about writing a new file, not about a deployed one, and the summary of the filter rules is replaced by one row per
 // rule (rules.go).
 func migratorRows(rep opnsense.Report) []Row {
 	var out []Row
 	for _, it := range rep.Items {
-		if it.Level == opnsense.Mapped || it.Area == "mac" || it.Area == "interface name" || it.Area == "filter rules" {
+		if it.Level == opnsense.Mapped || it.Level == opnsense.Off || it.Area == "mac" || it.Area == "interface name" || it.Area == "filter rules" {
 			continue
 		}
 		head, rest, _ := strings.Cut(it.Text, "\n")

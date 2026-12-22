@@ -128,7 +128,7 @@ func (c *conv) bgp() pyyaml.Map {
 	clauses := map[string][]frrClause{}
 	for _, r := range b.At("routemaps").Children("routemap") {
 		if !r.On("enabled") {
-			c.rep.add(Unmapped, "bgp routemap", "route map `%s` is disabled in the export: not migrated", r.Str("name"))
+			c.rep.add(Off, "bgp routemap", "route map `%s` is disabled in the export: not migrated", r.Str("name"))
 			continue
 		}
 		name := r.Str("name")
@@ -278,7 +278,7 @@ func (c *conv) bgp() pyyaml.Map {
 	for i, n := range b.At("neighbors").Children("neighbor") {
 		desc := frrIdent(n.Str("description"), fmt.Sprintf("neighbor%d", i+1))
 		if !n.On("enabled") {
-			c.rep.add(Unmapped, "bgp neighbor", "neighbor `%s` (%s) is disabled in the export: not migrated", desc, n.Str("address"))
+			c.rep.add(Off, "bgp neighbor", "neighbor `%s` (%s) is disabled in the export: not migrated", desc, n.Str("address"))
 			continue
 		}
 		for used[desc] {

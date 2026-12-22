@@ -411,7 +411,7 @@ func (c *conv) portForwards(wan *iface) []any {
 		c.rep.add(Mapped, "port forward", "%q to %s: %d forward(s)", descr, to, len(protos)*len(dports))
 	}
 	if skipped > 0 {
-		c.rep.add(Mapped, "port forward", "%d disabled forward(s) left out", skipped)
+		c.rep.add(Off, "port forward", "%d disabled forward(s) left out", skipped)
 	}
 	return out
 }
@@ -505,17 +505,33 @@ func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map
 	if !ok {
 		return nil, nil, "the source `" + n.Str("source/network") + "` is not an IPv4 address, CIDR, or a host or network alias"
 	}
+	type remoteSrc struct {
+		zone string
+		net  netip.Prefix
+	}
+	var remote []remoteSrc
 	for _, s := range src {
 		in := false
-		for _, l := range append(append([]netip.Prefix{}, c.lanNets...), c.routeNets...) { // report-166: a network behind a LAN router too (R-NAT-7)
+		for _, l := range append(append(append([]netip.Prefix{}, c.lanNets...), c.routeNets...), c.remoteAll()...) { // report-166: a network behind a LAN router too (R-NAT-7)
 			if l.Bits() <= s.Bits() && l.Contains(s.Addr()) {
 				in = true
 			}
 		}
 		if !in {
-			return nil, nil, "the source " + s.String() + " is not inside a LAN network or a migrated route"
+			z, why := c.remoteZoneFor(s) // R-MIG-23: behind the routers BGP learns from
+			if z == "" {
+				return nil, nil, why
+			}
+			remote = append(remote, remoteSrc{z, s})
 		}
 	}
+	defer func() { // the sources become remote networks only when the whole rule maps
+		if why == "" {
+			for _, r := range remote {
+				c.commitRemote(r.zone, r.net, n.Str("descr"))
+			}
+		}
+	}()
 	if d := n.Str("destination/port"); d != "" && d != "any" {
 		return nil, nil, "a destination port cannot be matched by SNAT (dmzd's SNAT matches the destination network only)"
 	}
