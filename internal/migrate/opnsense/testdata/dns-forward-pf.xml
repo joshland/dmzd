@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- R-MIG-25: pfSense domain overrides and host aliases. Documentation addresses only. -->
+<pfsense>
+  <system><hostname>pf-dns</hostname><domain>lab.example</domain></system>
+  <interfaces>
+    <wan><if>ix0</if><enable></enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable></enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+  </interfaces>
+  <gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></gateways>
+  <unbound>
+    <enable></enable>
+    <hosts><host>nas</host><domain>lab.example</domain><ip>10.20.0.50</ip><aliases><item><host>backup</host><domain>lab.example</domain><description></description></item></aliases></hosts>
+    <domainoverrides><domain>corp.example</domain><ip>10.20.0.53</ip><descr>corp</descr></domainoverrides>
+    <domainoverrides><domain>tls.example</domain><ip>10.20.0.55</ip><forward_tls_upstream></forward_tls_upstream></domainoverrides>
+    <domainoverrides><domain>alt.example</domain><ip>10.20.0.56@5353</ip></domainoverrides>
+  </unbound>
+</pfsense>

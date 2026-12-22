@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- R-MIG-25: Unbound host aliases, domain overrides and query forwarding (OPNsense). Documentation addresses only. -->
+<opnsense>
+  <system><hostname>fw-dns</hostname><domain>lab.example</domain></system>
+  <interfaces>
+    <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+  </interfaces>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <unboundplus>
+      <general><enabled>1</enabled></general>
+      <forwarding><enabled>0</enabled></forwarding>
+      <acls><default_action>allow</default_action><acl uuid="a1"><enabled>1</enabled><name>office</name></acl></acls>
+      <dnsbl><enabled>1</enabled><type>ag</type></dnsbl>
+      <hosts>
+        <host uuid="4f1c2a10-0000-4000-8000-000000000001"><enabled>1</enabled><hostname>nas</hostname><domain>lab.example</domain><rr>A</rr><server>10.20.0.50</server></host>
+        <host uuid="4f1c2a10-0000-4000-8000-000000000002"><enabled>0</enabled><hostname>old</hostname><domain>lab.example</domain><rr>A</rr><server>10.20.0.51</server></host>
+      </hosts>
+      <aliases>
+        <alias uuid="al1"><enabled>1</enabled><host>4f1c2a10-0000-4000-8000-000000000001</host><hostname>backup</hostname><domain>lab.example</domain></alias>
+        <alias uuid="al2"><enabled>1</enabled><host>4f1c2a10-0000-4000-8000-000000000001</host><hostname>files</hostname><domain>corp.example</domain></alias>
+        <alias uuid="al3"><enabled>1</enabled><host>4f1c2a10-0000-4000-8000-000000000002</host><hostname>gone</hostname><domain>lab.example</domain></alias>
+        <alias uuid="al4"><enabled>0</enabled><host>4f1c2a10-0000-4000-8000-000000000001</host><hostname>unused</hostname><domain>lab.example</domain></alias>
+      </aliases>
+      <dots>
+        <dot uuid="d1"><enabled>1</enabled><type>forward</type><domain>corp.example</domain><server>10.20.0.53</server><port/><forward_first>1</forward_first></dot>
+        <dot uuid="d2"><enabled>1</enabled><type>forward</type><domain>corp.example</domain><server>10.20.0.54</server><port>53</port><forward_first>1</forward_first></dot>
+        <dot uuid="d3"><enabled>1</enabled><type>forward</type><domain>k8s.example</domain><server>10.20.0.60</server><port>5353</port></dot>
+        <dot uuid="d3b"><enabled>1</enabled><type>forward</type><domain>k8s.example</domain><server>10.20.0.61</server></dot>
+        <dot uuid="d4"><enabled>1</enabled><type>forward</type><domain>self.example</domain><server>10.20.0.2</server></dot>
+        <dot uuid="d5"><enabled>1</enabled><type>dot</type><domain>tls.example</domain><server>192.0.2.53</server><port>853</port></dot>
+        <dot uuid="d6"><enabled>1</enabled><type>forward</type><domain/><server>192.0.2.10</server><forward_tcp_upstream>1</forward_tcp_upstream></dot>
+        <dot uuid="d7"><enabled>0</enabled><type>forward</type><domain>off.example</domain><server>10.20.0.70</server></dot>
+        <dot uuid="d8"><enabled>1</enabled><type>forward</type><domain>10.in-addr.arpa</domain><server>10.20.0.53</server></dot>
+      </dots>
+    </unboundplus>
+  </OPNsense>
+</opnsense>

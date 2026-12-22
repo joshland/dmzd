@@ -626,7 +626,7 @@ func (c *conv) dns() pyyaml.Map {
 	}
 	skipped := 0
 	idx := map[string]int{} // one entry per name, several addresses (the validator refuses a name listed twice)
-	for _, h := range c.hostOverrides() {
+	for _, h := range append(c.hostOverrides(), c.hostAliases()...) {
 		rr, name, srv := h.rr, h.name, h.srv
 		if rr != "A" && rr != "AAAA" || srv == "" {
 			skipped++
@@ -644,9 +644,13 @@ func (c *conv) dns() pyyaml.Map {
 			e := hosts[k].(pyyaml.Map)
 			switch v := e[1].V.(type) {
 			case string:
-				e[1].V = []any{v, srv}
+				if v != srv {
+					e[1].V = []any{v, srv}
+				}
 			case []any:
-				e[1].V = append(v, srv)
+				if !slices.Contains(v, any(srv)) {
+					e[1].V = append(v, srv)
+				}
 			}
 			continue
 		}
@@ -656,12 +660,27 @@ func (c *conv) dns() pyyaml.Map {
 	if skipped > 0 {
 		c.rep.add(Unmapped, "dns", "%d Unbound host override(s) that are not A or AAAA records", skipped)
 	}
-	if len(hosts) == 0 {
+	zones, upstream := c.dnsForwards()
+	c.dnsUnmapped()
+	ov := pyyaml.Map{}
+	if len(hosts) > 0 {
+		c.rep.add(Mapped, "dns", "%d Unbound host override(s) and alias(es) as `dns.overrides.hosts`", len(hosts))
+		ov = append(ov, pyyaml.KV{K: "hosts", V: hosts})
+	}
+	if len(zones) > 0 {
+		ov = append(ov, pyyaml.KV{K: "zones", V: zones})
+	}
+	out := pyyaml.Map{}
+	if upstream != nil {
+		out = append(out, pyyaml.KV{K: "upstream", V: upstream})
+	}
+	if len(ov) > 0 {
+		out = append(out, pyyaml.KV{K: "overrides", V: ov})
+	}
+	if len(out) == 0 {
 		return nil
 	}
-	c.rep.add(Mapped, "dns", "%d Unbound host override(s) as `dns.overrides.hosts`", len(hosts))
-	c.rep.add(Unmapped, "dns", "Unbound forwarding, DNS over TLS, blocklists, ACLs and domain overrides are not migrated")
-	return pyyaml.M("overrides", pyyaml.M("hosts", hosts))
+	return out
 }
 
 func (c *conv) inLAN(ip string) bool {
