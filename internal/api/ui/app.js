@@ -62,16 +62,18 @@ async function start() {
 }
 const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
 
-// R-API-37: three looks over the one page, one set of stylesheets on at a time, the choice kept in the browser. Bento (the default): the top rail, the
+// R-API-37: four looks over the one page, one set of stylesheets on at a time, the choice kept in the browser. Bento (the default): the top rail, the
 // design system and the swirl (R-API-36). dmzd: the design system with the side navigation (Q-WEB-19). Classic: its own sheet, the side navigation.
-// A look changes classes, which navigation is shown and where the account controls sit; the panels, their ids and the script are the same in all three.
-const LOOKS = ["bento", "dmzd", "classic"];
+// A look changes classes, which navigation is shown and where the account controls sit; the panels, their ids and the script are the same in all four.
+// Bento lite (owner, 2026-12-21): Bento's sheets and layout without the swirl or any other motion (dz-still).
+const LOOKS = ["bento", "bento-lite", "dmzd", "classic"];
 let look = "bento";
 function setLook(l) {
   if (!LOOKS.includes(l)) l = "bento";
   look = l;
   document.querySelectorAll("link[data-look]").forEach(k => { k.disabled = !k.dataset.look.split(" ").includes(l); });
-  const bento = l === "bento";
+  const bento = l === "bento" || l === "bento-lite";
+  document.documentElement.classList.toggle("dz-still", l === "bento-lite");
   $("frame").classList.toggle("dz-app", bento);
   $("app").className = bento ? "dz-sheet" : l === "dmzd" ? "dz-shell dz-shell--band" : "";
   $("rail").hidden = !bento; $("top").hidden = bento; $("tabs-side").hidden = bento;
@@ -88,7 +90,7 @@ function h(tag, attrs, ...kids) {
   for (const k of Object.keys(attrs || {})) {
     if (k === "class") e.className = attrs[k]; else e.setAttribute(k, attrs[k]);
   }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c));
+  for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c));
   return e;
 }
 // show flattens every level: showPlan passes [heading, [details...]], which one level would turn into "[object HTMLDetailsElement]".
@@ -273,7 +275,7 @@ function showTab(t) {
     if (on) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; const g = b.closest(".grp"); if (g) group = g.querySelector(".gl").textContent; }
     else b.removeAttribute("aria-current");
   });
-  $("eyebrow").textContent = look === "bento" ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
+  $("eyebrow").textContent = look.startsWith("bento") ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
   pendingBar();
   if (t === "between") loadRules();
   if (t === "vpn") loadVPNStatus();
@@ -482,7 +484,7 @@ function renderHome() {
   $("review").disabled = readOnly();
 
   const fw = $("ed-forwards");
-  fw.replaceChildren(devicesList(), h("div", {}));
+  fw.replaceChildren(fwByHost(), devicesList(), h("div", {}));
   listEditor(fw.lastChild, cur, "firewall.port_forwards", [
     { k: "proto", label: "Protocol", type: "select", opts: ["tcp", "udp"] },
     { k: "port", label: "Internet port", type: "int", ph: "443 or 6881-6889", help: "one port, or a range: first-last" },
@@ -921,9 +923,44 @@ function net4(c) {
 }
 const inNet4 = (a, nw) => { const n = ip4(a); return n !== null && nw !== null && ((n & nw[1]) >>> 0) === nw[0]; };
 
+// fwGroups is the port forwards by LAN host: a WAN port forwarded for tcp and for udp to the same place is one port (a forward names one
+// protocol, so the migrator writes a *Sense TCP/UDP rule as two). ports counts each host's ports once.
+function fwGroups(fw) {
+  const by = new Map();
+  for (const f of fw) {
+    if (!f || typeof f !== "object") continue;
+    const to = String(f.to || "?"), k = String(f.port) + (f.to_port && String(f.to_port) !== String(f.port) ? " → " + f.to_port : "");
+    if (!by.has(to)) by.set(to, new Map());
+    const m = by.get(to);
+    if (!m.has(k)) m.set(k, new Set());
+    m.get(k).add(f.proto || "tcp");
+  }
+  const groups = [...by].map(([to, m]) => ({ to, ports: [...m].map(([p, pr]) => ({ p, protos: [...pr].sort().join("+") })).sort((a, b) => parseInt(a.p, 10) - parseInt(b.p, 10)) }))
+    .sort((a, b) => (ip4(a.to) || 0) - (ip4(b.to) || 0));
+  return { groups, ports: groups.reduce((n, g) => n + g.ports.length, 0) };
+}
+// fwByHost is the Port forwards tab's summary of what the box forwards now, by host, tcp and udp of one port merged (fwGroups).
+function fwByHost() {
+  const g = fwGroups(orig["firewall.port_forwards"] || []);
+  if (!g.ports) return null;
+  const mono = t => h("span", { class: "dz-mono" }, t);
+  return h("div", { class: "fwbyhost" }, h("p", { class: "tight" }, g.ports + (g.ports === 1 ? " port" : " ports") + " on " + g.groups.length + (g.groups.length === 1 ? " host" : " hosts") + " open to the internet now:"),
+    h("table", {}, h("tr", {}, ["To", "Ports"].map(t => h("th", {}, t))),
+      g.groups.map(x => h("tr", {}, h("td", {}, mono(x.to)), h("td", {}, x.ports.map((p, i) => [i ? ", " : "", mono(p.p), " ", h("span", { class: "mut small" }, p.protos)]))))));
+}
+// zoneVIP is the shared address a zone's clients use on a pair (R-HA-19): vip.lan for the first zone, the zone's first in vip.zones for the rest.
+function zoneVIP(n, i) {
+  const v = orig["ha.vip"];
+  if (!v || typeof v !== "object") return "";
+  if (i === 0) return v.lan || "";
+  const z = v.zones && v.zones[n.name];
+  return Array.isArray(z) && z.length ? String(z[0]) : "";
+}
+
 function renderOverview() {
-  // R-API-35: each network, and each subnet it serves through a relay (R-DHCP-10) as its own row; a reservation counts in the subnet that holds
-  // its address, as Kea places it (R-DHCP-13), and one in none of them in the network's own row
+  // R-API-35: one row per zone; on a pair its shared address first, this node's own beside it. A subnet the zone serves through a relay
+  // (R-DHCP-10) is a row under it, marked as served through the relay, not as a zone; a reservation counts in the subnet that holds its address,
+  // as Kea places it (R-DHCP-13), and one in none of them in the zone's own row
   let fixed = 0, dhcpNets = 0;
   const mono = t => h("span", { class: "dz-mono" }, t);
   const rows = [];
@@ -935,14 +972,13 @@ function renderOverview() {
     const own = res.length - counts.reduce((a, b) => a + b, 0);
     if (d.enabled) dhcpNets += 1 + relays.length;
     fixed += res.length;
-    rows.push(h("tr", {}, h("td", {}, n.name), h("td", {}, mono(n.address || "")),
+    const vip = zoneVIP(n, home.networks.indexOf(n));
+    rows.push(h("tr", {}, h("td", {}, n.name), h("td", {}, vip ? [mono(vip), " ", h("span", { class: "mut small", title: "this node's own address" }, (n.address || "").split("/")[0])] : mono(n.address || "")),
       h("td", {}, d.enabled ? mono(d.range || "on") : h("span", { class: "mut" }, "off")), h("td", {}, String(own))));
-    relays.forEach((r, i) => rows.push(h("tr", {}, h("td", {}, n.name + " ", h("span", { class: "mut" }, "relay via " + (r.via || "?"))),
+    relays.forEach((r, i) => rows.push(h("tr", { class: "ovrelay" }, h("td", {}, h("span", { class: "mut small" }, "↳ served through " + (r.via || "?"))),
       h("td", {}, mono(r.subnet || "")), h("td", {}, d.enabled ? mono(r.range || "") : h("span", { class: "mut" }, "off")), h("td", {}, String(counts[i])))));
   }
-  const fw = orig["firewall.port_forwards"] || [];
-  show("ovnets", h("table", {}, h("tr", {}, ["Zone", "Address", "DHCP range", "Fixed"].map(t => h("th", {}, t))), rows),
-    h("p", { class: "tight small" }, fw.length ? fw.length + " port(s) open to the internet: " + fw.map(f => f.proto + " " + f.port + " → " + f.to).join(", ") : "No port is open to the internet."));
+  show("ovnets", h("table", {}, h("tr", {}, ["Zone", "Address", "DHCP range", "Fixed"].map(t => h("th", {}, t))), rows));
   $("ovfixed").textContent = String(fixed);
   $("ovfixedcap").textContent = dhcpNets ? "on " + dhcpNets + (dhcpNets === 1 ? " network" : " networks") + " with DHCP" : "No network hands out addresses.";
   renderNode(); renderStatus();
@@ -962,7 +998,7 @@ function renderNode() {
 }
 function renderStatus() {
   const crit = (alertsNow || []).filter(x => x.severity === "critical");
-  const fw = home ? (orig["firewall.port_forwards"] || []).length : null;
+  const fg = home ? fwGroups(orig["firewall.port_forwards"] || []) : null, fw = fg ? fg.ports : null;
   const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   let kind = "", label = "Network status · " + now, state = "…", text = "", side = null;
   const num = (n, k) => h("div", { class: "dz-status__num" }, h("span", { class: "dz-status__value" }, String(n)), h("span", { class: "dz-status__key" }, k));
@@ -979,7 +1015,7 @@ function renderStatus() {
   } else if (statusNow && alertsNow) {
     state = "Protected";
     text = (alertsNow.length ? alertsNow.length + (alertsNow.length === 1 ? " alert is" : " alerts are") + " firing, none critical." : "No alert is firing.") +
-      (fw === null ? "" : fw ? " " + fw + (fw === 1 ? " port is" : " ports are") + " open to the internet." : " No port is open to the internet.");
+      (fw === null ? "" : fw ? " " + fw + (fw === 1 ? " port" : " ports") + " on " + fg.groups.length + (fg.groups.length === 1 ? " host" : " hosts") + (fw === 1 ? " is" : " are") + " open to the internet." : " No port is open to the internet.");
     side = [num(alertsNow.length, "Alerts firing"), fw === null ? null : num(fw, "Ports open")];
   } else if (statusNow) {
     state = "Running"; text = "The box answers; its alerts are not read yet.";

@@ -85,7 +85,7 @@ func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 		{"page head hostname", page, `<span id="host" class="dz-head__node">`},
 		{"title follows the tab", js, `title = b.lastElementChild.textContent`},
 		{"group follows the tab", js, `group = g.querySelector(".gl").textContent`},
-		{"the side looks show the group", js, `$("eyebrow").textContent = look === "bento" ? "Home network" : group`},
+		{"the side looks show the group", js, `$("eyebrow").textContent = look.startsWith("bento") ? "Home network" : group`},
 		{"hostname from /v1/system", js, `$("host").textContent = v.hostname`},
 		{"window title", js, `document.title = (v.hostname`},
 	} {
@@ -105,22 +105,25 @@ func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 	}
 }
 
-// R-API-37: three looks over one page. Bento (the default) and dmzd share the design system (tokens.css, dmzd-ui.css) and each has its layer
+// R-API-37: four looks over one page. Bento (the default), Bento lite and dmzd share the design system (tokens.css, dmzd-ui.css) and each has its layer
 // (style.css, side.css); Classic is one sheet of its own; one look is loaded at a time, the browser keeps the choice, and no sheet loads anything
 // from elsewhere (the bundled fonts of R-API-35 are files of this origin).
-func TestUI_RAPI37_ThreeLooks(t *testing.T) {
+func TestUI_RAPI37_Looks(t *testing.T) {
 	page, js := uiFile(t, "index.html"), uiFile(t, "app.js")
 	for _, c := range []struct{ name, in, has string }{
-		{"design tokens first", page, `<link rel="stylesheet" href="tokens.css" data-look="bento dmzd">`},
-		{"design components", page, `<link rel="stylesheet" href="dmzd-ui.css" data-look="bento dmzd">`},
-		{"Bento's layer", page, `<link rel="stylesheet" href="style.css" data-look="bento">`},
+		{"design tokens first", page, `<link rel="stylesheet" href="tokens.css" data-look="bento bento-lite dmzd">`},
+		{"design components", page, `<link rel="stylesheet" href="dmzd-ui.css" data-look="bento bento-lite dmzd">`},
+		{"Bento's layer, also Bento lite's", page, `<link rel="stylesheet" href="style.css" data-look="bento bento-lite">`},
 		{"dmzd's layer off until chosen", page, `<link rel="stylesheet" href="side.css" data-look="dmzd" disabled>`},
 		{"classic off until chosen", page, `<link rel="stylesheet" href="classic.css" data-look="classic" disabled>`},
-		{"the choice, Bento first", page, `<select id="look"><option value="bento">Bento</option><option value="dmzd">dmzd</option><option value="classic">Classic</option></select>`},
+		{"the choice, Bento first", page, `<select id="look"><option value="bento">Bento</option><option value="bento-lite">Bento lite</option><option value="dmzd">dmzd</option><option value="classic">Classic</option></select>`},
 		{"Bento is the default", js, `if (!LOOKS.includes(l)) l = "bento";`},
 		{"one look at a time", js, `k.disabled = !k.dataset.look.split(" ").includes(l)`},
 		{"kept in the browser", js, `localStorage.setItem("dmzd.look", l)`},
-		{"the swirl is Bento's", js, `look !== "bento" ||`},
+		{"the swirl is Bento's, not Bento lite's", js, `look !== "bento" ||`},
+		{"Bento lite has Bento's layout", js, `const bento = l === "bento" || l === "bento-lite";`},
+		{"Bento lite holds still", js, `classList.toggle("dz-still", l === "bento-lite")`},
+		{"nothing moves in Bento lite", uiFile(t, "style.css"), `.dz-still *, .dz-still *::before, .dz-still *::after { transition: none !important; animation: none !important;`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if !strings.Contains(c.in, c.has) {
