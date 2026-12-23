@@ -339,3 +339,24 @@ func TestScrub_RMIG22_APairScrubbedAsOneStaysAPair(t *testing.T) {
 		t.Errorf("node b does not carry the shared address as %s", p)
 	}
 }
+
+// R-MIG-22: the owner's domain is replaced even where it stands whole in a field the scrub does not know (Kea's ddns_qualifying_suffix):
+// such a value is never configuration vocabulary (field, 2026-12-22: the domain survived in about 90 places of both nodes' exports).
+func TestScrub_RMIG22_ADomainInAnUnknownFieldIsStillReplaced(t *testing.T) {
+	in := `<?xml version="1.0"?>
+<opnsense>
+  <system><hostname>fw-a</hostname><domain>acme-corp.lol</domain></system>
+  <OPNsense><Kea><dhcp4><option_data><domain_name>acme-corp.lol</domain_name><domain_search>acme-corp.lol</domain_search></option_data>
+  <ddns_qualifying_suffix>acme-corp.lol</ddns_qualifying_suffix><mode>network</mode></dhcp4></Kea></OPNsense>
+</opnsense>`
+	r, out := scrubbed(t, in, Options{Key: key})
+	if strings.Contains(strings.ToLower(out), "acme-corp") {
+		t.Errorf("the domain survived:\n%s", out)
+	}
+	if !strings.Contains(out, "<mode>network</mode>") {
+		t.Errorf("a word of the configuration was renamed:\n%s", out)
+	}
+	if r.Map == nil {
+		t.Error("no map")
+	}
+}

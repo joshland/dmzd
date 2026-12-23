@@ -252,7 +252,8 @@ func ScrubSet(files [][]byte, opt Options) ([]*Result, error) {
 			if cd, ok := t.t.(xml.CharData); ok {
 				local := last(t.path, 0)
 				v := strings.ToLower(strings.TrimSpace(string(cd)))
-				if v != "" && !isNameField(local) && !userNames[local] && !freeText[local] && !listNames[local] && local != "name" && !isSecretName(local, last(t.path, 1)) {
+				if v != "" && !isNameField(local) && !userNames[local] && !freeText[local] && !listNames[local] && local != "name" && !isSecretName(local, last(t.path, 1)) &&
+					!privateDomain(v) {
 					vocab[v] = true
 				}
 			}
@@ -571,6 +572,20 @@ func registrable(d string) string {
 		}
 	}
 	return strings.Join(l[len(l)-n:], ".")
+}
+
+// privateDomain is a whole value that is a domain name of the owner's (dotted, not a public or documentation one, not a file name): never
+// vocabulary, wherever it stands. A field the scrub does not know (Kea's ddns_qualifying_suffix) once made the export's own domain a word of the
+// configuration, so it was renamed nowhere and the leak check, which looks for registered names, did not see it (field, 2026-12-22).
+func privateDomain(v string) bool {
+	l := strings.ToLower(strings.Trim(v, "."))
+	if !strings.Contains(l, ".") || domainRE.FindString(l) != l || isPublic(l) || notNames[l] {
+		return false
+	}
+	if _, err := netip.ParseAddr(l); err == nil {
+		return false
+	}
+	return !fileExts[l[strings.LastIndexByte(l, '.')+1:]]
 }
 
 func isPublic(l string) bool {

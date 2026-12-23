@@ -159,3 +159,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-171](report-171.md) | Routes a BGP neighbour sends outside its zone's allow set are refused silently | open |
 | [report-172](report-172.md) | OPNsense Source NAT rules (Firewall > NAT > Source NAT) are dropped silently | fixed in 2.5.21 |
 | [report-173](report-173.md) | Two outbound NAT rules with the same source and the same address give a file that does not validate | fixed in 2.5.21 |
+| [report-174](report-174.md) | migrate scrub left the owner's domain in place when it stood whole in a field the scrub does not know | fixed in 2.5.22 |
