@@ -296,8 +296,14 @@ func (c *conv) bgp() pyyaml.Map {
 		if us := strings.TrimSpace(n.Str("updatesource")); us != "" {
 			if z := c.zoneOfKey(us); z != "" {
 				nm = append(nm, pyyaml.KV{K: "source", V: z})
-			} else if lb := c.loopbackOfKey(us); lb != "" { // Q-NET-12: the loopback, now a dummy interface
+			} else if lb := c.loopbackOfKey(us); lb != "" && atoi(n.Str("multihop")) > 0 { // Q-NET-12: the loopback, now a dummy interface
 				nm = append(nm, pyyaml.KV{K: "source", V: lb})
+			} else if lb != "" {
+				// report-177: a neighbour reached directly (no multihop) from a loopback needs a route to that loopback on the peer, which it can only
+				// learn through this session; the field export had this and the sessions stayed in Connect. The zone's own address is the source.
+				c.rep.add(Review, "bgp neighbor", "neighbor `%s`: update source `%s` (the loopback `%s`) is not migrated: the neighbor is reached directly "+
+					"(no multihop), and from a loopback it could only answer with a route to that address, which it would learn through this session. "+
+					"BIRD uses the address of the zone that reaches it. Set `source: %s` only if the peer has a static route to the loopback", desc, us, lb, lb)
 			} else {
 				c.rep.add(Unmapped, "bgp neighbor", "neighbor `%s`: update source `%s` is not a LAN zone: not migrated (BIRD picks the source address)", desc, us)
 			}

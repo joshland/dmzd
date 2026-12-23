@@ -235,3 +235,41 @@ func TestMigrate_RRTG9_Report60_KernelRedistributionCarriesTheDefault(t *testing
 		t.Error("default_originate without kernel redistribution")
 	}
 }
+
+// report-177: an update source on a loopback is the neighbour's source only with multihop; a directly reached neighbour is left to the zone's
+// address with a review row (field, 2026-12-22: sessions from lo1 stayed in Connect, the cores having no route to it).
+func TestMigrate_Report177_LoopbackSourceNeedsMultihop(t *testing.T) {
+	b, err := os.ReadFile("testdata/bgp.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := strings.Replace(string(b), "<lo0><if>lo0</if>", "<opt9><if>lo1</if><descr>Lo1</descr><enable>1</enable><ipaddr>10.255.0.1</ipaddr><subnet>32</subnet></opt9>\n    <lo0><if>lo0</if>", 1)
+	x = strings.Replace(x, "<updatesource>lan</updatesource><nexthopself>1</nexthopself><multihop>0</multihop>", "<updatesource>opt9</updatesource><nexthopself>1</nexthopself><multihop>0</multihop>", 1)
+	for _, tc := range []struct {
+		name, multihop, want, review string
+	}{
+		{"directly reached", "0", "", "update source `opt9` (the loopback `lo1`) is not migrated"},
+		{"multihop", "2", "source: lo1", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := strings.Replace(x, "<updatesource>opt9</updatesource><nexthopself>1</nexthopself><multihop>0</multihop>",
+				"<updatesource>opt9</updatesource><nexthopself>1</nexthopself><multihop>"+tc.multihop+"</multihop>", 1)
+			res, err := Convert([]byte(in), Options{MACs: testMACs, Source: "bgp.xml"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Report.Errors) > 0 {
+				t.Fatalf("the result does not validate: %v", res.Report.Errors)
+			}
+			if tc.want != "" && !strings.Contains(res.YAML, tc.want) {
+				t.Errorf("lacks %q\n%s", tc.want, res.YAML)
+			}
+			if tc.want == "" && strings.Contains(res.YAML, "source: lo1") {
+				t.Errorf("a directly reached neighbour has the loopback source\n%s", res.YAML)
+			}
+			if tc.review != "" && !strings.Contains(reportText(res), tc.review) {
+				t.Errorf("no review row %q\n%s", tc.review, reportText(res))
+			}
+		})
+	}
+}
