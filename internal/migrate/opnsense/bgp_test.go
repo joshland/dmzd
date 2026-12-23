@@ -273,3 +273,14 @@ func TestMigrate_Report177_LoopbackSourceNeedsMultihop(t *testing.T) {
 		})
 	}
 }
+
+// report-179: every migrated neighbor gets a review row that dmzd believes it only inside its zone's remote_networks (field, 2026-12-22: the
+// cores' routes were filtered until the zone held an envelope).
+func TestMigrate_Report179_NeighborIsBelievedOnlyInsideTheZone(t *testing.T) {
+	md := reportText(bgpResult(t))
+	for _, n := range []string{"core0", "core1"} {
+		if !strings.Contains(md, "neighbor `"+n+"`: dmzd believes a neighbor only for prefixes inside its zone's `remote_networks`") {
+			t.Errorf("no review row for %s\n%s", n, md)
+		}
+	}
+}

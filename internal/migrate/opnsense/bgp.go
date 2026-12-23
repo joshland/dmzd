@@ -325,6 +325,11 @@ func (c *conv) bgp() pyyaml.Map {
 			c.rep.add(Review, "bgp neighbor", "neighbor `%s`: the redistribution of `kernel` may announce the default route through route map filtering: "+
 				"set `default_originate: true` if the peer took its default route from this box", desc)
 		}
+		// report-179: FRR believed the neighbor for whatever its import accepted; dmzd believes it only inside its zone's remote_networks (Q-RTG-7),
+		// which the migrator fills from outbound NAT sources alone. The field pair learned nothing until the zone held an envelope.
+		c.rep.add(Review, "bgp neighbor", "neighbor `%s`: dmzd believes a neighbor only for prefixes inside its zone's `remote_networks` (R-RTG-15, R-RTG-16); "+
+			"the migrator writes there only the networks outbound NAT names. List what the peer announces, or an envelope that holds it, with `learn: bgp` "+
+			"(for example `allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]`), else its routes are filtered", desc)
 		pick := func(own, grp string) string {
 			if strings.TrimSpace(own) != "" {
 				return strings.TrimSpace(own)
