@@ -151,13 +151,12 @@ func (c *conv) haInterface(own string) (pyyaml.Map, []pyyaml.KV) {
 		c.rep.add(Review, "ha", "the HA link is VLAN %d on `%s` (the LAN NIC): the switch must carry it, and the heartbeat shares that NIC with the LAN's traffic (Q-WEB-5)", o.LinkVLAN, parent)
 		return pyyaml.M("link", "ha0", "address", own), []pyyaml.KV{{K: "link", V: pyyaml.M("kind", "vlan", "vlan", o.LinkVLAN)}}
 	}
-	var mac string // the admin's MAC, else the one given for ha0 (R-MIG-3), else the placeholder macFor writes
+	// the admin's MAC, else the NIC named by --nic NIC=ha, else the MAC given for ha0 (R-MIG-3), else the placeholder macFor writes
+	m := c.matchFor("ha0")
 	if o != nil && o.LinkMAC != "" {
-		mac = strings.ToLower(o.LinkMAC)
-	} else {
-		mac = c.macFor("ha0")
+		m = pyyaml.M("mac", strings.ToLower(o.LinkMAC))
 	}
-	return pyyaml.M("match", pyyaml.M("mac", mac), "name", "ha0", "address", own), nil
+	return pyyaml.M("match", m, "name", "ha0", "address", own), nil
 }
 
 // haParent is the link name of the first LAN's NIC (declared when it was not).

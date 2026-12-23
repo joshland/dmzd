@@ -27,12 +27,13 @@ The migrator copies the CARP VHID into `ha.vrid`, so it would also collide on th
 ## 1. Convert the secondary's export
 
     dmzctl migrate opnsense --in secondary-config.xml --out /root/mig --node b \
-        --mac vtnet0=aa:bb:cc:dd:ee:01 --mac vtnet1=aa:bb:cc:dd:ee:02 --mac ha0=aa:bb:cc:dd:ee:03
+        --nic ens18=wan --nic ens19=lan --nic ens20=ha
 
-`--mac` binds each *Sense device (left of `=`, the names in the export: `vtnet0`, `ix0`, ...; the report's `no MAC for ...` rows list them)
-to the MAC of this host's NIC that is on the same segment (`ip -br link` shows `ens18` and its MAC). `ha0` is the HA link. The left side is
-never this host's name: `--name ens18=wan` is refused. `--name DEV=NAME` only renames a link in the file (`--name vtnet1=lan0`); the MAC is
-what ties it to a NIC. Without `--mac` the file has `FILL-IN-MAC-OF-...` placeholders to edit.
+`--nic` says which of this box's NICs (`ip -br link` lists them) takes which role: `wan`, `lan` (the first zone), `ha` (the new HA link)
+or a zone's name. The file finds each NIC by its name and the takeover binds it, so **no MAC is ever typed** (R-MIG-26). When the *Sense
+box carried the WAN and the LAN as VLANs on one port (`ix0_vlan421`, `ix0_vlan427`), give that port one NIC for both roles:
+`--nic eno1=wan --nic eno1=lan --nic eno2=ha`. A NIC that is not on this box is noted, not refused: you can convert on a workstation
+for the box it is meant for. Without `--nic` the file has `FILL-IN-MAC-OF-...` placeholders and the report says which `--nic` to add.
 
 The command prints an address table with two files. For a takeover use **`gateway.yml`**: it carries the secondary's own addresses (the
 column marked *duplicate of the *Sense box*), which are free once the secondary is off. `gateway-parallel.yml` (the next free addresses)

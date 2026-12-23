@@ -251,10 +251,10 @@ func TestOverview_RWEB37_BGPNeighbors(t *testing.T) {
 func TestConvert_RWEB38_PageHintIsNotTheCLIFlag(t *testing.T) {
 	cli := heConvert(t, Options{Source: "x"})
 	page := heConvert(t, Options{Source: "x", Page: true})
-	if !strings.Contains(heReport(cli), "--mac vtnet0=") {
+	if !strings.Contains(heReport(cli), "--nic <NIC>=<role>") {
 		t.Errorf("the CLI report lost its hint:\n%s", heReport(cli))
 	}
-	if r := heReport(page); strings.Contains(r, "--mac") || !strings.Contains(r, "step 2") {
+	if r := heReport(page); strings.Contains(r, "--mac") || strings.Contains(r, "--nic") || !strings.Contains(r, "step 2") {
 		t.Errorf("the page report:\n%s", r)
 	}
 	if cli.YAML != page.YAML {

@@ -87,7 +87,7 @@ func TestConvert_RMIG3_MissingMACIsAPlaceholderThatFailsValidation(t *testing.T)
 	if len(res.Report.Errors) == 0 {
 		t.Error("a file with placeholder MACs must not validate")
 	}
-	if res.Report.Count(Review) == 0 || !strings.Contains(res.Report.Markdown(), "--mac ix0=") {
+	if res.Report.Count(Review) == 0 || !strings.Contains(res.Report.Markdown(), "--nic <NIC>=<role>") {
 		t.Error("the report must say how to supply the MAC")
 	}
 }

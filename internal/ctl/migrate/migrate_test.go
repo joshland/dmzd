@@ -209,7 +209,7 @@ func TestMigrateOPNsense_RMIG13_UnknownDeviceIsRefused(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"name the wrong way round", []string{"--name", "ens18=wan"}, []string{"--name ens18=wan", "not a device of this export", "vtnet0, vtnet1", "this host's ens18"}},
+		{"name the wrong way round", []string{"--name", "ens18=wan"}, []string{"--name ens18=wan", "not a device of this export", "vtnet0, vtnet1", "use --nic: --nic ens18=wan"}},
 		{"mac for a missing device", []string{"--mac", "ens19=02:00:00:00:00:09"}, []string{"--mac ens19=02:00:00:00:00:09", "not a device of this export"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -225,6 +225,54 @@ func TestMigrateOPNsense_RMIG13_UnknownDeviceIsRefused(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(dir, "gateway.yml")); err == nil {
 				t.Error("wrote gateway.yml although a flag was refused")
+			}
+		})
+	}
+}
+
+// R-MIG-26: --nic NIC=ROLE binds this host's NICs by name, no MAC typed (owner, 2026-12-22: "I don't ever want to type in a mac"): the file
+// holds `match: {name: ...}` for the WAN, the zone and the HA link and validates; VLANs on one trunk take the trunk's NIC once; unknown roles,
+// two NICs for one port and one NIC for two ports are refused and nothing is written.
+func TestMigrateOPNsense_RMIG26_NICsByRole(t *testing.T) {
+	for _, tc := range []struct {
+		name, in string
+		args     []string
+		want     []string // in gateway.yml
+		wantErr  string
+	}{
+		{"one NIC per role", "pair.xml", []string{"--node", "a", "--nic", "ens18=wan", "--nic", "ens19=lan", "--nic", "ens20=ha"},
+			[]string{"name: ens19", "match:\n      name: ens20\n    name: ha0"}, ""},
+		{"VLANs on one trunk", "lanvlan.xml", []string{"--nic", "ens18=wan", "--nic", "ens19=kubernetes"},
+			[]string{"name: ens19"}, ""},
+		{"an unknown role", "pair.xml", []string{"--nic", "ens18=dmz9"}, nil, `no role "dmz9" in this export; the roles are wan, lan, ha and`},
+		{"one NIC for two ports", "pair.xml", []string{"--nic", "ens18=wan", "--nic", "ens18=lan"}, nil, "one NIC is one port"},
+		{"two NICs for one trunk", "lanvlan.xml", []string{"--nic", "ens18=wan", "--nic", "ens19=kubernetes", "--nic", "ens20=lan"}, nil, "give them the same NIC"},
+		{"one role, two NICs", "pair.xml", []string{"--nic", "ens18=wan", "--nic", "ens19=wan"}, nil, "one role, two NICs"},
+		{"no MAC typed and no role", "pair.xml", []string{"--nic", "ens18"}, nil, "--nic wants NIC=ROLE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			code, out, errb := run(t, append([]string{"migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/" + tc.in, "--out", dir}, tc.args...)...)
+			if tc.wantErr != "" {
+				if code == 0 || !strings.Contains(errb, tc.wantErr) {
+					t.Fatalf("code %d, stderr %q", code, errb)
+				}
+				if _, err := os.Stat(filepath.Join(dir, "gateway.yml")); err == nil {
+					t.Error("wrote gateway.yml although a flag was refused")
+				}
+				return
+			}
+			b, err := os.ReadFile(filepath.Join(dir, "gateway.yml"))
+			if err != nil {
+				t.Fatalf("%v\n%s\n%s", err, out, errb)
+			}
+			for _, w := range append(tc.want, "name: ens18") {
+				if !strings.Contains(string(b), w) {
+					t.Errorf("gateway.yml lacks %q:\n%s", w, b)
+				}
+			}
+			if strings.Contains(string(b), "FILL-IN-MAC") && tc.name == "one NIC per role" {
+				t.Errorf("a MAC placeholder is left:\n%s", b)
 			}
 		})
 	}

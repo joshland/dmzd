@@ -192,7 +192,7 @@ Proved: the tools list, status, validate, plan, apply by the plan's hash and con
 
 ## 9. Cut over from OPNsense or pfSense
 
-    dmzctl migrate opnsense --in config.xml --out ./cutover --mac vtnet0=aa:bb:... --mac vtnet1=aa:bb:...
+    dmzctl migrate opnsense --in config.xml --out ./cutover --nic ens18=wan --nic ens19=lan   # this box's NICs by role, no MAC typed
     less ./cutover/migration-report.md       # mapped / to review / not migrated, item by item
 
 What is converted: interfaces and zones, the WAN, DHCP ranges and static maps, static routes, BGP neighbors and route maps, port forwards, Unbound

@@ -30,6 +30,10 @@ type Options struct {
 	// Names maps an OPNsense device (ix0, vtnet1, a VLAN device ix0_vlan20) to the name it gets on the new host (R-MIG-13, Q-MIG-4); a device without an entry
 	// gets its role name (the zone's interface: lan0, wan0; a VLAN link <parent>v<tag>), and a NIC without a role keeps the device name.
 	Names map[string]string
+	// NICs maps a role to the NIC of the new host that takes it (`--nic ens18=wan` is wan -> ens18): wan, ha, lan (the first LAN zone), a zone's name, or a *Sense
+	// device; the migrator writes `match: {name: <nic>}` for the device that carries the role, which `host takeover` and `config import` bind to
+	// the NIC's MAC (Q-WEB-13). No MAC is typed (owner, 2026-12-22: "I don't ever want to type in a mac").
+	NICs map[string]string
 	// StrictDevices refuses a Names or MACs entry for a device the export does not have (R-MIG-13): set by the command line, whose flags name
 	// one export; tests and callers that pass one map for several exports leave it off.
 	StrictDevices bool
@@ -122,6 +126,8 @@ type conv struct {
 	named     map[string]string // device -> its name on the new host (nameFor)
 	linked    map[string]bool
 	macUsed   map[string]bool
+	nicOf     map[string]string // *Sense device -> the new host's NIC that carries it (Options.NICs, resolved)
+	nicErr    error
 	lanNets   []netip.Prefix
 	loopbacks []*iface        // Q-NET-12: lo1 and the like with a routable address, written as dummy interfaces
 	wanOwn    map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
@@ -165,6 +171,9 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	c.rep.Source = opt.Source
 	c.rep.Product = map[bool]string{true: "pfSense", false: "OPNsense"}[root.Name == "pfsense"]
 	doc := c.build()
+	if c.nicErr != nil {
+		return nil, c.nicErr
+	}
 	if err := c.unknownDevices(); opt.StrictDevices && err != nil {
 		return nil, err
 	}
@@ -224,12 +233,79 @@ func (c *conv) unknownDevices() error {
 	}
 	delete(have, "ha0")
 	devs := slices.Sorted(maps.Keys(have))
-	ex := "vtnet1"
-	if len(devs) > 0 {
-		ex = devs[0]
+	return fmt.Errorf("%s: not a device of this export (it has %s). To say which of this host's NICs takes which role, use --nic: --nic %s=wan --nic <nic>=lan --nic <nic>=ha",
+		strings.Join(bad, ", "), strings.Join(devs, ", "), host)
+}
+
+// matchFor is how the file finds a device's NIC on the new host: by the NIC's name when the admin said which NIC carries it (--nic), else by MAC.
+func (c *conv) matchFor(dev string) pyyaml.Map {
+	if n := c.nicOf[dev]; n != "" {
+		c.macUsed[dev] = true
+		return pyyaml.M("name", n)
 	}
-	return fmt.Errorf("%s: not a device of this export. On the left of = is the *Sense device (this export has %s), on the right this host's name or MAC: "+
-		"to put %s on this host's %s, give %s's MAC (`ip -br link`) as --mac %s=aa:bb:cc:dd:ee:ff", strings.Join(bad, ", "), strings.Join(devs, ", "), ex, host, host, ex)
+	return pyyaml.M("mac", c.macFor(dev))
+}
+
+// resolveNICs turns Options.NICs (new host NIC -> role) into *Sense device -> NIC. A role on a VLAN is its parent's port. It refuses an unknown
+// role (listing the roles), a role given two NICs, and one NIC given roles on two different ports.
+func (c *conv) resolveNICs() (map[string]string, error) {
+	if len(c.opt.NICs) == 0 {
+		return nil, nil
+	}
+	roles := map[string]string{"ha": "ha0", "ha0": "ha0"} // role word -> device
+	var names []string
+	add := func(role, dev string) {
+		role = strings.ToLower(role)
+		if role == "" {
+			return
+		}
+		if _, ok := roles[role]; !ok {
+			names = append(names, role)
+		}
+		roles[role] = dev
+	}
+	firstLAN := true
+	for _, i := range c.ifaces {
+		dev := i.dev
+		if v, ok := c.vlans[dev]; ok {
+			dev = v.parent
+		}
+		switch {
+		case i.key == "wan":
+			add("wan", dev)
+			add("wan0", dev)
+		case c.isLAN(i):
+			if firstLAN {
+				add("lan", dev)
+				firstLAN = false
+			}
+			add(zoneName(i), dev)
+			add(i.key, dev)
+		default:
+			continue
+		}
+		add(i.dev, dev)
+		add(dev, dev)
+	}
+	out := map[string]string{}
+	for _, role := range slices.Sorted(maps.Keys(c.opt.NICs)) {
+		nic := c.opt.NICs[role]
+		role = strings.ToLower(role)
+		dev, ok := roles[role]
+		if !ok {
+			return nil, fmt.Errorf("--nic %s=%s: no role %q in this export; the roles are wan, lan, ha and %s", nic, role, role, strings.Join(slices.DeleteFunc(slices.Clone(names), func(r string) bool { return r == "wan" || r == "lan" }), ", "))
+		}
+		if prev, ok := out[dev]; ok && prev != nic {
+			return nil, fmt.Errorf("--nic %s=%s and --nic %s: the export carries both roles on one port (%s, VLANs on a trunk): give them the same NIC", nic, role, prev, dev)
+		}
+		for d, n := range out {
+			if n == nic && d != dev {
+				return nil, fmt.Errorf("--nic %s=%s: %s already carries %s, a different port in the export; one NIC is one port", nic, role, nic, d)
+			}
+		}
+		out[dev] = nic
+	}
+	return out, nil
 }
 
 func (c *conv) macFor(dev string) string {
@@ -240,7 +316,7 @@ func (c *conv) macFor(dev string) string {
 	if c.opt.Page {
 		c.rep.add(Review, "mac", "no MAC for %s: written as `%s`; choose its interface in step 2 (Interfaces) of this page, or edit the file (R-MIG-3)", dev, MACPlaceholder(dev))
 	} else {
-		c.rep.add(Review, "mac", "no MAC for %s: written as `%s`; give `--mac %s=aa:bb:cc:dd:ee:ff` or edit the file (R-MIG-3)", dev, MACPlaceholder(dev), dev)
+		c.rep.add(Review, "mac", "no NIC for %s: written as `%s`; say which of this host's NICs takes its role, `--nic <NIC>=<role>` (`ip -br link` lists the NICs; the roles are wan, lan, ha and the zones' names), and run the command again (R-MIG-26)", dev, MACPlaceholder(dev))
 	}
 	return MACPlaceholder(dev)
 }
@@ -249,6 +325,7 @@ func (c *conv) build() pyyaml.Map {
 	r := c.root
 	c.readAliases()
 	c.readInterfaces()
+	c.nicOf, c.nicErr = c.resolveNICs()
 	out := pyyaml.M("schema_version", 2)
 	host := r.Str("system/hostname")
 	if host != "" {
@@ -400,7 +477,7 @@ func (c *conv) linkFor(i *iface, name string) pyyaml.Map {
 		c.declare(i.dev)
 		return c.linkRef(i.dev, name)
 	}
-	return pyyaml.M("match", pyyaml.M("mac", c.macFor(i.dev)), "name", name)
+	return pyyaml.M("match", c.matchFor(i.dev), "name", name)
 }
 
 func (c *conv) hasVLANChild(dev string) bool {
@@ -417,7 +494,7 @@ func (c *conv) declare(dev string) {
 		return
 	}
 	c.linked[dev] = true
-	c.links = append(c.links, pyyaml.M("name", c.nameFor(dev), "kind", "ethernet", "match", pyyaml.M("mac", c.macFor(dev))))
+	c.links = append(c.links, pyyaml.M("name", c.nameFor(dev), "kind", "ethernet", "match", c.matchFor(dev)))
 }
 
 // linkRef is the {link, name} pair of an interface that sits on a declared link; when the link already has the interface's name, the link alone names it
