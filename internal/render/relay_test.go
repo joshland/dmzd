@@ -12,6 +12,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 // Q-DHCP-2: no reference example has lan.dhcp.relay_subnets (the reference/ tree is the owner's), so the output lives in testdata/relay-subnets.
@@ -278,4 +279,42 @@ func TestRelay_RDHCP13_ReservationsGoToTheirSubnet(t *testing.T) {
 			t.Errorf("%s: reservations %v, want %v", subnet, got, want)
 		}
 	}
+}
+
+// Q-DHCP-7: a relay subnet inside a `routes:` entry of the same zone renders both routes (the more specific one wins in the kernel) and a ruleset
+// that nft accepts: the anti-spoof set holds the nested prefixes.
+func TestRelay_QDHCP7_RelaySubnetInsideARoute(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "relay-subnets", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := strings.Replace(string(b), "\nfirewall:", "\nroutes:\n  - {to: 10.200.0.0/16, via: 10.20.0.5}\nfirewall:", 1)
+	f := filepath.Join(t.TempDir(), "gateway.yml")
+	if err := os.WriteFile(f, []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		t.Fatalf("does not validate: %v", errs)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Render(m)
+	var nets string
+	for _, f := range p.Files {
+		if strings.HasPrefix(f.Path, "/etc/systemd/network/") && strings.HasSuffix(f.Path, ".network") {
+			nets += f.Content
+		}
+	}
+	for _, want := range []string{"Destination=10.200.0.0/16\nGateway=10.20.0.5", "Destination=10.200.1.0/24\nGateway=10.20.0.9"} {
+		if !strings.Contains(nets, want) {
+			t.Errorf("no route %q:\n%s", want, nets)
+		}
+	}
+	nftCheck(t, []byte(p.File("/etc/dmz/nftables.nft").Content))
 }

@@ -121,7 +121,7 @@ subnets, so the hot-standby hook ([ha.md](ha.md), R-DHCP-7) replicates their lea
 **R-DHCP-11** (built; TestRelay_RDHCP11_RouteBack; Q-DHCP-2, R-RT-1) The reply to a relayed request goes by unicast to `giaddr`, so the box shall have a route to every relay subnet. Each relay subnet is a **static route of its zone**:
 `to` the subnet, `via` the entry's `via` (the relay's address on the zone's network: the relay is the next hop towards its own subnet), as if the document had a `routes:` entry (R-RT-2, R-RT-3) for it, appended after the
 document's own. So the zone's networkd file carries `[Route] Destination=<subnet> Gateway=<via>` (both nodes of a pair), and the anti-spoof rule accepts the subnet as a source on that zone's interface (Q-RT-1), which a relayed
-client's later unicast renewal needs. The `routes:` section stays for networks that are not DHCP clients (validation refuses an overlap, R-VAL-442). The input rule `iifname "<zone>" udp dport 67 accept` of R-DHCP-6 (present
+client's later unicast renewal needs. The `routes:` section stays for networks that are not DHCP clients; a relay subnet may lie inside or around a `routes:` entry (the more specific route wins), only the same prefix twice is refused (R-VAL-442, Q-DHCP-7, TestRelay_QDHCP7_RelaySubnetInsideARoute). The input rule `iifname "<zone>" udp dport 67 accept` of R-DHCP-6 (present
 when `dhcp` is in the zone's services) admits the relay's unicast; no new rule is needed. Relayed clients are **not** given forwarding or NAT by this key: the firewall treats their traffic as it treats any routed network
 behind a zone (R-RT-3), and `snat` and the zone sets are unchanged.
 

@@ -5,6 +5,7 @@ package validate
 import (
 	"fmt"
 	"net/netip"
+	"strings"
 )
 
 // MaxRelaySubnets is the most relay subnets one document may carry (R-VAL-442): Kea reads them all at start and the route table grows with them.
@@ -182,6 +183,14 @@ func checkRelaySubnets(cfg dict) []string {
 			}
 			if netOK {
 				for _, c := range claims {
+					if strings.HasPrefix(c.label, "routes[") {
+						// Q-DHCP-7: a route and a relay subnet are not checked against each other; the same prefix twice is one destination
+						// with two next hops, which networkd cannot hold
+						if c.net == net {
+							err(p+".subnet", fmt.Sprintf("%s is also the destination of %s: one of the two routes must go", net, c.label))
+						}
+						continue
+					}
 					if c.net.Overlaps(net) {
 						err(p+".subnet", fmt.Sprintf("%s overlaps %s (%s)", net, c.label, c.net))
 					}
