@@ -29,6 +29,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-23 | [Q-CFG-17](../decision/Q-CFG-17.md) | Should `links:` be in node.yml rather than dmzd.yml? | A: a node key; a legacy `links` in dmzd.yml is read with a warning and moves to node.yml at the next write |
 | 2026-12-22 | [Q-DHCP-8](../decision/Q-DHCP-8.md) | Overriding DNS servers and the TFTP boot server in DHCP, for a zone and for a reservation | `options` on the zone, relay subnets and reservations |
 | 2026-12-22 | [Q-DHCP-7](../decision/Q-DHCP-7.md) | Whether a DHCP relay subnet may overlap a routes: entry | C: not checked against each other; only an identical prefix is refused |
 | 2026-12-20 | [Q-NET-12](../decision/Q-NET-12.md) | A loopback address on the box, and BGP sessions sourced from it | A: `loopbacks:` per node and a neighbour `source` |
