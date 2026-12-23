@@ -1,8 +1,8 @@
-# dmzd.yml part: VLANs on one trunk NIC (R-LINK-1, R-LINK-2). Declare the NIC once by MAC, then one `kind: vlan` link per tag; node-vlan-zones.yml puts a zone on each.
+# node.yml part (links are the node's own, Q-CFG-17): VLANs on one trunk NIC (R-LINK-1, R-LINK-2). Declare the NIC once, then one `kind: vlan` link per tag; node-vlan-zones.yml puts a zone on each.
 # The switch port is a trunk carrying tags 20 and 30. The parent NIC carries no address of its own; untagged frames on it are not used.
-# The NIC's .link file matches the MAC and only the physical device (Type=!vlan bridge bond, report-134), so the VLANs keep their own names.
-# A WAN on a VLAN works the same way: declare it here (for example v99 on the same or another NIC) and write `wan: {link: v99, ...}` in node.yml.
+# The takeover binds the name to the NIC's MAC; the NIC's .link file matches the MAC and only the physical device (Type=!vlan bridge bond, report-134), so the VLANs keep their own names.
+# A WAN on a VLAN works the same way: declare it here (for example v99 on the same or another NIC) and write `wan: {link: v99, ...}`; an HA link the same with `ha: {interface: {link: ...}}`.
 links:
-  - {name: trunk0, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:02"}}   # the physical NIC, found by MAC; renamed trunk0
+  - {name: trunk0, kind: ethernet, match: {name: ens16}}                 # the physical NIC as the box names it now; renamed trunk0
   - {name: v20, kind: vlan, parent: trunk0, id: 20}                     # tag 20: the office zone
   - {name: v30, kind: vlan, parent: trunk0, id: 30}                     # tag 30: the guest zone

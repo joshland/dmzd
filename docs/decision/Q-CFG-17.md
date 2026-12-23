@@ -38,4 +38,4 @@ A. `links` joins the node keys of R-CFG-58. While node.yml has no `links`, a `li
 
 ## Actions
 
-- [ ] R-CFG-58 and R-CFG-60 updated; config.Split, Merge and WriteFile with tests; 2.5.31.
+- [x] R-CFG-58 and R-CFG-60 updated; config.Split, Merge and WriteFile with tests; 2.5.31.

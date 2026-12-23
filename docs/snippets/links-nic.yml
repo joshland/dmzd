@@ -1,4 +1,5 @@
-# dmzd.yml part: the MTU and the hardware features of NICs (R-LINK-3, R-NET-16; Q-LINK-4, Q-LINK-5). performance.nic is the default of every NIC dmzd tunes.
+# node.yml part (links are the node's own, Q-CFG-17): the MTU and the hardware features of a NIC (R-LINK-3, R-NET-16; Q-LINK-4, Q-LINK-5). The default for every NIC
+# dmzd tunes is performance.nic in dmzd.yml (performance-nic.yml).
 # The NICs tuned are the WAN and LAN devices, and every declared ethernet link with a nic block of its own; that block wins for its NIC.
 # Each feature is true or false, and a feature left out is not touched. dmz-nic-tune.service sets them at every apply and at boot; an apply that is
 # rolled back, or a key removed, puts back the value the NIC had before dmzd first changed it. On some drivers a feature change resets the link
@@ -6,8 +7,6 @@
 links:
   - name: trunk0
     kind: ethernet
-    match: {mac: "aa:bb:cc:dd:ee:29"}
+    match: {name: ens16}                                      # the NIC as the box names it now; the takeover binds it
     mtu: 9000                                                 # set at the apply and at boot
     nic: {tso: false, gso: false, ring: {rx: 4096, tx: 4096}} # this NIC only
-performance:
-  nic: {lro: false}                                           # LRO merges packets a router has to forward unchanged: off on every tuned NIC

@@ -144,6 +144,11 @@ func (r *run) checkLinks(raw any) *links {
 					r.err(path+".match."+pystr(k), "unknown key")
 				}
 			}
+			if nonstr(get(m, "name")) {
+				r.err(path+".match.name", mustBeString)
+			} else if n := get(m, "name"); truthy(n) && !matchStr(reMatchName, n) { // R-SEC-57: as wan, lan and a member (report-181)
+				r.err(path+".match.name", badMatchName)
+			}
 			if has(m, "mac") {
 				chk(r, path+".match.mac", normMAC(get(m, "mac")))
 			}

@@ -1,0 +1,3 @@
+# dmzd.yml part: the hardware features of every NIC dmzd tunes (R-NET-16; Q-LINK-5). A NIC's own nic block in links: (node.yml, links-nic.yml) wins for that NIC.
+performance:
+  nic: {lro: false}                                           # LRO merges packets a router has to forward unchanged: off on every tuned NIC

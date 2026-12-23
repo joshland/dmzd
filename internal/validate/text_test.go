@@ -319,3 +319,20 @@ func TestText_RSEC57_EveryFieldIsTried(t *testing.T) {
 		}
 	}
 }
+
+// R-SEC-57 (report-181): a declared ethernet link's match.name is an interface name, as the WAN's, a LAN's and a member's are; the migrator writes it
+// for --nic (R-MIG-26).
+func TestText_RSEC57_Report181_LinkMatchName(t *testing.T) {
+	base := "schema_version: 2\nhostname: fw\nlinks:\n- {name: trunk0, kind: ethernet, match: {name: \"NIC\"}}\n- {name: v20, kind: vlan, parent: trunk0, id: 20}\n" +
+		"wan: {match: {name: eth0}, name: wan0, address: 203.0.113.2/29, gateway: 203.0.113.1}\nlan: {link: v20, address: 10.20.0.2/24}\n"
+	for nic, ok := range map[string]bool{"ens16": true, "enp1s0f0np0": true, "ens16$(x)": false, "en s16": false, "ens16;x": false, "abcdefghijklmnop": false} {
+		d, err := config.Parse([]byte(strings.Replace(base, "NIC", nic, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(Validate(d), "; ")
+		if refused := strings.Contains(got, "links[0].match.name"); refused == ok {
+			t.Errorf("%q: %s", nic, got)
+		}
+	}
+}

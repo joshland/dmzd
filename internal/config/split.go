@@ -24,7 +24,11 @@ const (
 )
 
 // NodeKeys are the top-level keys that belong to node.yml (R-CFG-58). Everything else belongs to dmzd.yml. schema_version is in both.
-var NodeKeys = []string{"hostname", "prompt", "wan", "uplinks", "interfaces", "lan", "ha"} // prompt: per node (R-CFG-65, Q-CFG-16)
+var NodeKeys = []string{"hostname", "prompt", "links", "wan", "uplinks", "interfaces", "lan", "ha"} // prompt: per node (R-CFG-65, Q-CFG-16); links: Q-CFG-17
+
+// LinksKey is the node key that dmzd.yml carried before Q-CFG-17: a dmzd.yml that still has it is read (with a warning while node.yml has none) and the next
+// write moves it to node.yml.
+const LinksKey = "links"
 
 func isNodeKey(k string) bool {
 	for _, n := range NodeKeys {
@@ -155,6 +159,7 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 	}
 	seen := map[string]string{}
 	folded := map[string]bool{}
+	var warns []string
 	add := func(r *yaml.Node, file string, wantNode bool) error {
 		for i := 0; i+1 < len(r.Content); i += 2 {
 			k, v := r.Content[i], r.Content[i+1]
@@ -166,6 +171,15 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 				continue
 			}
 			if k.Value == "schema_version" {
+				continue
+			}
+			if !wantNode && k.Value == LinksKey { // Q-CFG-17: written before links became a node key
+				if f, dup := seen[k.Value]; dup {
+					return fmt.Errorf("the key %s is in both %s and %s: it belongs in %s, remove it from %s", k.Value, f, file, NodeFile, MainFile)
+				}
+				seen[k.Value] = file
+				out.Content = append(out.Content, k, v)
+				warns = append(warns, fmt.Sprintf("%s has the key %s: it belongs in %s since 2.5.31 (Q-CFG-17); the next write of the configuration moves it", MainFile, LinksKey, NodeFile))
 				continue
 			}
 			if isNodeKey(k.Value) != wantNode {
@@ -192,10 +206,11 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 	if err := add(sr, MainFile, false); err != nil {
 		return nil, nil, err
 	}
-	warns, err := foldZones(out, keyValue(sr, ZonesKey))
+	zw, err := foldZones(out, keyValue(sr, ZonesKey))
 	if err != nil {
 		return nil, nil, err
 	}
+	warns = append(warns, zw...)
 	tw, err := foldHATiming(out, keyValue(sr, HATimingKey))
 	if err != nil {
 		return nil, nil, err
@@ -319,9 +334,15 @@ func WriteFile(path string, data []byte, mode os.FileMode, opts WriteOpts) error
 		oldDoc, e1 := Parse(old)
 		newDoc, e2 := Parse(node)
 		if e1 != nil || e2 != nil || Canonical(oldDoc) != Canonical(newDoc) {
+			// the node part as it was in effect: with dmzd.yml's links when written before Q-CFG-17, so moving them to node.yml is no change of the node
+			inEffect := oldDoc
+			if e1 == nil {
+				inEffect = withLegacyLinks(oldDoc, path)
+			}
+			moved := e1 == nil && e2 == nil && Canonical(inEffect) == Canonical(newDoc)
 			// the shared keys of a lan entry (dhcp, domain, dns, ...) live inside lan, so a change confined to them rewrites node.yml without the node permission
-			onlyShared := e1 == nil && e2 == nil && Canonical(withoutSharedZoneKeys(oldDoc)) == Canonical(withoutSharedZoneKeys(newDoc))
-			if !opts.NodeWritable && !onlyShared {
+			onlyShared := e1 == nil && e2 == nil && Canonical(withoutSharedZoneKeys(inEffect)) == Canonical(withoutSharedZoneKeys(newDoc))
+			if !opts.NodeWritable && !onlyShared && !moved {
 				return fmt.Errorf("this write changes %s (the node's own keys), which only the takeover, `dmzctl edit node` and `dmzctl upgrade` write", NodeFile)
 			}
 			if err := AtomicWrite(np, node, mode); err != nil {
@@ -330,6 +351,34 @@ func WriteFile(path string, data []byte, mode os.FileMode, opts WriteOpts) error
 		}
 	}
 	return AtomicWrite(path, shared, mode)
+}
+
+// withLegacyLinks is the node document doc with the links of the dmzd.yml at path when doc has none and that file has them (written before Q-CFG-17): the
+// node part as it was in effect, to tell the move of links from a change of them.
+func withLegacyLinks(doc any, path string) any {
+	m, ok := doc.(*Map)
+	if !ok {
+		return doc
+	}
+	if _, has := m.Get(LinksKey); has {
+		return doc
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return doc
+	}
+	sd, err := Parse(b)
+	sm, ok := sd.(*Map)
+	if err != nil || !ok {
+		return doc
+	}
+	l, has := sm.Get(LinksKey)
+	if !has {
+		return doc
+	}
+	c, _ := Clone(m).(*Map)
+	c.Set(LinksKey, l)
+	return c
 }
 
 // Upgrade splits a legacy one-file configuration into the two files (R-CFG-61). It writes node.yml and dmzd.yml beside gateway.yml, checks that merging them

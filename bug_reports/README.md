@@ -166,3 +166,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-178](report-178.md) | conntrackd failed at boot before the HA link had its address, and was never restarted | fixed in 2.5.27 |
 | [report-179](report-179.md) | the migrated BGP neighbours were believed for nothing the cores announced, without a word in the report | fixed in 2.5.28 |
 | [report-180](report-180.md) | `dmzctl takeover` on VLANs of one trunk writes a configuration that does not validate | open |
+| [report-181](report-181.md) | a declared ethernet link's `match.name` took any text | fixed in 2.5.31 |
