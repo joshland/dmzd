@@ -44,7 +44,9 @@ func conntrackdDropinText(m *model.Model) string {
 		u, s := overlayBoundUnitLines(o)
 		return "# dmzd: conntrackd binds the inner address of " + o.Iface + " (R-SW-43).\n[Unit]\n" + strings.Join(u, "\n") + "\n\n[Service]\n" + exec + strings.Join(s, "\n") + "\n"
 	}
-	return "[Service]\n" + exec
+	// report-178: the HA link's address may not be set yet when the boot starts conntrackd, which then fails to bind its channel: retry
+	return "# dmzd: conntrackd binds the HA link's address; it retries until networkd has set it (R-HA-35).\n[Unit]\nAfter=systemd-networkd.service\nStartLimitIntervalSec=0\n\n[Service]\n" +
+		exec + "Restart=on-failure\nRestartSec=5\n"
 }
 
 // keaOverlayDropinFile adds the drop-in when the overlay is active. The path is owned quietly in every document (plan.OwnQuiet: plan.json, which the

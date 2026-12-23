@@ -161,7 +161,7 @@ func TestOverlayUnits_RSW43_Report13(t *testing.T) {
 	}
 	m := llModel(t, "primary", "") // unpaired: nothing new
 	p := Render(m)
-	if p.File(keaOverlayDropin) != nil || strings.Contains(p.File(ctDropin).Content, "After=") {
+	if p.File(keaOverlayDropin) != nil || strings.Contains(p.File(ctDropin).Content, "dmz-ha-overlay-endpoint") { // the plain link has its own ordering (report-178)
 		t.Error("an unpaired pair must render no overlay ordering")
 	}
 }

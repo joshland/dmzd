@@ -116,3 +116,17 @@ func TestHA_RHA35_RoleStepFollowsTheState(t *testing.T) {
 		t.Errorf("--print: out %q, log %q", out, log)
 	}
 }
+
+// R-HA-35, report-178: conntrackd binds the HA link's address, which networkd may not have set yet when the boot starts it ("can't open channel
+// socket: Cannot assign requested address", field 2026-12-22). Every HA drop-in orders it after networkd and restarts it until the address is
+// there, the plain link as the overlay already did (report-14).
+func TestHA_RHA35_Report178_ConntrackdRetriesUntilTheLinkAddress(t *testing.T) {
+	for _, ex := range haExamples {
+		d := mustFile(t, renderExample(t, ex), ctDropin)
+		for _, want := range []string{"\nAfter=systemd-networkd.service", "\nStartLimitIntervalSec=0\n", "\nRestart=on-failure\n", "\nRestartSec=5\n"} {
+			if !strings.Contains(d, want) {
+				t.Errorf("%s: the conntrackd drop-in lacks %q:\n%s", ex, strings.TrimSpace(want), d)
+			}
+		}
+	}
+}
