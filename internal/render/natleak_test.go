@@ -140,7 +140,7 @@ func TestHook_RNAT9_HealsOnceTheSharedWANHasItsLease(t *testing.T) {
 			t.Fatalf("%s %s: %v %s", tc.iface, tc.reason, err, out)
 		}
 		var calls string
-		for i := 0; i < 40; i++ { // the heal runs in the background
+		for i := 0; i < 200; i++ { // the heal runs in the background: up to 10 s, a loaded CI runner took more than 2 (release run 1964)
 			c, _ := os.ReadFile(filepath.Join(dir, "calls"))
 			if calls = string(c); tc.want == "" || strings.Contains(calls, tc.want) {
 				break
