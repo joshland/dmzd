@@ -28,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-22 | [Q-DHCP-8](../decision/Q-DHCP-8.md) | Overriding DNS servers and the TFTP boot server in DHCP, for a zone and for a reservation | `options` on the zone, relay subnets and reservations |
 | 2026-12-22 | [Q-DHCP-7](../decision/Q-DHCP-7.md) | Whether a DHCP relay subnet may overlap a routes: entry | C: not checked against each other; only an identical prefix is refused |
 | 2026-12-20 | [Q-NET-12](../decision/Q-NET-12.md) | A loopback address on the box, and BGP sessions sourced from it | A: `loopbacks:` per node and a neighbour `source` |
 | 2026-12-20 | [Q-WEB-20](../decision/Q-WEB-20.md) | Zones on the page; a VPN tab of Remote Access and Sites; tunnels with zone policies | Zones everywhere; "Remote Access"; D: a VPN namespace is a zone with its own rule list, after M-C (R-FW-61, planned) |
