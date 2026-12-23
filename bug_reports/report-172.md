@@ -1,6 +1,6 @@
 # report-172: OPNsense Source NAT rules (Firewall > NAT > Source NAT) are dropped silently
 
-**Status:** open
+**Status:** fixed in 2.5.21 (TestConvert_RMIG6_SourceNATListAndDuplicates)
 **Found:** 2026-12-22, planning the takeover of a field OPNsense HA pair from both nodes' exports (scrubbed, kept outside the repository)
 **Issue:** -
 **Area:** the migrator (`internal/migrate/opnsense`, firewall.go `snatRules`), its report and `migrate check`

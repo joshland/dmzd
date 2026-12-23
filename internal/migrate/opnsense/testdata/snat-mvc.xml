@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!-- report-172, report-173: OPNsense Source NAT rules (the MVC list) beside a legacy outbound rule. Documentation and private addresses only. -->
+<opnsense>
+  <system><hostname>fw-snat</hostname><domain>lab.example</domain></system>
+  <interfaces>
+    <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+  </interfaces>
+  <virtualip>
+    <vip><interface>wan</interface><mode>carp</mode><subnet>203.0.113.3</subnet><subnet_bits>29</subnet_bits><vhid>10</vhid><advskew>0</advskew></vip>
+    <vip><interface>lan</interface><mode>carp</mode><subnet>10.20.0.1</subnet><subnet_bits>24</subnet_bits><vhid>11</vhid><advskew>0</advskew></vip>
+    <vip><interface>wan</interface><mode>carp</mode><subnet>203.0.113.4</subnet><subnet_bits>29</subnet_bits><vhid>12</vhid><advskew>0</advskew></vip>
+  </virtualip>
+  <nat>
+    <outbound><mode>hybrid</mode>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.0/24</network></source><destination><any>1</any></destination><target>203.0.113.3</target><descr>legacy copy</descr></rule>
+    </outbound>
+  </nat>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <Firewall><Alias><aliases>
+      <alias><enabled>1</enabled><name>wg_host</name><type>host</type><content>10.20.0.80</content></alias>
+      <alias><enabled>1</enabled><name>wg_ports</name><type>port</type><content>51821</content></alias>
+    </aliases></Alias><Filter><snatrules>
+      <rule><enabled>1</enabled><sequence>10</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.20.0.0/24</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.3</target><staticnatport>0</staticnatport><nonat>0</nonat><description>lan out</description></rule>
+      <rule><enabled>1</enabled><sequence>5</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.20.0.50</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.4</target><staticnatport>0</staticnatport><nonat>0</nonat><description>printer</description></rule>
+      <rule><enabled>1</enabled><sequence>20</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.20.0.60</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><target></target><staticnatport>0</staticnatport><nonat>1</nonat><description>no nat</description></rule>
+      <rule><enabled>1</enabled><sequence>30</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>TCP/UDP</protocol><source_net>10.20.0.61</source_net><source_not>0</source_not><source_port>51820</source_port><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.3</target><target_port>7000</target_port><staticnatport>1</staticnatport><nonat>0</nonat><description>port moved</description></rule>
+      <rule><enabled>0</enabled><sequence>40</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.20.0.62</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.3</target><staticnatport>0</staticnatport><nonat>0</nonat><description>retired</description></rule>
+      <rule><enabled>1</enabled><sequence>50</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.20.0.0/24</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.4</target><staticnatport>0</staticnatport><nonat>0</nonat><description>conflict</description></rule>
+      <rule><enabled>1</enabled><sequence>60</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.20.0.70</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.5</target><staticnatport>0</staticnatport><nonat>0</nonat><description>ip alias</description></rule>
+      <rule><enabled>1</enabled><sequence>70</sequence><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>TCP/UDP</protocol><source_net>wg_host</source_net><source_not>0</source_not><source_port>wg_ports</source_port><destination_net>any</destination_net><destination_not>0</destination_not><target>203.0.113.4</target><target_port>51821</target_port><staticnatport>1</staticnatport><nonat>0</nonat><description>wg keeps its port</description></rule>
+    </snatrules></Filter></Firewall>
+  </OPNsense>
+</opnsense>

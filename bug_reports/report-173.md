@@ -1,6 +1,6 @@
 # report-173: Two outbound NAT rules with the same source and the same address give a file that does not validate
 
-**Status:** open
+**Status:** fixed in 2.5.21 (TestConvert_RMIG6_SourceNATListAndDuplicates)
 **Found:** 2026-12-22, the same planning as report-172: the secondary's converted file has one validation error left after its NICs are bound
 **Issue:** -
 **Area:** the migrator (`internal/migrate/opnsense`, firewall.go `snatRules`)

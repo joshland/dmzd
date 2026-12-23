@@ -447,14 +447,57 @@ func (c *conv) localPorts(lp string, dports []portSpec) ([]portSpec, string) {
 
 // snat maps outbound NAT rules (R-MIG-6, R-NAT-1..3): an IPv4 source that is a host, a CIDR or an alias leaves one IPv4 WAN address, to any destination
 // or to one CIDR or host (`to`). A static-port rule keeps its source ports (`static_ports`, with `ports` when the rule names them). A rule that uses the
-// interface address is not written (dmzd's default masquerade covers it).
+// interface address is not written (dmzd's default masquerade covers it). report-172: OPNsense keeps outbound NAT in two lists, the Source NAT
+// list (`OPNsense/Firewall/Filter/snatrules`, which pf evaluates first) and the legacy one (`nat/outbound`); both are read, the Source NAT list
+// first in its sequence order. report-173: a second entry with the same match (source, destination, ports) is the same translation when its
+// address is the same (left out, said) and a conflict when it is not (the first wins, as in pf; a review row).
 func (c *conv) snat(wan *iface) []any {
 	var out []any
 	if wan == nil {
 		return nil
 	}
+	type src struct {
+		n    *Node
+		list string
+	}
+	var rules []src
+	mvc, off := 0, 0
+	for _, n := range bySequence(c.root.At("OPNsense/Firewall/Filter/snatrules").Children("rule"), func(n *Node) string { return n.Str("sequence") }) {
+		if n.Str("enabled") == "0" {
+			off++
+			continue
+		}
+		rules = append(rules, src{mvcSNAT(n), "Source NAT"})
+		mvc++
+	}
+	legacy := 0
 	for _, n := range c.root.At("nat/outbound").Children("rule") {
 		if n.Flag("disabled") {
+			continue
+		}
+		rules = append(rules, src{n, "outbound"})
+		legacy++
+	}
+	if off > 0 {
+		c.rep.add(Off, "outbound NAT", "%d disabled Source NAT rule(s) in the export", off)
+	}
+	if mvc > 0 && legacy > 0 {
+		c.rep.add(Review, "outbound NAT", "the export has both outbound NAT lists: %d Source NAT rule(s) (Firewall > NAT > Source NAT, read first, as pf does) "+
+			"and %d legacy outbound rule(s) (Firewall > NAT > Outbound); check that the legacy rules are still meant", mvc, legacy)
+	}
+	seen := map[string]string{} // match key -> the wan_ip and the rule that pinned it
+	for _, r := range rules {
+		n := r.n
+		if n.Str("nonat") == "1" || n.Flag("nonat") {
+			c.rep.add(Unmapped, "outbound NAT", "%q: a do-not-translate exception (no NAT): dmzd's SNAT has no exception; traffic from this source follows the other rules and the default masquerade", n.Str("descr"))
+			continue
+		}
+		if tp := n.Str("natport"); tp != "" && tp != "any" && c.samePorts(n, tp) {
+			// the port is "translated" to itself: the source port is kept, which is what static ports say (a WireGuard endpoint behind
+			// the box that keeps its address and port); the mapping below writes `static_ports` with the ports
+			n = withStatic(n)
+		} else if tp != "" && tp != "any" {
+			c.rep.add(Unmapped, "outbound NAT", "%q: the translated port %s cannot be expressed (dmzd's SNAT changes the address only)", n.Str("descr"), tp)
 			continue
 		}
 		t := n.Str("target")
@@ -468,16 +511,121 @@ func (c *conv) snat(wan *iface) []any {
 			}
 			continue
 		}
-		rules, srcs, why := c.snatRules(n, wan, t)
+		ms, srcs, why := c.snatRules(n, wan, t)
 		if why != "" {
 			c.rep.add(Unmapped, "outbound NAT", "%q: %s", n.Str("descr"), why)
 			continue
 		}
-		for _, m := range rules {
+		var kept, same []string
+		samePrev := ""
+		for k, m := range ms {
+			key := snatKey(m)
+			if prev, ok := seen[key]; ok {
+				pw, pd, _ := strings.Cut(prev, "|")
+				if pw == t {
+					same, samePrev = append(same, srcs[k]), pd
+				} else {
+					c.rep.add(Review, "outbound NAT", "%q: %s would leave as %s, but rule %q before it already sends it out as %s: the first rule wins, as on *Sense; this one is not written", n.Str("descr"), srcs[k], t, pd, pw)
+				}
+				continue
+			}
+			seen[key] = t + "|" + n.Str("descr")
 			out = append(out, m)
+			kept = append(kept, srcs[k])
 		}
-		c.rep.add(Mapped, "outbound NAT", "%q: %s leaves as %s", n.Str("descr"), strings.Join(srcs, ", "), t)
+		if len(same) > 0 {
+			c.rep.add(Mapped, "outbound NAT", "%q (%s list): %s leaves as %s already (rule %q): written once", n.Str("descr"), r.list, strings.Join(same, ", "), t, samePrev)
+		}
+		if len(kept) > 0 {
+			c.rep.add(Mapped, "outbound NAT", "%q: %s leaves as %s", n.Str("descr"), strings.Join(kept, ", "), t)
+		}
 	}
+	return out
+}
+
+// samePorts is whether an outbound rule's translated port (tp: a port, a range or a port alias) is its source port: the port is kept, not changed.
+func (c *conv) samePorts(n *Node, tp string) bool {
+	sp := n.Str("source/port")
+	if sp == "" || sp == "any" {
+		sp = n.Str("sourceport")
+	}
+	if sp == "" || sp == "any" {
+		return false
+	}
+	a, ok1 := c.ports(sp, 0)
+	b, ok2 := c.ports(tp, 0)
+	if !ok1 || !ok2 || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if fmt.Sprint(a[i].value()) != fmt.Sprint(b[i].value()) {
+			return false
+		}
+	}
+	return true
+}
+
+// withStatic is the rule with static source ports on and no translated port.
+func withStatic(n *Node) *Node {
+	out := &Node{Name: n.Name, Text: n.Text, Attr: n.Attr}
+	for _, k := range n.Kids {
+		if k.Name != "natport" && k.Name != "staticnatport" {
+			out.Kids = append(out.Kids, k)
+		}
+	}
+	out.Kids = append(out.Kids, &Node{Name: "staticnatport", Text: "1"})
+	return out
+}
+
+// snatKey is what the validator pins once per SNAT entry: the source, the destination and the static ports (report-173).
+func snatKey(m pyyaml.Map) string {
+	var from, to, ports string
+	for _, kv := range m {
+		switch kv.K {
+		case "from":
+			from = fmt.Sprint(kv.V)
+		case "to":
+			to = fmt.Sprint(kv.V)
+		case "ports":
+			ports = fmt.Sprint(kv.V)
+		}
+	}
+	if !strings.Contains(from, "/") {
+		from += "/32"
+	}
+	return from + "|" + to + "|" + ports
+}
+
+// mvcSNAT is an OPNsense Source NAT rule (`OPNsense/Firewall/Filter/snatrules/rule`, flat fields) in the shape of a legacy outbound rule, so one
+// mapping reads both (report-172): source_net/source_not/source_port, destination_net/destination_not/destination_port, target, target_port
+// (natport), staticnatport, nonat, interface, ipprotocol, protocol, description.
+func mvcSNAT(n *Node) *Node {
+	kid := func(name, text string) *Node { return &Node{Name: name, Text: text} }
+	part := func(name, net, not, port string) *Node {
+		p := &Node{Name: name}
+		switch strings.ToLower(net) {
+		case "", "any":
+			p.Kids = append(p.Kids, kid("any", "1"))
+		default:
+			p.Kids = append(p.Kids, kid("network", net))
+		}
+		if not == "1" {
+			p.Kids = append(p.Kids, kid("not", "1"))
+		}
+		if port != "" {
+			p.Kids = append(p.Kids, kid("port", port))
+		}
+		return p
+	}
+	out := &Node{Name: "rule"}
+	for _, f := range [][2]string{{"interface", "interface"}, {"ipprotocol", "ipprotocol"}, {"protocol", "protocol"}, {"target", "target"},
+		{"target_port", "natport"}, {"staticnatport", "staticnatport"}, {"nonat", "nonat"}, {"description", "descr"}} {
+		if v := n.Str(f[0]); v != "" {
+			out.Kids = append(out.Kids, kid(f[1], v))
+		}
+	}
+	out.Kids = append(out.Kids, part("source", n.Str("source_net"), n.Str("source_not"), n.Str("source_port")),
+		part("destination", n.Str("destination_net"), n.Str("destination_not"), n.Str("destination_port")))
 	return out
 }
 
@@ -500,6 +648,9 @@ func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map
 	t, err := netip.ParseAddr(target)
 	if err != nil || !t.Is4() {
 		return nil, nil, "the target `" + target + "` is not one IPv4 address"
+	}
+	if c.haOn && !c.wanOwn[t.String()] { // the validator wants a shared address under HA (Q-FW-3), as for a port forward
+		return nil, nil, "the target " + t.String() + " is not an address of this WAN that dmzd shares (ha.vip)"
 	}
 	src, ok := c.cidrs(n.Str("source/network"), 0)
 	if !ok {

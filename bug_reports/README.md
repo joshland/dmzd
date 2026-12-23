@@ -157,5 +157,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-169](report-169.md) | The migrator and migrate check read OPNsense's MVC filter rules in XML order, not by their sequence | fixed in 2.5.17 |
 | [report-170](report-170.md) | A zone's "pass any to any" becomes lan_to_wan: allow, which loses its way to the other zones | fixed in 2.5.17 |
 | [report-171](report-171.md) | Routes a BGP neighbour sends outside its zone's allow set are refused silently | open |
-| [report-172](report-172.md) | OPNsense Source NAT rules (Firewall > NAT > Source NAT) are dropped silently | open |
-| [report-173](report-173.md) | Two outbound NAT rules with the same source and the same address give a file that does not validate | open |
+| [report-172](report-172.md) | OPNsense Source NAT rules (Firewall > NAT > Source NAT) are dropped silently | fixed in 2.5.21 |
+| [report-173](report-173.md) | Two outbound NAT rules with the same source and the same address give a file that does not validate | fixed in 2.5.21 |
