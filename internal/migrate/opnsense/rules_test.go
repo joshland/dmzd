@@ -158,3 +158,41 @@ func TestConvert_Report170_PassAnyReachesTheOtherZones(t *testing.T) {
 		t.Errorf("no fate names the rule: %+v", res.Rules)
 	}
 }
+
+// R-FW-59: "LAN to any" followed only by pass rules on the zone is still the lan_to_wan preset: a later pass was dead on *Sense and passes what the
+// preset passes, so deciding it first changes nothing (field, 2026-12-22: per-group "Allow Egress" passes after the default rule gave
+// lan_to_wan: deny, no way to the internet). A later block keeps deny (TestConvert_RFW59_FilterRulesInPlace).
+func TestConvert_RFW59_PassAnyFollowedByPassesIsThePreset(t *testing.T) {
+	b, err := os.ReadFile("testdata/pair.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := strings.Replace(string(b), "</rules></Filter>", `
+        <rule><enabled>1</enabled><action>pass</action><interface>lan</interface><ipprotocol>inet</ipprotocol><source_net>lan</source_net><destination_net>any</destination_net><description>Default allow LAN to any rule</description></rule>
+        <rule><enabled>1</enabled><action>pass</action><interface>lan</interface><ipprotocol>inet</ipprotocol><source_net>bad_nets</source_net><destination_net>any</destination_net><description>Allow Egress Traffic</description></rule>
+        <rule><enabled>1</enabled><action>pass</action><interface>lan</interface><ipprotocol>inet6</ipprotocol><source_net>lan</source_net><destination_net>any</destination_net><description>lan v6</description></rule>
+      </rules></Filter>`, 1)
+	x = strings.Replace(x, `<alias><enabled>1</enabled><name>web01</name>`, `<alias><enabled>1</enabled><name>bad_nets</name><type>network</type><content>10.20.0.64/26</content></alias>
+        <alias><enabled>1</enabled><name>web01</name>`, 1)
+	x = regexp.MustCompile(`(?s)`+dropHA).ReplaceAllString(x, "")
+	for _, tc := range []struct {
+		name, extra, want string
+	}{
+		{"passes after it", "", "lan_to_wan: allow"},
+		{"a block after it", `<rule><enabled>1</enabled><action>block</action><interface>lan</interface><ipprotocol>inet</ipprotocol><source_net>any</source_net><destination_net>bad_nets</destination_net><description>late block</description></rule>`, "lan_to_wan: deny"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := strings.Replace(x, "</rules></Filter>", tc.extra+"</rules></Filter>", 1)
+			res, err := Convert([]byte(in), Options{MACs: testMACs, Source: "pair.xml"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Report.Errors) > 0 {
+				t.Fatalf("the result does not validate: %v", res.Report.Errors)
+			}
+			if !strings.Contains(res.YAML, tc.want) {
+				t.Errorf("want %q:\n%s", tc.want, res.YAML)
+			}
+		})
+	}
+}

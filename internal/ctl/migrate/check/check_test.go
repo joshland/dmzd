@@ -713,3 +713,46 @@ func TestMigratorRows_RMIG24_OffIsNoRow(t *testing.T) {
 		t.Fatalf("rows = %+v, want one BY HAND row for Syslog", rows)
 	}
 }
+
+// R-MIG-17: before the takeover (dmzd.service not running) the NOT LIVE group lists the services and counts the rest in one line; --verbose and a
+// running daemon list every row (field, 2026-12-22: 161 NOT LIVE rows hid the 7 that mattered).
+func TestText_RMIG17_NotLiveBeforeTheTakeoverIsOneLine(t *testing.T) {
+	rows := []Row{
+		{V: NotLive, Area: "service", Key: "dmzd.service", YML: "the daemon", Live: "inactive"},
+		{V: NotLive, Area: "service", Key: "bird.service", YML: "routing", Live: "inactive"},
+		{V: NotLive, Area: "dns", Key: "a.example", YML: "10.0.0.1", Live: "lookup failed"},
+		{V: NotLive, Area: "route", Key: "10.11.0.0/16", YML: "via 10.0.0.1", Live: "no route"},
+		{V: Differs, Area: "filter rule", Key: "lan #3", Why: "the one that matters"},
+	}
+	for _, tc := range []struct {
+		name      string
+		daemonUp  bool
+		verbose   bool
+		want, not []string
+	}{
+		{"daemon down", false, false, []string{"bird.service", "(2 more: dmzd is not running on this node yet", "the one that matters"}, []string{"a.example", "10.11.0.0/16"}},
+		{"daemon down, verbose", false, true, []string{"a.example", "10.11.0.0/16"}, []string{"more: dmzd is not running"}},
+		{"daemon up", true, false, []string{"a.example", "10.11.0.0/16"}, []string{"more: dmzd is not running"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := &Report{Product: "OPNsense", LiveChecked: true}
+			for _, r := range rows {
+				if tc.daemonUp && r.Key == "dmzd.service" {
+					r.V, r.Live = OK, "active"
+				}
+				rep.add(r)
+			}
+			out := rep.Text(tc.verbose)
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("lacks %q:\n%s", w, out)
+				}
+			}
+			for _, w := range tc.not {
+				if strings.Contains(out, w) {
+					t.Errorf("has %q:\n%s", w, out)
+				}
+			}
+		})
+	}
+}

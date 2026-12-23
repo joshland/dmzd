@@ -62,7 +62,9 @@ step 6 (two routers announcing the same prefixes is a decision for the network, 
     dmzctl ha hold on                   # before anything starts: keepalived starts in FAULT, no shared address
     dmzctl host takeover --rename-links
 
-`ha hold on` works before the takeover and survives reboots. Confirm the takeover, then check:
+`ha hold on` works before the takeover and survives reboots. Check from a second ssh session that the box is still reachable, then confirm
+the takeover with **`dmzctl host confirm`** (not `dmzctl confirm`, which confirms an apply; without it the box returns to its previous network
+management when the window ends). Then check:
 
     dmzctl ha status                    # "hold ON"; VRRP FAULT
     ip -br addr                         # the secondary's own addresses, no CARP address

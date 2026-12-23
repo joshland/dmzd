@@ -212,7 +212,7 @@ func (c *conv) lanAllowAll(lans []*iface) bool {
 	return false
 }
 
-// lastOn says whether no enabled rule follows r on the interface key: only then may "LAN to any" become the lan_to_wan preset, which dmzd decides
+// lastOn says whether no enabled rule other than a pass follows r on the interface key: only then may "LAN to any" become the lan_to_wan preset, which dmzd decides
 // after the migrated rules (R-FW-59; a rule after it would otherwise be decided first). A later rule of the other family, a floating one and an
 // out one cannot be decided first and do not count.
 func (c *conv) lastOn(r fwRule, key string) bool {
@@ -224,6 +224,12 @@ func (c *conv) lastOn(r fwRule, key string) bool {
 		}
 		if !after || x.floating || x.dir == "out" || (r.ipp == "inet" && x.ipp == "inet6") || (r.ipp == "inet6" && x.ipp == "inet") {
 			continue // never decided before it: not migrated, or of the other family
+		}
+		if x.action == "" || x.action == "pass" {
+			// a pass after "LAN to any" was dead on *Sense (the first match wins) and, decided first by dmzd, passes what the preset passes
+			// anyway: it does not change the outcome (field, 2026-12-22: "Default allow LAN to any" then per-group "Allow Egress" rules gave
+			// lan_to_wan: deny and no way to the internet, which migrate check reported as DIFFERS)
+			continue
 		}
 		for _, k := range strings.Split(x.iface, ",") {
 			if strings.TrimSpace(k) == key {

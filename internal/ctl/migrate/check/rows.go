@@ -110,9 +110,31 @@ func (r *Report) Text(verbose bool) string {
 			b.WriteString("(--verbose lists them)\n")
 			continue
 		}
+		if v == NotLive && !verbose && r.daemonDown() {
+			// before the takeover nothing of gateway.yml can be live: the services say why, the rest is one line (field, 2026-12-22: 161 rows)
+			var svc []Row
+			for _, x := range rows {
+				if x.Area == "service" {
+					svc = append(svc, x)
+				}
+			}
+			writeRows(&b, svc)
+			fmt.Fprintf(&b, "\n(%d more: dmzd is not running on this node yet, so nothing of gateway.yml is live. Run the check again after the takeover; --verbose lists them)\n", len(rows)-len(svc))
+			continue
+		}
 		writeRows(&b, rows)
 	}
 	return b.String()
+}
+
+// daemonDown is whether the live check found dmzd.service not running: every other NOT LIVE row follows from it.
+func (r *Report) daemonDown() bool {
+	for _, x := range r.Rows {
+		if x.Area == "service" && x.Key == "dmzd.service" && x.V == NotLive {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Report) of(v Verdict) []Row {
