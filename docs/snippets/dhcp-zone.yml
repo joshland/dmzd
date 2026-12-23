@@ -8,19 +8,33 @@ zones:
       lease_time: 3600                  # seconds, default 3600, minimum 60; also the lease time of the relay subnets
       reservations:                     # fixed leases: mac and ip required, hostname optional; the ip is inside the zone and outside the range
         - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.10.0.20}
-        - {hostname: camera, mac: "aa:bb:cc:00:00:02", ip: 10.10.0.21}
+        - hostname: lab-pc
+          mac: "aa:bb:cc:00:00:02"
+          ip: 10.10.0.21
+          options:                      # this host only, over the zone's (R-DHCP-16); every key optional
+            dns_servers: [192.0.2.53]   # option 6
+            ntp_servers: [192.0.2.123]  # option 42
+            domain: lab.example         # option 15
+            tftp_server: 10.10.0.6      # option 66; an IPv4 address also sets next-server (siaddr)
+            boot_file: bootx64.efi      # option 67 and the BOOTP file field
       ntp_servers: [192.0.2.10]         # option 42 handed to clients instead of this box (R-TIME-8); default: the box, when it serves the zone
+      options:                          # the zone's own options instead of the generated ones (R-DHCP-16); every key optional
+        dns_servers: [10.10.0.53, 192.0.2.53]   # option 6; default: this box (the VIP under HA), or the WAN's resolvers when the zone has no DNS
+        tftp_server: 10.10.0.5          # option 66: an IPv4 address (also next-server, which PXE ROMs read) or a host name
+        boot_file: pxelinux.0           # option 67 and the BOOTP file field: a file name or URL, 1 to 127 of: letters, digits . _ - / : + ~ = ? & @
       relay_subnets:                    # remote subnets whose router relays DHCP to this box (R-CFG-52, R-DHCP-10, R-VAL-442); schema 2, at most 4096 in all
         - subnet: 10.20.1.0/24          # required: the remote network (/8 to /30); not overlapping a zone, the WAN, the HA addresses or another relay subnet
           range: 10.20.1.100 - 10.20.1.199   # required: the pool, inside the subnet
           via: 10.10.0.2                # required: the relay's address on this zone (not this box's); the box routes the subnet to it (R-DHCP-11)
           gateway: 10.20.1.1            # the router handed to the subnet's clients; default its first address, outside the range
-          options:                      # optional; default: what the zone hands out
+          options:                      # optional; default: what the zone hands out (its options above included)
             dns_servers: [10.10.0.53]   # option 6
             ntp_servers: [192.0.2.10]   # option 42
             domain: branch.example      # option 15
+            tftp_server: 10.20.1.5      # option 66 (and next-server)
+            boot_file: ipxe.efi         # option 67 (and the file field)
         - subnet: 10.20.2.0/24          # the smallest entry: subnet, range, via
           range: 10.20.2.100 - 10.20.2.199
           via: 10.10.0.2
-# DNS (option 6) and the router (option 3) of the zone itself are always this box (or the VIP under HA); the zone's domain comes from node.yml lan[].domain.
+# The router (option 3) of the zone itself is always this box (or the VIP under HA); the zone's domain (option 15) comes from node.yml lan[].domain.
 # A relay subnet may lie inside or around a `routes:` entry, not equal to one (Q-DHCP-7). IPv6 on the zone (SLAAC, router advertisements) is node.yml lan[].ipv6.

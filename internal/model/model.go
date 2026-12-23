@@ -111,6 +111,18 @@ type Reservation struct {
 	Hostname *string    `json:"hostname"`
 	Mac      string     `json:"mac"`
 	IP       netip.Addr `json:"ip"`
+	// Options is reservations[].options (R-DHCP-16): this host's own option 6, 42, 15, 66 and 67, over its subnet's; nil when none is given.
+	Options *DhcpOptions `json:"options,omitempty"`
+}
+
+// DhcpOptions are the DHCP options an `options` mapping overrides (R-DHCP-12, R-DHCP-16): the zone's (dns_servers, tftp_server, boot_file), a
+// relay subnet's and a reservation's (all five). An empty field keeps what the level above hands out.
+type DhcpOptions struct {
+	DnsServers []netip.Addr `json:"dns_servers,omitempty"` // option 6
+	NtpServers []netip.Addr `json:"ntp_servers,omitempty"` // option 42
+	Domain     *string      `json:"domain,omitempty"`      // option 15
+	TftpServer string       `json:"tftp_server,omitempty"` // option 66; also next-server (siaddr) when it is an IPv4 address
+	BootFile   string       `json:"boot_file,omitempty"`   // option 67 and the BOOTP file field
 }
 
 // IPRange is the DHCP range, first and last address; it prints as a two-element list.
@@ -127,6 +139,8 @@ type Dhcp struct {
 	Reservations []Reservation `json:"reservations"`
 	// NtpServers is lan.dhcp.ntp_servers (schema v2, R-TIME-8): DHCP option 42 written by hand. Empty: the generated value, if any.
 	NtpServers []netip.Addr `json:"ntp_servers,omitempty"`
+	// Options is lan.dhcp.options (R-DHCP-16): the zone's own option 6, 66 and 67 instead of the generated ones; nil when none is given.
+	Options *DhcpOptions `json:"options,omitempty"`
 	// RelaySubnets is lan.dhcp.relay_subnets (schema v2, R-DHCP-10): remote subnets served through a DHCP relay on this zone's network.
 	RelaySubnets []RelaySubnet `json:"relay_subnets,omitempty"`
 }
@@ -134,13 +148,11 @@ type Dhcp struct {
 // RelaySubnet is one entry of lan.dhcp.relay_subnets (R-DHCP-10 to R-DHCP-12): a subnet the box has no interface on, whose clients reach Kea through a
 // relay (giaddr inside Net). Via is the relay's address on the zone's network, the next hop of the route back to Net (R-DHCP-11).
 type RelaySubnet struct {
-	Net        netip.Prefix `json:"subnet"`
-	Range      IPRange      `json:"range"`
-	Via        netip.Addr   `json:"via"`
-	Gateway    netip.Addr   `json:"gateway"`               // the router handed to the clients (option 3); the subnet's first address when the document names none
-	DnsServers []netip.Addr `json:"dns_servers,omitempty"` // options.dns_servers: replaces the zone's option 6
-	NtpServers []netip.Addr `json:"ntp_servers,omitempty"` // options.ntp_servers: replaces the zone's option 42
-	Domain     *string      `json:"domain,omitempty"`      // options.domain: replaces the zone's option 15
+	Net         netip.Prefix `json:"subnet"`
+	Range       IPRange      `json:"range"`
+	Via         netip.Addr   `json:"via"`
+	Gateway     netip.Addr   `json:"gateway"` // the router handed to the clients (option 3); the subnet's first address when the document names none
+	DhcpOptions              // options: replace the zone's options 6, 42, 15, 66 and 67 (R-DHCP-12, R-DHCP-16)
 }
 
 // KeaID is the Kea subnet id of a relay subnet (R-DHCP-10, Q-DHCP-1): the network address as a number. Distinct subnets that do not overlap have distinct

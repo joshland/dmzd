@@ -5,7 +5,9 @@ package render
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -317,4 +319,121 @@ func TestRelay_QDHCP7_RelaySubnetInsideARoute(t *testing.T) {
 		}
 	}
 	nftCheck(t, []byte(p.File("/etc/dmz/nftables.nft").Content))
+}
+
+// R-DHCP-16, Q-DHCP-8: the zone's options replace its option 6 and add options 66 and 67 with next-server and the file field; a relay subnet's own
+// options win over the zone's; a reservation's options are its own option-data and header fields. kea-dhcp4 -t accepts the result.
+func TestKea_RDHCP16_Overrides(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "relay-subnets", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := strings.Replace(string(b), "      range: 10.20.0.100 - 10.20.0.199\n", `      range: 10.20.0.100 - 10.20.0.199
+      options: {dns_servers: [10.20.0.53, 192.0.2.53], tftp_server: 10.20.0.5, boot_file: pxelinux.0}
+      reservations:
+        - {hostname: lab, mac: "aa:bb:cc:00:00:09", ip: 10.20.0.30, options: {dns_servers: [192.0.2.1], domain: lab.example.net, tftp_server: boot.example.net, boot_file: 'http://10.20.0.5/lab.ipxe'}}
+        - {hostname: plain, mac: "aa:bb:cc:00:00:0a", ip: 10.20.0.31}
+`, 1)
+	y = strings.Replace(y, "            domain: branch.example.net\n", "            domain: branch.example.net\n            tftp_server: 10.201.0.5\n            boot_file: ipxe.efi\n", 1)
+	f := filepath.Join(t.TempDir(), "gateway.yml")
+	if err := os.WriteFile(f, []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		t.Fatalf("does not validate: %v", errs)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kea := Render(m).File("/etc/kea/kea-dhcp4.conf").Content
+	var conf struct {
+		Dhcp4 struct {
+			Subnets []struct {
+				Subnet       string           `json:"subnet"`
+				NextServer   string           `json:"next-server"`
+				BootFile     string           `json:"boot-file-name"`
+				Options      []map[string]any `json:"option-data"`
+				Reservations []struct {
+					IP         string           `json:"ip-address"`
+					NextServer string           `json:"next-server"`
+					BootFile   string           `json:"boot-file-name"`
+					Options    []map[string]any `json:"option-data"`
+				} `json:"reservations"`
+			} `json:"subnet4"`
+		} `json:"Dhcp4"`
+	}
+	if err := json.Unmarshal([]byte(kea), &conf); err != nil {
+		t.Fatal(err)
+	}
+	opt := func(os []map[string]any, name string) string {
+		for _, o := range os {
+			if o["name"] == name {
+				return o["data"].(string)
+			}
+		}
+		return ""
+	}
+	seen := 0
+	for _, s := range conf.Dhcp4.Subnets {
+		switch s.Subnet {
+		case "10.20.0.0/24":
+			seen++
+			if opt(s.Options, "domain-name-servers") != "10.20.0.53, 192.0.2.53" || opt(s.Options, "tftp-server-name") != "10.20.0.5" ||
+				opt(s.Options, "boot-file-name") != "pxelinux.0" || s.NextServer != "10.20.0.5" || s.BootFile != "pxelinux.0" {
+				t.Errorf("zone subnet: %+v", s)
+			}
+			for _, r := range s.Reservations {
+				switch r.IP {
+				case "10.20.0.30":
+					if opt(r.Options, "domain-name-servers") != "192.0.2.1" || opt(r.Options, "domain-name") != "lab.example.net" ||
+						opt(r.Options, "tftp-server-name") != "boot.example.net" || opt(r.Options, "boot-file-name") != "http://10.20.0.5/lab.ipxe" ||
+						r.NextServer != "" || r.BootFile != "http://10.20.0.5/lab.ipxe" {
+						t.Errorf("reservation with options: %+v", r)
+					}
+				case "10.20.0.31":
+					if r.Options != nil || r.NextServer != "" || r.BootFile != "" {
+						t.Errorf("a reservation without options has some: %+v", r)
+					}
+				}
+			}
+		case "10.201.0.0/22":
+			seen++
+			if opt(s.Options, "domain-name-servers") != "10.20.0.1, 10.20.0.53" || opt(s.Options, "tftp-server-name") != "10.201.0.5" ||
+				opt(s.Options, "boot-file-name") != "ipxe.efi" || s.NextServer != "10.201.0.5" || s.BootFile != "ipxe.efi" {
+				t.Errorf("relay subnet with its own options: %+v", s)
+			}
+		case "10.200.1.0/24":
+			seen++
+			if opt(s.Options, "tftp-server-name") != "10.20.0.5" || s.NextServer != "10.20.0.5" || opt(s.Options, "domain-name-servers") != "10.20.0.53, 192.0.2.53" {
+				t.Errorf("relay subnet without options does not take the zone's: %+v", s)
+			}
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("saw %d of the 3 subnets:\n%s", seen, kea)
+	}
+	keaCheck(t, kea)
+}
+
+// keaCheck runs kea-dhcp4 -t on a configuration when kea-dhcp4 is installed.
+func keaCheck(t *testing.T, conf string) {
+	t.Helper()
+	bin, err := exec.LookPath("kea-dhcp4")
+	if err != nil {
+		t.Skip("kea-dhcp4 is not installed")
+	}
+	// the configuration is checked, not this machine: its interfaces (v20, v30) do not exist here
+	conf = regexp.MustCompile(`(?s)"interfaces": \[[^\]]*\]`).ReplaceAllString(conf, `"interfaces": []`)
+	f := filepath.Join(t.TempDir(), "kea-dhcp4.conf")
+	if err := os.WriteFile(f, []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(bin, "-t", f).CombinedOutput(); err != nil {
+		t.Fatalf("kea-dhcp4 -t: %v\n%s", err, out)
+	}
 }

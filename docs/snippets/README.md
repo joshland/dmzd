@@ -25,7 +25,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [node-two-zones.yml](node-two-zones.yml) | node.yml part | Two LAN zones (office, guest) on two NICs, with a per-zone `to_local` (R-CFG-58) |
 | [node-ha-vip.yml](node-ha-vip.yml) | node.yml part | The `ha` block of a vip-ha pair, the primary's: link, peer, VIPs, vrid, secret files; what differs on the secondary (R-CFG-58) |
 | [node-ha-split.yml](node-ha-split.yml) | node.yml part | A split-ha pair's `wan`, `lan` and `ha`: `network` instead of node addresses, `mode: split` and two `slices`, each with a WAN VIP (R-SPLIT-1, R-SPLIT-2, R-SPLIT-12, R-SPLIT-13) |
-| [dhcp-zone.yml](dhcp-zone.yml) | dmzd.yml part | A LAN zone's DHCP under `zones:`, every key: range, lease time, reservations, NTP option, relay subnets and their options (R-CFG-62, R-TIME-8, R-CFG-52) |
+| [dhcp-zone.yml](dhcp-zone.yml) | dmzd.yml part | A LAN zone's DHCP under `zones:`, every key: range, lease time, reservations, NTP option, DNS/TFTP/boot overrides for the zone, a reservation and a relay subnet, relay subnets (R-CFG-62, R-TIME-8, R-CFG-52, R-DHCP-16) |
 | [dhcp-two-zones.yml](dhcp-two-zones.yml) | dmzd.yml part | DHCP for the two zones of node-two-zones.yml (R-CFG-62) |
 | [nat.yml](nat.yml) | dmzd.yml part | The NAT table `firewall.nat` (per zone or network: none, snat, masquerade, auto) and the `snat` pin (R-NAT-11, Q-FW-15) |
 | [port-forward.yml](port-forward.yml) | dmzd.yml part | Port forwards, one bound to a WAN address with `wan_ip` (Q-FW-17) |

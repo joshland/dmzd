@@ -86,6 +86,9 @@ func keaOptionDataAt(m *model.Model, l *model.Lan, router, svc netip.Addr, relay
 			dns = append(dns, a.String())
 		}
 	}
+	if d.Options != nil && len(d.Options.DnsServers) > 0 { // R-DHCP-16: the zone's own option 6
+		dns = addrList(d.Options.DnsServers)
+	}
 	if relay != nil && len(relay.DnsServers) > 0 {
 		dns = nil
 		for _, a := range relay.DnsServers {
@@ -118,19 +121,108 @@ func keaOptionDataAt(m *model.Model, l *model.Lan, router, svc netip.Addr, relay
 	if len(ntp) > 0 {
 		options = append(options, jobj{{"name", "ntp-servers"}, {"data", strings.Join(ntp, ", ")}})
 	}
-	return options
+	tftp, boot := keaBoot(d.Options, relay)
+	return append(options, keaBootOptions(tftp, boot)...)
+}
+
+// keaBoot is the TFTP server and boot file of a zone's subnet or of one of its relay subnets (R-DHCP-16): the relay subnet's own, else the zone's.
+func keaBoot(zone *model.DhcpOptions, relay *model.RelaySubnet) (tftp, boot string) {
+	if zone != nil {
+		tftp, boot = zone.TftpServer, zone.BootFile
+	}
+	if relay != nil && relay.TftpServer != "" {
+		tftp = relay.TftpServer
+	}
+	if relay != nil && relay.BootFile != "" {
+		boot = relay.BootFile
+	}
+	return tftp, boot
+}
+
+// keaBootOptions are options 66 and 67 (R-DHCP-16), each only when set.
+func keaBootOptions(tftp, boot string) []any {
+	var out []any
+	if tftp != "" {
+		out = append(out, jobj{{"name", "tftp-server-name"}, {"data", tftp}})
+	}
+	if boot != "" {
+		out = append(out, jobj{{"name", "boot-file-name"}, {"data", boot}})
+	}
+	return out
+}
+
+// keaBootFields are the BOOTP header fields of a subnet or a reservation (R-DHCP-16): next-server (siaddr) when the TFTP server is an IPv4
+// address, and the file field; many PXE ROMs read these and not options 66 and 67.
+func keaBootFields(tftp, boot string) []jkv {
+	var out []jkv
+	if a, err := netip.ParseAddr(tftp); err == nil && a.Is4() {
+		out = append(out, jkv{"next-server", a.String()})
+	}
+	if boot != "" {
+		out = append(out, jkv{"boot-file-name", boot})
+	}
+	return out
+}
+
+// keaReservationOptions are the options a reservation overrides (R-DHCP-16), named as Kea names them.
+func keaReservationOptions(o *model.DhcpOptions) []any {
+	var out []any
+	if len(o.DnsServers) > 0 {
+		out = append(out, jobj{{"name", "domain-name-servers"}, {"data", strings.Join(addrList(o.DnsServers), ", ")}})
+	}
+	if o.Domain != nil && *o.Domain != "" {
+		out = append(out, jobj{{"name", "domain-name"}, {"data", *o.Domain}})
+	}
+	if len(o.NtpServers) > 0 {
+		out = append(out, jobj{{"name", "ntp-servers"}, {"data", strings.Join(addrList(o.NtpServers), ", ")}})
+	}
+	return append(out, keaBootOptions(o.TftpServer, o.BootFile)...)
+}
+
+// mergeOptionData is base with every option of over in place of the one of the same name, and the rest of over appended.
+func mergeOptionData(base, over []any) []any {
+	name := func(x any) string {
+		for _, kv := range x.(jobj) {
+			if kv.K == "name" {
+				return kv.V.(string)
+			}
+		}
+		return ""
+	}
+	out := append([]any{}, base...)
+	for _, o := range over {
+		replaced := false
+		for i := range out {
+			if name(out[i]) == name(o) {
+				out[i], replaced = o, true
+			}
+		}
+		if !replaced {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func addrList(as []netip.Addr) []string {
+	out := make([]string, 0, len(as))
+	for _, a := range as {
+		out = append(out, a.String())
+	}
+	return out
 }
 
 // keaRelaySubnet is the subnet of one relay subnet of a served zone (R-DHCP-10): its id is the network address as a number (never a zone's position id),
 // the pool is its range, the router its gateway; its reservations are the zone's reservations inside it (R-DHCP-13). Kea selects it by the packet's giaddr.
 func keaRelaySubnet(m *model.Model, l *model.Lan, r *model.RelaySubnet) jobj {
-	return jobj{
+	o := jobj{
 		{"id", int64(r.KeaID())},
 		{"subnet", r.Net.String()},
 		{"pools", []any{jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}}}},
 		{"option-data", keaOptionData(m, l, r.Gateway, r)},
-		{"reservations", keaReservations(l.Dhcp.Reservations, r.Net, nil)},
 	}
+	o = append(o, keaBootFields(keaBoot(l.Dhcp.Options, r))...)
+	return append(o, jkv{"reservations", keaReservations(l.Dhcp.Reservations, r.Net, nil)})
 }
 
 // keaReservations are the reservations whose address is inside net, in document order (R-DHCP-13: each goes to the subnet that holds it). With sliceOpts (split-ha,
@@ -145,10 +237,18 @@ func keaReservations(rs []model.Reservation, net netip.Prefix, sliceOpts func(ne
 		if r.Hostname != nil && *r.Hostname != "" {
 			e = append(e, jkv{"hostname", *r.Hostname})
 		}
+		var opts []any
 		if sliceOpts != nil {
-			if o := sliceOpts(r.IP); o != nil {
-				e = append(e, jkv{"option-data", o})
-			}
+			opts = sliceOpts(r.IP)
+		}
+		if r.Options != nil { // R-DHCP-16: this host's own options, over the slice's
+			opts = mergeOptionData(opts, keaReservationOptions(r.Options))
+		}
+		if opts != nil {
+			e = append(e, jkv{"option-data", opts})
+		}
+		if r.Options != nil {
+			e = append(e, keaBootFields(r.Options.TftpServer, r.Options.BootFile)...)
 		}
 		out = append(out, e)
 	}
@@ -166,13 +266,14 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 		options = withServerID(options, l.ServiceIP())
 	}
 	reservations := keaReservations(d.Reservations, l.Addr.Net, sliceOpts)
-	return jobj{
+	o := jobj{
 		{"id", id},
 		{"subnet", l.Addr.Net.String()},
 		{"pools", pools},
 		{"option-data", options},
-		{"reservations", reservations},
 	}
+	o = append(o, keaBootFields(keaBoot(d.Options, nil))...)
+	return append(o, jkv{"reservations", reservations})
 }
 
 // keaBuild is the Kea config: one subnet per zone that has DHCP on (R-DHCP-3).

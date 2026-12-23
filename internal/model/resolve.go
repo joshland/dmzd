@@ -313,8 +313,10 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 	dhcp := Dhcp{Enabled: truthy(getd(d, "enabled", true)), Range: rng, LeaseTime: i64(getd(d, "lease_time", int64(3600))), Reservations: []Reservation{}}
 	for _, rv := range items(d, "reservations") {
 		r := rv.(dict)
-		dhcp.Reservations = append(dhcp.Reservations, Reservation{Hostname: optStr(get(r, "hostname")), Mac: mac(get(r, "mac")), IP: ip4(get(r, "ip"))})
+		dhcp.Reservations = append(dhcp.Reservations, Reservation{Hostname: optStr(get(r, "hostname")), Mac: mac(get(r, "mac")), IP: ip4(get(r, "ip")),
+			Options: optDhcpOptions(r, "options")})
 	}
+	dhcp.Options = optDhcpOptions(d, "options")
 	if ns, ok := get(d, "ntp_servers").([]any); ok {
 		dhcp.NtpServers = addrs4(ns)
 	}

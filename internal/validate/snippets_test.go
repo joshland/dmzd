@@ -116,7 +116,7 @@ func TestSnippets_RCFG63_AllValidate(t *testing.T) {
 		{"node-ha-split.yml R-SPLIT-1 R-SPLIT-2", "gateway-ipsec-ha.yml", []snippetPart{{"node-ha-split.yml", true, []string{"wan", "lan", "ha"}}, {"dhcp-zone.yml", false, []string{"zones", "ipsec"}}},
 			[]string{"mode: split", "name: b", "network: 10.10.0.0/24"}},
 		{"dhcp-zone.yml R-CFG-62 R-TIME-8", "gateway-ipsec.yml", []snippetPart{{"dhcp-zone.yml", false, []string{"zones"}}},
-			[]string{"camera", "ntp_servers: [192.0.2.10]", "lease_time: 3600"}},
+			[]string{"lab-pc", "ntp_servers: [192.0.2.10]", "lease_time: 3600", "boot_file: pxelinux.0", "tftp_server: 10.20.1.5"}},
 		{"node-two-zones.yml dhcp-two-zones.yml firewall-zones.yml R-CFG-58 R-CFG-22", "gateway-ipsec.yml",
 			[]snippetPart{{"node-two-zones.yml", true, []string{"lan"}}, {"dhcp-two-zones.yml", false, []string{"zones", "ipsec"}}, {"firewall-zones.yml", false, []string{"firewall", "ipsec"}}},
 			[]string{"name: guest", "between_zones: deny", "to: guest, action: allow"}},

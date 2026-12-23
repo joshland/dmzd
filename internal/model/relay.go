@@ -19,15 +19,32 @@ func resolveRelay(e dict) RelaySubnet {
 	if has(e, "gateway") {
 		r.Gateway = ip4(get(e, "gateway"))
 	}
-	o := sub(e, "options")
+	r.DhcpOptions = resolveDhcpOptions(sub(e, "options"))
+	return r
+}
+
+// resolveDhcpOptions reads an `options` mapping (R-DHCP-12, R-DHCP-16); a missing mapping gives the zero value.
+func resolveDhcpOptions(o dict) DhcpOptions {
+	var d DhcpOptions
 	if l, ok := get(o, "dns_servers").([]any); ok {
-		r.DnsServers = addrs4(l)
+		d.DnsServers = addrs4(l)
 	}
 	if l, ok := get(o, "ntp_servers").([]any); ok {
-		r.NtpServers = addrs4(l)
+		d.NtpServers = addrs4(l)
 	}
-	r.Domain = optStr(get(o, "domain"))
-	return r
+	d.Domain = optStr(get(o, "domain"))
+	d.TftpServer, _ = get(o, "tftp_server").(string)
+	d.BootFile, _ = get(o, "boot_file").(string)
+	return d
+}
+
+// optDhcpOptions is resolveDhcpOptions for a key that may be absent: nil then.
+func optDhcpOptions(d dict, key string) *DhcpOptions {
+	if !has(d, key) {
+		return nil
+	}
+	o := resolveDhcpOptions(sub(d, key))
+	return &o
 }
 
 // relayRoutes are the routes back to the relay subnets (R-DHCP-11): each is a static route of its zone, so networkd, the anti-spoof rule and the zone's

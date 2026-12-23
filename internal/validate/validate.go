@@ -29,7 +29,7 @@ var keySets = map[string][]string{
 	// R-CFG-16: lan.ipv6
 	"lan.ipv6": {"prefix", "address", "ra", "dns"},
 	// R-CFG-14: lan.dhcp
-	"lan.dhcp": {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets"},
+	"lan.dhcp": {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets", "options"},
 	"lan.ntp":  {"enabled"},
 	// R-CFG-15: lan.dns
 	"lan.dns": {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
@@ -688,6 +688,9 @@ func (r *run) checkDHCP() {
 		return
 	}
 	dhcp, lanAddr := r.dhcp, r.lanAddr
+	if o, given := dhcp.Get("options"); given { // R-DHCP-16: the zone's overrides
+		checkDhcpOptions(r.err, "lan.dhcp.options", o, zoneDhcpOptionKeys)
+	}
 	if !truthy(get(dhcp, "range")) {
 		r.err("lan.dhcp.range", "required when DHCP is enabled")
 	} else if rg, ok := chk(r, "lan.dhcp.range", parseRange(get(dhcp, "range"))); ok {
@@ -726,7 +729,10 @@ func (r *run) checkDHCP() {
 			r.err(p, "must be a mapping")
 			continue
 		}
-		r.unknown(p, rd, []string{"hostname", "mac", "ip"})
+		r.unknown(p, rd, []string{"hostname", "mac", "ip", "options"})
+		if o, given := rd.Get("options"); given { // R-DHCP-16: this host's own overrides
+			checkDhcpOptions(r.err, p+".options", o, reservationDhcpOptionKeys)
+		}
 		mac, macOK := chk(r, p+".mac", normMAC(getd(rd, "mac", "")))
 		ip, ipOK := chk(r, p+".ip", parseIP4(getd(rd, "ip", "")))
 		hn := get(rd, "hostname")

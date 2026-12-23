@@ -23,7 +23,7 @@ const MaxRelaySubnets = 4096
 //	          gateway: 10.200.1.1        # optional: the router handed to clients; default the subnet's first address
 //	          options: {dns_servers: [...], ntp_servers: [...], domain: remote.example}
 var relayKeys = []string{"subnet", "range", "via", "gateway", "options"}
-var relayOptionKeys = []string{"dns_servers", "ntp_servers", "domain"}
+var relayOptionKeys = []string{"dns_servers", "ntp_servers", "domain", "tftp_server", "boot_file"}
 
 // relayZone is one LAN zone of the raw document with the path prefix its errors carry (`lan` or `lan[i]`).
 type relayZone struct {
@@ -260,34 +260,7 @@ func checkRelaySubnets(cfg dict) []string {
 				}
 			}
 			if o, given := d.Get("options"); given {
-				od, ok := o.(dict)
-				if !ok {
-					err(p+".options", "must be a mapping")
-					continue
-				}
-				for _, k := range od.Keys() {
-					if !inKeys(relayOptionKeys, k) {
-						err(p+".options."+pystr(k), "unknown key")
-					}
-				}
-				for _, k := range []string{"dns_servers", "ntp_servers"} {
-					if !has(od, k) {
-						continue
-					}
-					l, ok := get(od, k).([]any)
-					if !ok || len(l) == 0 {
-						err(p+".options."+k, "must be a non-empty list of IPv4 addresses")
-						continue
-					}
-					for j, a := range l {
-						chk2(err, fmt.Sprintf("%s.options.%s[%d]", p, k, j), parseIP4(a))
-					}
-				}
-				if has(od, "domain") {
-					if s, ok := get(od, "domain").(string); !ok || s == "" || !matchStr(reDomain, s) {
-						err(p+".options.domain", "must be a domain name (lower case letters, digits, hyphens and dots)")
-					}
-				}
+				checkDhcpOptions(err, p+".options", o, relayOptionKeys) // R-DHCP-16: the relay subnet's overrides
 			}
 		}
 	}

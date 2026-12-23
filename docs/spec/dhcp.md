@@ -162,6 +162,16 @@ relay, subject `<sender> (relay)`); a client is counted and listed but never rai
 when the document names it, otherwise "the peer's own address on <interface>"), and the fix: point the relay's helper addresses at the nodes' own addresses, never
 at the VIP (R-DHCP-10). It clears when the sender's entry expires, an hour after its last packet. `dmzctl doctor` lists the senders (check `dhcp.vip`: one defect per relay with the same text, one OK line per client; OK when there is none). Gap: no bed or rig run of a real relay pointed at the VIP yet; the packet test is the netns tier.
 
+**R-DHCP-16** (built; TestDhcpOptions_RDHCP16_Validation, TestKea_RDHCP16_Overrides; Q-DHCP-8) DHCP options can be overridden at three levels, each an `options` mapping:
+the zone (`lan[].dhcp.options`: `dns_servers`, `tftp_server`, `boot_file`), a relay subnet (`relay_subnets[].options`: those three and `ntp_servers`, `domain`)
+and a reservation (`reservations[].options`: all five). `dns_servers` and `ntp_servers` are non-empty lists of IPv4 addresses, `domain` a lower-case domain
+name, `tftp_server` an IPv4 address or a host name, `boot_file` a file name or URL of 1 to 127 characters (letters, digits and `. _ - / : + ~ = ? & @`; no comma, space,
+quote or shell character). The zone's `dns_servers` replace the generated option 6 (this box, the VIP, or the WAN's resolvers) for the zone and the relay subnets that
+give none; a relay subnet's own values win over the zone's. `tftp_server` is option 66 (`tftp-server-name`) and, when it is an IPv4 address, the subnet's
+`next-server` (siaddr); `boot_file` is option 67 (`boot-file-name`) and the BOOTP file field (`boot-file-name` of the subnet); many PXE ROMs read the header
+fields, not the options. A reservation's options are that reservation's own `option-data` in Kea (over the subnet's, and over a split slice's where they
+name the same option), with its own `next-server` and `boot-file-name`. Nothing changes when no `options` is given.
+
 ## Deviations from earlier documents
 
 - SPEC 4.3 "If `lan.dhcp.enabled: false`, the unit is disabled and no config is written": also true when `dhcp` is missing from the zone's services (R-DHCP-1),
