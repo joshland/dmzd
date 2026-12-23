@@ -156,6 +156,13 @@ func runGenerate(c *cli.Ctx, a *cli.Args) int {
 	}
 	kind := a.Str("kind")
 	n := 32
+	vrrp := isVRRPSecret(c, a, path)
+	if vrrp && !a.Has("bytes") {
+		n = 4 // report-176: the VRRP password is at most 8 characters (keepalived's PASS limit): 4 bytes of hex, 6 of a token
+		if kind == "token" {
+			n = 6
+		}
+	}
 	if a.Has("bytes") {
 		n = a.Int("bytes")
 	}
@@ -163,11 +170,28 @@ func runGenerate(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
+	if vrrp && len(strings.TrimSuffix(string(content), "\n")) > 8 {
+		return c.Failf("%s is the pair's VRRP password, which is at most 8 characters (keepalived's limit); --bytes %d gives %d: leave --bytes out (it then makes 8)", path, n, len(strings.TrimSuffix(string(content), "\n")))
+	}
 	if err := writeFile(path, content, !a.Bool("force")); err != nil {
 		return c.Fail(err)
 	}
 	c.Printf("created %s (0600, %d bytes)\n", path, bytes)
 	return 0
+}
+
+// isVRRPSecret is whether path is the pair's VRRP password file: the configuration's ha.auth_pass_file, or a file named vrrp.secret (the
+// default the migrator and ha convert write) when the configuration cannot be read yet (report-176).
+func isVRRPSecret(c *cli.Ctx, a *cli.Args, path string) bool {
+	if filepath.Base(path) == "vrrp.secret" {
+		return true
+	}
+	m, err := ctlnet.LoadModelAt(c.ConfigPath(a))
+	if err != nil || m.Ha == nil || m.Ha.SecretFile == "" {
+		return false
+	}
+	f := m.Ha.SecretFile
+	return filepath.Clean(path) == filepath.Clean(f) || filepath.Clean(path) == filepath.Clean(c.RP(f))
 }
 
 // generate returns the file content (the encoded value and a newline) and the number of random bytes.

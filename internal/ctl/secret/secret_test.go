@@ -353,3 +353,39 @@ func TestSet_RAI4_ExistingNeedsForce(t *testing.T) {
 		t.Fatalf("content %q", b)
 	}
 }
+
+// report-176: the pair's VRRP password (vrrp.secret) is generated at 8 characters, keepalived's limit; a --bytes that makes it longer is refused
+// and nothing is written (field, 2026-12-22: the default 64 characters failed the takeover).
+func TestGenerate_Report176_VRRPSecretFitsThePassLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantLen int
+		wantErr string
+	}{
+		{"default", nil, 8, ""},
+		{"token", []string{"--kind", "token"}, 8, ""},
+		{"too long", []string{"--bytes", "32"}, 0, "at most 8 characters"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "ha", "vrrp.secret")
+			code, _, errs := run(t, nil, "", append([]string{"generate", p}, tc.args...)...)
+			if tc.wantErr != "" {
+				if code == 0 || !strings.Contains(errs, tc.wantErr) {
+					t.Fatalf("exit %d, stderr %q", code, errs)
+				}
+				if _, err := os.Stat(p); err == nil {
+					t.Error("written although refused")
+				}
+				return
+			}
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errs)
+			}
+			b, _ := os.ReadFile(p)
+			if got := len(strings.TrimSuffix(string(b), "\n")); got != tc.wantLen {
+				t.Errorf("%d characters, want %d", got, tc.wantLen)
+			}
+		})
+	}
+}
