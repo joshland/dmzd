@@ -62,7 +62,7 @@ func TestConvert_ZonesFromDescriptionsAndSeveralLANs(t *testing.T) {
 	if len(res.Report.Errors) > 0 {
 		t.Fatalf("%v\n%s", res.Report.Errors, res.YAML)
 	}
-	for _, want := range []string{"name: lan0", "name: guest-net", "link: guest-net", "to_local:\n  - icmp\n  - ssh\n  - dns\n"} {
+	for _, want := range []string{"name: lan0", "name: guest-net", "link: guest-net", "to_local:\n  - ssh\n  - dhcp\n"} /* Q-MIG-6 A */ {
 		if !strings.Contains(res.YAML, want) {
 			t.Errorf("lacks %q\n%s", want, res.YAML)
 		}
@@ -114,7 +114,7 @@ func TestConvert_RMIG6_PortForwards(t *testing.T) {
 		t.Errorf("an unmappable forward was written\n%s", y)
 	}
 	// R-FW-59: the WAN filter rule is now a rule in its place, not a report line
-	if !strings.Contains(y, "interface: wan0\n    action: block\n    proto: tcp\n    comment: odd") || !strings.Contains(md, "1 rule(s) migrated in their order") {
+	if !strings.Contains(y, "interface: wan0\n    action: block\n    proto: tcp\n    comment: odd") || !strings.Contains(md, "2 rule(s) migrated in their order") /* and the LAN's pass any to self, Q-MIG-6 */ {
 		t.Errorf("the WAN filter rule is not migrated\n%s\n%s", y, md)
 	}
 }

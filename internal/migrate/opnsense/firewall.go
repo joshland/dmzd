@@ -148,14 +148,21 @@ func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Ma
 		fw = append(fw, pyyaml.KV{K: "lan_to_wan", V: "deny"})
 		c.rep.add(Review, "firewall", "no LAN rule that passes everything to any destination was found: `lan_to_wan: deny`. dmzd's v1 matrix cannot express per-destination LAN rules")
 	}
-	// report-63 (owner, 2026-11-25): dmzd's default, as every other generator writes it; the export's WAN filter rules are not translated
-	fw = append(fw, pyyaml.KV{K: "wan_to_local", V: []any{"icmp"}})
-	c.rep.add(Review, "firewall", "`wan_to_local: [icmp]`: the WAN answers ping (rate-limited per source), dmzd's default; the export's WAN rules are not translated. Set `wan_to_local: []` to drop pings on the WAN (a 6in4 tunnel with `update` still admits its broker's checks)")
+	// Q-MIG-6 A: the access to the box is the export's. The WAN's rules are written as rules (R-FW-59) and every rule but one to self is in the
+	// input chain too (R-FW-55), so dmzd's default ping on the WAN (report-63) is not added.
+	fw = append(fw, pyyaml.KV{K: "wan_to_local", V: []any{}})
+	c.rep.add(Review, "firewall", "`wan_to_local: []`: the WAN answers what the export's WAN rules admitted, written as rules, and nothing more; dmzd's default ping is not added (Q-MIG-6). Add `wan_to_local: [icmp]` to answer ping")
 	if !c.root.On("system/ssh/enabled") {
-		c.rep.add(Review, "firewall", "ssh was not enabled in the export: `ssh` is still listed in `lan_to_local` because the lock-out guard needs one zone that admits it (Q-FW-1)")
+		c.rep.add(Review, "firewall", "ssh was not enabled in the export: the first LAN zone still admits it, because the lock-out guard needs one zone that does (Q-FW-1)")
 	}
-	// dhcp is not here: a zone with DHCP gets its own `to_local` (the validator wants a range wherever the service is admitted).
-	fw = append(fw, pyyaml.KV{K: "lan_to_local", V: c.baseLocal()})
+	// Q-MIG-6 A: no zone gets dmzd's default access to the box (ping, ssh, DNS); the first LAN keeps ssh, as *Sense's anti-lockout rule, and a
+	// zone with DHCP keeps dhcp, which *Sense opens by itself (lan(), localOf). The rest comes from the export's rules.
+	fw = append(fw, pyyaml.KV{K: "lan_to_local", V: []any{}})
+	for _, l := range lans[min(1, len(lans)):] {
+		if c.dhcp(l) == nil {
+			c.rep.add(Review, "zone "+zoneName(l), "the zone reaches the box only as the export's rules allowed (Q-MIG-6): dmzd's default ping, ssh and DNS to the box are not added; give the zone `to_local` to add them")
+		}
+	}
 	if pf := c.portForwards(wan); len(pf) > 0 {
 		fw = append(fw, pyyaml.KV{K: "port_forwards", V: pf})
 	}
@@ -296,11 +303,15 @@ func (c *conv) filterRules() []fwRule {
 	return out
 }
 
-// baseLocal is what the box offers its LANs: ping, ssh (the lock-out guard, Q-FW-1) and DNS when Unbound ran.
-func (c *conv) baseLocal() []any {
-	l := []any{"icmp", "ssh"}
-	if c.dnsEnabled() {
-		l = append(l, "dns")
+// localOf is a zone's to_local (Q-MIG-6 A): ssh on the first LAN (the lock-out guard, Q-FW-1, as *Sense's anti-lockout rule) and dhcp on a zone that
+// serves it (*Sense opens it by itself); everything else the box answers comes from the export's rules. nil: the zone needs no to_local of its own.
+func localOf(first, dhcp bool) []any {
+	var l []any
+	if first {
+		l = append(l, "ssh")
+	}
+	if dhcp {
+		l = append(l, "dhcp")
 	}
 	return l
 }

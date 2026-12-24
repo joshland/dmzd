@@ -97,6 +97,8 @@ type RuleFate struct {
 	Fate string // rule (written), disabled (written with enabled: false), preset (lan_to_wan: allow), not migrated
 	ID   string // the rule's id in firewall.rules (rule, disabled)
 	Why  string // the reason (disabled, not migrated)
+	// Self is the id of the rule to self written for a zone's "pass any" (Q-MIG-6 A): on *Sense its any held the firewall itself.
+	Self string
 }
 
 // MACPlaceholder is written where a MAC is missing (R-MIG-3): it fails validation, so the file cannot be applied by accident.
@@ -648,10 +650,14 @@ func (c *conv) lan(i *iface, first bool) pyyaml.Map {
 		}
 	}
 	c.rep.add(Mapped, "zone "+zoneName(i), "`%s` %s (OPNsense interface %s)", i.dev, i.addr, i.key)
-	if dh := c.dhcp(i); dh != nil {
-		m = append(m, pyyaml.KV{K: "dhcp", V: dh}, pyyaml.KV{K: "to_local", V: append(c.baseLocal(), "dhcp")})
+	dh := c.dhcp(i)
+	if dh != nil {
+		m = append(m, pyyaml.KV{K: "dhcp", V: dh})
 	} else {
 		m = append(m, pyyaml.KV{K: "dhcp", V: pyyaml.M("enabled", false)}) // the schema's default is on
+	}
+	if tl := localOf(first, dh != nil); tl != nil { // Q-MIG-6 A
+		m = append(m, pyyaml.KV{K: "to_local", V: tl})
 	}
 	m = append(m, pyyaml.KV{K: "dns", V: pyyaml.M("enabled", c.dnsEnabled())})
 	if pfx := ipv6Prefix(i); pfx.IsValid() {

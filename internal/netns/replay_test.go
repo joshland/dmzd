@@ -248,7 +248,7 @@ func replay(t *testing.T, file string, strict bool) {
 			add(s.key, "plain", "udp", src, d, 5060)
 			add(s.key, "plain", "icmp", src, d, 0)
 		}
-		add(s.key, "plain to the box", "tcp", src, s.addr.Addr(), 22) // ssh and DNS to the box: what the to-the-box presets open (Q-MIG-6)
+		add(s.key, "plain to the box", "tcp", src, s.addr.Addr(), 22) // ssh and DNS to the box: what the export's rules admit (Q-MIG-6 A)
 		add(s.key, "plain to the box", "udp", src, s.addr.Addr(), 53)
 	}
 
@@ -373,15 +373,11 @@ func replay(t *testing.T, file string, strict bool) {
 		i, _ := strconv.Atoi(mm[2])
 		got[i] += n
 	}
-	var bad, known []string
+	var bad []string
 	for i, p := range judged {
 		verdict := "block"
 		if got[i] > 0 {
 			verdict = "pass"
-		}
-		if verdict != p.want && ev.self(p.dst) { // the access to the box: dmzd's presets, not the export's rules, until Q-MIG-6 is decided
-			known = append(known, fmt.Sprintf("%s %s -> %s:%d on %s: *Sense %s, dmzd %s", p.proto, p.src, p.dst, p.port, p.iface, p.want, verdict))
-			continue
 		}
 		if verdict != p.want {
 			bad = append(bad, fmt.Sprintf("%s %s %s -> %s:%d on %s (%s): *Sense %s by %s; dmzd %s", p.why, p.proto, p.src, p.dst, p.port,
@@ -394,11 +390,8 @@ func replay(t *testing.T, file string, strict bool) {
 		sk = append(sk, fmt.Sprintf("%d %s", v, k))
 	}
 	sort.Strings(sk)
-	t.Logf("%s: %d probes judged, %d differ, %d differ only in the access to the box (Q-MIG-6); not judged: %s", filepath.Base(file), len(judged),
-		len(bad), len(known), strings.Join(sk, "; "))
-	for _, k := range known {
-		t.Log("to the box (Q-MIG-6): " + k)
-	}
+	// Q-MIG-6 A: the access to the box is judged like the rest (the migrator derives it from the export's rules)
+	t.Logf("%s: %d probes judged, %d differ; not judged: %s", filepath.Base(file), len(judged), len(bad), strings.Join(sk, "; "))
 	for _, b := range bad {
 		if strict {
 			t.Error(b)

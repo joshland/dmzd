@@ -156,15 +156,16 @@ func TestConvert_RMIG6_StaticPortsOnTheInterfaceAddress(t *testing.T) {
 }
 
 // R-MIG-6 (report-63; owner, 2026-11-25: "we should suggest defaults to have icmp available on wan for default installs").
-// TestConvert_RMIG6_Report63_WanAnswersPingByDefault: the migrated document keeps dmzd's default `wan_to_local: [icmp]` (every other
-// generator writes it), not an empty list, and the report says how to switch it off; the export's WAN filter rules are not translated.
-func TestConvert_RMIG6_Report63_WanAnswersPingByDefault(t *testing.T) {
+// TestConvert_QMIG6_Report63_WanToLocalFromTheRules: report-63 (2026-11-25) kept dmzd's default `wan_to_local: [icmp]`; Q-MIG-6 A (2026-12-24) replaced
+// it: the WAN answers what the export's WAN rules admitted (they are migrated as rules, in the input chain too), so `wan_to_local` is empty and the
+// report says how to answer ping.
+func TestConvert_QMIG6_Report63_WanToLocalFromTheRules(t *testing.T) {
 	res := natRoutesRes(t)
-	if !strings.Contains(res.YAML, "  wan_to_local:\n  - icmp\n") {
-		t.Errorf("gateway.yml does not keep the WAN answering ping:\n%s", res.YAML)
+	if !strings.Contains(res.YAML, "  wan_to_local: []\n") {
+		t.Errorf("gateway.yml keeps dmzd's default on the WAN:\n%s", res.YAML)
 	}
-	if md := res.Report.Markdown(); !strings.Contains(md, "`wan_to_local: [icmp]`") || !strings.Contains(md, "wan_to_local: []") {
-		t.Errorf("report lacks the WAN ping row:\n%s", md)
+	if md := res.Report.Markdown(); !strings.Contains(md, "`wan_to_local: []`") || !strings.Contains(md, "wan_to_local: [icmp]") || !strings.Contains(md, "Q-MIG-6") {
+		t.Errorf("report lacks the WAN row:\n%s", md)
 	}
 }
 

@@ -261,6 +261,18 @@ func ruleRows(root *xnode, exp, dep any, fates []opnsense.RuleFate) []Row {
 			}
 		}
 		out = append(out, row)
+		if f.Self != "" && !legacy { // Q-MIG-6 A: the part of a zone's "pass any" that reached the firewall itself
+			srow := Row{V: OK, Area: "filter rule", Key: key + " (to the box)", Sense: r.text()}
+			switch e, y := expRules[f.Self], depRules[f.Self]; {
+			case y == nil:
+				srow.V, srow.Why = Missing, "the migrator writes rule "+f.Self+" to self: on *Sense the zone's any held the firewall itself (Q-MIG-6)"
+			case ruleText(e) == ruleText(y):
+				srow.YML = "rule " + f.Self + ": " + ruleText(y)
+			default:
+				srow.V, srow.YML, srow.Why = Differs, "rule "+f.Self+": "+ruleText(y), "the migrator writes "+ruleText(e)
+			}
+			out = append(out, srow)
+		}
 	}
 	// One interface's rules together, in the export's order (the order *Sense evaluates them in).
 	ifc := func(k string) string { i := strings.LastIndex(k, " #"); return k[:i] }

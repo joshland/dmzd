@@ -86,6 +86,7 @@ func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Pr
 		r    fwRule
 		rule pyyaml.Map
 		fate int
+		self bool // the rule to self of a zone's "pass any" (Q-MIG-6)
 	}
 	var late []lateID
 	usedGroups := map[string]bool{}
@@ -102,17 +103,29 @@ func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Pr
 			for _, p := range c.routeNets {
 				to = append(to, p.String())
 			}
-			if len(to) == 0 || names[strings.TrimSpace(r.iface)] == "" {
+			ifn := names[strings.TrimSpace(r.iface)]
+			if ifn == "" {
 				c.ruleFates = append(c.ruleFates, RuleFate{Fate: "preset"})
 				continue
 			}
-			rule := pyyaml.Map{{K: "id", V: ""}, {K: "interface", V: names[strings.TrimSpace(r.iface)]}, {K: "action", V: "pass"}, {K: "to", V: to},
-				{K: "comment", V: strings.TrimSpace(r.descr + " (to the other zones; the internet is lan_to_wan: allow)")}}
-			// its id is made after every other rule's, so the ids an earlier migration wrote (some count the ids before them) stay as they were
-			late = append(late, lateID{r: r, rule: rule, fate: len(c.ruleFates)})
-			c.ruleFates = append(c.ruleFates, RuleFate{Fate: "rule"})
-			moved = append(moved, fmt.Sprintf("%s pass any: %s (to the other zones)", r.iface, r.descr))
-			rules = append(rules, rule)
+			fate := len(c.ruleFates)
+			if len(to) == 0 {
+				c.ruleFates = append(c.ruleFates, RuleFate{Fate: "preset"})
+			} else {
+				rule := pyyaml.Map{{K: "id", V: ""}, {K: "interface", V: ifn}, {K: "action", V: "pass"}, {K: "to", V: to},
+					{K: "comment", V: strings.TrimSpace(r.descr + " (to the other zones; the internet is lan_to_wan: allow)")}}
+				// its id is made after every other rule's, so the ids an earlier migration wrote (some count the ids before them) stay as they were
+				late = append(late, lateID{r: r, rule: rule, fate: fate})
+				c.ruleFates = append(c.ruleFates, RuleFate{Fate: "rule"})
+				moved = append(moved, fmt.Sprintf("%s pass any: %s (to the other zones)", r.iface, r.descr))
+				rules = append(rules, rule)
+			}
+			// Q-MIG-6 A: *Sense's any held the firewall itself, and the lan_to_wan preset is the forward chain only: that part is a rule to self
+			self := pyyaml.Map{{K: "id", V: ""}, {K: "interface", V: ifn}, {K: "action", V: "pass"}, {K: "to", V: "self"},
+				{K: "comment", V: strings.TrimSpace(r.descr + " (to the firewall itself, which *Sense's any held; Q-MIG-6)")}}
+			late = append(late, lateID{r: r, rule: self, fate: fate, self: true})
+			moved = append(moved, fmt.Sprintf("%s pass any: %s (to the firewall itself)", r.iface, r.descr))
+			rules = append(rules, self)
 			continue
 		}
 		label := fmt.Sprintf("%s %s %s: %s", r.iface, r.action, orAny(r.proto), r.descr)
@@ -159,7 +172,11 @@ func (c *conv) migrateRules(names map[string]string, statics map[string]netip.Pr
 	rules = append(groupRules, rules...)
 	for _, x := range late {
 		x.rule[0].V = m.id(x.r)
-		c.ruleFates[x.fate].ID = fmt.Sprint(x.rule[0].V)
+		if x.self {
+			c.ruleFates[x.fate].Self = fmt.Sprint(x.rule[0].V)
+		} else {
+			c.ruleFates[x.fate].ID = fmt.Sprint(x.rule[0].V)
+		}
 	}
 	var keep pyyaml.Map
 	for _, g := range groups {

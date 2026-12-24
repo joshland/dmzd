@@ -51,5 +51,5 @@ A. The migrator derives each zone's access to the box and the WAN's from the exp
 
 ## Actions
 
-- [ ] (A) The migrator derives `to_local` per zone and `wan_to_local` from the export's rules; the report lists each narrowing; R-FW-59 and
+- [x] (A) The migrator derives `to_local` per zone and `wan_to_local` from the export's rules; the report lists each narrowing; R-FW-59 and
   R-MIG-4 say so; the replay judges to-the-box probes strictly.
