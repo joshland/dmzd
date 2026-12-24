@@ -30,6 +30,14 @@ Count checks in a job log with `grep " TEST .* PASS"`; line format is
 `TEST <phase>.<id> PASS|FAIL|ERROR|SKIP [node] text`. A suite job exits non-zero when any check
 fails, so all-success means zero failed checks. Use `--out` under a scratch directory, not in a repo.
 
+### Run logs last 14 days (2026-12-24)
+
+Forgejo now runs its ARCHIVE jobs: a run's job logs and artifacts are deleted 14 days after it ran (owner, 2026-12-24). The durable copy is the private run archive `../run_history/dmzd-runs/`, outside this repository, written by `tests/rig/ci_logs.py fetch N --out ../run_history/dmzd-runs` (`--artifacts` for a release or a cited rig artifact): `run-<N>/INDEX.md` (summary, job table, failing lines), `run-<N>/run.json`, `run-<N>/jobs/<job>.log`, and one `INDEX.md` line per run. The background loop that waits for a run fetches it when it ends:
+
+    python3 tests/rig/ci_run.py wait N --timeout 3600; python3 tests/rig/ci_logs.py fetch N --out ../run_history/dmzd-runs
+
+A run cited in the spec, a decision, a bug report or a summary is in the archive before the citation is committed. Runs 1822 to 1966 were back-filled on 2026-12-24. Runs below 1822 are in the older archive below. Rig detail beyond the job logs is in Loki, whose own retention applies.
+
 ### Pruned runs (2026-12-18)
 
 Forgejo keeps runs from 1822 on. Runs 1 to 1821 were pruned with `tools/forgejo-purge-runs.py` (the last pass on 2026-12-18, `--before 1822`). A run number
