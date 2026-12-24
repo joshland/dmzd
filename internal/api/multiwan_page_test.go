@@ -47,6 +47,19 @@ func TestInterfaces_RAPI29_UplinkAndZoneRoles(t *testing.T) {
 	}
 }
 
+// TestInterfaces_RAPI29_SharedWanUnderlay: on a shared-WAN pair the physical underlay (wan0p, R-CFG-38) is the WAN underlay, not "not used".
+func TestInterfaces_RAPI29_SharedWanUnderlay(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-ha-shared-wan.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := resolveDoc(t, string(b))
+	r := interfaceRoles(m)
+	if u := m.Ha.Shared.Underlay; u == "" || r[u] != "WAN underlay" || r[m.Wan.Name] != "WAN" {
+		t.Errorf("underlay %q role %q, WAN %q role %q", u, r[u], m.Wan.Name, r[m.Wan.Name])
+	}
+}
+
 // TestFwRules_RFW57_ListsPerInterface: GET /v1/firewall/rules also answers each interface's list as `dmzctl fw rules` shows it: the fixed rows,
 // the user rules with their ids in document order, the presets, the default; so the page's per-interface view needs nothing of its own.
 func TestFwRules_RFW57_ListsPerInterface(t *testing.T) {
