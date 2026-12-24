@@ -24,6 +24,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/holdflag"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
@@ -398,6 +399,15 @@ type HAStatusInfo struct {
 	State string      `json:"state"` // the VRRP state keepalived wrote (MASTER, BACKUP, FAULT); "" before the first one
 	Sync  SyncHold    `json:"sync"`  // the sync switch (Q-HA-12); off false: on
 	Last  SyncResults `json:"last"`  // the last push and key sync, by kind
+	// Hold is the persistent hold of `dmzctl ha hold` (R-HA-59): on, no shared address on this node; since, when it was set. A damaged file reads
+	// as on, as keepalived treats it.
+	Hold HoldInfo `json:"hold"`
+}
+
+// HoldInfo is the hold part of HAStatusInfo (R-API-17, R-HA-59).
+type HoldInfo struct {
+	On    bool       `json:"on"`
+	Since *time.Time `json:"since,omitempty"`
 }
 
 // HAStatus is the `ha` part of GET /v1/status; nil on a node without HA. A state file that cannot be read leaves its field empty.
@@ -411,6 +421,13 @@ func (s *Service) HAStatus(m *model.Model) *HAStatusInfo {
 	}
 	out.Sync, _ = ReadSyncHold(s.Root)
 	out.Last, _ = ReadSyncResults(s.Root)
+	if st, _ := holdflag.Read(paths.RP(s.Root, paths.HAHeldFile)); st.On {
+		out.Hold.On = true
+		if !st.Since.IsZero() {
+			t := st.Since.UTC()
+			out.Hold.Since = &t
+		}
+	}
 	return out
 }
 

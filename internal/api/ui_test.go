@@ -393,3 +393,61 @@ func TestUI_RAPI38_VPNHub(t *testing.T) {
 		}
 	}
 }
+
+// TestUI_RAPI35_PairNodeSaysWhatItDoes: the node tile's Mode on a pair names the role and active, standby or held (R-API-17, R-HA-59), the
+// status block says Held as information (Q-HA-60), the VIP editor writes no "null" for a pair with one zone, and a port forward's wan_ip offers
+// the box's fixed internet addresses and the WAN's and uplinks' addresses now, never a link-local one.
+func TestUI_RAPI35_PairNodeSaysWhatItDoes(t *testing.T) {
+	b, err := fs.ReadFile(UI(), "app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	for _, want := range []string{`state = held ? "Held" : "Protected"`, `show("ed-vip", vf,`, `list: "wanaddrs"`, `$("wanaddrs").replaceWith(wanAddrList())`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if strings.Contains(js, `$("ed-vip").replaceChildren(`) {
+		t.Error(`the VIP editor uses replaceChildren, which writes a null as "null"`)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed: checked from the source only")
+	}
+	fn := func(name string) string {
+		from := strings.Index(js, "function "+name+"(")
+		to := strings.Index(js[from:], "\n}\n")
+		if from < 0 || to < 0 {
+			t.Fatalf("%s moved: update this test", name)
+		}
+		return js[from : from+to+3]
+	}
+	script := `
+const h = (tag, attrs, ...kids) => ({ tag, attrs, kids, append(c) { this.kids.push(c); } });
+const orig = { wan: { address: "203.0.113.2/29", secondary: ["203.0.113.4/29"] }, "ha.vip": { wan: "203.0.113.3/29", lan: "10.0.0.1/24" } };
+let ifacesNow = [{ name: "wan0", role: "WAN", addresses: ["203.0.113.2/29", "fe80::1/64"] }, { name: "wan1", role: "uplink, tier 2", addresses: ["198.51.100.7/24"] },
+  { name: "lan0", role: "zone lan0", addresses: ["10.0.0.2/24"] }];
+` + fn("haMode") + fn("wanAddrList") + `
+console.log(JSON.stringify({
+  modes: [haMode({ role: "primary", state: "MASTER" }), haMode({ role: "secondary", state: "BACKUP" }), haMode({ role: "primary", state: "FAULT", hold: { on: true } }), haMode({ role: "primary", state: "" })],
+  addrs: wanAddrList().kids.map(o => o.attrs.value) }));
+`
+	out, err := exec.Command(node, "-e", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got struct {
+		Modes []string `json:"modes"`
+		Addrs []string `json:"addrs"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if m := strings.Join(got.Modes, " | "); m != "HA pair · primary, active | HA pair · secondary, standby | HA pair · primary, held | HA pair · primary, starting" {
+		t.Errorf("modes %q", m)
+	}
+	if a := strings.Join(got.Addrs, " "); a != "203.0.113.2 203.0.113.4 203.0.113.3 198.51.100.7" {
+		t.Errorf("wan_ip choices %q", a)
+	}
+}

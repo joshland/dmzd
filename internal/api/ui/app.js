@@ -475,6 +475,25 @@ function devicesList() {
   return dl;
 }
 
+// wanAddrList offers the box's fixed internet addresses where a port forward's wan_ip is asked for: the WAN's, its more addresses, the pair's shared
+// WAN address and more, from the document; and the addresses the WAN and each uplink (R-MWAN-1) have now, from GET /v1/interfaces, so an uplink's
+// DHCP address is offered too. loadIfaces rebuilds the list when it has read them.
+let ifacesNow = [];
+function wanAddrList() {
+  const dl = h("datalist", { id: "wanaddrs" }), seen = new Set();
+  const add = (a, what) => {
+    if (typeof a !== "string" || !/^[0-9a-f.:]+\/\d+$/i.test(a)) return;
+    const ip = a.split("/")[0];
+    if (/^fe80:/i.test(ip)) return; // a link-local address is no internet address
+    if (!seen.has(ip)) { seen.add(ip); dl.append(h("option", { value: ip }, what)); }
+  };
+  const w = orig.wan || {}, v = orig["ha.vip"] || {};
+  add(w.address, "WAN"); for (const a of w.secondary || []) add(a, "WAN");
+  add(v.wan, "shared WAN"); for (const a of v.secondary || []) add(a, "shared");
+  for (const i of ifacesNow) if (i.role === "WAN" || (i.role || "").startsWith("uplink")) for (const a of i.addresses || []) add(a, i.name + ", " + i.role);
+  return dl;
+}
+
 function renderHome() {
   if (!home) return;
   $("readonly").hidden = !readOnly();
@@ -484,13 +503,13 @@ function renderHome() {
   $("review").disabled = readOnly();
 
   const fw = $("ed-forwards");
-  fw.replaceChildren(fwByHost(), devicesList(), h("div", {}));
+  fw.replaceChildren(fwByHost(), devicesList(), wanAddrList(), h("div", {}));
   listEditor(fw.lastChild, cur, "firewall.port_forwards", [
     { k: "proto", label: "Protocol", type: "select", opts: ["tcp", "udp"] },
     { k: "port", label: "Internet port", type: "int", ph: "443 or 6881-6889", help: "one port, or a range: first-last" },
     { k: "to", label: "To device", ph: "192.168.10.20", list: "devices", help: "the device's address at home" },
     { k: "to_port", label: "Device port", type: "int", ph: "same", help: "the port on the device; for a range, its first port (the range keeps its length)" },
-    { k: "wan_ip", label: "Only on address", ph: "any", help: "only this internet address of the box" },
+    { k: "wan_ip", label: "Only on address", ph: "any", list: "wanaddrs", help: "only this internet address of the box" },
   ], { blank: { proto: "tcp" }, add: "Add a port forward", empty: "No port is open to the internet." });
 
   listEditor($("ed-between"), cur, "firewall.zones", [
@@ -578,7 +597,7 @@ function renderHome() {
     if (!cur["ha.vip"] || typeof cur["ha.vip"] !== "object") cur["ha.vip"] = {};
     const v = cur["ha.vip"];
     const vf = h("div", {}), zf = h("div", {});
-    $("ed-vip").replaceChildren(vf, home.networks.length > 1 ? [h("h3", {}, "The other networks"), zf] : null);
+    show("ed-vip", vf, home.networks.length > 1 ? [h("h3", {}, "The other networks"), zf] : null); // show, not replaceChildren: that writes a null as "null"
     formEditor(vf, v, [
       { k: "wan", label: "WAN", ph: "203.0.113.3/29", admin: true, help: "the address the world sees" },
       { k: "lan", label: "First network", ph: "192.168.10.1/24", admin: true, help: "the gateway of " + (home.networks[0] ? home.networks[0].name : "the first network") },
@@ -851,6 +870,8 @@ async function loadIfaces() {
   let r;
   try { r = await api("GET", "/v1/interfaces"); } catch (e) { show("ifaces", h("span", { class: "bad" }, e.message)); return; }
   const st = { up: "ok", down: "bad" };
+  ifacesNow = r.interfaces || [];
+  if ($("wanaddrs")) $("wanaddrs").replaceWith(wanAddrList());
   show("ifaces", h("table", {}, h("tr", {}, ["Interface", "Used as", "State", "Addresses", "MAC"].map(t => h("th", {}, t))),
     r.interfaces.map(i => h("tr", {}, h("td", {}, h("span", { class: "tag" }, i.name)), h("td", {}, i.role || h("span", { class: "mut" }, "not used")),
       h("td", { class: st[i.state] || "mut" }, i.state), h("td", {}, i.addresses.join(", ")), h("td", { class: "mut" }, i.mac || "")))));
@@ -993,8 +1014,13 @@ function renderNode() {
   $("ovhostname").textContent = host; $("tkhost").textContent = host;
   $("ovnets-n").textContent = home ? String(home.networks.length).padStart(2, "0") : "–";
   const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
-  show("ovfacts", fact("Version", statusNow && statusNow.version ? statusNow.version : "–"), fact("Mode", statusNow && !statusNow.error ? (statusNow.ha ? "HA pair" : "single") : "–"),
+  show("ovfacts", fact("Version", statusNow && statusNow.version ? statusNow.version : "–"), fact("Mode", statusNow && !statusNow.error ? (statusNow.ha ? haMode(statusNow.ha) : "single") : "–"),
     fact("Signed in", $("who").textContent || "–"));
+}
+// haMode says what this node of a pair is doing (R-API-17): its role, and active, standby or held (R-HA-59) from the VRRP state and the hold.
+function haMode(ha) {
+  const doing = ha.hold && ha.hold.on ? "held" : { MASTER: "active", BACKUP: "standby", FAULT: "fault" }[ha.state] || "starting";
+  return "HA pair · " + (ha.role ? ha.role + ", " : "") + doing;
 }
 function renderStatus() {
   const crit = (alertsNow || []).filter(x => x.severity === "critical");
@@ -1013,8 +1039,10 @@ function renderStatus() {
     text = crit.length + (crit.length === 1 ? " critical alert is" : " critical alerts are") + " firing: " + (crit[0].reason || crit[0].id) + ".";
     side = num(crit.length, crit.length === 1 ? "Critical alert" : "Critical alerts");
   } else if (statusNow && alertsNow) {
-    state = "Protected";
-    text = (alertsNow.length ? alertsNow.length + (alertsNow.length === 1 ? " alert is" : " alerts are") + " firing, none critical." : "No alert is firing.") +
+    // R-HA-59: a held node says so, as information (Q-HA-60: info, not a warning): it carries no traffic until someone releases it on the box.
+    const held = statusNow.ha && statusNow.ha.hold && statusNow.ha.hold.on;
+    state = held ? "Held" : "Protected";
+    text = (held ? "This node is held: it brings up none of the shared addresses, also after a reboot, and its peer carries the traffic. Run dmzctl ha hold off on the box to release it. " : "") + (alertsNow.length ? alertsNow.length + (alertsNow.length === 1 ? " alert is" : " alerts are") + " firing, none critical." : "No alert is firing.") +
       (fw === null ? "" : fw ? " " + fw + (fw === 1 ? " port" : " ports") + " on " + fg.groups.length + (fg.groups.length === 1 ? " host" : " hosts") + (fw === 1 ? " is" : " are") + " open to the internet." : " No port is open to the internet.");
     side = [num(alertsNow.length, "Alerts firing"), fw === null ? null : num(fw, "Ports open")];
   } else if (statusNow) {

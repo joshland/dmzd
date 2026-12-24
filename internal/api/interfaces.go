@@ -42,11 +42,14 @@ type ipAddr struct {
 }
 
 // interfaceRoles names what the document makes of each interface: the WAN, a zone (Q-WEB-20 point 1), an uplink with its tier (R-MWAN-1), a
-// plain interface (R-NET-17), the HA link (report-164).
+// plain interface (R-NET-17), the HA link (report-164), and with a shared WAN the physical underlay the active node's WAN macvlan sits on (R-CFG-38).
 func interfaceRoles(m *model.Model) map[string]string {
 	r := map[string]string{}
 	if m.Wan.Name != "" {
 		r[m.Wan.Name] = "WAN"
+	}
+	if m.Ha != nil && m.Ha.Shared != nil && m.Ha.Shared.Underlay != "" {
+		r[m.Ha.Shared.Underlay] = "WAN underlay"
 	}
 	for _, l := range m.Lans {
 		z := l.Zone
@@ -84,6 +87,9 @@ func (s *Service) Interfaces(ctx context.Context) ([]InterfaceView, error) {
 	if m, err := s.currentModel(); err == nil {
 		roles = interfaceRoles(m)
 		names := []string{m.Wan.Name}
+		if m.Ha != nil && m.Ha.Shared != nil {
+			names = append(names, m.Ha.Shared.Underlay)
+		}
 		for _, l := range m.Lans {
 			names = append(names, l.Name)
 		}

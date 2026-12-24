@@ -90,11 +90,15 @@ func TestStatus_RAPI17_HABlock(t *testing.T) {
 		state  string
 		off    bool
 		failed bool
+		held   string // the hold file's content (R-HA-59); "" none
 	}{
 		{name: "no HA"},
 		{name: "master, sync on", ha: true, state: "MASTER\n"},
 		{name: "backup, sync off, a failed push", ha: true, state: "backup\n", off: true, failed: true},
 		{name: "no state yet", ha: true},
+		{name: "held (R-HA-59)", ha: true, state: "FAULT\n", held: "1\n"},
+		{name: "hold released", ha: true, state: "BACKUP\n", held: "0\n"},
+		{name: "hold file damaged counts as held", ha: true, held: "yes\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := newService(t)
@@ -108,6 +112,13 @@ func TestStatus_RAPI17_HABlock(t *testing.T) {
 				p := filepath.Join(s.Root, "run/dmz/ha.state")
 				_ = os.MkdirAll(filepath.Dir(p), 0o755)
 				if err := os.WriteFile(p, []byte(tc.state), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.held != "" {
+				p := filepath.Join(s.Root, "var/lib/dmz/ha/hold")
+				_ = os.MkdirAll(filepath.Dir(p), 0o755)
+				if err := os.WriteFile(p, []byte(tc.held), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -136,7 +147,10 @@ func TestStatus_RAPI17_HABlock(t *testing.T) {
 			if got.HA == nil {
 				t.Fatalf("no ha block: %s", w.Body)
 			}
-			wantState := map[string]string{"": "", "MASTER\n": "MASTER", "backup\n": "BACKUP"}[tc.state]
+			wantState := map[string]string{"": "", "MASTER\n": "MASTER", "backup\n": "BACKUP", "FAULT\n": "FAULT", "BACKUP\n": "BACKUP"}[tc.state]
+			if wantHeld := tc.held != "" && tc.held != "0\n"; got.HA.Hold.On != wantHeld || (wantHeld && got.HA.Hold.Since == nil) {
+				t.Errorf("hold %+v, want on %v with a since", got.HA.Hold, wantHeld)
+			}
 			if got.HA.Role != "primary" || got.HA.State != wantState {
 				t.Errorf("role %q state %q, want primary %q", got.HA.Role, got.HA.State, wantState)
 			}
