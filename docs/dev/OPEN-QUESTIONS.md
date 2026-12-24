@@ -11,8 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-RT-4](../decision/Q-RT-4.md) | open | A `dmzctl route list\|add\|rm` command for the static routes in dmzd.yml? | A (recommended): the `addr` pattern; every change validated, planned and confirmable; B: `dmzctl edit` only; C: A plus `route set` |
-| [Q-MIG-6](../decision/Q-MIG-6.md) | open | Should the migrator carry *Sense's access to the box exactly, instead of dmzd's default `lan_to_local: [icmp, ssh]` on every zone and `wan_to_local: [icmp]`? | A (recommended): derive it from the export's rules, the lock-out guard keeps ssh from the LAN; or B: keep the defaults and report each widening |
 | [Q-HA-60](../decision/Q-HA-60.md) | needs discussion | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Points 1 and 3 decided; point 2: confirm that the cutover follows the old CARP pair (waits for it to let go, gives back when it returns) |
 
 ## Work lists that are not decisions
@@ -29,6 +27,8 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-24 | [Q-RT-4](../decision/Q-RT-4.md) | A `dmzctl route` command for the static routes in dmzd.yml? | A: `route list\|add\|rm` through the edit path; no `route set` |
+| 2026-12-24 | [Q-MIG-6](../decision/Q-MIG-6.md) | Should the migrator carry *Sense's access to the box exactly? | A: derived from the export's rules; the lock-out guard keeps LAN ssh; the report lists each narrowing |
 | 2026-12-23 | [Q-CFG-17](../decision/Q-CFG-17.md) | Should `links:` be in node.yml rather than dmzd.yml? | A: a node key; a legacy `links` in dmzd.yml is read with a warning and moves to node.yml at the next write |
 | 2026-12-22 | [Q-DHCP-8](../decision/Q-DHCP-8.md) | Overriding DNS servers and the TFTP boot server in DHCP, for a zone and for a reservation | `options` on the zone, relay subnets and reservations |
 | 2026-12-22 | [Q-DHCP-7](../decision/Q-DHCP-7.md) | Whether a DHCP relay subnet may overlap a routes: entry | C: not checked against each other; only an identical prefix is refused |

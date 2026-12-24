@@ -1,9 +1,9 @@
 ---
 id: Q-MIG-6
 title: "Should the migrator carry *Sense's access to the box exactly, instead of dmzd's default to-the-box presets?"
-status: open
+status: decided
 raised: 2026-12-21
-decided:
+decided: 2026-12-24
 decider: owner
 blocks: [R-FW-59, R-MIG-4]
 spec: [docs/spec/firewall.md R-FW-59, docs/spec/migrate.md R-MIG-4]
@@ -15,7 +15,7 @@ kind:
 
 # Q-MIG-6: Should the migrator carry *Sense's access to the box exactly, instead of dmzd's default to-the-box presets?
 
-Decision: Not decided.
+Decision: A: the migrator derives each zone's to_local and wan_to_local from the export's rules; the lock-out guard keeps LAN ssh.
 
 ## Question
 
@@ -45,7 +45,9 @@ Until this is decided the replay logs these differences as "to-the-box preset (Q
 
 ## Decision
 
-Not decided.
+Owner (2026-12-24), verbatim: "q-rt-4: option a; q-mig-6: option a"
+
+A. The migrator derives each zone's access to the box and the WAN's from the export's rules instead of dmzd's defaults; the lock-out guard (R-FW-56) still keeps ssh from the LAN; the report lists each zone whose access narrowed; the replay judges to-the-box probes strictly.
 
 ## Actions
 

@@ -1,9 +1,9 @@
 ---
 id: Q-RT-4
 title: "A dmzctl command to list, add and remove static routes"
-status: open
+status: decided
 raised: 2026-12-22
-decided:
+decided: 2026-12-24
 decider: owner
 blocks: []
 spec: [docs/spec/routing.md, docs/spec/cli.md]
@@ -15,7 +15,7 @@ kind:
 
 # Q-RT-4: A dmzctl command to list, add and remove static routes
 
-Decision: Not decided.
+Decision: A: `dmzctl route list|add|rm` edits the `routes:` of dmzd.yml through the validated, planned, confirmable edit path.
 
 ## Question
 
@@ -41,7 +41,9 @@ A. It is the `addr` pattern applied to the `routes:` keys, and it adds no new co
 
 ## Decision
 
-Not decided.
+Owner (2026-12-24), verbatim: "q-rt-4: option a; q-mig-6: option a"
+
+A. `dmzctl route list [--live]`, `route add NET VIA [--name] [--metric] [--zone]` and `route rm NET` edit the top-level `routes:` of dmzd.yml through the edit path (validate, plan, apply, confirm, `--check`), like `dmzctl addr`. No `route set`: a change is `rm` then `add`.
 
 ## Actions
 
