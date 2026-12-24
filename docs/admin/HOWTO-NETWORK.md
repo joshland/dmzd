@@ -123,7 +123,16 @@ What to know:
 
 Networks behind a router (masquerade, BGP, DHCP helper addresses) are in [HOWTO-ROUTED-NETWORKS.md](HOWTO-ROUTED-NETWORKS.md).
 
-Static routes need `schema_version: 2` and live in a top-level `routes:` list. Validated:
+Static routes need `schema_version: 2` and live in a top-level `routes:` list. From the command line (R-CLI-119), each change validated, checked with `nft -c` and applied under the rollback timer like any edit:
+
+```
+sudo dmzctl route list                                         # TO VIA ZONE METRIC NAME
+sudo dmzctl route list --live                                  # plus KERNEL: yes, via <other gw>, or missing
+sudo dmzctl route add 10.77.0.0/16 10.10.0.2 --name core       # --metric N, --zone Z; --dry-run shows the change
+sudo dmzctl route rm 10.77.0.0/16                              # to change a route: rm, then add
+```
+
+Or in dmzd.yml (`dmzctl edit`). Validated:
 
 ```yaml
 schema_version: 2

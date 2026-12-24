@@ -65,6 +65,9 @@ var rootNeeds = map[string]cli.RootNeed{
 	"addr list":               cli.RootConfig,
 	"addr add":                cli.RootYes,
 	"addr rm":                 cli.RootYes,
+	"route list":              cli.RootConfig, // R-CLI-119
+	"route add":               cli.RootYes,
+	"route rm":                cli.RootYes,
 	"fw show":                 cli.RootYes,
 	"fw counters":             cli.RootYes,
 	"fw rules":                cli.RootConfig,

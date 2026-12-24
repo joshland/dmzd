@@ -47,5 +47,5 @@ A. `dmzctl route list [--live]`, `route add NET VIA [--name] [--metric] [--zone]
 
 ## Actions
 
-- [ ] R-CLI requirement and cli.md rows for `route list|add|rm`.
-- [ ] internal/ctl/route with table tests citing it.
+- [x] R-CLI-119 for `route list|add|rm`.
+- [x] internal/ctl/route with table tests citing it.

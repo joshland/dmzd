@@ -37,6 +37,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/monitor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/portscmd"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/provision"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/route"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/routing"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
