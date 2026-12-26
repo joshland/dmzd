@@ -42,13 +42,13 @@ class Server(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
         self.assertIn("upstream deb0 { server deb.debian.org:443;", out)
-        self.assertIn("upstream fed0 { server mirrors.kernel.org:443;", out)
+        self.assertIn("upstream fed0 { server dl.fedoraproject.org:443;", out)
         locs = re.findall(r"^\s*location (.+?) \{", out, re.M)
         # the regexes are quoted (nginx refuses a bare one with braces), and Debian and Fedora come before the Arch package location
         self.assertIn('~ "^/fedora/.*(\\.rpm$|/repodata/[0-9a-f]{32,}-)"', locs)
         self.assertLess(locs.index('~ "^/fedora/"'), locs.index("~ \\.pkg\\.tar\\.(zst|xz|gz|bz2)(\\.sig)?$"))
         # the Fedora mirror's own path replaces /fedora; Debian's path is the client's
-        self.assertIn("proxy_pass https://fed0/fedora$fedora_path;", out)
+        self.assertIn("proxy_pass https://fed0/pub/fedora/linux$fedora_path;", out)
         self.assertIn("proxy_pass https://deb0$request_uri;", out)
 
     def test_only_immutable_files_are_cached(self):
@@ -80,6 +80,36 @@ class Server(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("/fedora", r.stderr)
         self.assertEqual(server("--backend", "nginx", "--fedora-mirror", "https://dl.fedoraproject.org/pub/fedora/linux").returncode, 0)
+
+    def test_every_distribution_has_fallback_mirrors_by_default(self):
+        # one unreachable default mirror answered every /fedora/ request with a 502 (2026-12-26): each distribution has 2 or 3
+        out = server("--backend", "nginx").stdout
+        ups = re.findall(r"^\s*upstream (\w+?)\d+ \{ server ([^:]+):", out, re.M)
+        hosts = {k: [h for kk, h in ups if kk == k] for k in ("mirror", "deb", "fed")}
+        self.assertEqual(hosts["mirror"], ["geo.mirror.pkgbuild.com", "fastly.mirror.pkgbuild.com", "london.mirror.pkgbuild.com"])
+        self.assertEqual(hosts["deb"], ["deb.debian.org", "cdn-aws.deb.debian.org"])
+        self.assertEqual(hosts["fed"], ["dl.fedoraproject.org", "mirrors.kernel.org", "mirror.math.princeton.edu"])
+        for chain in ("pkg", "raw", "debpkg", "debraw", "fedpkg", "fedraw"):
+            self.assertIn(f"location @{chain}1 {{", out)
+        self.assertIn("location @fedpkg2 {", out)
+        self.assertIn("proxy_pass https://fed1/fedora$fedora_path;", out)          # kernel.org keeps its /fedora
+        self.assertIn("proxy_pass https://fed0/pub/fedora/linux$fedora_path;", out)
+
+    def test_squid_keeps_the_fedora_default_it_can_serve(self):
+        r = server("--backend", "squid")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("cache_peer mirrors.kernel.org parent 443", r.stdout)
+        self.assertNotIn("dl.fedoraproject.org", r.stdout)
+        self.assertIn("cache_peer london.mirror.pkgbuild.com parent 443", r.stdout)
+        self.assertIn("cache_peer cdn-aws.deb.debian.org parent 443", r.stdout)
+
+    def test_at_most_three_mirrors_per_distribution(self):
+        for opt, urls in (("--mirror", "https://m%d.example"), ("--debian-mirror", "https://d%d.example"), ("--fedora-mirror", "https://f%d.example/fedora")):
+            args = [a for i in range(4) for a in (opt, urls % i)]
+            r = server(*args)
+            self.assertNotEqual(r.returncode, 0, opt)
+            self.assertIn(f"at most 3 {opt}", r.stderr)
+            self.assertEqual(server(*args[:6]).returncode, 0, opt)
 
     def test_arch_only_is_still_possible(self):
         out = server("--backend", "nginx", "--no-debian", "--no-fedora").stdout

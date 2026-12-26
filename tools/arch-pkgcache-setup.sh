@@ -23,8 +23,16 @@
 #   Server = http://<cache>:<port>/$repo/os/$arch
 #
 # Debian and Fedora too (2026-12-15), on the same port, unless --no-debian or --no-fedora:
-#   /debian/ and /debian-security/   Debian (default deb.debian.org); apt clients: debian-apt-use-cache.sh
-#   /fedora/                         Fedora (default mirrors.kernel.org/fedora); dnf clients: fedora-dnf-use-cache.sh
+#   /debian/ and /debian-security/   Debian; apt clients: debian-apt-use-cache.sh
+#   /fedora/                         Fedora; dnf clients: fedora-dnf-use-cache.sh
+#
+# Each distribution has 1 to 3 upstream mirrors, tried in order: a 404 or a dead mirror falls through to the next (nginx), so one bad
+# mirror never takes a distribution down (2026-12-26: a single Fedora default that the cache host could not reach answered every
+# /fedora/ request with a 502). Defaults:
+#   arch    geo, fastly and london.mirror.pkgbuild.com
+#   debian  deb.debian.org (Fastly), cdn-aws.deb.debian.org (CloudFront); both serve /debian/ and /debian-security/ at their root
+#   fedora  dl.fedoraproject.org, mirrors.kernel.org, mirror.math.princeton.edu (squid keeps only mirrors.kernel.org: it cannot
+#           rewrite a path, and only that one serves the tree at /fedora)
 #
 # Only package files are cached: *.pkg.tar.* (with their .sig), *.deb, *.rpm,
 # and the index files whose name is their checksum (Debian's by-hash/, Fedora's
@@ -79,12 +87,15 @@ Usage: arch-pkgcache-setup.sh --cache-dir PATH [options]
   --mirror URL            upstream mirror; repeat for fallbacks, in order.
                           Base URL or mirrorlist form, e.g.
                           https://geo.mirror.pkgbuild.com/$repo/os/$arch
-                          (default: geo.mirror.pkgbuild.com, then fastly.mirror.pkgbuild.com)
+                          (default: geo, fastly, then london.mirror.pkgbuild.com)
   --debian-mirror URL     Debian upstream; repeat for fallbacks. A host that serves /debian/ and
-                          /debian-security/ at its root (default https://deb.debian.org)
+                          /debian-security/ at its root (default deb.debian.org, then
+                          cdn-aws.deb.debian.org)
   --fedora-mirror URL     Fedora upstream; repeat for fallbacks. The URL of the tree that holds
-                          releases/ and updates/ (default https://mirrors.kernel.org/fedora);
+                          releases/ and updates/ (default dl.fedoraproject.org/pub/fedora/linux,
+                          mirrors.kernel.org/fedora, mirror.math.princeton.edu/pub/fedora/linux);
                           squid needs its path to be /fedora (it cannot rewrite paths)
+                          Each distribution takes 1 to 3 mirrors.
   --no-debian, --no-fedora  serve Arch only (or leave one of them out)
   --allow CIDR            client network allowed; repeat (default: any; the firewall decides)
   --max-age-days N        cache lifetime in days (default 14)
@@ -134,9 +145,20 @@ done
 [ "$FS_PCT" -ge 10 ] && [ "$FS_PCT" -le 95 ] || die "--fs-percent must be 10..95"
 [ $((FS_PCT + MIN_FREE_PCT)) -le 100 ] || die "--fs-percent plus --min-free-percent exceeds 100"
 [ "$MAX_AGE_DAYS" -ge 1 ] || die "--max-age-days must be at least 1"
-[ ${#MIRRORS[@]} -gt 0 ] || MIRRORS=(https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com)
-[ ${#DEB_MIRRORS[@]} -gt 0 ] || DEB_MIRRORS=(https://deb.debian.org)
-[ ${#FED_MIRRORS[@]} -gt 0 ] || FED_MIRRORS=(https://mirrors.kernel.org/fedora)
+# 1 to 3 mirrors for each distribution: the first that answers serves, the others are its fallbacks
+[ ${#MIRRORS[@]} -le 3 ] || die "at most 3 --mirror (Arch) are allowed: ${#MIRRORS[@]} given"
+[ ${#DEB_MIRRORS[@]} -le 3 ] || die "at most 3 --debian-mirror are allowed: ${#DEB_MIRRORS[@]} given"
+[ ${#FED_MIRRORS[@]} -le 3 ] || die "at most 3 --fedora-mirror are allowed: ${#FED_MIRRORS[@]} given"
+[ ${#MIRRORS[@]} -gt 0 ] || MIRRORS=(https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com https://london.mirror.pkgbuild.com)
+[ ${#DEB_MIRRORS[@]} -gt 0 ] || DEB_MIRRORS=(https://deb.debian.org https://cdn-aws.deb.debian.org)
+if [ ${#FED_MIRRORS[@]} -eq 0 ]; then
+	# squid cannot rewrite the path, so it keeps only the default that serves the tree at /fedora
+	if [ "$BACKEND" = squid ]; then
+		FED_MIRRORS=(https://mirrors.kernel.org/fedora)
+	else
+		FED_MIRRORS=(https://dl.fedoraproject.org/pub/fedora/linux https://mirrors.kernel.org/fedora https://mirror.math.princeton.edu/pub/fedora/linux)
+	fi
+fi
 [ "$WITH_DEBIAN" = 1 ] || DEB_MIRRORS=()
 [ "$WITH_FEDORA" = 1 ] || FED_MIRRORS=()
 
@@ -598,12 +620,13 @@ sleep 2
 systemctl --no-pager --lines=5 status pkgcache.service || die "pkgcache.service did not start"
 
 echo "== checking a fetch through the cache"
+failed=()
 arch=$(uname -m)
 url="http://127.0.0.1:$PORT$CLIENT_PREFIX/core/os/$arch/core.db"
 if code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$url") && [ "$code" = 200 ]; then
 	echo "  core.db via the cache: HTTP 200"
 else
-	warn "core.db via the cache answered HTTP ${code:-none}: check 'journalctl -u pkgcache'"
+	failed+=("core.db (Arch) answered HTTP ${code:-none}")
 fi
 for path in ${D_HOST[0]:+/debian/dists/stable/Release} ${F_HOST[0]:+/fedora/releases/}; do
 	# once more after a pause: a mirror's first answer can fail on a box whose IPv6 address has no route (the bed's guests, 2026-12-15)
@@ -611,9 +634,16 @@ for path in ${D_HOST[0]:+/debian/dists/stable/Release} ${F_HOST[0]:+/fedora/rele
 		{ sleep 3; code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "http://127.0.0.1:$PORT$path") && [ "$code" = 200 ]; }; then
 		echo "  $path via the cache: HTTP 200"
 	else
-		warn "$path via the cache answered HTTP ${code:-none}: check 'journalctl -u pkgcache'"
+		failed+=("$path answered HTTP ${code:-none}")
 	fi
 done
+if [ ${#failed[@]} -gt 0 ]; then
+	for f in "${failed[@]}"; do echo "  FAILED: $f" >&2; done
+	echo "  every mirror of that distribution failed from this host; the reason is in: journalctl -u pkgcache --since -10min | grep -iE 'upstream|SSL'" >&2
+	echo "  (a TLS verify error, no route, or DNS). Rerun with other mirrors (--mirror, --debian-mirror, --fedora-mirror), or leave the" >&2
+	echo "  distribution out (--no-debian, --no-fedora). The service stays running for the distributions that work." >&2
+	die "the cache does not serve every distribution it was set up for"
+fi
 
 me=$(hostname -f 2>/dev/null || hostname 2>/dev/null || cat /proc/sys/kernel/hostname)   # a minimal Arch has no hostname command
 cat <<EOF
