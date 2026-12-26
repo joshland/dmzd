@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # arch-pacman-use-cache.sh: point pacman at a package cache built by
-# arch-pkgcache-setup.sh (nginx or squid).
+# arch-pkgcache-setup.sh.
 #
 # Mirror mode (default)
 #   - Writes the cache servers to /etc/pacman.d/pkgcache-mirrorlist and puts an

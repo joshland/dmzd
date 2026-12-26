@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# fedora-dnf-use-cache.sh: point dnf at the package cache built by arch-pkgcache-setup.sh (nginx or squid), which serves Fedora under
+# fedora-dnf-use-cache.sh: point dnf at the package cache built by arch-pkgcache-setup.sh, which serves Fedora under
 # /fedora/ beside Arch. The Fedora counterpart of arch-pacman-use-cache.sh. Run it ON the box, as root. Fedora with dnf5 (41 and later).
 #
 #   sudo tools/fedora-dnf-use-cache.sh --server http://cache1:3142 [--server http://cache2:3142]
+#   sudo tools/fedora-dnf-use-cache.sh --server http://cache1:3142 --cache-only [--keep dmzd-testing]   a box with no internet
 #   sudo tools/fedora-dnf-use-cache.sh --remove
 #   tools/fedora-dnf-use-cache.sh --server URL --dry-run      show the file, change nothing (no root needed)
 #
@@ -13,11 +14,17 @@
 # to the cache servers and then a public mirror (--fallback, default https://dl.fedoraproject.org/pub/fedora/linux), and empties
 # metalink, which would otherwise pick a mirror and bypass the cache. dnf tries the baseurl list in order, so it falls back to the public
 # mirror when the cache is down. Other repositories (the dmzd registry, openh264, third-party) are left alone: the cache serves Fedora's
-# own tree only. --remove deletes the file. The test (skip with --no-test): dnf makecache, then one small package fetched twice through
-# the cache; the second should be a HIT.
+# own tree only, unless --cache-only: then every other enabled repository (fedora-cisco-openh264, updates-testing, third-party) is
+# disabled in the same file (enabled=0), except those named with --keep, so a box that reaches only the cache can still run dnf. A
+# rerun keeps the repositories it disabled before. openh264 never goes through the cache: Cisco's licence covers only the binary
+# Cisco serves. --remove deletes the file, which enables them again. The test (skip with --no-test): dnf makecache, then one small
+# package fetched twice through the cache; the second should be a HIT.
 set -euo pipefail
 
 DIR=${DNF_OVERRIDE_DIR:-/etc/dnf/repos.override.d}
+REPOS_DIR=${DNF_REPOS_DIR:-/etc/yum.repos.d}
+CACHE_ONLY=0
+KEEP=()
 FILE=$DIR/90-pkgcache.repo
 FALLBACK=https://dl.fedoraproject.org/pub/fedora/linux
 SERVERS=()
@@ -25,7 +32,7 @@ ACTION=apply
 DRY=0
 TEST=1
 
-usage() { sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "error: $*" >&2; exit 1; }
 warn() { echo "warning: $*" >&2; }
 
@@ -34,6 +41,8 @@ while [ $# -gt 0 ]; do
 	--server) SERVERS+=("${2:?--server needs a URL}"); shift 2 ;;
 	--fallback) FALLBACK=${2:?--fallback needs a URL (or none)}; shift 2 ;;
 	--remove) ACTION=remove; shift ;;
+	--cache-only) CACHE_ONLY=1; shift ;;
+	--keep) KEEP+=("${2:?--keep needs a repository id}"); shift 2 ;;
 	--dry-run) DRY=1; shift ;;
 	--no-test) TEST=0; shift ;;
 	-h | --help) usage; exit 0 ;;
@@ -78,6 +87,26 @@ metalink=
 [updates]
 baseurl=$(baseurls 'updates/$releasever/Everything/$basearch/')
 metalink="
+
+# --cache-only: the other repositories, disabled. Those enabled in the repository files, plus those this file disabled before (so a
+# rerun gives the same file), minus fedora, updates and every --keep.
+if [ "$CACHE_ONLY" = 1 ]; then
+	enabled=$(awk '
+		/^[[:space:]]*\[[^]]+\][[:space:]]*$/ { if (id != "" && on) print id; id = $0; gsub(/[][[:space:]]/, "", id); on = 1; next }
+		/^[[:space:]]*enabled[[:space:]]*=/ { v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); on = (v ~ /^(1|yes|true|on)/) }
+		END { if (id != "" && on) print id }' "$REPOS_DIR"/*.repo 2>/dev/null || true)
+	before=$([ -f "$FILE" ] && awk '/^\[/ { id = $0; gsub(/[][[:space:]]/, "", id) } /^enabled=0$/ { print id }' "$FILE" || true)
+	off=()
+	for r in $(printf '%s\n' $enabled $before | sort -u); do
+		case " fedora updates ${KEEP[*]} " in *" $r "*) continue ;; esac
+		off+=("$r")
+	done
+	for r in "${off[@]}"; do BODY+="
+
+[$r]
+enabled=0"; done
+	[ ${#off[@]} -eq 0 ] || echo "disabled (--cache-only): ${off[*]}${KEEP[*]:+; kept: ${KEEP[*]}}"
+fi
 
 if [ "$DRY" = 1 ]; then
 	echo "--- $FILE"; echo "$BODY"; exit 0

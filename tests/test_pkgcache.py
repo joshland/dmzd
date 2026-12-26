@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The package cache for Arch, Debian and Fedora: tools/arch-pkgcache-setup.sh (the server's generated nginx and squid configuration) and the
+"""The package cache for Arch, Debian and Fedora: tools/arch-pkgcache-setup.sh (the server's generated nginx configuration, one file per distribution) and the
 clients tools/debian-apt-use-cache.sh and tools/fedora-dnf-use-cache.sh on a fake /etc (apply, a second run, --remove)."""
 import os
 import re
@@ -38,7 +38,7 @@ def server(*args):
 
 class Server(unittest.TestCase):
     def test_nginx_serves_debian_and_fedora_beside_arch(self):
-        r = server("--backend", "nginx")
+        r = server()
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
         self.assertIn("upstream deb0 { server deb.debian.org:443;", out)
@@ -46,14 +46,20 @@ class Server(unittest.TestCase):
         locs = re.findall(r"^\s*location (.+?) \{", out, re.M)
         # the regexes are quoted (nginx refuses a bare one with braces), and Debian and Fedora come before the Arch package location
         self.assertIn('~ "^/fedora/.*(\\.rpm$|/repodata/[0-9a-f]{32,}-)"', locs)
-        self.assertLess(locs.index('~ "^/fedora/"'), locs.index("~ \\.pkg\\.tar\\.(zst|xz|gz|bz2)(\\.sig)?$"))
+        # nginx tries the regex locations in file order (server.d/ alphabetical, so Arch's first): Arch's package regex must never
+        # take a Debian or Fedora path
+        arch = '~ "\\.pkg\\.tar\\.(zst|xz|gz|bz2)(\\.sig)?$"'
+        self.assertIn(arch, locs)
+        for path in ("/debian/pool/main/b/base-files/base-files_13.8_amd64.deb", "/fedora/updates/45/Everything/x86_64/Packages/s/setup-2.15-1.fc45.noarch.rpm",
+                     "/fedora/updates/45/Everything/x86_64/repodata/" + "a" * 64 + "-primary.xml.zst"):
+            self.assertIsNone(re.search(arch[3:-1], path), path)
         # the Fedora mirror's own path replaces /fedora; Debian's path is the client's
         self.assertIn("proxy_pass https://fed0/pub/fedora/linux$fedora_path;", out)
         self.assertIn("proxy_pass https://deb0$request_uri;", out)
 
     def test_only_immutable_files_are_cached(self):
-        out = server("--backend", "nginx").stdout
-        blocks = re.findall(r"location (\S+ \"[^\"]+\"|\S+) \{(.*?)\n        \}", out, re.S)
+        out = server().stdout
+        blocks = re.findall(r"location (\S+ \"[^\"]+\"|\S+) \{(.*?)\n\}", out, re.S)
         cached = {loc for loc, body in blocks if "proxy_cache pkgcache;" in body}
         raw = {loc for loc, body in blocks if "proxy_cache off;" in body}
         self.assertIn('~ "^/debian(-security)?/.*(\\.u?deb$|/by-hash/)"', cached)
@@ -61,29 +67,13 @@ class Server(unittest.TestCase):
         self.assertIn('~ "^/fedora/"', raw)               # repomd.xml: always fresh
 
     def test_fallback_mirrors_chain_on_a_404(self):
-        out = server("--backend", "nginx", "--debian-mirror", "https://ftp.de.debian.org", "--debian-mirror", "https://deb.debian.org").stdout
+        out = server("--debian-mirror", "https://ftp.de.debian.org", "--debian-mirror", "https://deb.debian.org").stdout
         self.assertIn("error_page 404 410 500 502 503 504 = @debpkg1;", out)
         self.assertIn("location @debpkg1 {", out)
 
-    def test_squid_picks_the_peer_by_path(self):
-        r = server("--backend", "squid")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        out = r.stdout
-        for line in ("cache_peer_access mirror0 deny debpath", "cache_peer_access deb0 allow debpath", "cache_peer_access deb0 deny all",
-                     "cache_peer_access fed0 allow fedpath", "cache allow debfiles", "cache allow rpmfiles", "range_offset_limit -1 rpmfiles"):
-            self.assertIn(line, out)
-        # refresh_pattern sees the whole URL, so its patterns are not anchored at the path
-        self.assertIn("refresh_pattern /debian(-security)?/", out)
-
-    def test_squid_cannot_rewrite_a_fedora_path(self):
-        r = server("--backend", "squid", "--fedora-mirror", "https://dl.fedoraproject.org/pub/fedora/linux")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("/fedora", r.stderr)
-        self.assertEqual(server("--backend", "nginx", "--fedora-mirror", "https://dl.fedoraproject.org/pub/fedora/linux").returncode, 0)
-
     def test_every_distribution_has_fallback_mirrors_by_default(self):
         # one unreachable default mirror answered every /fedora/ request with a 502 (2026-12-26): each distribution has 2 or 3
-        out = server("--backend", "nginx").stdout
+        out = server().stdout
         ups = re.findall(r"^\s*upstream (\w+?)\d+ \{ server ([^:]+):", out, re.M)
         hosts = {k: [h for kk, h in ups if kk == k] for k in ("mirror", "deb", "fed")}
         self.assertEqual(hosts["mirror"], ["geo.mirror.pkgbuild.com", "fastly.mirror.pkgbuild.com", "london.mirror.pkgbuild.com"])
@@ -95,14 +85,6 @@ class Server(unittest.TestCase):
         self.assertIn("proxy_pass https://fed1/fedora$fedora_path;", out)          # kernel.org keeps its /fedora
         self.assertIn("proxy_pass https://fed0/pub/fedora/linux$fedora_path;", out)
 
-    def test_squid_keeps_the_fedora_default_it_can_serve(self):
-        r = server("--backend", "squid")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("cache_peer mirrors.kernel.org parent 443", r.stdout)
-        self.assertNotIn("dl.fedoraproject.org", r.stdout)
-        self.assertIn("cache_peer london.mirror.pkgbuild.com parent 443", r.stdout)
-        self.assertIn("cache_peer cdn-aws.deb.debian.org parent 443", r.stdout)
-
     def test_at_most_three_mirrors_per_distribution(self):
         for opt, urls in (("--mirror", "https://m%d.example"), ("--debian-mirror", "https://d%d.example"), ("--fedora-mirror", "https://f%d.example/fedora")):
             args = [a for i in range(4) for a in (opt, urls % i)]
@@ -112,9 +94,54 @@ class Server(unittest.TestCase):
             self.assertEqual(server(*args[:6]).returncode, 0, opt)
 
     def test_arch_only_is_still_possible(self):
-        out = server("--backend", "nginx", "--no-debian", "--no-fedora").stdout
+        out = server("--no-debian", "--no-fedora").stdout
         self.assertNotIn("deb0", out)
         self.assertNotIn("fedora_path", out)
+
+    def test_one_file_per_distribution(self):
+        out = server().stdout
+        files = re.findall(r"^### (\S+)$", out, re.M)
+        self.assertEqual([os.path.basename(os.path.dirname(f)) + "/" + os.path.basename(f) for f in files[1:-1]],
+                         ["http.d/arch.conf", "server.d/arch.conf", "http.d/debian.conf", "server.d/debian.conf",
+                          "http.d/fedora.conf", "server.d/fedora.conf"])
+        main = out.split("### ")[1]
+        self.assertIn("include http.d/*.conf;", main)      # relative: the configuration can be tested from a staging directory
+        self.assertIn("include server.d/*.conf;", main)
+        self.assertIn("add_header X-Pkgcache-Mirror $pkgcache_mirror always;", main)
+        self.assertNotRegex(main, r"(?m)^\s*upstream ")      # the upstreams are in http.d/
+
+    def test_squid_is_refused_with_a_reason(self):
+        r = server("--backend", "squid")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("squid was removed", r.stderr)
+
+    def test_config_only_is_idempotent_and_drops_a_distribution(self):
+        d = tempfile.mkdtemp()
+        try:
+            env = dict(os.environ, PKGCACHE_CONF_DIR=os.path.join(d, "etc"), PKGCACHE_UNIT=os.path.join(d, "pkgcache.service"))
+            run = lambda *a: subprocess.run(["bash", SERVER, "--cache-dir", os.path.join(d, "c"), "--allow-rootfs", "--config-only", *a],
+                                            capture_output=True, text=True, timeout=60, env=env)
+            first = run()
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(first.stdout.count("wrote"), 8)   # nginx.conf, 2 files x 3 distributions, the unit
+            snap = {f: open(os.path.join(r, f)).read() for r, _, fs in os.walk(d) for f in fs}
+            again = run()
+            self.assertNotIn("wrote", again.stdout)
+            self.assertIn("unchanged", again.stdout)
+            self.assertEqual({f: open(os.path.join(r, f)).read() for r, _, fs in os.walk(d) for f in fs}, snap)
+            drop = run("--no-fedora")
+            self.assertIn("removed", drop.stdout)
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "etc", "server.d"))), ["arch.conf", "debian.conf"])
+            self.assertIn("unchanged: " + env["PKGCACHE_UNIT"], drop.stdout)   # the unit did not change: no restart
+        finally:
+            shutil.rmtree(d)
+
+    def test_check_names_a_cache_that_does_not_answer(self):
+        r = subprocess.run(["bash", SERVER, "--check", "--server", "http://127.0.0.1:1", "--no-debian", "--no-fedora"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("arch             FAIL  the cache did not answer", r.stdout)
+        self.assertIn("is pkgcache.service running", r.stderr)
 
     def test_a_debian_mirror_is_a_bare_host(self):
         r = server("--debian-mirror", "https://ftp.de.debian.org/debian")
@@ -239,6 +266,26 @@ class DnfClient(unittest.TestCase):
                       "https://dl.fedoraproject.org/pub/fedora/linux/releases/$releasever/Everything/$basearch/os/\nmetalink=\n", text)
         self.assertIn("[updates]\nbaseurl=http://cache1:3142/fedora/updates/$releasever/Everything/$basearch/ ", text)
         self.assertEqual(text.count("metalink=\n"), 2)   # a metalink would pick a mirror and bypass the cache
+
+    def test_cache_only_disables_the_other_repositories(self):
+        repos = os.path.join(self.dir, "repos")
+        os.makedirs(repos)
+        for name, text in (("fedora.repo", "[fedora]\nenabled=1\n[fedora-debuginfo]\nenabled=0\n"),
+                           ("openh264.repo", "[fedora-cisco-openh264]\nenabled=1\n"),
+                           ("dmzd.repo", "[dmzd-testing]\nbaseurl=https://registry.example/x\n")):   # no enabled= means enabled
+            with open(os.path.join(repos, name), "w") as f:
+                f.write(text)
+        ovr = os.path.join(self.dir, "ovr")
+        run = lambda *a: subprocess.run(["bash", DNF, "--server", "http://cache1:3142", "--no-test", *a], capture_output=True, text=True,
+                                        timeout=60, env=dict(os.environ, DNF_OVERRIDE_DIR=ovr, DNF_REPOS_DIR=repos))
+        self.assertEqual(run("--cache-only", "--keep", "dmzd-testing").returncode, 0)
+        text = open(os.path.join(ovr, "90-pkgcache.repo")).read()
+        self.assertIn("[fedora-cisco-openh264]\nenabled=0", text)
+        self.assertNotIn("dmzd-testing", text)
+        self.assertNotIn("debuginfo", text)                 # already disabled: not ours to list
+        self.assertIn("already as wanted", run("--cache-only", "--keep", "dmzd-testing").stdout)
+        run()                                               # without --cache-only: the other repositories are enabled again
+        self.assertNotIn("enabled=0", open(os.path.join(ovr, "90-pkgcache.repo")).read())
 
     def test_no_fallback_and_remove(self):
         self.run_dnf("--server", "http://cache1:3142", "--fallback", "none", "--no-test")

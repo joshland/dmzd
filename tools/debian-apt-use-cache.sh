@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# debian-apt-use-cache.sh: point apt at the package cache built by arch-pkgcache-setup.sh (nginx or squid), which serves Debian under
+# debian-apt-use-cache.sh: point apt at the package cache built by arch-pkgcache-setup.sh, which serves Debian under
 # /debian/ and /debian-security/ beside Arch. The Debian counterpart of arch-pacman-use-cache.sh. Run it ON the box, as root.
 #
 #   sudo tools/debian-apt-use-cache.sh --server http://cache1:3142 [--server http://cache2:3142]
