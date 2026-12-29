@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-60](../decision/Q-HA-60.md) | needs discussion | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Points 1 and 3 decided; point 2: confirm that the cutover follows the old CARP pair (waits for it to let go, gives back when it returns) |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-28 | [Q-HA-60](../decision/Q-HA-60.md) | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Held keeps every shared address offline; `ha swap`; no timer: the cutover takes the addresses when the old CARP pair lets go and gives them back, held, when it returns |
 | 2026-12-24 | [Q-RT-4](../decision/Q-RT-4.md) | A `dmzctl route` command for the static routes in dmzd.yml? | A: `route list\|add\|rm` through the edit path; no `route set` |
 | 2026-12-24 | [Q-MIG-6](../decision/Q-MIG-6.md) | Should the migrator carry *Sense's access to the box exactly? | A: derived from the export's rules; the lock-out guard keeps LAN ssh; the report lists each narrowing |
 | 2026-12-23 | [Q-CFG-17](../decision/Q-CFG-17.md) | Should `links:` be in node.yml rather than dmzd.yml? | A: a node key; a legacy `links` in dmzd.yml is read with a warning and moves to node.yml at the next write |
