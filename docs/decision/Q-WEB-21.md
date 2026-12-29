@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-21
 title: "The web page's wording on a business box: no \"home\""
-status: open
+status: decided
 raised: 2026-12-28
-decided:
+decided: 2026-12-28
 decider: owner
 blocks: []
 spec: [api.md R-API-37]
@@ -15,7 +15,7 @@ kind:
 
 # Q-WEB-21: The web page's wording on a business box: no "home"
 
-Decision: Not decided.
+Decision: B for now: every visible "home" becomes neutral; code names and /v1/home stay. The owner may revisit after consulting Kaleb.
 
 ## Question
 
@@ -45,9 +45,14 @@ the change on its own branch and opens a request issue, as with #12 and #13.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-28), verbatim: "q-web-21: I will need to consult with Kaleb, but I think that option B is best for an immediate answer."
+
+B is the answer now: every visible "home" on the page becomes neutral wording ("the network", "a device on a zone", "reach this network from
+anywhere"); code names and API paths (`/v1/home`) stay. The owner will consult Kaleb (the page's designer) and may change it; until then B is
+what ui-next builds.
 
 ## Actions
 
 - [ ] R-API-37 (and any requirement quoting the strings) says the wording chosen.
 - [ ] ui-next branch with the change; taken onto master.
+- [ ] The owner's consultation with Kaleb: a change, if any, amends this record.
