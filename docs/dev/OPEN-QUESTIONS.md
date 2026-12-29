@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CLI-28](../decision/Q-CLI-28.md) | open | `dmzctl links` builds node.yml links (VLANs, trunks, bonds), and `links up` makes a trunk-only box reachable on dmzd's own files, replacing SENSE-HA-TAKEOVER C1's hand-written networkd files | The owner picks A, B or C |
 
 ## Work lists that are not decisions
 

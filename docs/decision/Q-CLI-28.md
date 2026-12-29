@@ -1,0 +1,71 @@
+---
+id: Q-CLI-28
+title: "dmzctl links: node.yml links (VLANs, trunks, bonds) built by dmzctl, and the box reachable on dmzd's own files before the takeover"
+status: open
+raised: 2026-12-29
+decided:
+decider: owner
+blocks: []
+spec: [cli.md, apply.md]
+related: [Q-CFG-17, Q-CLI-22, Q-CLI-18]
+issues: []
+superseded_by:
+kind:
+---
+
+# Q-CLI-28: dmzctl links, and a box on a VLAN trunk reachable on dmzd's own files before the takeover
+
+Decision: Not decided.
+
+## Question
+
+docs/install/SENSE-HA-TAKEOVER.md C1 has the admin write three systemd-networkd files by hand (trunk, VLAN netdev, VLAN network) so that a
+box whose every network is a VLAN on one NIC can be reached before dmzd takes it over. The owner (2026-12-29): "I want to avoid that
+requirement. Generally, if I have a node which requires vlans, it will already be difficult for the admin to handle. The node-specific
+configuraiton, - node.yml could be built using the dmzctl. Maybe we need to have a dmzctl links command for setting up VLANs, Trunks, and
+other exotic configurations. I am open to suggestions."
+
+## Context
+
+- `links:` is a node.yml key (Q-CFG-17, 2.5.31). Today it is written by the migrator (`--nic`, `--ha-vlan`, `--mgmt-vlan`) or by hand.
+  `dmzctl iface` (Q-CLI-22) moves a role between NICs but knows nothing of VLANs, bonds or bridges.
+- The C1 files are foreign to dmzd. Every report-180 fix exists because of them: R-APPLY-66 (drop a foreign VLAN that a planned one
+  replaces, unless it carries the session), R-CLI-52 (rollback deletes the devices dmzd made), the Q-CLI-18 rename-back limited to physical
+  NICs, R-CLI-70 (fast takeover refuses VLAN devices), and C8 (remove the files afterwards).
+- What cannot go away: installing dmzd needs a network. The Arch live ISO has no VLAN setting, so on a trunk-only box the live session
+  needs `ip link add ... type vlan` and an address (about four commands, gone at reboot) before `pacstrap`. That is the Arch install, not
+  dmzd's configuration; dmzd can take over from the installed system on.
+
+## Options
+
+- **A. `dmzctl links` edits node.yml, and `dmzctl links up` makes the box reachable on dmzd's own files (recommended).**
+  - `dmzctl links` (list), `links add vlan NAME --on PARENT --id N`, `links add bond NAME --nics A,B [--mode M]`,
+    `links add bridge NAME --ports A,B`, `links remove NAME`. It is validated by the same code as dmzd, and NICs are named by kernel name,
+    never by MAC.
+  - `dmzctl links up NAME --address CIDR [--gateway IP] [--dns IP] [--ssh]` writes the files dmzd's renderer makes for that link chain
+    and the address (the `10-dmz-*` names dmzd itself uses), and reloads networkd. It works in `arch-chroot` with `--no-reload`, so the box
+    boots reachable.
+  - C1 becomes: live ISO `ip link` lines, `pacstrap ... dmzd-all`, then in the chroot `dmzctl links add vlan lan0 --on ens16 --id 200`
+    and `dmzctl links up lan0 --address <S1-LAN-ADDR> --gateway ... --ssh`. The migrator's node.yml (C2) has the same links. The takeover
+    finds dmzd's own devices: nothing foreign to drop, nothing to rename, and C8 goes away. Cost: one new command, plus a node-only render
+    path (links and one address, without dmzd.yml).
+- **B. `dmzctl links` edits node.yml only.** The admin still writes C1's networkd files for the first boot. Cost: the hand step stays,
+  which is what the owner wants gone.
+- **C. A node-only mode of the daemon.** dmzd starts with node.yml and no dmzd.yml, and brings up the links and the addresses with only
+  ssh admitted. Cost: a new daemon state, with its own rules for what it admits, beside the hold and provisioning modes. It is more than A
+  needs.
+
+## Recommendation
+
+A. It removes the hand-written files and the foreign-device cases they cause, and it uses the renderer that already exists. The live-ISO
+lines stay in the guide as part of installing Arch.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] Spec: R-CLI-n for `dmzctl links` (list, add, remove), and R-CLI-n for `links up` (the node-only render, chroot use).
+- [ ] Code, tests and a bed scenario (V34 starting from `links up` instead of networkd files).
+- [ ] SENSE-HA-TAKEOVER C1 and C8 rewritten; a snippet for `links`.
