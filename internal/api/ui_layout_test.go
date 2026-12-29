@@ -85,7 +85,7 @@ func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 		{"page head hostname", page, `<span id="host" class="dz-head__node">`},
 		{"title follows the tab", js, `title = b.lastElementChild.textContent`},
 		{"group follows the tab", js, `group = g.querySelector(".gl").textContent`},
-		{"the side looks show the group", js, `$("eyebrow").textContent = look.startsWith("bento") ? "Home network" : group`},
+		{"the side looks show the group", js, `$("eyebrow").textContent = look.startsWith("bento") ? "Network" : group`},
 		{"hostname from /v1/system", js, `$("host").textContent = v.hostname`},
 		{"window title", js, `document.title = (v.hostname`},
 	} {
@@ -190,5 +190,33 @@ func TestUI_RAPI35_TheShieldIsTheTabIcon(t *testing.T) {
 	}
 	if strings.Contains(icon, "style") {
 		t.Error("the icon has a style")
+	}
+}
+
+// R-API-37 (Q-WEB-21 B): the page speaks of no home, on any box. No text or attribute of index.html and no string of app.js says "home"; only the
+// code names stay: the element id homemsg and the API path /v1/home (and /v1/home/plan).
+func TestUI_RAPI37_NoHomeWording(t *testing.T) {
+	word := regexp.MustCompile(`(?i)home`)
+	allowed := strings.NewReplacer("homemsg", "", "/v1/home", "")
+	page := regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(uiFile(t, "index.html"), "")
+	for i, line := range strings.Split(page, "\n") {
+		if word.MatchString(allowed.Replace(line)) {
+			t.Errorf("index.html:%d says home: %s", i+1, strings.TrimSpace(line))
+		}
+	}
+	// Comments are taken whole before strings, so a quote in a comment starts no string; a comment may speak of the home tabs (code names).
+	tok := regexp.MustCompile("//[^\n]*|/\\*(?s:.*?)\\*/|\"(?:\\\\.|[^\"\\\\\n])*\"|'(?:\\\\.|[^'\\\\\n])*'|`(?:\\\\.|[^`\\\\])*`")
+	js, n := uiFile(t, "app.js"), 0
+	for _, m := range tok.FindAllString(js, -1) {
+		if strings.HasPrefix(m, "//") || strings.HasPrefix(m, "/*") {
+			continue
+		}
+		n++
+		if word.MatchString(allowed.Replace(m)) {
+			t.Errorf("app.js string says home: %s", m)
+		}
+	}
+	if n < 500 {
+		t.Fatalf("only %d strings found in app.js: the scan is broken", n)
 	}
 }
