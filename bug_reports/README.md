@@ -165,5 +165,6 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-177](report-177.md) | a BGP neighbour reached directly was given a loopback source, and the sessions stayed in Connect | fixed in 2.5.26 |
 | [report-178](report-178.md) | conntrackd failed at boot before the HA link had its address, and was never restarted | fixed in 2.5.27 |
 | [report-179](report-179.md) | the migrated BGP neighbours were believed for nothing the cores announced, without a word in the report | fixed in 2.5.28 |
-| [report-180](report-180.md) | `dmzctl takeover` on VLANs of one trunk writes a configuration that does not validate | open |
+| [report-180](report-180.md) | `dmzctl takeover` on VLANs of one trunk writes a configuration that does not validate | fixed in 2.5.34 |
 | [report-181](report-181.md) | a declared ethernet link's `match.name` took any text | fixed in 2.5.31 |
+| [report-182](report-182.md) | After a restart with another key, the split elector's slices come out differently from run to run (TestHost_RELECT21 fails in CI) | open |
