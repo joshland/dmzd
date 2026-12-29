@@ -225,7 +225,7 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		return c.Failf("this box has VLAN devices (%s): the fast takeover binds whole NICs, and a VLAN is not one. For a box whose networks are VLANs on one NIC, "+
 			"write the configuration with the trunk and its VLANs, then take over with it:\n"+
 			"  from a *Sense export:  dmzctl migrate opnsense --in config.xml --nic <NIC>=wan --nic <NIC>=lan [--mgmt-vlan ID=ADDRESS/PREFIX]\n"+
-			"  by hand:               docs/snippets/links-vlan.yml\n"+
+			"  by command:            dmzctl links add vlan NAME --on <NIC> --id N   (node.yml; dmzctl links -h)\n"+
 			"then:  dmzctl host takeover   (it replaces these VLAN devices with dmzd's; docs/install/SENSE-HA-TAKEOVER.md)", strings.Join(v, ", "))
 	}
 	n, err := host.Discover(c)
@@ -401,8 +401,9 @@ func startProvisioning(c *cli.Ctx, m *model.Model) {
 	}
 }
 
-// vlanDevices is the VLAN devices of the box with their parents (`ens16.421 on ens16`), from /proc/net/vlan/config (report-180): its lines after the two
-// header lines are `<name> | <id> | <parent>`. No file (no 8021q module loaded) is no VLAN device.
+// vlanDevices is the VLAN devices of the box with their parents (`ens16.100 on ens16`), from /proc/net/vlan/config (report-180): its lines after the two
+// header lines are `<name> | <id> | <parent>`. No file (no 8021q module loaded) is no VLAN device. A VLAN that dmzd's own .netdev file makes (written by
+// `dmzctl links`, R-CLI-121) is not listed.
 func vlanDevices(c *cli.Ctx) []string {
 	b, err := os.ReadFile(c.RP("/proc/net/vlan/config"))
 	if err != nil {
@@ -414,7 +415,11 @@ func vlanDevices(c *cli.Ctx) []string {
 		if i < 2 || len(f) != 3 {
 			continue
 		}
-		out = append(out, strings.TrimSpace(f[0])+" on "+strings.TrimSpace(f[2]))
+		name := strings.TrimSpace(f[0])
+		if m, _ := filepath.Glob(c.RP("/etc/systemd/network/*-dmz-link-" + name + ".netdev")); len(m) > 0 {
+			continue // Q-CLI-28: made by dmzd's own file (dmzctl links), not a foreign device
+		}
+		out = append(out, name+" on "+strings.TrimSpace(f[2]))
 	}
 	return out
 }

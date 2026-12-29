@@ -76,8 +76,16 @@ What it means:
 - Flags with defaults, not a dialog: the admin answers only what cannot be derived.
 - The admin sees node.yml and dmzctl, never a networkd file.
 
+Owner (2026-12-29), on which addresses go live before the takeover, verbatim: "While we're building the firewall, without dmzd we should not
+enable traffic forwading.  If the admin starts interfaces or addresses, we should trust them."
+
+- `links apply` brings up every link and every address that node.yml holds, the WAN included: the admin's configuration is trusted.
+- It never enables forwarding. It writes only the network files (forwarding comes from dmzd's sysctl file, R-NET-7), and while dmzd is not
+  running it turns IPv4 and IPv6 forwarding off and says so.
+
 ## Actions
 
-- [ ] Spec: R-CLI-n for `dmzctl links` (list, add, remove), and R-CLI-n for `links up` (the node-only render, chroot use).
-- [ ] Code, tests and a bed scenario (V34 starting from `links up` instead of networkd files).
-- [ ] SENSE-HA-TAKEOVER C1 and C8 rewritten; a snippet for `links`.
+- [x] Spec: R-CLI-120 (`dmzctl links` list, add, rm), R-CLI-121 (`links apply`: the render without dmzd, forwarding off), R-CLI-122 (the other network managers), R-CLI-70 amended (2.5.36).
+- [x] Code (`internal/ctl/links`), tests, bed scenario V35 (2.5.36).
+- [ ] Debian: `links apply --at-boot` replacing ifupdown, on a Debian bed or box.
+- [x] SENSE-HA-TAKEOVER part C rewritten for Arch and Debian (2.5.36); docs/snippets/links-vlan.yml names the command.

@@ -92,6 +92,9 @@ V34 report-180: a box whose WAN, LAN and management are VLANs on one NIC (the fi
    The takeover confirms; the VLANs are dmzd's and the OS's are gone; a connection open on the management VLAN keeps working, while nothing new is
    admitted there (a plain interface, R-FW-51); the peer on the trunk reaches the LAN address and the box its gateway; a reboot keeps it. A second box whose takeover fails its checks rolls back:
    the OS's VLAN devices, their addresses and the default route return. Own hub 12440.
+V35 Q-CLI-28: the same trunk box, but nothing written by hand: `dmzctl links add vlan` declares the three VLANs, the roles are in node.yml (as the
+   migrator writes them), and `dmzctl links apply` brings the box up on dmzd's own networkd files with dmzd not running and forwarding off. The
+   takeover then keeps the very same devices (no VLAN dropped or remade, the session on the LAN VLAN stays) and turns forwarding on; a reboot keeps it.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import traceback
@@ -3191,6 +3194,54 @@ def v34():
     stop_("v34p", "v34b")
 
 
+# V35: Q-CLI-28. The V34 box with no hand-written networkd file: dmzctl links writes node.yml and dmzd's networkd files before dmzd runs.
+V35_NODE_ROLES = V34_CFG.split("firewall:")[0].split("links:")[0].replace("schema_version: 2\n", "") + V34_CFG.split("firewall:")[0].split("eth0, id: 300}\n")[1]
+V35_MAIN = "schema_version: 2\nfirewall:" + V34_CFG.split("firewall:")[1]
+
+
+def v35():
+    v34_peer()
+    boot("v35", idx=1, wan=False, lans=(V34_TRUNK,))
+    sh("v35", "rm -f /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; mkdir -p /etc/dmz")
+    out = ""
+    for name, vid in (("wan0", 100), ("lan0", 200), ("mgmt0", 300)):
+        rc, o = sh("v35", f"dmzctl links add vlan {name} --on eth0 --id {vid} 2>&1")
+        out += o
+    _, node = sh("v35", "cat /etc/dmz/node.yml")
+    rec("V35.add", "match:\n    name: eth0" in node and "mac" not in node and node.count("kind: vlan") == 3, (out + node).replace("\n", " | ")[-900:])
+    sh("v35", "cat >> /etc/dmz/node.yml <<'X'\n" + V35_NODE_ROLES + "X\ncat > /etc/dmz/dmzd.yml <<'X'\n" + V35_MAIN + "X\nchmod 600 /etc/dmz/dmzd.yml")
+    rc, out = sh("v35", "dmzctl links apply 2>&1; echo rc=$?")
+    time.sleep(8)
+    _, a = sh("v35", "ip -br addr; systemctl is-active dmzd; sysctl -n net.ipv4.ip_forward; ls /etc/systemd/network")
+    rec("V35.apply", "rc=0" in out and all(x in a for x in ("wan0@eth0", "lan0@eth0", "mgmt0@eth0", "203.0.113.10/24", "192.168.77.21/24", "172.16.77.199/24"))
+        and not re.search(r"eth0\.\d", a) and "dmz-" in a, (out + a).replace("\n", " | ")[-1200:])
+    fwd = a.split("\n")
+    rec("V35.no-forwarding", any(l.strip() in ("inactive", "failed", "unknown") for l in fwd) and "\n0\n" in "\n" + a + "\n",
+        "dmzd is not running and forwarding is off before the takeover")
+    rec("V35.reach", sh("v34p", "ping -c 2 -W 2 -I eth1.200 192.168.77.21 >/dev/null && ping -c 2 -W 2 172.16.77.199 >/dev/null")[0] == 0,
+        "the LAN and management addresses answer from the trunk before dmzd runs")
+    _, idx_before = sh("v35", "cat /sys/class/net/wan0/ifindex /sys/class/net/lan0/ifindex /sys/class/net/mgmt0/ifindex")
+    keep = ("import socket,time\ns=socket.create_connection(('172.16.77.1',8799)); f=s.makefile('rwb'); n=0\n"
+            "while True:\n    n+=1; f.write(b'ping %d\\n' % n); f.flush(); f.readline(); print(int(time.time()), n, flush=True); time.sleep(2)\n")
+    sh("v35", "cat > /root/keep.py <<'X'\n" + keep + "X\n(nohup python3 /root/keep.py > /root/keep.log 2>&1 &)")
+    time.sleep(6)
+    rc, out = sh("v35", "dmzctl validate 2>&1 && dmzctl host takeover --auto-confirm 2>&1 | tail -8", 900)
+    time.sleep(15)
+    _, st = sh("v35", "dmzctl host status | sed -n 's/^state *//p'")
+    rec("V35.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-900:]))
+    _, idx_after = sh("v35", "cat /sys/class/net/wan0/ifindex /sys/class/net/lan0/ifindex /sys/class/net/mgmt0/ifindex")
+    rec("V35.same-devices", idx_before.split() == idx_after.split() and len(idx_after.split()) == 3,
+        f"the takeover kept links' devices (ifindex {idx_before.split()} -> {idx_after.split()})")
+    age, n = v34_session("v35")
+    rec("V35.session", age < 10, f"the connection open before the takeover still answers ({n} replies, the last {age} s ago)")
+    _, f = sh("v35", "sysctl -n net.ipv4.ip_forward")
+    rec("V35.forwarding", f.strip() == "1", f"dmzd turned forwarding on with the firewall: {f.strip()!r}")
+    st = reboot("v35")
+    _, a = sh("v35", "ip -br addr show wan0; ip -br addr show lan0; ls /sys/class/net")
+    rec("V35.boot", st in ("running", "degraded") and "203.0.113.10/24" in a and "192.168.77.21/24" in a and not re.search(r"eth0\.\d", a), f"{st!r} {a.split()}")
+    stop_("v34p")
+
+
 def main(argv):
     global KEEP
     unknown = [a for a in argv[1:] if a.startswith("-") and a != "--keep"]
@@ -3209,7 +3260,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "V33": v33, "V34": v34, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "V33": v33, "V34": v34, "V35": v35, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

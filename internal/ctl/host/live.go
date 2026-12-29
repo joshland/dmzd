@@ -151,7 +151,7 @@ var safeMAC = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
 // configuration (a networkd .network or a NetworkManager profile matched by name), its DHCP client and the address restore of R-CLI-64 all name the old
 // interface, so a NIC left as `wan0` would stay without its network until a reboot. The NIC is found by its MAC; a name already taken is left alone.
 // report-180: a VLAN device carries its parent's MAC, so a VLAN is never renamed back (networkd makes it again) and the search by MAC looks only at
-// devices with hardware behind them (`/sys/class/net/<name>/device`): without that, the loops for eth0.421 and eth0.427 renamed the NIC itself.
+// devices with hardware behind them (`/sys/class/net/<name>/device`): without that, the loops for eth0.100 and eth0.200 renamed the NIC itself.
 func renameBack(addrJSON string) string {
 	var nics []liveNIC
 	if json.Unmarshal([]byte(addrJSON), &nics) != nil {

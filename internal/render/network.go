@@ -198,6 +198,29 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 		p.AddFile(networkDir+"/"+name, text, plan.Component("network"), plan.Notify("reload networkd"))
 	}
 	top := networkTopo(m)
+	networkLinks(m, top, add)
+	carried := func(via *string) ([]string, string) {
+		if networkSet(via) {
+			return top.children(*via)
+		}
+		return nil, ""
+	}
+	if m.Ha != nil && m.Ha.Shared != nil {
+		networkSharedWan(m, add)
+	} else {
+		networkWan(m, add, carried)
+	}
+	networkUplinks(m, add, carried)
+	networkInterfaces(m, add, carried) // R-NET-17
+	networkLans(m, add, carried)
+	networkHaLink(m, add, carried)
+	networkWaitOnline(m, p)
+	p.AddService("systemd-networkd.service", "network", true, "started")
+}
+
+// networkLinks writes the files of the declared links (R-LINK-1 to R-LINK-9): a .link or .netdev per link, the .network of a link that is neither
+// carried nor a member, and each member's .network.
+func networkLinks(m *model.Model, top *networkTopology, add func(string, string, string)) {
 	for i := range m.Links {
 		l := &m.Links[i]
 		if l.Kind == "ethernet" {
@@ -247,24 +270,23 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 			}
 		}
 	}
-	carried := func(via *string) ([]string, string) {
-		if networkSet(via) {
-			return top.children(*via)
-		}
-		return nil, ""
-	}
-	if m.Ha != nil && m.Ha.Shared != nil {
-		networkSharedWan(m, add)
-	} else {
-		networkWan(m, add, carried)
-	}
-	networkUplinks(m, add, carried)
-	networkInterfaces(m, add, carried) // R-NET-17
-	networkLans(m, add, carried)
-	networkHaLink(m, add, carried)
-	networkWaitOnline(m, p)
-	p.AddService("systemd-networkd.service", "network", true, "started")
 }
+
+// LinkFiles is the link part of the network renderer alone, by file name (R-CLI-120, Q-CLI-28): what `dmzctl links apply` writes for a node.yml that
+// declares links and no role yet (model.ResolveLinksOnly). The files are the ones the full render writes for the same links.
+func LinkFiles(m *model.Model) map[string]string {
+	out := map[string]string{}
+	networkLinks(m, networkTopo(m), func(name, text, _ string) {
+		if !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+		out[name] = text
+	})
+	return out
+}
+
+// NetworkDir is where the networkd files are (R-NET-1).
+const NetworkDir = networkDir
 
 // R-NET-4: the shared WAN files
 func networkSharedWan(m *model.Model, add func(string, string, string)) {

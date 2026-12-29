@@ -213,8 +213,15 @@ func TestFastTakeover_RCLI70_Refusals(t *testing.T) {
 		{"report-180: VLAN devices", nicsStatic, []string{"--wan", "enp1s0", "--lan", "enp2s0", "--address", "192.168.10.1/24"}, func(e *env) {
 			_ = os.MkdirAll(filepath.Join(e.root, "proc/net/vlan"), 0o755)
 			_ = os.WriteFile(filepath.Join(e.root, "proc/net/vlan/config"), []byte("VLAN Dev name    | VLAN ID\nName-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD\n"+
-				"ens16.421      | 421  | ens16\nens16.427      | 427  | ens16\n"), 0o600)
-		}, "this box has VLAN devices (ens16.421 on ens16, ens16.427 on ens16): the fast takeover binds whole NICs"},
+				"ens16.100      | 100  | ens16\nens16.200      | 200  | ens16\n"), 0o600)
+		}, "this box has VLAN devices (ens16.100 on ens16, ens16.200 on ens16): the fast takeover binds whole NICs"},
+		{"Q-CLI-28: a VLAN dmzd's own file makes is not foreign", nicsStatic, []string{"--wan", "enp1s0", "--lan", "enp2s0", "--address", "192.168.10.1/24"}, func(e *env) {
+			_ = os.MkdirAll(filepath.Join(e.root, "proc/net/vlan"), 0o755)
+			_ = os.WriteFile(filepath.Join(e.root, "proc/net/vlan/config"), []byte("VLAN Dev name    | VLAN ID\nName-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD\n"+
+				"lan0      | 200  | ens16\nens16.100      | 100  | ens16\n"), 0o600)
+			_ = os.MkdirAll(filepath.Join(e.root, "etc/systemd/network"), 0o755)
+			_ = os.WriteFile(filepath.Join(e.root, "etc/systemd/network/05-dmz-link-lan0.netdev"), []byte("[NetDev]\nName=lan0\nKind=vlan\n"), 0o644)
+		}, "this box has VLAN devices (ens16.100 on ens16): the fast takeover binds whole NICs"},
 		{"not root", nicsStatic, []string{"--lan", "enp2s0", "--address", "192.168.10.1/24"}, func(e *env) {
 			delete(e.vars, "DMZ_ROOT")
 			geteuid = func() int { return 1000 }

@@ -24,7 +24,7 @@ lan:
 const linksList = `links:
 - {name: trunk0, kind: ethernet, match: {name: ens16}}
 - {name: wan0, kind: vlan, parent: trunk0, id: 421}
-- {name: lan0, kind: vlan, parent: trunk0, id: 427}
+- {name: lan0, kind: vlan, parent: trunk0, id: 200}
 `
 
 const linksShared = `schema_version: 2
@@ -51,7 +51,7 @@ func TestMerge_RCFG58_QCFG17_LegacyLinksInDmzdYml(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(merged), "id: 427") {
+		if !strings.Contains(string(merged), "id: 200") {
 			t.Errorf("the merged document has the links:\n%s", merged)
 		}
 		if len(warns) != 1 || !strings.Contains(warns[0], "links") || !strings.Contains(warns[0], NodeFile) {
@@ -109,7 +109,7 @@ func TestWriteFile_RCFG60_QCFG17_TheNextWriteMovesLegacyLinks(t *testing.T) {
 		t.Errorf("the document is the one written:\n%s", after)
 	}
 	// a real change of the links still needs the permission
-	changed := strings.Replace(string(after), "id: 427", "id: 428", 1)
+	changed := strings.Replace(string(after), "id: 200", "id: 201", 1)
 	if err := WriteFile(path, []byte(changed), 0o640, WriteOpts{}); err == nil {
 		t.Error("a change of links without NodeWritable must be refused")
 	}
@@ -125,11 +125,11 @@ func TestWriteFile_RCFG60_QCFG17_AChangedLegacyLinksNeedsThePermission(t *testin
 		t.Fatal(err)
 	}
 	b, _ := ReadFile(path)
-	changed := strings.Replace(string(b), "id: 427", "id: 428", 1)
+	changed := strings.Replace(string(b), "id: 200", "id: 201", 1)
 	if err := WriteFile(path, []byte(changed), 0o640, WriteOpts{}); err == nil {
 		t.Error("moving the links and changing them is a node change: refused without NodeWritable")
 	}
-	if s, _ := os.ReadFile(path); !strings.Contains(string(s), "id: 427") {
+	if s, _ := os.ReadFile(path); !strings.Contains(string(s), "id: 200") {
 		t.Errorf("a refused write writes nothing:\n%s", s)
 	}
 }

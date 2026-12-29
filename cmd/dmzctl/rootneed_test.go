@@ -93,6 +93,13 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha ca status":            cli.RootYes,
 	"ha convert":              cli.RootConfig,
 	"iface list":              cli.RootConfig,
+	"links":                   cli.RootConfig, // Q-CLI-28: the bare command lists
+	"links list":              cli.RootConfig,
+	"links add vlan":          cli.RootYes,
+	"links add bond":          cli.RootYes,
+	"links add bridge":        cli.RootYes,
+	"links rm":                cli.RootYes,
+	"links apply":             cli.RootYes,
 	"iface rename":            cli.RootYes,
 	"iface assign":            cli.RootYes,
 	"iface add":               cli.RootYes,

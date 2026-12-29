@@ -33,6 +33,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/installerdialog"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ipv6"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/journalcmd"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/links"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/monitor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/portscmd"
