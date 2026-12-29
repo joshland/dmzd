@@ -312,7 +312,7 @@ def fetch_artifacts(c, run, rdir, notes):
     listing = []
     try:
         d = c.api(f"/repos/{c.repo}/actions/runs/{run['id']}/artifacts")
-        listing = d.get("artifacts", [])
+        listing = d if isinstance(d, list) else d.get("artifacts", [])  # some Forgejo versions answer a bare list
     except (Error, KeyError):
         notes.append("artifact list not available from the API; trying known names")
         listing = [{"name": f"inventory-{n}"} for n in ("hosta", "hostb", "hostc", "cli1", "cli2", "cliw")] + \
