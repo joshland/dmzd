@@ -10,19 +10,19 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
-// The trunk of report-180 before the takeover: Arch's own networkd made eth0.421, eth0.427 and eth0.450 on the NIC that the configuration declares
+// The trunk of report-180 before the takeover: Arch's own networkd made eth0.100, eth0.200 and eth0.300 on the NIC that the configuration declares
 // as the ethernet link ix0 (matched by its name eth0, or by its MAC). The plan wants wan0, lan0 and mgmt0 with the same ids on ix0.
 const trunkLive = `[
  {"ifname":"eth0","address":"52:54:00:aa:00:01","linkinfo":{}},
- {"ifname":"eth0.421","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":421}}},
- {"ifname":"eth0.427","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":427}}},
- {"ifname":"eth0.450","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":450}}},
+ {"ifname":"eth0.100","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":100}}},
+ {"ifname":"eth0.200","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":200}}},
+ {"ifname":"eth0.300","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":300}}},
  {"ifname":"eth0.99","link":"eth0","address":"52:54:00:aa:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":99}}},
- {"ifname":"eth1.421","link":"eth1","address":"52:54:00:bb:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":421}}}
+ {"ifname":"eth1.100","link":"eth1","address":"52:54:00:bb:00:01","linkinfo":{"info_kind":"vlan","info_data":{"id":100}}}
 ]`
 
-var trunkPlanned = []VLink{{Name: "wan0", Kind: "vlan", Parent: "ix0", ID: 421}, {Name: "lan0", Kind: "vlan", Parent: "ix0", ID: 427},
-	{Name: "mgmt0", Kind: "vlan", Parent: "ix0", ID: 450}}
+var trunkPlanned = []VLink{{Name: "wan0", Kind: "vlan", Parent: "ix0", ID: 100}, {Name: "lan0", Kind: "vlan", Parent: "ix0", ID: 200},
+	{Name: "mgmt0", Kind: "vlan", Parent: "ix0", ID: 300}}
 
 // R-APPLY-66: a VLAN that is not dmzd's and sits on a planned VLAN's parent (by the link's name, its match name or its MAC) with the same id is dropped;
 // another id on that parent, the same id on another NIC, and dmzd's own candidates are not.
@@ -37,10 +37,10 @@ func TestForeignVLANs_RAPPLY66_Report180(t *testing.T) {
 		cand  map[string]bool
 		want  []string
 	}{
-		{"matched by name", []Link{{Name: "ix0", MatchName: "eth0"}}, nil, []string{"eth0.421", "eth0.427", "eth0.450"}},
-		{"matched by MAC", []Link{{Name: "ix0", Mac: "52:54:00:AA:00:01"}}, nil, []string{"eth0.421", "eth0.427", "eth0.450"}},
+		{"matched by name", []Link{{Name: "ix0", MatchName: "eth0"}}, nil, []string{"eth0.100", "eth0.200", "eth0.300"}},
+		{"matched by MAC", []Link{{Name: "ix0", Mac: "52:54:00:AA:00:01"}}, nil, []string{"eth0.100", "eth0.200", "eth0.300"}},
 		{"the link keeps the kernel name", nil, nil, nil}, // parent ix0 is no live device and no link names eth0: nothing matches
-		{"dmzd's own are R-APPLY-15's", []Link{{Name: "ix0", MatchName: "eth0"}}, map[string]bool{"eth0.427": true}, []string{"eth0.421", "eth0.450"}},
+		{"dmzd's own are R-APPLY-15's", []Link{{Name: "ix0", MatchName: "eth0"}}, map[string]bool{"eth0.200": true}, []string{"eth0.100", "eth0.300"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			drops, takes := foreignVLANs(live, raw, tc.cand, trunkPlanned, tc.links)
@@ -51,14 +51,14 @@ func TestForeignVLANs_RAPPLY66_Report180(t *testing.T) {
 			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
 				t.Fatalf("drops = %v, want %v", got, tc.want)
 			}
-			if len(tc.want) > 0 && (takes["eth0.421"] != "wan0" || !strings.Contains(drops[0].Why, "VLAN 421 on eth0 is not dmzd's; wan0 takes that VLAN")) {
+			if len(tc.want) > 0 && (takes["eth0.100"] != "wan0" || !strings.Contains(drops[0].Why, "VLAN 100 on eth0 is not dmzd's; wan0 takes that VLAN")) {
 				t.Errorf("takes %v, why %q", takes, drops[0].Why)
 			}
 		})
 	}
 	// a trunk link named as the NIC (no rename) matches by its own name
-	drops, _ := foreignVLANs(live, raw, nil, []VLink{{Name: "wan0", Kind: "vlan", Parent: "eth0", ID: 421}}, nil)
-	if len(drops) != 1 || drops[0].Name != "eth0.421" {
+	drops, _ := foreignVLANs(live, raw, nil, []VLink{{Name: "wan0", Kind: "vlan", Parent: "eth0", ID: 100}}, nil)
+	if len(drops) != 1 || drops[0].Name != "eth0.100" {
 		t.Errorf("parent by its own name: %v", drops)
 	}
 }
@@ -78,7 +78,7 @@ func TestForeignVLANs_RAPPLY66_TheSessionMovesOrIsBlocked(t *testing.T) {
 		wantMoved bool
 	}{
 		{"the session's address moves to mgmt0", "172.16.77.199/24", false, "", 3, true},
-		{"mgmt0 has another address", "172.16.77.200/24", false, "would delete eth0.450, the link your management session", 0, false},
+		{"mgmt0 has another address", "172.16.77.200/24", false, "would delete eth0.300, the link your management session", 0, false},
 		{"forced", "172.16.77.200/24", true, "", 3, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,7 +89,7 @@ func TestForeignVLANs_RAPPLY66_TheSessionMovesOrIsBlocked(t *testing.T) {
 			run.On(`^ip link show`, Result{Code: 1})
 			run.On(`^ip link del`, Result{})
 			run.On(`^ip -d -j link show`, Result{Stdout: trunkLive})
-			run.On(`^ip -j route get 172.16.77.1`, Result{Stdout: `[{"dst":"172.16.77.1","dev":"eth0.450","prefsrc":"172.16.77.199"}]`})
+			run.On(`^ip -j route get 172.16.77.1`, Result{Stdout: `[{"dst":"172.16.77.1","dev":"eth0.300","prefsrc":"172.16.77.199"}]`})
 			err := e.virtualLinks(context.Background())
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("err = %v, want %q", err, tc.wantErr)
@@ -99,7 +99,7 @@ func TestForeignVLANs_RAPPLY66_TheSessionMovesOrIsBlocked(t *testing.T) {
 			}
 			moved := false
 			for _, d := range e.report.Drops {
-				if d.Name == "eth0.450" && strings.Contains(d.Why, "with the address of your session (172.16.77.199)") {
+				if d.Name == "eth0.300" && strings.Contains(d.Why, "with the address of your session (172.16.77.199)") {
 					moved = true
 				}
 			}

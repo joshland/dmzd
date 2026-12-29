@@ -11,10 +11,10 @@ import (
 )
 
 // R-CLI-52 with report-180: the rollback deletes the devices dmzd's .netdev files made that were not there before the takeover, before the files go and
-// networkd reloads (the previous manager's own VLAN 421 could not come back while dmzd's wan0 held that id). A link that existed before is kept.
+// networkd reloads (the previous manager's own VLAN 100 could not come back while dmzd's wan0 held that id). A link that existed before is kept.
 func TestRollback_RCLI52_Report180_DropsTheLinksTheTakeoverMade(t *testing.T) {
-	addr := `[{"ifname":"lo"},{"ifname":"eth0"},{"ifname":"eth0.421"},{"ifname":"br0"}]`
-	if got := strings.Join(linkNames(addr), " "); got != "lo eth0 eth0.421 br0" {
+	addr := `[{"ifname":"lo"},{"ifname":"eth0"},{"ifname":"eth0.100"},{"ifname":"br0"}]`
+	if got := strings.Join(linkNames(addr), " "); got != "lo eth0 eth0.100 br0" {
 		t.Fatalf("linkNames = %q", got)
 	}
 	if got := linkNames("not json"); got == nil || len(got) != 0 {
@@ -59,11 +59,11 @@ func TestRollback_RCLI52_Report180_DropsTheLinksTheTakeoverMade(t *testing.T) {
 
 // R-CLI-52, Q-CLI-18 with report-180 (bed V34, before this fix): the rename back finds a NIC by its MAC, and a VLAN device carries its parent's MAC.
 // A VLAN gets no rename-back loop of its own, and every loop looks only at devices with hardware behind them, so the loops never rename the trunk
-// to a VLAN's name (the box came back with its NIC called eth0.427 and only that one network).
+// to a VLAN's name (the box came back with its NIC called eth0.200 and only that one network).
 func TestRollback_RCLI52_Report180_VLANsAreNotRenamedBack(t *testing.T) {
 	addr := `[{"ifname":"eth0","link_type":"ether","address":"52:54:00:aa:00:02"},` +
-		`{"ifname":"eth0.450","link":"eth0","link_type":"ether","address":"52:54:00:aa:00:02"},` +
-		`{"ifname":"eth0.421","link":"eth0","link_type":"ether","address":"52:54:00:aa:00:02"}]`
+		`{"ifname":"eth0.300","link":"eth0","link_type":"ether","address":"52:54:00:aa:00:02"},` +
+		`{"ifname":"eth0.100","link":"eth0","link_type":"ether","address":"52:54:00:aa:00:02"}]`
 	s := renameBack(addr)
 	if strings.Count(s, "for d in /sys/class/net/*") != 1 || !strings.Contains(s, "name eth0;") || strings.Contains(s, "eth0.4") {
 		t.Fatalf("one loop, for the NIC only:\n%s", s)
@@ -76,7 +76,7 @@ func TestRollback_RCLI52_Report180_VLANsAreNotRenamedBack(t *testing.T) {
 	for _, d := range []struct {
 		name, mac string
 		dev       bool
-	}{{"aaa.450", "52:54:00:aa:00:02", false}, {"wan0", "52:54:00:aa:00:02", true}} {
+	}{{"aaa.300", "52:54:00:aa:00:02", false}, {"wan0", "52:54:00:aa:00:02", true}} {
 		p := filepath.Join(root, d.name)
 		_ = os.MkdirAll(p, 0o755)
 		_ = os.WriteFile(filepath.Join(p, "address"), []byte(d.mac+"\n"), 0o644)

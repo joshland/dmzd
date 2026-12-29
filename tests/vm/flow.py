@@ -87,7 +87,7 @@ S1 split-ha (R-SPLIT, Q-HA-48; docs/spec/split-ha.md): an ISP guest, fw-a and fw
 V32 firewall rules (Q-FW-21 phase 1; R-FW-55 to R-FW-57): a LAN client (a second guest, static) reaches the host's http server through the box; a block rule
    for it, applied and confirmed, stops that flow but not the box's own, and `dmzctl fw rules lan0` counts its hits; a block of everything to the box,
    applied with a one-minute window and not confirmed, leaves ssh open (the lock-out guard) and is rolled back by the timer.
-V34 report-180: a box whose WAN, LAN and management are VLANs on one NIC (the field's fw0). Arch's own networkd made eth0.421/.427/.450; the
+V34 report-180: a box whose WAN, LAN and management are VLANs on one NIC (the field's fw0). Arch's own networkd made eth0.100/.200/.300; the
    configuration declares the trunk (keeping its kernel name), wan0/lan0/mgmt0 as VLANs on it and the management address as an `interfaces:` entry.
    The takeover confirms; the VLANs are dmzd's and the OS's are gone; a connection open on the management VLAN keeps working, while nothing new is
    admitted there (a plain interface, R-FW-51); the peer on the trunk reaches the LAN address and the box its gateway; a reboot keeps it. A second box whose takeover fails its checks rolls back:
@@ -3065,16 +3065,16 @@ def v32():
 
 
 # V34: a box whose WAN, LAN and management are VLANs on one NIC (report-180; the field's fw0: a passthrough 10G NIC, every network a VLAN on it).
-# The peer guest is the switch side of the trunk: VLAN 421 the ISP gateway (NAT to the internet), 427 a LAN client, 450 the management network,
-# where an echo server stands in for the admin's ssh session. Before the takeover the box runs Arch's own networkd VLAN devices (eth0.421 ...).
+# The peer guest is the switch side of the trunk: VLAN 100 the ISP gateway (NAT to the internet), 200 a LAN client, 300 the management network,
+# where an echo server stands in for the admin's ssh session. Before the takeover the box runs Arch's own networkd VLAN devices (eth0.100 ...).
 V34_TRUNK = 12440
 V34_CFG = """schema_version: 2
 hostname: fw
 links:
   - {name: eth0, kind: ethernet, match: {name: eth0}}   # the trunk keeps its kernel name: no rename, its VLANs stay up
-  - {name: wan0, kind: vlan, parent: eth0, id: 421}
-  - {name: lan0, kind: vlan, parent: eth0, id: 427}
-  - {name: mgmt0, kind: vlan, parent: eth0, id: 450}
+  - {name: wan0, kind: vlan, parent: eth0, id: 100}
+  - {name: lan0, kind: vlan, parent: eth0, id: 200}
+  - {name: mgmt0, kind: vlan, parent: eth0, id: 300}
 wan:
   link: wan0
   mode: gateway
@@ -3083,7 +3083,7 @@ wan:
   dns: [10.0.2.3]
 lan:
   link: lan0
-  address: 172.27.77.21/24
+  address: 192.168.77.21/24
   domain: lan.example.net
   dhcp: {enabled: false}
 interfaces:
@@ -3102,25 +3102,25 @@ def v34_peer():
     net = "/etc/systemd/network"
     nd = "".join(f"printf '[NetDev]\\nName=eth1.{v}\\nKind=vlan\\n\\n[VLAN]\\nId={v}\\n' > {net}/40-eth1.{v}.netdev; "
                  f"printf '[Match]\\nName=eth1.{v}\\n\\n[Network]\\nAddress={a}\\n' > {net}/41-eth1.{v}.network; "
-                 for v, a in ((421, "203.0.113.1/24"), (427, "172.27.77.50/24"), (450, "172.16.77.1/24")))
+                 for v, a in ((100, "203.0.113.1/24"), (200, "192.168.77.50/24"), (300, "172.16.77.1/24")))
     sh("v34p", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
                f"printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > {net}/30-up.network; "
-               f"printf '[Match]\\nName=eth1\\n\\n[Network]\\nVLAN=eth1.421\\nVLAN=eth1.427\\nVLAN=eth1.450\\nLinkLocalAddressing=no\\n' > {net}/31-trunk.network; " + nd +
+               f"printf '[Match]\\nName=eth1\\n\\n[Network]\\nVLAN=eth1.100\\nVLAN=eth1.200\\nVLAN=eth1.300\\nLinkLocalAddressing=no\\n' > {net}/31-trunk.network; " + nd +
                "systemctl restart systemd-networkd; sleep 5; nft add table ip nat; "
                "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade; "
                "sed -i 's/127.0.0.1/172.16.77.1/' /root/echo_server.py; (nohup python3 /root/echo_server.py /root/echo.log >/dev/null 2>&1 &)")
 
 
 def v34_box(name, idx):
-    """A box as an Arch install leaves it on the field: networkd's own VLAN devices eth0.421/.427/.450 on the trunk, its addresses on them, a
+    """A box as an Arch install leaves it on the field: networkd's own VLAN devices eth0.100/.200/.300 on the trunk, its addresses on them, a
     connection open on the management VLAN, and the migrated configuration in /etc/dmz/gateway.yml."""
     boot(name, idx=idx, wan=False, lans=(V34_TRUNK,))
     net = "/etc/systemd/network"
     nd = "".join(f"printf '[NetDev]\\nName=eth0.{v}\\nKind=vlan\\n\\n[VLAN]\\nId={v}\\n' > {net}/20-eth0.{v}.netdev; "
                  f"printf '[Match]\\nName=eth0.{v}\\n\\n[Network]\\n{extra}' > {net}/21-eth0.{v}.network; "
-                 for v, extra in ((421, "Address=203.0.113.10/24\\nGateway=203.0.113.1\\nDNS=10.0.2.3\\n"), (427, "Address=172.27.77.21/24\\n"),
-                                  (450, "Address=172.16.77.199/24\\n")))
-    sh(name, f"rm -f {net}/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nVLAN=eth0.421\\nVLAN=eth0.427\\nVLAN=eth0.450\\n"
+                 for v, extra in ((100, "Address=203.0.113.10/24\\nGateway=203.0.113.1\\nDNS=10.0.2.3\\n"), (200, "Address=192.168.77.21/24\\n"),
+                                  (300, "Address=172.16.77.199/24\\n")))
+    sh(name, f"rm -f {net}/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nVLAN=eth0.100\\nVLAN=eth0.200\\nVLAN=eth0.300\\n"
              f"LinkLocalAddressing=no\\n' > {net}/19-trunk.network; " + nd + "systemctl restart systemd-networkd; sleep 5")
     keep = ("import socket,time\ns=socket.create_connection(('172.16.77.1',8799)); f=s.makefile('rwb'); n=0\n"
             "while True:\n    n+=1; f.write(b'ping %d\\n' % n); f.flush(); f.readline(); print(int(time.time()), n, flush=True); time.sleep(2)\n")
@@ -3145,7 +3145,7 @@ def v34_session(name):
 def v34():
     v34_peer()
     before = v34_box("v34", 1)
-    rec("V34.setup", "eth0.450@eth0" in before and "172.16.77.199/24" in before, before.replace("\n", " | "))
+    rec("V34.setup", "eth0.300@eth0" in before and "172.16.77.199/24" in before, before.replace("\n", " | "))
     rc, out = sh("v34", "dmzctl validate 2>&1 && dmzctl host takeover --auto-confirm 2>&1 | tail -8", 900)
     time.sleep(15)
     _, st = sh("v34", "dmzctl host status | sed -n 's/^state *//p'")
@@ -3158,21 +3158,21 @@ def v34():
                 vl[l["ifname"]] = (l.get("link"), l.get("linkinfo", {}).get("info_data", {}).get("id"))
         except ValueError:
             pass
-    rec("V34.links", vl == {"wan0": ("eth0", 421), "lan0": ("eth0", 427), "mgmt0": ("eth0", 450)},
-        f"the VLANs are dmzd's, the OS's eth0.4xx are gone: {vl}")
+    rec("V34.links", vl == {"wan0": ("eth0", 100), "lan0": ("eth0", 200), "mgmt0": ("eth0", 300)},
+        f"the VLANs are dmzd's, the OS's eth0.<id> are gone: {vl}")
     _, a = sh("v34", "ip -br addr show wan0; ip -br addr show lan0; ip -br addr show mgmt0; ip route show default")
-    rec("V34.addresses", all(x in a for x in ("203.0.113.10/24", "172.27.77.21/24", "172.16.77.199/24", "default via 203.0.113.1 dev wan0")),
+    rec("V34.addresses", all(x in a for x in ("203.0.113.10/24", "192.168.77.21/24", "172.16.77.199/24", "default via 203.0.113.1 dev wan0")),
         a.replace("\n", " | "))
     age, n = v34_session("v34")
     rec("V34.mgmt-session", age < 10, f"the connection on the management VLAN, open before the takeover, still answers ({n} replies, the last {age} s ago)")
     rec("V34.mgmt-closed", sh("v34p", "ping -c 2 -W 2 172.16.77.199 >/dev/null")[0] != 0,
         "nothing new is admitted on the management VLAN, a plain interface (R-FW-51): log in on the LAN address after the takeover")
-    rec("V34.lan", sh("v34p", "ping -c 2 -W 2 -I eth1.427 172.27.77.21 >/dev/null")[0] == 0, "the LAN address answers from the LAN VLAN")
+    rec("V34.lan", sh("v34p", "ping -c 2 -W 2 -I eth1.200 192.168.77.21 >/dev/null")[0] == 0, "the LAN address answers from the LAN VLAN")
     rec("V34.wan", sh("v34", "ping -c 2 -W 2 203.0.113.1 >/dev/null && getent hosts archlinux.org >/dev/null")[0] == 0,
         "the box reaches its gateway on the WAN VLAN and resolves")
     st = reboot("v34")
     _, a = sh("v34", "ip -br addr show wan0; ip -br addr show mgmt0; ls /sys/class/net")
-    rec("V34.boot", st in ("running", "degraded") and "203.0.113.10/24" in a and "172.16.77.199/24" in a and "eth0.4" not in a,
+    rec("V34.boot", st in ("running", "degraded") and "203.0.113.10/24" in a and "172.16.77.199/24" in a and not re.search(r"eth0\.\d", a),
         f"{st!r} {a.split()}")
 
     # the way back: the same box, the takeover fails its checks (sshd masked) and rolls back: the OS's VLAN devices and their addresses return
@@ -3183,7 +3183,7 @@ def v34():
     _, st = sh("v34b", "dmzctl host status | sed -n 's/^state *//p'")
     rec("V34.rb-rolled-back", st.strip() == "rolled-back", f"state={st.strip()!r}" + ("" if st.strip() == "rolled-back" else " " + out[-900:]))
     _, a = sh("v34b", "ip -br addr; ip route show default")
-    rec("V34.rb-vlans", all(x in a for x in ("eth0.421@eth0", "eth0.427@eth0", "eth0.450@eth0", "203.0.113.10/24", "172.16.77.199/24",
+    rec("V34.rb-vlans", all(x in a for x in ("eth0.100@eth0", "eth0.200@eth0", "eth0.300@eth0", "203.0.113.10/24", "172.16.77.199/24",
                                              "default via 203.0.113.1")) and "wan0" not in a and "mgmt0" not in a, a.replace("\n", " | "))
     time.sleep(8)
     rec("V34.rb-mgmt", sh("v34p", "ping -c 2 -W 2 172.16.77.199 >/dev/null")[0] == 0, "the management address answers again after the rollback")

@@ -13,7 +13,7 @@ and `--mgmt-vlan` (R-MIG-27), and `links` in node.yml (Q-CFG-17).
 | Step | Evidence |
 |---|---|
 | The secondary held beside the pair, then the cutover by hand (parts A and B) | the field: a dmzd node replaced an OPNsense secondary and took the traffic (2026-12-23) |
-| The takeover of a box whose networks are VLANs on one NIC, with the admin's session on a management VLAN kept (part C, step C5) | local KVM bed V34: confirm, the session, a reboot, and a failed takeover that rolls back to the OS's own VLANs |
+| The takeover of a box whose networks are VLANs on one NIC, with the admin's session on one of those VLANs kept (part C, step C5) | local KVM bed V34: confirm, the session, a reboot, and a failed takeover that rolls back to the OS's own VLANs |
 | The hold (`ha hold`) | local bed V33 |
 | The second node joining the live first one, on a VLAN HA link (part C, steps C6 and C7) | **not yet run end to end**: rehearse it on the bed or a spare box first |
 
@@ -30,9 +30,9 @@ secondary has one NIC per network.
 | `<S1>`, `<S2>` | the *Sense primary and secondary | fw0, fw1 |
 | `<D1>`, `<D2>` | the dmzd nodes that replace them (same hardware or new) | |
 | `<TRUNK>` | `<D1>`'s NIC that carries the VLANs (`ip -br link`) | ens16 |
-| `<WAN-VLAN>`, `<LAN-VLAN>` | the VLAN ids `<S1>` used (its export says: `ix0_vlan421`) | 421, 427 |
-| `<MGMT-VLAN>`, `<MGMT-ADDR>` | the VLAN and address `<D1>` is reached on before its takeover | 450, 172.16.77.199/24 |
-| `<HA-VLAN>` | the new dmzd HA link between the nodes (the *Sense pair had none: pfsync ran over the LAN) | 428 |
+| `<WAN-VLAN>`, `<LAN-VLAN>` | the VLAN ids `<S1>` used (its export says: `ix0_vlan100`) | 100, 200 |
+| `<S1-LAN-ADDR>` | `<S1>`'s own LAN address (not the shared one): `<D1>` is reached on it before and after its takeover | 192.168.77.21/24 |
+| `<HA-VLAN>` | the new dmzd HA link between the nodes (the *Sense pair had none: pfsync ran over the LAN); an id of its own | 900 |
 | `<D2-WAN>`, `<D2-LAN>`, `<D2-HA>` | `<D2>`'s NICs, one per network | ens18, ens19, ens20 |
 
 The HA link is new: `<D1>` carries it as VLAN `<HA-VLAN>` on the trunk, and `<D2-HA>` must sit on the same layer-2 segment, normally as an
@@ -149,62 +149,68 @@ addresses when it is alone: that is not letting go.
 
 `<S1>` is off; `<D2>` carries the traffic. `<D1>` takes `<S1>`'s own addresses, so `<S1>` must stay off.
 
-### C1. Bring up Arch on the trunk: the management VLAN only
+### C1. Bring up Arch on the trunk: the LAN VLAN, with `<S1>`'s LAN address
 
-Install Arch and dmzd as in A1. Before dmzd, reach the box on the management VLAN, and **only** on it: do not configure `<S1>`'s WAN or LAN
-VLANs here. dmzd makes those in C5, and an address configured now would answer on the wire before the takeover. Three networkd files (their
-names sort after dmzd's `10-dmz-*` files, so dmzd's win at the takeover):
+Install Arch and dmzd as in A1. Before dmzd, reach the box on **one** VLAN: the one you manage it from. Here that is the LAN VLAN, with
+`<S1>`'s own LAN address (`<S1-LAN-ADDR>`, free since `<S1>` is off; the shared LAN address is on `<D2>`). Do not configure the WAN VLAN
+here: dmzd makes it in C5, and `<S1>`'s WAN address would answer on the wire before the takeover. Three networkd files (their names sort
+after dmzd's `10-dmz-*` files, so dmzd's win at the takeover):
 
     # /etc/systemd/network/50-trunk.network
     [Match]
     Name=<TRUNK>
     [Network]
-    VLAN=<TRUNK>.<MGMT-VLAN>
+    VLAN=<TRUNK>.<LAN-VLAN>
     LinkLocalAddressing=no
 
-    # /etc/systemd/network/50-mgmt.netdev
+    # /etc/systemd/network/50-lan.netdev
     [NetDev]
-    Name=<TRUNK>.<MGMT-VLAN>
+    Name=<TRUNK>.<LAN-VLAN>
     Kind=vlan
     [VLAN]
-    Id=<MGMT-VLAN>
+    Id=<LAN-VLAN>
 
-    # /etc/systemd/network/51-mgmt.network
+    # /etc/systemd/network/51-lan.network
     [Match]
-    Name=<TRUNK>.<MGMT-VLAN>
+    Name=<TRUNK>.<LAN-VLAN>
     [Network]
-    Address=<MGMT-ADDR>
-    Gateway=<management gateway, if the admin's workstation is on another network>
-    DNS=<a resolver>
+    Address=<S1-LAN-ADDR>
+    Gateway=<the shared LAN address, on <D2>: the box reaches the internet through it for the packages>
+    DNS=<the shared LAN address, or another resolver>
 
     systemctl enable --now systemd-networkd systemd-resolved
-    ip -br addr                     # <TRUNK>.<MGMT-VLAN> with <MGMT-ADDR>
+    ip -br addr                     # <TRUNK>.<LAN-VLAN> with <S1-LAN-ADDR>
 
 Install dmzd over that address, as in A1 (the key, the repository, `sudo pacman -Sy dmzd-all`).
+
+Use exactly `<S1>`'s LAN address: the takeover moves your session onto dmzd's `lan0` only because `lan0` carries the address the session
+arrived on (R-APPLY-66). Another address on that VLAN would be refused at the takeover (the apply will not cut the session) unless it is
+also in the file.
+
+**If you manage the box on a VLAN of its own** (a management network that is neither WAN nor LAN), put that VLAN and address in these files
+instead, and add `--mgmt-vlan <MGMT-VLAN>=<MGMT-ADDR>` in C2: the file then keeps it as `mgmt0`, a plain interface (R-MIG-27). The takeover
+moves the session onto `mgmt0` the same way, but afterwards `mgmt0` admits nothing **new** (R-FW-51): log in on the LAN address, and
+remove `mgmt0` from node.yml when you no longer need it.
 
 ### C2. Convert `<S1>`'s export
 
     dmzctl migrate opnsense --in s1-config.xml --out /root/mig --node a \
-        --nic <TRUNK>=wan --nic <TRUNK>=lan \
-        --ha-vlan <HA-VLAN> --mgmt-vlan <MGMT-VLAN>=<MGMT-ADDR>
+        --nic <TRUNK>=wan --nic <TRUNK>=lan --ha-vlan <HA-VLAN>
 
 - One NIC for both roles: the export carried them as VLANs on one port (`ix0_vlan<WAN-VLAN>`, `ix0_vlan<LAN-VLAN>`). The file declares
   the trunk **named as the NIC** (`- name: <TRUNK>`, `match: {name: <TRUNK>}`), so the takeover renames nothing (a rename takes the NIC
   down, and every VLAN on it, your session included), and `wan0`, `lan0` as VLANs on it.
-- `--ha-vlan` adds `ha0`, VLAN `<HA-VLAN>` on the same NIC, as the HA link.
-- `--mgmt-vlan` adds `mgmt0`, VLAN `<MGMT-VLAN>`, with `<MGMT-ADDR>` as a plain interface (R-MIG-27). The takeover moves your ssh session
-  from the OS's `<TRUNK>.<MGMT-VLAN>` onto it (R-APPLY-66). Afterwards nothing **new** is admitted on `mgmt0` (a plain interface, R-FW-51):
-  log in on `<D1>`'s LAN address. The session that was open during the takeover keeps working.
+- `--ha-vlan` adds `ha0`, VLAN `<HA-VLAN>` on the same NIC, as the HA link. It must be a VLAN id of its own: not the LAN's, not the WAN's.
 - `--node a` makes it the primary, with `<D2>` as its peer.
+- Check that `lan.to_local` has `ssh` (the migrator takes it from `<S1>`'s rules, Q-MIG-6): that is how you log in after the takeover.
 
 `gateway.yml validates` is the last line. Its `links` section, for the example:
 
     links:
     - {name: ens16, kind: ethernet, match: {name: ens16}}
-    - {name: wan0, kind: vlan, parent: ens16, id: 421}
-    - {name: lan0, kind: vlan, parent: ens16, id: 427}
-    - {name: ha0, kind: vlan, parent: ens16, id: 428}
-    - {name: mgmt0, kind: vlan, parent: ens16, id: 450}
+    - {name: wan0, kind: vlan, parent: ens16, id: 100}
+    - {name: lan0, kind: vlan, parent: ens16, id: 200}
+    - {name: ha0, kind: vlan, parent: ens16, id: 900}
 
 ### C3. node.yml from the conversion, dmzd.yml from `<D2>`
 
@@ -228,22 +234,22 @@ At least the VRRP password and the sync key. Copy the files, never retype them: 
 
 ### C5. Hold, then take over (the session stays)
 
-From an ssh session on `<MGMT-ADDR>`:
+From an ssh session on `<S1-LAN-ADDR>`:
 
     dmzctl ha hold on
     dmzctl host takeover
 
-What happens: the apply deletes the OS's `<TRUNK>.<MGMT-VLAN>` and makes dmzd's `mgmt0` with the same VLAN id and address (the drop says
-`with the address of your session`), so the session goes on; `wan0`, `lan0` and `ha0` come up with `<S1>`'s addresses. No `--rename-links`:
-the trunk keeps its name. Check from a **second** session, on the LAN address (`ssh <D1-LAN-address>`), then:
+What happens: the apply deletes the OS's `<TRUNK>.<LAN-VLAN>` and makes dmzd's `lan0` with the same VLAN id and address (the drop says
+`with the address of your session`), so the session goes on; `wan0` and `ha0` come up with `<S1>`'s WAN address and the HA address.
+No `--rename-links`: the trunk keeps its name. Check from a **second** session (`ssh <S1-LAN-ADDR>`), then:
 
     dmzctl host confirm
     dmzctl ha status                # hold ON, FAULT
-    ip -d -br link                  # wan0@<TRUNK>, lan0@<TRUNK>, ha0@<TRUNK>, mgmt0@<TRUNK>; no <TRUNK>.<id> left
+    ip -d -br link                  # wan0@<TRUNK>, lan0@<TRUNK>, ha0@<TRUNK>; no <TRUNK>.<id> left
     ping -c 3 192.168.255.2         # <D2>'s HA address, over the HA VLAN
 
 If you do not confirm, or a check fails, the takeover rolls back by itself: dmzd's VLANs are deleted, the OS's networkd files make
-`<TRUNK>.<MGMT-VLAN>` again, and the management address answers as before (bed V34).
+`<TRUNK>.<LAN-VLAN>` again, and the address answers as before (bed V34, with the session on a management VLAN: the same mechanism).
 
 ### C6. Pair the two nodes
 
@@ -274,9 +280,9 @@ recipe wants.
 
 ### C8. Afterwards
 
-- `mgmt0` stays a closed plain interface. Remove it from node.yml when you no longer need it (`links` and `interfaces` entries), then
-  `dmzctl apply`, `dmzctl confirm`. Remove the C1 networkd files too (`50-trunk.network`, `50-mgmt.netdev`, `51-mgmt.network`): dmzd's win
-  while dmzd runs, but they are what a rollback would come back to.
+- Remove the C1 networkd files (`50-trunk.network`, `50-lan.netdev`, `51-lan.network`): dmzd's win while dmzd runs, but they are what a
+  rollback would come back to. With `--mgmt-vlan`, also remove `mgmt0` from node.yml (`links` and `interfaces`) when you no longer need it,
+  then `dmzctl apply`, `dmzctl confirm`.
 - Keep the exports and the conversions off shared drives.
 
 ## Rolling back
