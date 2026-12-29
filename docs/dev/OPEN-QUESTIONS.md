@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-WEB-21](../decision/Q-WEB-21.md) | open | The web page's wording on a business box: no "home" (issue #14) | A, B (recommended: every visible "home" neutral), C or D |
 
 ## Work lists that are not decisions
 
