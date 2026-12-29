@@ -275,7 +275,7 @@ function showTab(t) {
     if (on) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; const g = b.closest(".grp"); if (g) group = g.querySelector(".gl").textContent; }
     else b.removeAttribute("aria-current");
   });
-  $("eyebrow").textContent = look.startsWith("bento") ? "Home network" : group; // Q-WEB-19: the side looks name the tab's group above it
+  $("eyebrow").textContent = look.startsWith("bento") ? "Network" : group; // Q-WEB-19: the side looks name the tab's group above it
   pendingBar();
   if (t === "between") loadRules();
   if (t === "vpn") loadVPNStatus();
@@ -507,7 +507,7 @@ function renderHome() {
   listEditor(fw.lastChild, cur, "firewall.port_forwards", [
     { k: "proto", label: "Protocol", type: "select", opts: ["tcp", "udp"] },
     { k: "port", label: "Internet port", type: "int", ph: "443 or 6881-6889", help: "one port, or a range: first-last" },
-    { k: "to", label: "To device", ph: "192.168.10.20", list: "devices", help: "the device's address at home" },
+    { k: "to", label: "To device", ph: "192.168.10.20", list: "devices", help: "the device's address on its zone" },
     { k: "to_port", label: "Device port", type: "int", ph: "same", help: "the port on the device; for a range, its first port (the range keeps its length)" },
     { k: "wan_ip", label: "Only on address", ph: "any", list: "wanaddrs", help: "only this internet address of the box" },
   ], { blank: { proto: "tcp" }, add: "Add a port forward", empty: "No port is open to the internet." });
@@ -539,7 +539,7 @@ function renderHome() {
 
   if (!cur["dns.overrides"] || typeof cur["dns.overrides"] !== "object") cur["dns.overrides"] = {};
   listEditor($("ed-hosts"), cur["dns.overrides"], "hosts", [
-    { k: "name", label: "Name", ph: "nas.home.arpa", wide: true },
+    { k: "name", label: "Name", ph: "nas.internal", wide: true },
     { k: "address", label: "Address", type: "addr", ph: "192.168.10.20", list: "devices" },
     { k: "only", label: "Only for networks", type: "list", ph: "all" },
   ], { add: "Add a name", empty: "None." });
@@ -563,7 +563,7 @@ function renderHome() {
   formEditor(form, cur.ddns, [{ k: "enabled", label: "Keep the names up to date", type: "check", dflt: true }]);
   listEditor(names, cur.ddns, "names", [
     { k: "provider", label: "Provider", type: "select", opts: () => ["", ...(home.ddns_providers || [])] },
-    { k: "name", label: "Name", ph: "home.example.net", wide: true },
+    { k: "name", label: "Name", ph: "gw.example.net", wide: true },
     { k: "zone", label: "Zone", ph: "looked up" },
     { k: "secret_file", label: "Key file", ph: "/etc/dmz/ddns/…", help: "where the key is kept; set the key below" },
     { k: "ttl", label: "TTL", type: "int", ph: "300" },
@@ -571,7 +571,7 @@ function renderHome() {
 
   // Q-WEB-16, R-API-28: the System tab. The hostname is a node key (node.yml): the review says so and the apply carries node_writable.
   formEditor($("ed-hostname"), cur, [
-    { k: "hostname", label: "Host name", ph: "gw1.example.net", wide: true, help: "one name (homefw) or a full name (gw1.example.net): lowercase letters, digits, hyphens and dots" },
+    { k: "hostname", label: "Host name", ph: "gw1.example.net", wide: true, help: "one name (fw1) or a full name (gw1.example.net): lowercase letters, digits, hyphens and dots" },
     { k: "prompt", label: "Login prompt shows", type: "select", opts: [["", "the short name (the default)"], ["full", "the full name"]],
       help: "what a shell on the box shows; this box only" },
   ]);
@@ -634,7 +634,7 @@ function renderVPN() {
     host.append(h("h3", {}, "Tunnel " + t.name + " ", h("span", { class: "mut" }, t.address || "")),
       h("p", { class: "mut tight small" }, "Zone " + vpnZoneOf(t) + ": " + polText(t.policy) + " Changed with ", h("span", { class: "tag" }, "dmzctl vpn policy"), "."), form, peers);
     formEditor(form, t, [
-      { k: "endpoint", label: "Reached at", ph: "home.example.net:51820", wide: true, help: "the name (your Dynamic DNS name) and port devices connect to" },
+      { k: "endpoint", label: "Reached at", ph: "gw.example.net:51820", wide: true, help: "the name (your Dynamic DNS name) and port devices connect to" },
       { k: "listen_port", label: "Port", type: "int", ph: "51820" },
     ]);
     listEditor(peers, t, "peers", [
@@ -1386,7 +1386,7 @@ async function loadHome() {
     home = await api("GET", "/v1/home");
   } catch (e) {
     home = null;
-    show("ovnets", h("span", { class: "bad" }, e.status === 404 ? "This dmzd has no home pages." : e.message));
+    show("ovnets", h("span", { class: "bad" }, e.status === 404 ? "This dmzd has no settings pages." : e.message));
     return;
   }
   orig = {}; cur = {};
