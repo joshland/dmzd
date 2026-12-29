@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-28
 title: "dmzctl links: node.yml links (VLANs, trunks, bonds) built by dmzctl, and the box reachable on dmzd's own files before the takeover"
-status: open
+status: decided
 raised: 2026-12-29
-decided:
+decided: 2026-12-29
 decider: owner
 blocks: []
 spec: [cli.md, apply.md]
@@ -15,7 +15,7 @@ kind:
 
 # Q-CLI-28: dmzctl links, and a box on a VLAN trunk reachable on dmzd's own files before the takeover
 
-Decision: Not decided.
+Decision: A without a daemon mode: dmzctl creates and updates node.yml and overwrites the networkd files itself, dmzd and the firewall not running.
 
 ## Question
 
@@ -62,7 +62,19 @@ lines stay in the guide as part of installing Arch.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-29), verbatim: "Critical path: configuring dmzd without requiring the admin to answer every question. I don't think that we
+need to run dmzd on a half-config, but I also want the admin to learn about dmzd not systemd-networkd.  In all cases, we're going to ahve to
+remove NetworkManager and other network control techniques.  Since we already can generate and control the systemd-networkd files, dmzctl
+shuold be able to ceate/update node.yml and overwrite the systemd-networkd configs, even if dmzd and the firewall aren't running."
+
+What it means:
+- Option A, and not C: the daemon never runs on a partial configuration.
+- `dmzctl links` creates and updates node.yml and writes the networkd files with dmzd's own renderer. dmzd and the firewall do not have to
+  be running, and a node.yml with no `wan:` yet is allowed for this.
+- Every `links` write stops and disables NetworkManager, netctl and the other network managers (the takeover's table, R-CLI-52), because
+  dmzd's files and theirs cannot both control a link.
+- Flags with defaults, not a dialog: the admin answers only what cannot be derived.
+- The admin sees node.yml and dmzctl, never a networkd file.
 
 ## Actions
 
