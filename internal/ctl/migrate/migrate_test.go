@@ -233,6 +233,37 @@ func TestMigrateOPNsense_RMIG13_UnknownDeviceIsRefused(t *testing.T) {
 // R-MIG-26: --nic NIC=ROLE binds this host's NICs by name, no MAC typed (owner, 2026-12-22: "I don't ever want to type in a mac"): the file
 // holds `match: {name: ...}` for the WAN, the zone and the HA link and validates; VLANs on one trunk take the trunk's NIC once; unknown roles,
 // two NICs for one port and one NIC for two ports are refused and nothing is written.
+// R-MIG-27, report-180: a trunk given a NIC keeps that NIC's kernel name (the takeover renames nothing, so its VLANs and the session on one of them stay up),
+// and --mgmt-vlan writes mgmt0, a VLAN on the LAN NIC, with the management address as a plain interface; a bad value writes nothing.
+func TestMigrateOPNsense_RMIG27_TrunkKeepsItsNameAndTheManagementVLAN(t *testing.T) {
+	dir := t.TempDir()
+	code, out, errb := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/pair.xml", "--out", dir, "--node", "a",
+		"--nic", "ens18=wan", "--nic", "ens19=lan", "--mgmt-vlan", "450=172.16.77.199/24")
+	b, err := os.ReadFile(filepath.Join(dir, "gateway.yml")) // pair.xml's guest zone is a second HA zone, which does not validate yet: the file is written
+	if err != nil {
+		t.Fatalf("code %d, %v\n%s\n%s", code, err, out, errb)
+	}
+	for _, w := range []string{"- name: ens18\n  kind: ethernet\n  match:\n    name: ens18\n", "- name: wan0\n  kind: vlan\n  parent: ens18\n  id: 10\n",
+		"- name: mgmt0\n  kind: vlan\n  parent: lan0\n  id: 450\n", "interfaces:\n- link: mgmt0\n  addresses:\n  - 172.16.77.199/24\n"} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("gateway.yml lacks %q:\n%s", w, b)
+		}
+	}
+	if strings.Contains(string(b), "name: ix0") {
+		t.Errorf("the trunk kept the *Sense device name:\n%s", b)
+	}
+	rep, _ := os.ReadFile(filepath.Join(dir, "migration-report.md"))
+	if !strings.Contains(string(rep), "the takeover keeps your session on it (R-MIG-27)") || !strings.Contains(string(rep), "log in on the LAN address") {
+		t.Errorf("the report does not explain mgmt0:\n%s", rep)
+	}
+	for _, bad := range []string{"450", "0=172.16.77.199/24", "4095=172.16.77.199/24", "450=172.16.77.0/24", "450=2001:db8::1/64", "450=nonsense"} {
+		d := t.TempDir()
+		if code, _, errb := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/pair.xml", "--out", d, "--mgmt-vlan", bad); code == 0 || !strings.Contains(errb, "--mgmt-vlan wants VLAN=ADDRESS/PREFIX") {
+			t.Errorf("--mgmt-vlan %s: code %d, %q", bad, code, errb)
+		}
+	}
+}
+
 func TestMigrateOPNsense_RMIG26_NICsByRole(t *testing.T) {
 	for _, tc := range []struct {
 		name, in string

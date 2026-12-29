@@ -23,6 +23,12 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
+// MgmtOptions is `--mgmt-vlan ID=ADDRESS/PREFIX` (R-MIG-27): the VLAN on the LAN NIC that carries the management address, and that address.
+type MgmtOptions struct {
+	VLAN int
+	Addr string
+}
+
 // Options are what the export cannot say.
 type Options struct {
 	// MACs maps an OPNsense interface device (ix0, vtnet1) or "ha0" to its MAC on the new host (R-MIG-3).
@@ -34,6 +40,9 @@ type Options struct {
 	// device; the migrator writes `match: {name: <nic>}` for the device that carries the role, which `host takeover` and `config import` bind to
 	// the NIC's MAC (Q-WEB-13). No MAC is typed (owner, 2026-12-22: "I don't ever want to type in a mac").
 	NICs map[string]string
+	// Mgmt keeps the box's management address on a VLAN of the LAN NIC (report-180): the takeover moves the admin's session onto it (R-APPLY-66).
+	// Nil: none.
+	Mgmt *MgmtOptions
 	// StrictDevices refuses a Names or MACs entry for a device the export does not have (R-MIG-13): set by the command line, whose flags name
 	// one export; tests and callers that pass one map for several exports leave it off.
 	StrictDevices bool
@@ -382,11 +391,18 @@ func (c *conv) build() pyyaml.Map {
 			out = setLinks(out, c.links, linksAt)
 		}
 	}
+	mgmt := c.mgmt()
+	if mgmt != nil {
+		out = setLinks(out, c.links, linksAt)
+	}
 	if rts := c.routes(wanIf); len(rts) > 0 {
 		out = append(out, pyyaml.KV{K: "routes", V: rts})
 	}
-	if len(c.loopbacks) > 0 { // Q-NET-12: each loopback as a dummy interface (R-NET-17)
+	if len(c.loopbacks) > 0 || mgmt != nil { // Q-NET-12: each loopback as a dummy interface (R-NET-17); R-MIG-27: the management VLAN
 		var l []any
+		if mgmt != nil {
+			l = append(l, mgmt)
+		}
 		for _, i := range c.loopbacks {
 			l = append(l, pyyaml.M("name", i.dev, "kind", "dummy", "addresses", []any{i.addr.String()}))
 		}
@@ -534,6 +550,11 @@ func (c *conv) nameFor(dev string) string {
 		}
 		if v, ok := c.vlans[dev]; ok {
 			return linkName(c.nameFor(v.parent) + "v" + strconv.Itoa(v.tag))
+		}
+		// report-180, R-MIG-26: a trunk (a port that carries VLANs and no role of its own) given a NIC with --nic keeps that NIC's kernel name, so
+		// the takeover renames nothing: renaming a NIC takes it down, and every VLAN on it with it, the management session's included
+		if nic := c.nicOf[dev]; nic != "" && c.hasVLANChild(dev) && ifnameRE.MatchString(nic) && !reserved[nic] {
+			return nic
 		}
 		return linkName(dev)
 	}

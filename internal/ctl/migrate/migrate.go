@@ -6,9 +6,11 @@ package migrate
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
@@ -50,6 +52,7 @@ func Spec() *cli.Spec {
 				{Names: []string{"--ha-zone-vip"}, Dest: "ha-zone-vip", Kind: cli.Append, Metavar: "ZONE=CIDR", Help: "an HA pair: the shared address of a LAN zone after the first (repeatable)"},
 				{Names: []string{"--ha-role"}, Dest: "ha-role", Kind: cli.String, Metavar: "ROLE", Help: "primary or secondary (default: from --node)"},
 				{Names: []string{"--ha-vlan"}, Dest: "ha-vlan", Kind: cli.Int, Metavar: "ID", Help: "the HA link is this VLAN (1-4094) on the LAN NIC, not a dedicated NIC (the heartbeat shares the NIC; the switch must carry the VLAN)"},
+				{Names: []string{"--mgmt-vlan"}, Dest: "mgmt-vlan", Kind: cli.String, Metavar: "ID=CIDR", Help: "the box is reached on this VLAN of the LAN NIC with this address before the takeover (e.g. 450=172.16.77.199/24): the file keeps it as mgmt0, so the takeover keeps your session (R-MIG-27)"},
 				{Names: []string{"--ha-mac"}, Dest: "ha-mac", Kind: cli.String, Metavar: "MAC", Help: "the dedicated HA NIC's MAC"},
 				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.Append, Metavar: "DEV=MAC", Help: "the MAC of an OPNsense device on the new host, e.g. ix0=aa:bb:cc:dd:ee:ff (--nic does the same by NIC name)"},
 				{Names: []string{"--import-secrets"}, Dest: "import-secrets", Kind: cli.Bool, Help: "also write the secrets the export carries (the HE tunnel update password) straight into their 0600 files under /etc/dmz (R-SEC-41); they are in no output"},
@@ -117,7 +120,17 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 			return c.Fail(cli.Errorf("--ha-role is primary or secondary, got %q", haOpt.Role))
 		}
 	}
-	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, NICs: nics, StrictDevices: true, HA: haOpt, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
+	var mgmt *opnsense.MgmtOptions
+	if v := a.Str("mgmt-vlan"); v != "" {
+		id, addr, ok := strings.Cut(v, "=")
+		n, err := strconv.Atoi(id)
+		p, perr := netip.ParsePrefix(addr)
+		if !ok || err != nil || n < 1 || n > 4094 || perr != nil || !p.Addr().Is4() || p.Addr() == p.Masked().Addr() {
+			return c.Fail(cli.Errorf("--mgmt-vlan wants VLAN=ADDRESS/PREFIX, a VLAN id 1 to 4094 and this box's IPv4 address on it (for example 450=172.16.77.199/24), got %q", v))
+		}
+		mgmt = &opnsense.MgmtOptions{VLAN: n, Addr: p.String()}
+	}
+	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, NICs: nics, StrictDevices: true, HA: haOpt, Mgmt: mgmt, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
 	if err != nil {
 		return c.Fail(cli.Errorf("%v", err))
 	}

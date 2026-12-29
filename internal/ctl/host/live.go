@@ -18,6 +18,8 @@ type liveNIC struct {
 	Ifname   string `json:"ifname"`
 	LinkType string `json:"link_type"`
 	Address  string `json:"address"`
+	// Link is the lower device of a stacked one (a VLAN's parent: `eth0.450` has link `eth0`); a physical NIC has none
+	Link     string `json:"link"`
 	AddrInfo []struct {
 		Family    string `json:"family"`
 		Local     string `json:"local"`
@@ -148,6 +150,8 @@ var safeMAC = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
 // renames, `wan0`, `lan0`). It runs after dmzd's .link files are removed and before the previous network manager comes back: that manager's
 // configuration (a networkd .network or a NetworkManager profile matched by name), its DHCP client and the address restore of R-CLI-64 all name the old
 // interface, so a NIC left as `wan0` would stay without its network until a reboot. The NIC is found by its MAC; a name already taken is left alone.
+// report-180: a VLAN device carries its parent's MAC, so a VLAN is never renamed back (networkd makes it again) and the search by MAC looks only at
+// devices with hardware behind them (`/sys/class/net/<name>/device`): without that, the loops for eth0.421 and eth0.427 renamed the NIC itself.
 func renameBack(addrJSON string) string {
 	var nics []liveNIC
 	if json.Unmarshal([]byte(addrJSON), &nics) != nil {
@@ -156,15 +160,31 @@ func renameBack(addrJSON string) string {
 	var b strings.Builder
 	for _, n := range nics {
 		mac := strings.ToLower(n.Address)
-		if n.LinkType != "ether" || virtual.MatchString(n.Ifname) || !safeName.MatchString(n.Ifname) || !safeMAC.MatchString(mac) {
+		if n.LinkType != "ether" || n.Link != "" || virtual.MatchString(n.Ifname) || !safeName.MatchString(n.Ifname) || !safeMAC.MatchString(mac) {
 			continue
 		}
 		if b.Len() == 0 {
 			b.WriteString("# Q-CLI-18: the NICs get their names from before the takeover back (found by MAC), before the network manager returns.\n")
 		}
-		fmt.Fprintf(&b, "for d in /sys/class/net/*; do\n  [ \"$(cat \"$d/address\" 2>/dev/null)\" = %s ] || continue\n  cur=${d##*/}\n"+
+		fmt.Fprintf(&b, "for d in /sys/class/net/*; do\n  [ -e \"$d/device\" ] || continue\n  [ \"$(cat \"$d/address\" 2>/dev/null)\" = %s ] || continue\n  cur=${d##*/}\n"+
 			"  if [ \"$cur\" != %s ] && [ ! -e /sys/class/net/%s ]; then ip link set dev \"$cur\" down; ip link set dev \"$cur\" name %s; ip link set dev %s up; fi\n  break\ndone\n",
 			mac, n.Ifname, n.Ifname, n.Ifname, n.Ifname)
 	}
 	return b.String()
+}
+
+// linkNames is every interface name in `ip -j addr show` output: the links that existed before the takeover (report-180, dropNewLinks). An
+// unparsable text gives an empty, non-nil list, so the rollback deletes every device dmzd's .netdev files made.
+func linkNames(addrJSON string) []string {
+	var nics []struct {
+		Ifname string `json:"ifname"`
+	}
+	out := []string{}
+	if json.Unmarshal([]byte(addrJSON), &nics) != nil {
+		return out
+	}
+	for _, n := range nics {
+		out = append(out, n.Ifname)
+	}
+	return out
 }

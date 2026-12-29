@@ -166,6 +166,76 @@ func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt []s
 	return drops, blocked
 }
 
+// foreignVLANs is R-APPLY-66 (report-180): a live VLAN device that dmzd neither made nor plans (not a candidate of R-APPLY-15) but that sits on the
+// parent of a planned VLAN with the same id. The kernel allows one VLAN id per parent, so networkd could not make the planned one while it exists: an
+// OS install that put its WAN, LAN and management on VLANs of one NIC (Arch's own networkd files, eth0.421) leaves exactly that. The planned VLAN's
+// parent is a link name; the live parent is the NIC's kernel name before the takeover renames it, so the parent matches by the link's name, its match
+// name, or the live device with its MAC. takes maps each dropped device to the planned VLAN that takes its id.
+func foreignVLANs(live map[string]liveLink, raw []ipLink, candidates map[string]bool, planned []VLink, links []Link) (drops []drop, takes map[string]string) {
+	takes = map[string]string{}
+	parents := func(p string) map[string]bool {
+		out := map[string]bool{p: true}
+		for _, l := range links {
+			if l.Name != p {
+				continue
+			}
+			if l.MatchName != "" {
+				out[l.MatchName] = true
+			}
+			for _, r := range raw {
+				if l.Mac != "" && strings.EqualFold(r.Address, l.Mac) && r.Linkinfo.Kind == "" {
+					out[r.Ifname] = true
+				}
+			}
+		}
+		return out
+	}
+	var names []string
+	for n := range live {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		cur := live[n]
+		if cur.Kind != "vlan" || candidates[n] {
+			continue
+		}
+		for _, p := range planned {
+			if p.Kind != "vlan" || numStr(cur.ID) != fmt.Sprint(p.ID) || !parents(p.Parent)[cur.Parent] {
+				continue
+			}
+			drops = append(drops, drop{n, fmt.Sprintf("VLAN %s on %s is not dmzd's; %s takes that VLAN", numStr(cur.ID), cur.Parent, p.Name)})
+			takes[n] = p.Name
+			break
+		}
+	}
+	return drops, takes
+}
+
+// plannedAddrs is the addresses (without their prefix length) the plan's networkd files give to the interface name: the Address= lines of every
+// .network file whose [Match] Name= is that name.
+func plannedAddrs(files []string, name string) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range files {
+		matched := false
+		for _, line := range strings.Split(f, "\n") {
+			line = strings.TrimSpace(line)
+			if v, ok := strings.CutPrefix(line, "Name="); ok && !matched {
+				for _, n := range strings.Fields(v) {
+					if n == name {
+						matched = true
+					}
+				}
+			}
+			if v, ok := strings.CutPrefix(line, "Address="); ok && matched {
+				a, _, _ := strings.Cut(strings.TrimSpace(v), "/")
+				out[a] = true
+			}
+		}
+	}
+	return out
+}
+
 func orAny(s string) string {
 	if s == "" {
 		return "any"
@@ -194,11 +264,13 @@ func (e *Engine) managementDevs(ctx context.Context) []string {
 		return nil
 	}
 	var routes []struct {
-		Dev string `json:"dev"`
+		Dev     string `json:"dev"`
+		Prefsrc string `json:"prefsrc"`
 	}
 	if json.Unmarshal([]byte(r.Stdout), &routes) != nil || len(routes) == 0 || routes[0].Dev == "" {
 		return nil
 	}
+	e.mgmtSrc = routes[0].Prefsrc
 	return []string{routes[0].Dev}
 }
 
@@ -208,7 +280,7 @@ func (e *Engine) virtualLinks(ctx context.Context) error {
 	if !r.OK() {
 		return fail("ip link show failed: %s", strings.TrimSpace(r.Stderr))
 	}
-	live, _, err := parseIPLink(r.Stdout)
+	live, raw, err := parseIPLink(r.Stdout)
 	if err != nil {
 		return fail("ip link show failed: %v", err)
 	}
@@ -220,6 +292,36 @@ func (e *Engine) virtualLinks(ctx context.Context) error {
 	}
 	mgmt := e.managementDevs(ctx)
 	drops, blocked := planDrops(live, old, e.in.Extras.VirtualLinks, mgmt, e.Opt.ForceNetwork)
+	// R-APPLY-66: the foreign VLANs in the way of planned ones. One that carries the management session is blocked as in R-APPLY-16, unless the
+	// planned VLAN that takes its id carries the session's own address: then the session moves to it (same parent, same MAC, same address).
+	cand := map[string]bool{}
+	for _, n := range append(append([]string{}, old...), vlNames(e.in.Extras.VirtualLinks)...) {
+		cand[n] = true
+	}
+	foreign, takes := foreignVLANs(live, raw, cand, e.in.Extras.VirtualLinks, e.in.Extras.Links)
+	if len(foreign) > 0 {
+		var files []string
+		if e.in.Plan != nil {
+			for _, f := range e.in.Plan.Files {
+				if strings.HasPrefix(f.Path, "/etc/systemd/network/") && strings.HasSuffix(f.Path, ".network") {
+					files = append(files, f.Content)
+				}
+			}
+		}
+		for i, d := range foreign {
+			for _, md := range mgmt {
+				if md != d.Name {
+					continue
+				}
+				if e.mgmtSrc != "" && plannedAddrs(files, takes[d.Name])[e.mgmtSrc] {
+					foreign[i].Why += fmt.Sprintf(", with the address of your session (%s)", e.mgmtSrc)
+				} else if !e.Opt.ForceNetwork {
+					blocked = append(blocked, d.Name)
+				}
+			}
+		}
+		drops = append(foreign, drops...)
+	}
 	for _, d := range drops {
 		e.report.Drops = append(e.report.Drops, LinkDrop(d))
 	}

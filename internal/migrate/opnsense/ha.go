@@ -241,3 +241,18 @@ func (c *conv) haFromOptions(wan *iface, lans []*iface) pyyaml.Map {
 	c.rep.add(Review, "ha", "the VRRP password is not copied (R-MIG-2): put one at `/etc/dmz/ha/vrrp.secret` (at most 8 characters, the same on both nodes)")
 	return h
 }
+
+// mgmt is R-MIG-27 (report-180): with Options.Mgmt, a VLAN link `mgmt0` on the LAN NIC and a plain interface (R-NET-17) on it with the management
+// address. A box whose networks are all VLANs on one NIC is reached on such a VLAN before its takeover; with the same VLAN and address in the file the
+// takeover moves the admin's session onto dmzd's VLAN instead of cutting it (R-APPLY-66). Nil without the option.
+func (c *conv) mgmt() pyyaml.Map {
+	o := c.opt.Mgmt
+	if o == nil {
+		return nil
+	}
+	parent := c.haParent()
+	c.links = append(c.links, pyyaml.M("name", "mgmt0", "kind", "vlan", "parent", parent, "id", o.VLAN))
+	c.rep.add(Mapped, "management", "the management address %s on VLAN %d of `%s` (`mgmt0`): the takeover keeps your session on it (R-MIG-27)", o.Addr, o.VLAN, parent)
+	c.rep.add(Review, "management", "`mgmt0` is a plain interface: the firewall admits nothing new on it (R-FW-51), so after the takeover log in on the LAN address; the session open during the takeover keeps working. Remove `mgmt0` from node.yml once you no longer need it")
+	return pyyaml.M("link", "mgmt0", "addresses", []any{o.Addr})
+}

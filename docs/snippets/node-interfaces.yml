@@ -9,7 +9,7 @@ interfaces:
     addresses: [10.20.0.1/24, "2001:db8:20::1/64"]   # one to eight, either family, each with its prefix
     routes:
       - {to: 10.30.0.0/16, via: 10.20.0.254}          # never a default route: that belongs to the WAN or an uplink
-  - link: trunk0                                    # a link declared in dmzd.yml (links-nic.yml) names the interface: its MTU and NIC tuning apply
+  - link: trunk0                                    # a link declared in node.yml (links-nic.yml) names the interface: its MTU and NIC tuning apply
     addresses: [10.40.0.1/24]
   - name: lo1
     kind: dummy                                     # a device dmzd creates; neither match nor link

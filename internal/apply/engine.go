@@ -37,7 +37,8 @@ type Engine struct {
 	stale          []string
 	dropped        bool // R-APPLY-15 dropped at least one device
 	droppedNames   []string
-	overlayDropped bool // report-13: the link-local overlay device was deleted (networkd recreates it)
+	overlayDropped bool   // report-13: the link-local overlay device was deleted (networkd recreates it)
+	mgmtSrc        string // R-APPLY-66: the local address of the management session (`prefsrc` of the route to the client), "" when unknown
 
 	sysctlRestore, sysctlLater []string            // Q-CFG-4 step 6
 	unusedRan                  bool                // R-NET-13 looked at the NICs this run

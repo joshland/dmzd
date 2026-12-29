@@ -221,6 +221,13 @@ func run(c *cli.Ctx, a *cli.Args) int {
 	if exists && !a.Bool("replace") {
 		return c.Failf("%s exists: this command is for a box with no configuration yet. Use --replace to replace it (a restore point is taken first), or `dmzctl host takeover` to take over with it", strings.Join(existing, " or "))
 	}
+	if v := vlanDevices(c); len(v) > 0 { // report-180: a VLAN device carries its parent's MAC; the minimal configuration binds whole NICs
+		return c.Failf("this box has VLAN devices (%s): the fast takeover binds whole NICs, and a VLAN is not one. For a box whose networks are VLANs on one NIC, "+
+			"write the configuration with the trunk and its VLANs, then take over with it:\n"+
+			"  from a *Sense export:  dmzctl migrate opnsense --in config.xml --nic <NIC>=wan --nic <NIC>=lan [--mgmt-vlan ID=ADDRESS/PREFIX]\n"+
+			"  by hand:               docs/snippets/links-vlan.yml\n"+
+			"then:  dmzctl host takeover   (it replaces these VLAN devices with dmzd's; docs/install/SENSE-HA-TAKEOVER.md)", strings.Join(v, ", "))
+	}
 	n, err := host.Discover(c)
 	if err != nil {
 		return c.Fail(err)
@@ -392,4 +399,22 @@ func startProvisioning(c *cli.Ctx, m *model.Model) {
 		c.Journal.Event("step", fmt.Sprintf("takeover: provisioning did not start (exit %d): run dmzctl provision start --address %s", rc, addr))
 		c.Printf("provisioning did not start: run dmzctl provision start --address %s\n", addr)
 	}
+}
+
+// vlanDevices is the VLAN devices of the box with their parents (`ens16.421 on ens16`), from /proc/net/vlan/config (report-180): its lines after the two
+// header lines are `<name> | <id> | <parent>`. No file (no 8021q module loaded) is no VLAN device.
+func vlanDevices(c *cli.Ctx) []string {
+	b, err := os.ReadFile(c.RP("/proc/net/vlan/config"))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for i, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, "|")
+		if i < 2 || len(f) != 3 {
+			continue
+		}
+		out = append(out, strings.TrimSpace(f[0])+" on "+strings.TrimSpace(f[2]))
+	}
+	return out
 }

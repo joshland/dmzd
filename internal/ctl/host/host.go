@@ -384,6 +384,34 @@ func assembleRollbackScript(was, renames, live string) string {
 
 // assembleRollbackScriptFor is the script of a host of family fam (nil: Arch).
 func assembleRollbackScriptFor(fam *distro.Family, was, renames, live string) string {
+	return assembleRollbackScriptWith(fam, was, renames, live, nil)
+}
+
+// dropNewLinks is R-CLI-52 with report-180: before dmzd's networkd files go, the devices their .netdev files made that did not exist before the
+// takeover are deleted. networkctl reload deletes no device, so dmzd's wan0 (VLAN 421 on the trunk) would stay and the previous network
+// manager's own VLAN 421 (eth0.421) could not be made again: the kernel allows one VLAN id per parent. %s is the names of every link before.
+const dropNewLinks = `BEFORE_LINKS=" %s "
+for f in /etc/systemd/network/*-dmz-*.netdev; do
+  [ -f "$f" ] || continue
+  n=$(sed -n 's/^Name=//p' "$f" | head -1)
+  case "$BEFORE_LINKS" in *" $n "*) ;; *) [ -n "$n" ] && [ -e "/sys/class/net/$n" ] && ip link del "$n" 2>/dev/null ;; esac
+done
+`
+
+// dropNewLinksFor is dropNewLinks for the links before the takeover (names a shell word cannot carry are left out).
+func dropNewLinksFor(before []string) string {
+	var safe []string
+	for _, n := range before {
+		if safeName.MatchString(n) {
+			safe = append(safe, n)
+		}
+	}
+	return fmt.Sprintf(dropNewLinks, strings.Join(safe, " "))
+}
+
+// assembleRollbackScriptWith is assembleRollbackScriptFor that also deletes, on the way back, every device dmzd's .netdev files made that is not in
+// before (the link names before the takeover); nil deletes none.
+func assembleRollbackScriptWith(fam *distro.Family, was, renames, live string, before []string) string {
 	base := fmt.Sprintf(rollbackScript, was)
 	if fam != nil && len(fam.NetworkdSockets) > 0 {
 		// Q-FED-4: Fedora's networkd has more sockets that start it again; the Arch script stays as it was
@@ -392,7 +420,11 @@ func assembleRollbackScriptFor(fam *distro.Family, was, renames, live string) st
 	// right after dmzd's .link files are gone, before networkd or NetworkManager is touched: the NIC names, then the kernel settings (IPv6 back on before
 	// the network manager configures the links)
 	const linkLine = "rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link\n"
-	base = strings.Replace(base, linkLine, linkLine+restoreNetplan+renames+restoreHost, 1)
+	drop := ""
+	if before != nil {
+		drop = dropNewLinksFor(before)
+	}
+	base = strings.Replace(base, linkLine, drop+linkLine+restoreNetplan+renames+restoreHost, 1)
 	// ifupdown's units right after the network manager step, before the addresses are checked (R-CLI-68)
 	const nmDone = "logger -t dmzctl \"host takeover not confirmed or failed: previous network management restored\"\n"
 	base = strings.Replace(base, nmDone, restoreIfupdown+nmDone, 1)
@@ -537,7 +569,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	addrOut := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout
 	routes4 := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout
 	live := liveRestore(addrOut, routes4, c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(assembleRollbackScriptFor(distro.FromRoot(c.RP), was, renameBack(addrOut), live)), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(assembleRollbackScriptWith(distro.FromRoot(c.RP), was, renameBack(addrOut), live, linkNames(addrOut))), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
 	// R-CLI-52 F2: the live-restore part alone (the retry of the verified rollback) and the snapshot the way back is verified against, kept here and in a

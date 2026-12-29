@@ -210,6 +210,11 @@ func TestFastTakeover_RCLI70_Refusals(t *testing.T) {
 			_ = os.WriteFile(e.cfgPath(), []byte("keep me\n"), 0o640)
 		}, "--replace"},
 		{"no terminal and no flags: the exact command", nicsStatic, nil, nil, "dmzctl takeover --wan enp1s0 --lan enp2s0 --address CIDR"},
+		{"report-180: VLAN devices", nicsStatic, []string{"--wan", "enp1s0", "--lan", "enp2s0", "--address", "192.168.10.1/24"}, func(e *env) {
+			_ = os.MkdirAll(filepath.Join(e.root, "proc/net/vlan"), 0o755)
+			_ = os.WriteFile(filepath.Join(e.root, "proc/net/vlan/config"), []byte("VLAN Dev name    | VLAN ID\nName-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD\n"+
+				"ens16.421      | 421  | ens16\nens16.427      | 427  | ens16\n"), 0o600)
+		}, "this box has VLAN devices (ens16.421 on ens16, ens16.427 on ens16): the fast takeover binds whole NICs"},
 		{"not root", nicsStatic, []string{"--lan", "enp2s0", "--address", "192.168.10.1/24"}, func(e *env) {
 			delete(e.vars, "DMZ_ROOT")
 			geteuid = func() int { return 1000 }
