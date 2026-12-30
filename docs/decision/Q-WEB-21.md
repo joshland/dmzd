@@ -53,6 +53,6 @@ what ui-next builds.
 
 ## Actions
 
-- [ ] R-API-37 (and any requirement quoting the strings) says the wording chosen.
-- [ ] ui-next branch with the change; taken onto master.
+- [x] R-API-37 (and any requirement quoting the strings) says the wording chosen (Cliff's aa551f01, on master as b8d190af, TestUI_RAPI37_NoHomeWording).
+- [x] ui-next branch with the change; taken onto master (branch ui-web21, issue #15, master b8d190af).
 - [ ] The owner's consultation with Kaleb: a change, if any, amends this record.
