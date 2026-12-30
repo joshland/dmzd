@@ -157,6 +157,7 @@ addresses when it is alone: that is not letting go.
     dmzctl migrate opnsense --in s1-config.xml --out /root/mig-d1 --node a \
         --nic <TRUNK>=wan --nic <TRUNK>=lan --ha-vlan <HA-VLAN>
     cd /root/mig-d1 && dmzctl migrate split           # node.yml and dmzd.yml from the conversion
+    dmzctl links legacy                               # on <D2>: if its dmzd.yml still holds links: (split before 2.5.31), --move them
     cp /etc/dmz/dmzd.yml /root/mig-d1/dmzd.yml        # on <D2>: the shared part is the one the pair runs now
 
 - One NIC for both roles: the export carried them as VLANs on one port (`ix0_vlan<WAN-VLAN>`, `ix0_vlan<LAN-VLAN>`). node.yml declares
@@ -165,6 +166,8 @@ addresses when it is alone: that is not letting go.
 - `--ha-vlan` adds `ha0`, VLAN `<HA-VLAN>` on the same NIC, as the HA link. It must be a VLAN id of its own: not the LAN's, not the WAN's.
 - `--node a` makes it the primary, with `<D2>` as its peer.
 - Check that `lan.to_local` has `ssh` (the migrator takes it from `<S1>`'s rules, Q-MIG-6): that is how you log in after the takeover.
+- The copied dmzd.yml must hold no `links:` (they are `<D2>`'s NICs). If you copied it before running `links legacy` on `<D2>`, `<D1>`'s
+  `dmzctl links` commands stop and say so: `dmzctl links legacy --discard` on `<D1>` removes them.
 - Check `routing` in dmzd.yml: the BGP neighbours must accept `<D1>`'s address too (they accepted `<S1>`'s, which it now has).
 
 `gateway.yml validates` is the last line of the conversion. node.yml's `links`, for the example (`dmzctl links -h` changes them by command):

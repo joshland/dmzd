@@ -331,3 +331,67 @@ func TestLinks_RCLI121_ForwardingOffWithoutDmzd(t *testing.T) {
 		}
 	}
 }
+
+const legacyMain = `schema_version: 2
+# the firewall of the pair
+firewall:
+  lan_to_wan: allow
+links:
+  - {name: trunk0, kind: ethernet, match: {name: %s}}
+  - {name: wan0, kind: vlan, parent: trunk0, id: 100}
+`
+
+// TestLinks_RCLI123_LinksLeftInDmzdYml: a links: in dmzd.yml stops add and apply with what it names and the one command that settles it: --discard when
+// it names a NIC this box does not have (another node's, from a copied dmzd.yml), --move when every NIC is here. --discard keeps the rest of dmzd.yml and
+// its comments; --move puts the links into node.yml; each keeps a .bak.
+func TestLinks_RCLI123_LinksLeftInDmzdYml(t *testing.T) {
+	for _, tc := range []struct {
+		nic, want, verb string
+	}{
+		{"ens18", "dmzctl links legacy --discard   they name NICs this box does not have", "--discard"},
+		{"ens16", "dmzctl links legacy --move      they name this box's NICs", "--move"},
+	} {
+		root := box(t, "ens16")
+		_ = os.MkdirAll(filepath.Join(root, "etc/dmz"), 0o755)
+		mp := filepath.Join(root, "etc/dmz/dmzd.yml")
+		_ = os.WriteFile(mp, []byte(strings.Replace(legacyMain, "%s", tc.nic, 1)), 0o640)
+		rc, _, e := run(t, root, nil, "add", "vlan", "lan0", "--on", "ens16", "--id", "200")
+		if rc == 0 || !strings.Contains(e, tc.want) || !strings.Contains(e, "wan0") {
+			t.Fatalf("%s: add: %d %s", tc.nic, rc, e)
+		}
+		if strings.Contains(e, "config migrate") {
+			t.Errorf("%s: names a command that does not move links: %s", tc.nic, e)
+		}
+		if rc, _, e := run(t, root, nil, "apply"); rc == 0 || !strings.Contains(e, tc.want) {
+			t.Errorf("%s: apply: %d %s", tc.nic, rc, e)
+		}
+		if rc, out, e := run(t, root, nil, "legacy", tc.verb); rc != 0 {
+			t.Fatalf("%s: legacy %s: %d %s %s", tc.nic, tc.verb, rc, out, e)
+		}
+		main := read(t, mp)
+		if strings.Contains(main, "links") || !strings.Contains(main, "# the firewall of the pair") || !strings.Contains(main, "lan_to_wan: allow") {
+			t.Errorf("%s: dmzd.yml after %s:\n%s", tc.nic, tc.verb, main)
+		}
+		if !strings.Contains(read(t, mp+".bak"), "links:") {
+			t.Errorf("%s: no dmzd.yml.bak", tc.nic)
+		}
+		np := filepath.Join(root, "etc/dmz/node.yml")
+		node, _ := os.ReadFile(np)
+		if moved := strings.Contains(string(node), "name: trunk0"); moved != (tc.verb == "--move") {
+			t.Errorf("%s: node.yml after %s:\n%s", tc.nic, tc.verb, node)
+		}
+		if tc.verb == "--discard" {
+			if rc, _, e := run(t, root, nil, "add", "vlan", "lan0", "--on", "ens16", "--id", "200", "--root", root); rc != 0 {
+				t.Errorf("add after --discard: %d %s", rc, e)
+			}
+		}
+	}
+	// node.yml with links of its own: --move would put two sets in effect
+	root := box(t, "ens16")
+	_ = os.MkdirAll(filepath.Join(root, "etc/dmz"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/dmzd.yml"), []byte(strings.Replace(legacyMain, "%s", "ens16", 1)), 0o640)
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/node.yml"), []byte("links:\n  - {name: ens16, kind: ethernet, match: {name: ens16}}\n"), 0o644)
+	if rc, _, e := run(t, root, nil, "legacy", "--move"); rc == 0 || !strings.Contains(e, "has links of its own") {
+		t.Errorf("--move beside node.yml's links: %d %s", rc, e)
+	}
+}

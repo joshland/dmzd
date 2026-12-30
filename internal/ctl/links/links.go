@@ -82,6 +82,11 @@ func Spec() *cli.Spec {
 			{Name: "rm", Root: cli.RootYes, Help: "remove a link from node.yml (refused while something names it)", Flags: editFlags(),
 				Args: []*cli.Arg{{Name: "name", N: cli.One, Help: "the link's name"}}, Run: runRm},
 			{Name: "apply", Root: cli.RootYes, Help: "write the networkd files from node.yml (dmzd need not run)", Flags: applyFlags(), Run: runApply},
+			{Name: "legacy", Root: cli.RootYes, Help: "a links: left in dmzd.yml (before 2.5.31, or a dmzd.yml copied from the other node): show, --move or --discard",
+				Flags: []*cli.Flag{rootFlag,
+					{Names: []string{"--move"}, Dest: "move", Kind: cli.Bool, Help: "they are this box's links: move them to node.yml"},
+					{Names: []string{"--discard"}, Dest: "discard", Kind: cli.Bool, Help: "they are not this box's (another node's, from a copied dmzd.yml): remove them from dmzd.yml"}},
+				Run: runLegacy},
 		},
 	}
 }
@@ -490,8 +495,8 @@ func runRm(c *cli.Ctx, a *cli.Args) int {
 // files are written from it (R-CLI-121) unless --no-apply.
 func (e *env) edit(a *cli.Args, mut func(*config.Map) ([]string, error)) int {
 	c := e.c
-	if main, err := e.loadMain(); err == nil && main != nil && get(main, "links") != nil {
-		return c.Failf("%s still holds links: (the layout before 2.5.31): `dmzctl config migrate` moves them to node.yml first", e.mainPath())
+	if msg := e.legacy(); msg != "" {
+		return c.Failf("%s", msg)
 	}
 	node, err := e.loadNode(true)
 	if err != nil {

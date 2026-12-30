@@ -647,3 +647,24 @@ func foldZones(out, zones *yaml.Node) ([]string, error) {
 	}
 	return warns, nil
 }
+
+// DropKey is the document doc without the top-level key, comments and the order of the other keys kept (Q-CLI-28: `dmzctl links legacy` takes a
+// links: left in dmzd.yml out of it). found says whether the key was there.
+func DropKey(doc []byte, key string) (out []byte, found bool, err error) {
+	root, m, err := rootOf(doc)
+	if err != nil {
+		return nil, false, err
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = append(m.Content[:i], m.Content[i+2:]...)
+			found = true
+			break
+		}
+	}
+	if !found {
+		return doc, false, nil
+	}
+	out, err = encode(root)
+	return out, true, err
+}

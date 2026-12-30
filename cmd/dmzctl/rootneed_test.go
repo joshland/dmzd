@@ -100,6 +100,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"links add bridge":        cli.RootYes,
 	"links rm":                cli.RootYes,
 	"links apply":             cli.RootYes,
+	"links legacy":            cli.RootYes,
 	"iface rename":            cli.RootYes,
 	"iface assign":            cli.RootYes,
 	"iface add":               cli.RootYes,

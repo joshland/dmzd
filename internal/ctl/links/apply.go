@@ -112,6 +112,9 @@ func (e *env) unitState(u string) (bool, bool, bool) {
 func (e *env) apply(a *cli.Args) int {
 	c := e.c
 	dry, atBoot := a.Bool("dry-run"), a.Bool("at-boot") || !e.live
+	if msg := e.legacy(); msg != "" {
+		return c.Failf("%s", msg)
+	}
 	node, err := e.loadNode(false)
 	if err != nil {
 		return c.Fail(err)
