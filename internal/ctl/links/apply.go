@@ -3,6 +3,7 @@
 package links
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,6 +120,9 @@ func (e *env) apply(a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
+	if miss := missingRole(node); miss != nil {
+		return c.Failf("%s", missingText(miss))
+	}
 	files, err := e.render(node)
 	if err != nil {
 		return c.Fail(err)
@@ -183,6 +187,10 @@ func (e *env) apply(a *cli.Args) int {
 	if e.live && !dry {
 		e.forwardingOff()
 	}
+	clashes := []string{}
+	if e.live {
+		clashes = e.vlanClashes(node)
+	}
 	switch {
 	case dry:
 	case !e.live:
@@ -200,7 +208,40 @@ func (e *env) apply(a *cli.Args) int {
 			c.Println("networkd reloaded: `networkctl` and `ip -br addr` show the links")
 		}
 	}
+	for _, x := range clashes {
+		c.Println(x)
+	}
 	return 0
+}
+
+// vlanClashes is R-CLI-121's note (field 2026-12-29: lan0 stayed absent): a VLAN of node.yml whose id on its parent is held by another device, one dmzd
+// did not make (the installer's or the OS's own), cannot be created beside it: the kernel takes one device per id and parent.
+func (e *env) vlanClashes(node *config.Map) []string {
+	b, err := os.ReadFile(e.c.RP("/proc/net/vlan/config"))
+	if err != nil {
+		return nil
+	}
+	held := map[string]string{} // "parent/id" -> device
+	for i, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, "|")
+		if i < 2 || len(f) != 3 {
+			continue
+		}
+		held[strings.TrimSpace(f[2])+"/"+strings.TrimSpace(f[1])] = strings.TrimSpace(f[0])
+	}
+	var out []string
+	for _, l := range linkList(node) {
+		name := str(get(l, "name"))
+		if kindOf(l) != "vlan" {
+			continue
+		}
+		key := fmt.Sprintf("%s/%v", str(get(l, "parent")), get(l, "id"))
+		if dev, ok := held[key]; ok && dev != name {
+			out = append(out, fmt.Sprintf("note: VLAN %v on %s is held by %s, a device dmzd did not make, so %s cannot come up beside it. From the console: "+
+				"`ip link delete %s` (a session on %s drops; %s takes its place), or reboot: only dmzd's files are left to make devices", get(l, "id"), str(get(l, "parent")), dev, name, dev, dev, name))
+		}
+	}
+	return out
 }
 
 func baseNames(ps []string) []string {

@@ -229,7 +229,7 @@ func TestLinks_RCLI121_WholeNodeIsCheckedAndEveryAddressComesUp(t *testing.T) {
 	bad := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(bad, "etc/dmz"), 0o755)
 	_ = os.WriteFile(filepath.Join(bad, "etc/dmz/node.yml"), []byte(strings.Split(wholeNode, "lan:")[0]), 0o644)
-	if rc, _, e := run(t, bad, nil, "apply", "--root", bad); rc == 0 || !strings.Contains(e, "lan: required") {
+	if rc, _, e := run(t, bad, nil, "apply", "--root", bad); rc == 0 || !strings.Contains(e, "node.yml has no lan yet") {
 		t.Errorf("invalid: %d %s", rc, e)
 	}
 	if _, err := os.Stat(filepath.Join(bad, "etc/systemd/network")); err == nil {
@@ -393,5 +393,111 @@ func TestLinks_RCLI123_LinksLeftInDmzdYml(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(root, "etc/dmz/node.yml"), []byte("links:\n  - {name: ens16, kind: ethernet, match: {name: ens16}}\n"), 0o644)
 	if rc, _, e := run(t, root, nil, "legacy", "--move"); rc == 0 || !strings.Contains(e, "has links of its own") {
 		t.Errorf("--move beside node.yml's links: %d %s", rc, e)
+	}
+}
+
+// TestLinks_RCLI124_RoleSetsTheAddressesByCommand: the LAN, then the WAN, then a plain interface, each by command on a link of node.yml. With only the LAN
+// set node.yml is written and the files wait (the command for the WAN is named); once both are set every address is in the networkd files.
+func TestLinks_RCLI124_RoleSetsTheAddressesByCommand(t *testing.T) {
+	root := box(t, "ens16")
+	_ = os.MkdirAll(filepath.Join(root, "etc"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/hostname"), []byte("FW0.example\n"), 0o644)
+	for _, v := range [][2]string{{"wan0", "100"}, {"lan0", "200"}, {"mgmt0", "300"}} {
+		if rc, _, e := run(t, root, nil, "add", "vlan", v[0], "--on", "ens16", "--id", v[1], "--root", root); rc != 0 {
+			t.Fatalf("add %s: %d %s", v[0], rc, e)
+		}
+	}
+	rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--address", "192.168.77.21/24", "--root", root)
+	if rc != 0 || !strings.Contains(out, "node.yml has no wan yet") || !strings.Contains(out, "dmzctl links role <LINK> wan") {
+		t.Fatalf("lan alone: %d %s %s", rc, out, e)
+	}
+	nd := filepath.Join(root, "etc/systemd/network")
+	if _, err := os.Stat(filepath.Join(nd, "10-dmz-lan.network")); err == nil {
+		t.Error("files written with the WAN missing")
+	}
+	if rc, _, e := run(t, root, nil, "apply", "--root", root); rc == 0 || !strings.Contains(e, "no wan yet") {
+		t.Errorf("apply with the WAN missing: %d %s", rc, e)
+	}
+	if rc, out, e := run(t, root, nil, "role", "wan0", "wan", "--address", "203.0.113.2/29", "--gateway", "203.0.113.1", "--root", root); rc != 0 {
+		t.Fatalf("wan: %d %s %s", rc, out, e)
+	}
+	if rc, out, e := run(t, root, nil, "role", "mgmt0", "interface", "--address", "10.9.0.2/24", "--root", root); rc != 0 {
+		t.Fatalf("interface: %d %s %s", rc, out, e)
+	}
+	for f, want := range map[string]string{"10-dmz-wan.network": "Address=203.0.113.2/29", "10-dmz-lan.network": "Address=192.168.77.21/24", "10-dmz-if-mgmt0.network": "Address=10.9.0.2/24"} {
+		if got := read(t, filepath.Join(nd, f)); !strings.Contains(got, want) {
+			t.Errorf("%s lacks %s:\n%s", f, want, got)
+		}
+	}
+	node := read(t, filepath.Join(root, "etc/dmz/node.yml"))
+	if !strings.Contains(node, "hostname: fw0.example") || !strings.Contains(node, "wan:\n  link: wan0") || !strings.Contains(node, "lan:\n  link: lan0") || strings.Contains(node, "mac") {
+		t.Errorf("node.yml:\n%s", node)
+	}
+	// the WAN moved to DHCP: no gateway left
+	if rc, _, e := run(t, root, nil, "role", "wan0", "wan", "--dhcp", "--root", root); rc != 0 {
+		t.Fatalf("wan dhcp: %d %s", rc, e)
+	}
+	if node := read(t, filepath.Join(root, "etc/dmz/node.yml")); !strings.Contains(node, "address: dhcp") || strings.Contains(node, "gateway: 203.0.113.1") {
+		t.Errorf("wan dhcp:\n%s", node)
+	}
+	for _, tc := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"role", "ha0", "ha", "--address", "10.1.1.1/30"}, "the HA role needs the peer"},
+		{[]string{"role", "nope", "lan", "--address", "10.1.1.1/24"}, `node.yml has no link "nope"`},
+		{[]string{"role", "wan0", "lan", "--address", "10.1.1.1/24"}, "wan0 is the wan link already"},
+		{[]string{"role", "wan0", "wan", "--address", "203.0.113.2/29"}, "a static WAN needs --gateway"},
+		{[]string{"role", "wan0", "wan", "--address", "203.0.113.2/29", "--gateway", "198.51.100.1"}, "must be an address inside 203.0.113.0/29"},
+		{[]string{"role", "lan0", "lan"}, "--address CIDR is needed"},
+	} {
+		if rc, _, e := run(t, root, nil, append(tc.argv, "--root", root)...); rc == 0 || !strings.Contains(e, tc.want) {
+			t.Errorf("%v: %d %s", tc.argv, rc, e)
+		}
+	}
+}
+
+// TestLinks_RCLI121_AVLANIdHeldByAnotherDeviceIsNamed: the installer's ens16.200 holds VLAN 200, so node.yml's lan0 cannot come up beside it; the apply
+// says so and names the two ways (field 2026-12-29: lan0 stayed absent with no word why).
+func TestLinks_RCLI121_AVLANIdHeldByAnotherDeviceIsNamed(t *testing.T) {
+	root := box(t, "ens16")
+	_ = os.MkdirAll(filepath.Join(root, "etc/dmz"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/node.yml"), []byte(wholeNode), 0o644)
+	_ = os.MkdirAll(filepath.Join(root, "proc/net/vlan"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "proc/net/vlan/config"), []byte("VLAN Dev name    | VLAN ID\nName-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD\n"+
+		"ens16.200      | 200  | ens16\nwan0      | 100  | ens16\n"), 0o600)
+	rc, out, e := run(t, root, nil, "apply")
+	if rc != 0 || !strings.Contains(out, "VLAN 200 on ens16 is held by ens16.200") || !strings.Contains(out, "ip link delete ens16.200") || strings.Contains(out, "VLAN 100") {
+		t.Errorf("%d %s %s", rc, out, e)
+	}
+}
+
+// TestLinks_RCLI120_NoApplyTouchesNothingOnTheNetwork: the guide's C2 (option 2, owner 2026-12-29: no address before the firewall): with --no-apply the
+// links and roles go into node.yml and nothing else happens, also beside a running NetworkManager or ifupdown: no networkd file, no systemctl, nothing moved.
+func TestLinks_RCLI120_NoApplyTouchesNothingOnTheNetwork(t *testing.T) {
+	root := box(t, "ens16")
+	nd := filepath.Join(root, "etc/systemd/network")
+	_ = os.MkdirAll(nd, 0o755)
+	_ = os.WriteFile(filepath.Join(nd, "20-installer.network"), []byte("[Match]\nName=ens16.200\n"), 0o644)
+	fr := managerRunner(map[string][2]string{"networking.service": {"enabled", "active"}})
+	for _, argv := range [][]string{
+		{"add", "vlan", "wan0", "--on", "ens16", "--id", "100", "--no-apply"},
+		{"add", "vlan", "lan0", "--on", "ens16", "--id", "200", "--no-apply"},
+		{"role", "lan0", "lan", "--address", "192.168.77.21/24", "--no-apply"},
+		{"role", "wan0", "wan", "--address", "203.0.113.10/29", "--gateway", "203.0.113.9", "--no-apply"},
+	} {
+		if rc, out, e := run(t, root, fr, argv...); rc != 0 {
+			t.Fatalf("%v: %d %s %s", argv, rc, out, e)
+		}
+	}
+	ents, _ := os.ReadDir(nd)
+	if len(ents) != 1 || ents[0].Name() != "20-installer.network" {
+		t.Errorf("the network directory changed: %v", ents)
+	}
+	if len(fr.Log) != 0 {
+		t.Errorf("commands ran: %v", fr.Log)
+	}
+	if node := read(t, filepath.Join(root, "etc/dmz/node.yml")); !strings.Contains(node, "address: 203.0.113.10/29") || !strings.Contains(node, "address: 192.168.77.21/24") {
+		t.Errorf("node.yml:\n%s", node)
 	}
 }

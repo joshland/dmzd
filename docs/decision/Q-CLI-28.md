@@ -83,9 +83,18 @@ enable traffic forwading.  If the admin starts interfaces or addresses, we shoul
 - It never enables forwarding. It writes only the network files (forwarding comes from dmzd's sysctl file, R-NET-7), and while dmzd is not
   running it turns IPv4 and IPv6 forwarding off and says so.
 
+Owner (2026-12-29), on setting addresses before the takeover without editing files, verbatim: "yes, add the role command.  That works for me and
+it will solve the problem.  Let's build it quickly." `dmzctl links role LINK wan|lan|interface --address ...` (R-CLI-124); `ha` stays with the
+migrator and `ha add`.
+
+Owner (2026-12-29), on bringing the links up before the takeover, verbatim: "As long as we can set the links, roles, and addreses, then we can
+accept a reboot as the takeover step for these." A reboot is the documented way dmzd's networkd files take the links over from the
+installer's or another manager's (`links apply --at-boot`, then reboot); nothing replaces a live device the admin's session may be on.
+
 ## Actions
 
 - [x] Spec: R-CLI-120 (`dmzctl links` list, add, rm), R-CLI-121 (`links apply`: the render without dmzd, forwarding off), R-CLI-122 (the other network managers), R-CLI-70 amended (2.5.36).
 - [x] Code (`internal/ctl/links`), tests, bed scenario V35 (2.5.36).
+- [x] `links role` (R-CLI-124) and `links legacy` (R-CLI-123), 2.5.36.
 - [ ] Debian: `links apply --at-boot` replacing ifupdown, on a Debian bed or box.
 - [x] SENSE-HA-TAKEOVER part C rewritten for Arch and Debian (2.5.36); docs/snippets/links-vlan.yml names the command.

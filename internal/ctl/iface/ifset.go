@@ -66,7 +66,9 @@ func runSet(c *cli.Ctx, a *cli.Args) int {
 		routes = append(routes, r)
 	}
 	if managed, _ := managedFn(c); !managed {
-		return c.Failf("dmzd does not manage this box's interfaces yet: configure %s with the system's own tools, or run the takeover first (Q-NET-11)", dev)
+		return c.Failf("dmzd does not manage this box's interfaces yet (Q-NET-11). Before the takeover node.yml's roles are set with dmzctl links (Q-CLI-28):\n"+
+			"  dmzctl links role %s lan --address CIDR     (or wan --address CIDR --gateway IP, or interface --address CIDR)\n"+
+			"then `dmzctl host takeover`; after it, ifconfig set changes the address", dev)
 	}
 	n, err := pickNIC(c, loadRoles(c, a), dev, "")
 	if err != nil {

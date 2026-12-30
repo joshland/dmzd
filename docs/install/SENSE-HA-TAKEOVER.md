@@ -2,31 +2,34 @@
 
 The whole way, as one recipe: the *Sense pair running in HA; the **secondary's** hardware becomes a dmzd node, held beside the pair; a test
 window or the cutover moves the traffic to it; then the **old primary's** hardware becomes the second dmzd node, which pairs with the first.
-It covers a box whose WAN, LAN and HA are **VLANs on one NIC** (a trunk, such as a PCI passthrough 10G NIC), on Arch Linux or Debian 13, with
-no network file written by hand (`dmzctl links`, [Q-CLI-28](../decision/Q-CLI-28.md)). Decision:
-[Q-HA-60](../decision/Q-HA-60.md); the hold: R-HA-59 ([ha](../spec/ha.md)).
+Part C is a worked example of a box whose WAN, LAN and HA are **VLANs on one NIC** (a trunk, such as a PCI passthrough 10G NIC), set up
+with `dmzctl links` and nothing written by hand ([Q-CLI-28](../decision/Q-CLI-28.md)). Decision: [Q-HA-60](../decision/Q-HA-60.md); the
+hold: R-HA-59 ([ha](../spec/ha.md)).
 
-**Needs dmzd 2.5.36 or later** on both boxes (`pacman -Q dmzd`): `dmzctl links` (R-CLI-120 to R-CLI-122), the VLAN trunk takeover
-(report-180, R-APPLY-66), the trunk named as its NIC and `--mgmt-vlan` (R-MIG-27), and `links` in node.yml (Q-CFG-17).
+It starts from **installed boxes**: Arch Linux or Debian 13, installed the usual way, with a login and a network the installer gave them
+(on a trunk: the installer's VLAN). dmzd replaces that network configuration; you do not write one.
+
+**Needs dmzd 2.5.36 or later** on both boxes: `dmzctl links` and `links role` (R-CLI-120 to R-CLI-124), the VLAN trunk takeover
+(report-180, R-APPLY-66), `links` in node.yml (Q-CFG-17).
 
 **What is proven, and where** (2026-12-29):
 
 | Step | Evidence |
 |---|---|
 | The secondary held beside the pair, then the cutover by hand (parts A and B) | the field: a dmzd node replaced an OPNsense secondary and took the traffic (2026-12-23) |
-| A trunk box brought up by `dmzctl links apply` with dmzd not running, then taken over with the same devices and the session kept (part C, C2 and C5) | local KVM bed V35 (Arch): no file by hand, forwarding off before dmzd, the devices unchanged by the takeover, a reboot |
-| The same takeover from the OS's own VLAN devices (the path before `links`) | local KVM bed V34 |
-| Debian 13: the installer's VLAN, `links apply --at-boot` replacing ifupdown | **not yet run on a Debian box or bed**: the ifupdown steps are tested with a faked systemctl |
-| The hold (`ha hold`) | local bed V33 |
-| The second node joining the live first one, on a VLAN HA link (part C, steps C6 and C7) | **not yet run end to end**: rehearse it on the bed or a spare box first |
+| node.yml by `links` with `--no-apply`, then the takeover from the installer's VLAN device with the session on the LAN address (C2, C5) | local KVM bed V34 (the takeover from the OS's own VLAN devices; node.yml there was written as a file) |
+| The reboot path of C2: `links` writes dmzd's files, then the takeover keeps the same devices and the session (C2, C5) | local KVM bed V35 (Arch): forwarding off before dmzd, the devices unchanged by the takeover, a reboot |
+| `links role` (wan, lan, interface) | unit tests; the same render path as V35 |
+| Debian 13: the takeover or `links apply --at-boot` replacing ifupdown on a trunk | **not yet run on a Debian box or bed**: the ifupdown steps are tested with a faked systemctl |
+| The second node joining the live first one, on a VLAN HA link (C6, C7) | **not yet run end to end**: rehearse it on the bed or a spare box first |
 
 The cutover is by hand today: `dmzctl migrate cutover` and the watcher that follows the *Sense pair's CARP adverts (decided, Q-HA-60 point 2)
 are not built.
 
 ## The names used here
 
-Fill in your own. The example column is the shape this recipe was written for: the primary carries everything on VLANs of one port, the
-secondary has one NIC per network.
+Fill in your own. The example column is the worked example of part C: the primary carries everything on VLANs of one port, the secondary
+has one NIC per network. The example addresses are documentation addresses.
 
 | Placeholder | What | Example |
 |---|---|---|
@@ -34,12 +37,44 @@ secondary has one NIC per network.
 | `<D1>`, `<D2>` | the dmzd nodes that replace them (same hardware or new) | |
 | `<TRUNK>` | `<D1>`'s NIC that carries the VLANs (`ip -br link`) | ens16 |
 | `<WAN-VLAN>`, `<LAN-VLAN>` | the VLAN ids `<S1>` used (its export says: `ix0_vlan100`) | 100, 200 |
-| `<S1-LAN-ADDR>` | `<S1>`'s own LAN address (not the shared one): `<D1>` is reached on it before and after its takeover | 192.168.77.21/24 |
 | `<HA-VLAN>` | the new dmzd HA link between the nodes (the *Sense pair had none: pfsync ran over the LAN); an id of its own | 900 |
+| `<S1-WAN-ADDR>`, `<ISP-GW>` | `<S1>`'s own WAN address (not the shared one) and the provider's gateway | 203.0.113.10/29, 203.0.113.9 |
+| `<S1-LAN-ADDR>` | `<S1>`'s own LAN address: `<D1>` is reached on it before and after its takeover | 192.168.77.21/24 |
+| `<LAN-VIP>` | the shared LAN address (on `<D2>` while `<D1>` is built) | 192.168.77.1 |
 | `<D2-WAN>`, `<D2-LAN>`, `<D2-HA>` | `<D2>`'s NICs, one per network | ens18, ens19, ens20 |
 
 The HA link is new: `<D1>` carries it as VLAN `<HA-VLAN>` on the trunk, and `<D2-HA>` must sit on the same layer-2 segment, normally as an
 untagged (access) port of that VLAN on the switch or the hypervisor bridge. Make that port before part C.
+
+## Installing dmzd on an installed box
+
+On each box, logged in at its console or over the network the OS installer configured.
+
+**Arch Linux** ([INSTALL-ARCH.md](INSTALL-ARCH.md) explains each step):
+
+    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
+    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+    # 3. install
+    sudo pacman -Sy dmzd-all
+
+**Debian 13** ([INSTALL-OTHER.md](INSTALL-OTHER.md) explains each step):
+
+    sudo apt-get install -y curl ca-certificates gpg
+    sudo install -d -m 755 /etc/apt/keyrings
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/debian/repository.key | sudo gpg --dearmor -o /etc/apt/keyrings/dmzd-testing.gpg
+    gpg --show-keys /etc/apt/keyrings/dmzd-testing.gpg      # must show 706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4
+    echo "deb [signed-by=/etc/apt/keyrings/dmzd-testing.gpg] https://git.ashbyte.com/api/packages/Firewallers/debian dmzd-testing main" \
+      | sudo tee /etc/apt/sources.list.d/dmzd-testing.list
+    sudo apt-get update && sudo apt-get install -y dmzd dmzd-features
+
+Check: `dmzctl --version` says 2.5.36 or later on both boxes.
+
+Take both exports first: System > Configuration > Backups on `<S1>` and on `<S2>`. Keep them off the repository and off shared drives: they
+hold the network and secrets.
 
 ## Why the dmzd node cannot simply join the *Sense pair
 
@@ -52,23 +87,8 @@ The migrator copies the CARP VHID into `ha.vrid`, so it would also collide on th
 
 ### A1. The box
 
-Arch Linux, then the dmzd packages ([INSTALL-ARCH.md](INSTALL-ARCH.md) explains each step):
-
-    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
-    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
-    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
-    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
-    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
-    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
-    # 3. install
-    sudo pacman -Sy dmzd-all
-
-Give it a
-management address of its own by any means Arch offers (a networkd `.network` file on one NIC is enough). Its NICs are on the same segments
-as `<S2>`'s; it must see every segment that carries a CARP address.
-
-Take both exports first: System > Configuration > Backups on `<S1>` and on `<S2>`. Keep them off the repository and off shared drives: they
-hold the network and secrets.
+dmzd installed as above. It keeps the management address its OS installer gave it until the takeover. Its NICs are on the same segments as
+`<S2>`'s; it must see every segment that carries a CARP address.
 
 ### A2. Convert `<S2>`'s export
 
@@ -148,97 +168,75 @@ addresses when it is alone: that is not letting go.
 **Keeping it** (the cutover): leave `<D2>` as it is after step 4 and power `<S1>` off. `<D2>` now serves alone, and `ha status` says
 `failover NOT ready` (no peer) until part C. That is expected.
 
-## Part C. The old primary: `<S1>` becomes `<D1>`, on a VLAN trunk
+## Part C. The old primary: `<S1>` becomes `<D1>`, on a VLAN trunk (worked example)
 
-`<S1>` is off; `<D2>` carries the traffic. `<D1>` takes `<S1>`'s own addresses, so `<S1>` must stay off.
+`<S1>` is off; `<D2>` carries the traffic. `<D1>` takes `<S1>`'s own addresses, so `<S1>` must stay off. The example: one NIC `ens16`, the
+WAN on VLAN 100, the LAN on VLAN 200, the new HA link on VLAN 900.
 
-### C1. Convert `<S1>`'s export (on `<D2>`, or any box with dmzctl)
+### C1. The box
 
-    dmzctl migrate opnsense --in s1-config.xml --out /root/mig-d1 --node a \
-        --nic <TRUNK>=wan --nic <TRUNK>=lan --ha-vlan <HA-VLAN>
-    cd /root/mig-d1 && dmzctl migrate split           # node.yml and dmzd.yml from the conversion
-    dmzctl links legacy                               # on <D2>: if its dmzd.yml still holds links: (split before 2.5.31), --move them
-    cp /etc/dmz/dmzd.yml /root/mig-d1/dmzd.yml        # on <D2>: the shared part is the one the pair runs now
+`<D1>` is installed (Arch or Debian) with dmzd ([above](#installing-dmzd-on-an-installed-box)). Its installer reached the network on one
+VLAN, usually the LAN's, with `<S1>`'s own LAN address (`192.168.77.21/24`, free since `<S1>` is off) on a device such as `ens16.200`.
+That network stays as it is until the takeover (C5): you log in on it, and C3 fetches files over it.
 
-- One NIC for both roles: the export carried them as VLANs on one port (`ix0_vlan<WAN-VLAN>`, `ix0_vlan<LAN-VLAN>`). node.yml declares
-  the trunk **named as the NIC** (`- name: <TRUNK>`, `match: {name: <TRUNK>}`), so nothing is renamed (a rename takes the NIC down, and
-  every VLAN on it, your session included), and `wan0`, `lan0` as VLANs on it.
-- `--ha-vlan` adds `ha0`, VLAN `<HA-VLAN>` on the same NIC, as the HA link. It must be a VLAN id of its own: not the LAN's, not the WAN's.
+node.yml is built first, on its own (C2); the pair's shared part, dmzd.yml, comes from `<D2>` with the HA part (C3). If a dmzd.yml is
+already in `/etc/dmz`, put it aside until C3: its HA settings need node.yml's `ha:`, which C2 does not write.
+
+    sudo mv /etc/dmz/dmzd.yml /root/dmzd.yml.before 2>/dev/null; true
+
+### C2. The VLANs and the addresses, by command
+
+Everything here takes `--no-apply`: node.yml gets the links, the roles and the addresses, and **nothing on the network changes**. No
+address, the WAN's included, answers before the firewall exists: the takeover (C5) brings the network and the firewall up together.
+
+The trunk and its three VLANs; the NIC is declared by its own name, no MAC is typed:
+
+    sudo dmzctl links add vlan wan0 --on ens16 --id 100 --no-apply
+    sudo dmzctl links add vlan lan0 --on ens16 --id 200 --no-apply
+    sudo dmzctl links add vlan ha0  --on ens16 --id 900 --no-apply
+
+The roles, with `<S1>`'s own addresses (the shared addresses stay on `<D2>`). The LAN address is the one you are logged in on: the
+takeover moves your session from the installer's `ens16.200` to dmzd's `lan0` only because `lan0` carries the same address (R-APPLY-66):
+
+    sudo dmzctl links role lan0 lan --address 192.168.77.21/24 --no-apply
+    sudo dmzctl links role wan0 wan --address 203.0.113.10/29 --gateway 203.0.113.9 --no-apply     # or --dhcp
+
+    sudo dmzctl links               # the four links; lan0 "absent" is right: the installer's ens16.200 holds VLAN 200 until C5
+    cat /etc/dmz/node.yml           # hostname (from /etc/hostname), links, wan, lan
+
+**On the box's own files before the takeover (instead).** Without `--no-apply` each command writes dmzd's networkd files at once; a
+reboot then puts the box on them alone (owner, 2026-12-29: "we can accept a reboot as the takeover step for these"). `links` names an
+installer's VLAN device that holds an id (`VLAN 200 on ens16 is held by ens16.200`) and another network manager that holds the links
+(NetworkManager, Debian's ifupdown, netplan: then `sudo dmzctl links apply --at-boot` before the reboot). After that reboot every address
+answers, the WAN's included, with no firewall until C5 (sshd is what listens): keep that window short.
+
+### C3. The HA part of node.yml
+
+The HA role needs the peer and the shared addresses, so `links role` does not set it. It comes from `<S1>`'s export, converted for this box:
+
+    sudo dmzctl migrate opnsense --in s1-config.xml --out /root/mig --node a --nic ens16=wan --nic ens16=lan --ha-vlan 900
+    sudo dmzctl -c /root/mig/gateway.yml migrate split          # /root/mig/node.yml and /root/mig/dmzd.yml
+    diff /etc/dmz/node.yml /root/mig/node.yml                   # the same links and roles, plus ha:
+    sudo cp /etc/dmz/node.yml /etc/dmz/node.yml.links           # what C2 built
+    sudo cp /root/mig/node.yml /etc/dmz/node.yml
+
+The shared part is the one the pair runs now. On `<D2>`, once:
+
+    sudo dmzctl links legacy        # if its dmzd.yml still holds links: (split before 2.5.31), it says --move: run that
+
+Then on `<D1>`:
+
+    sudo scp root@<D2>:/etc/dmz/dmzd.yml /etc/dmz/dmzd.yml
+    sudo dmzctl validate
+
+- `--nic ens16=wan --nic ens16=lan`: one NIC for both roles; the export carried them as VLANs on one port. The trunk is named as the NIC,
+  so nothing is renamed.
+- `--ha-vlan 900` adds `ha0`, the HA link, with `<D1>`'s HA address. It must be an id of its own: not the LAN's, not the WAN's.
 - `--node a` makes it the primary, with `<D2>` as its peer.
-- Check that `lan.to_local` has `ssh` (the migrator takes it from `<S1>`'s rules, Q-MIG-6): that is how you log in after the takeover.
-- The copied dmzd.yml must hold no `links:` (they are `<D2>`'s NICs). If you copied it before running `links legacy` on `<D2>`, `<D1>`'s
-  `dmzctl links` commands stop and say so: `dmzctl links legacy --discard` on `<D1>` removes them.
-- Check `routing` in dmzd.yml: the BGP neighbours must accept `<D1>`'s address too (they accepted `<S1>`'s, which it now has).
-
-`gateway.yml validates` is the last line of the conversion. node.yml's `links`, for the example (`dmzctl links -h` changes them by command):
-
-    links:
-    - {name: ens16, kind: ethernet, match: {name: ens16}}
-    - {name: wan0, kind: vlan, parent: ens16, id: 100}
-    - {name: lan0, kind: vlan, parent: ens16, id: 200}
-    - {name: ha0, kind: vlan, parent: ens16, id: 900}
-
-`links` are node.yml's (2.5.31 and later): each node has its own NICs, and the pair's sync never copies them.
-
-### C2. Install the OS on the trunk; dmzd writes its network
-
-You write no network file. The installer needs a network for the packages, so it gets **one** VLAN for the time of the install, the LAN
-VLAN with `<S1>`'s own LAN address (`<S1-LAN-ADDR>`, free since `<S1>` is off; the shared LAN address is on `<D2>`). After that, dmzd's
-own files bring the box up (`dmzctl links apply`, Q-CLI-28): every link and address of node.yml, and forwarding off until dmzd runs.
-
-**Arch.** Boot the Arch ISO. In the live session, for the install only (gone at the reboot):
-
-    ip link set <TRUNK> up
-    ip link add link <TRUNK> name inst type vlan id <LAN-VLAN>
-    ip link set inst up
-    ip addr add <S1-LAN-ADDR> dev inst
-    ip route add default via <the shared LAN address, on <D2>>
-    echo 'nameserver <the shared LAN address, or another resolver>' > /etc/resolv.conf
-
-Partition, format and mount as the Arch installation guide says, then:
-
-    pacstrap -K /mnt base linux linux-firmware openssh sudo
-    genfstab -U /mnt >> /mnt/etc/fstab
-    arch-chroot /mnt
-    # in the chroot: the boot loader, the time zone, root's password and an admin user with sudo, as the Arch guide says; then
-    # the dmzd key, the repository and `pacman -Sy dmzd-all`: the three steps of A1
-    systemctl enable sshd
-    mkdir -p /etc/dmz
-    scp root@<D2>:/root/mig-d1/node.yml root@<D2>:/root/mig-d1/dmzd.yml /etc/dmz/
-    dmzctl links apply --root /     # dmzd's networkd files from node.yml; netctl, dhcpcd and the like disabled
-    exit; reboot
-
-**Debian 13.** The Debian installer asks for a VLAN itself (expert install: "Are you connected to an IEEE 802.1Q (VLAN) trunk port?"; or
-`d-i netcfg/use_vlan boolean true`, `d-i netcfg/vlan_id string <LAN-VLAN>` when preseeded): give it the LAN VLAN, `<S1-LAN-ADDR>` and the
-shared LAN address as the gateway. The installed system then runs ifupdown (`/etc/network/interfaces`). Log in at the console, install
-dmzd ([INSTALL-OTHER.md](INSTALL-OTHER.md)), copy the two files as above, then:
-
-    dmzctl links apply --at-boot    # dmzd's networkd files; ifupdown's networking.service disabled (not stopped), ifup@ masked
-    reboot
-
-`links apply` without `--at-boot` refuses while ifupdown, NetworkManager or netplan holds the links (they would fight networkd over the
-same devices); `--at-boot` writes everything now and leaves them running until the reboot. Netplan's YAML and cloud-init's network
-configuration are put aside as the takeover does.
-
-**Both.** After the reboot the box is on dmzd's files and nothing else:
-
-    ip -d -br link                  # wan0@<TRUNK>, lan0@<TRUNK>, ha0@<TRUNK>
-    ip -br addr                     # <S1>'s WAN address, <S1-LAN-ADDR>, the HA address
-    sysctl net.ipv4.ip_forward      # 0: nothing is routed until dmzd runs with its firewall
-    ssh <admin>@<S1-LAN-ADDR>       # from the LAN: the rest is done from here
-
-The addresses answer before the firewall exists, sshd being the only service: that is node.yml's own configuration (owner, 2026-12-29: "If
-the admin starts interfaces or addresses, we should trust them"). Keep the window to C3 short.
-
-**If you manage the box on a VLAN of its own** (a management network that is neither WAN nor LAN), add `--mgmt-vlan <MGMT-VLAN>=<MGMT-ADDR>`
-in C1 and use that VLAN for the installer: node.yml keeps it as `mgmt0`, a plain interface (R-MIG-27). After the takeover `mgmt0` admits
-nothing **new** (R-FW-51): log in on the LAN address, and remove `mgmt0` from node.yml when you no longer need it (`dmzctl links rm` after
-the `interfaces` entry).
-
-### C3. Check the files
-
-    dmzctl validate
-    dmzctl links                    # node.yml's links, each device present
+- The diff must show the same VLAN ids and addresses as C2. A different address in the conversion is the export's; if C2's is the right
+  one, `sudo dmzctl links role ...` puts it back after the copy.
+- Check that dmzd.yml's `lan_to_local` has `ssh` (it is how you log in after the takeover) and that `routing` accepts `<D1>`'s address
+  (the BGP neighbours accepted `<S1>`'s, which it now has).
 
 ### C4. The pair's secrets, byte for byte
 
@@ -250,18 +248,20 @@ At least the VRRP password and the sync key. Copy the files, never retype them: 
 
 ### C5. Hold, then take over (the session stays)
 
-From an ssh session on `<S1-LAN-ADDR>`:
+From an ssh session on `192.168.77.21` (the installer's network):
 
-    dmzctl ha hold on
-    dmzctl host takeover
+    sudo dmzctl ha hold on
+    sudo dmzctl host takeover
 
-What happens: the devices and addresses are dmzd's already (C2), so the takeover keeps them as they are and your session goes on; it adds
-the firewall, turns forwarding on and starts the services (bed V35). No `--rename-links`: the trunk keeps its name. Check from a **second** session (`ssh <S1-LAN-ADDR>`), then:
+The takeover stops what competes (Debian's ifupdown, NetworkManager, netplan: R-CLI-68), replaces the installer's `ens16.200` with dmzd's
+`lan0` (the same VLAN id and address, so your session goes on: bed V34), brings up `wan0` and `ha0` with their addresses, loads the
+firewall and turns forwarding on, all under the dead-man timer. With the reboot path of C2 the devices are dmzd's already and are kept as
+they are (bed V35). Check from a **second** session (`ssh 192.168.77.21`), then:
 
-    dmzctl host confirm
-    dmzctl ha status                # hold ON, FAULT
-    ip -d -br link                  # wan0@<TRUNK>, lan0@<TRUNK>, ha0@<TRUNK>; no <TRUNK>.<id> left
-    ping -c 3 192.168.255.2         # <D2>'s HA address, over the HA VLAN
+    sudo dmzctl host confirm
+    sudo dmzctl ha status           # hold ON, FAULT
+    ip -d -br link                  # wan0@ens16, lan0@ens16, ha0@ens16
+    ping -c 3 <D2's HA address>     # over the HA VLAN
 
 If you do not confirm, or a check fails, the takeover rolls back by itself to the state before it.
 
@@ -294,19 +294,23 @@ recipe wants.
 
 ### C8. Afterwards
 
-- With `--mgmt-vlan`, remove `mgmt0` from node.yml (its `interfaces` entry, then `dmzctl links rm mgmt0`) when you no longer need it, then
-  `dmzctl apply`, `dmzctl confirm`.
-- What `links apply` put aside is in `/var/lib/dmz/links-aside/` (the installer's networkd files, netplan's YAML): delete it once the pair runs.
+- `/var/lib/dmz/links-aside/` holds what `links` put aside (the installer's networkd files, netplan's YAML), `/etc/dmz/node.yml.links`
+  C2's node.yml and `/root/dmzd.yml.before` an earlier dmzd.yml: delete them once the pair runs.
 - Keep the exports and the conversions off shared drives.
+
+**A management VLAN of its own** (neither WAN nor LAN): `sudo dmzctl links add vlan mgmt0 --on ens16 --id <ID>` and
+`sudo dmzctl links role mgmt0 interface --address <ADDR>`. It is a plain interface: after the takeover it admits nothing new (R-FW-51), so
+log in on the LAN address.
 
 ## Rolling back
 
 | After | Undo with |
 |---|---|
-| A2 to A4, C1, C3, C4 | nothing changed on the network; delete the files |
-| C2 | the box is new: install again, or edit node.yml and `dmzctl links apply` |
+| A2 to A4, C4 | nothing changed on the network; delete the files |
+| C3 | copy `node.yml.links` back over node.yml and remove dmzd.yml: nothing on the network changed |
+| C2 | nothing changed on the network (`--no-apply`); `sudo dmzctl links rm` and `links role` change node.yml again |
 | A5, C5 (not confirmed) | the timer rolls the takeover back by itself; `dmzctl host rollback` does it now |
-| A5, C5 (confirmed) | `dmzctl restore --last-good` from the console, or reinstall the box's OS network files |
+| A5, C5 (confirmed) | `dmzctl restore --last-good` from the console |
 | B2 | the "Going back" order above |
 | C6 | `dmzctl ha pair` again re-pairs; `/var/lib/dmz/ha/pair.log` has every change |
 | C7 | `dmzctl ha hold on` on `<D1>`: the addresses go back to `<D2>` |
@@ -317,5 +321,5 @@ recipe wants.
 - Following the *Sense pair: take the addresses when its CARP adverts stop, give them back when they return (decided, point 2).
 - The hold stopping DHCP and BGP announcements by itself (A3 is the manual stand-in).
 - `dmzctl ha swap`.
+- The HA role by command (`links role ... ha`): it comes from the conversion (C3) or `dmzctl ha add`.
 - A management address that stays open for new logins (R-NET-14, endpoints).
-- The fast takeover (`dmzctl takeover`) on VLAN devices: it refuses and points here (report-180).

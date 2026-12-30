@@ -101,6 +101,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"links rm":                cli.RootYes,
 	"links apply":             cli.RootYes,
 	"links legacy":            cli.RootYes,
+	"links role":              cli.RootYes,
 	"iface rename":            cli.RootYes,
 	"iface assign":            cli.RootYes,
 	"iface add":               cli.RootYes,

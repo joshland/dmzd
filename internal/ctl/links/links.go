@@ -15,6 +15,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 func init() { cli.Register(Spec()) }
@@ -44,6 +45,9 @@ func Spec() *cli.Spec {
 			"  dmzctl links add bond bond0 --nics enp1s0,enp2s0     a bond (802.3ad unless --mode)\n" +
 			"  dmzctl links add bridge br0 --ports bond0,enp3s0     a bridge\n" +
 			"  dmzctl links rm lan0                                 remove a link (refused while something names it)\n" +
+			"  dmzctl links role lan0 lan --address 192.168.10.1/24             the LAN on lan0\n" +
+			"  dmzctl links role wan0 wan --address 203.0.113.2/29 --gateway 203.0.113.1   the WAN (or --dhcp)\n" +
+			"  dmzctl links role mgmt0 interface --address 10.9.0.2/24         a plain interface (nothing admitted on it)\n" +
 			"  dmzctl links apply                                   write the networkd files from node.yml\n" +
 			"  dmzctl links apply --root /mnt                       the same, from the installer, for the system at /mnt\n\n" +
 			"Every address node.yml holds comes up (wan, lan, ha, interfaces): node.yml is trusted. Forwarding is never turned on here: dmzd turns it\n" +
@@ -82,6 +86,15 @@ func Spec() *cli.Spec {
 			{Name: "rm", Root: cli.RootYes, Help: "remove a link from node.yml (refused while something names it)", Flags: editFlags(),
 				Args: []*cli.Arg{{Name: "name", N: cli.One, Help: "the link's name"}}, Run: runRm},
 			{Name: "apply", Root: cli.RootYes, Help: "write the networkd files from node.yml (dmzd need not run)", Flags: applyFlags(), Run: runApply},
+			{Name: "role", Root: cli.RootYes, Help: "put a role and its address on a link: wan, lan or interface",
+				Flags: append([]*cli.Flag{
+					{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "CIDR", Help: "the box's address on the link, with its prefix"},
+					{Names: []string{"--gateway"}, Dest: "gateway", Kind: cli.String, Metavar: "IP", Help: "the WAN's default gateway"},
+					{Names: []string{"--dhcp"}, Dest: "dhcp", Kind: cli.Bool, Help: "the WAN's address and gateway by DHCP"},
+					{Names: []string{"--dns"}, Dest: "dns", Kind: cli.String, Metavar: "A,B", Help: "the WAN's upstream resolvers"},
+				}, editFlags()...),
+				Args: []*cli.Arg{{Name: "link", N: cli.One, Help: "a link of node.yml (dmzctl links)"}, {Name: "role", N: cli.One, Help: "wan, lan or interface"}},
+				Run:  runRole},
 			{Name: "legacy", Root: cli.RootYes, Help: "a links: left in dmzd.yml (before 2.5.31, or a dmzd.yml copied from the other node): show, --move or --discard",
 				Flags: []*cli.Flag{rootFlag,
 					{Names: []string{"--move"}, Dest: "move", Kind: cli.Bool, Help: "they are this box's links: move them to node.yml"},
@@ -511,7 +524,12 @@ func (e *env) edit(a *cli.Args, mut func(*config.Map) ([]string, error)) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	if _, err := e.render(next); err != nil {
+	miss := missingRole(next) // R-CLI-124: one role set, the other not yet: node.yml is written, the files wait for both
+	if miss != nil {
+		if errs := validate.LinksOnly(next); len(errs) > 0 {
+			return c.Fail(problems("node.yml", errs))
+		}
+	} else if _, err := e.render(next); err != nil {
 		return c.Fail(err)
 	}
 	after, err := cli.Dump(next)
@@ -537,6 +555,10 @@ func (e *env) edit(a *cli.Args, mut func(*config.Map) ([]string, error)) int {
 		c.Println(s)
 	}
 	c.Printf("wrote %s\n", e.nodePath())
+	if miss != nil {
+		c.Println(missingText(miss))
+		return 0
+	}
 	if a.Bool("no-apply") {
 		c.Println("networkd files not written (--no-apply): `dmzctl links apply` writes them")
 		return 0
