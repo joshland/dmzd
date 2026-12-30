@@ -95,6 +95,12 @@ V34 report-180: a box whose WAN, LAN and management are VLANs on one NIC (the fi
 V35 Q-CLI-28: the same trunk box, but nothing written by hand: `dmzctl links add vlan` declares the three VLANs, the roles are in node.yml (as the
    migrator writes them), and `dmzctl links apply` brings the box up on dmzd's own networkd files with dmzd not running and forwarding off. The
    takeover then keeps the very same devices (no VLAN dropped or remade, the session on the LAN VLAN stays) and turns forwarding on; a reboot keeps it.
+V36 R-CLI-121, R-CLI-122 on Debian 13: an installed box the way the netinst installer leaves it (ifupdown, the LAN on a VLAN of the trunk,
+   `ens4.200`), the dmzd .debs of DMZVM_PKG_DIR installed with apt; dmzd.service neither enabled nor started by the package. `links add vlan` and
+   `links role` with --no-apply change node.yml and nothing else; a live `links apply` refuses beside ifupdown; `links apply --at-boot` and a reboot:
+   ifupdown disabled (never stopped), ifup@ masked, the box on dmzd's wan0/lan0 with its addresses, the installer's ens4.200 gone, forwarding off,
+   the peer reaches both addresses.
+V37 the same on Fedora 45: NetworkManager (the LAN VLAN made with nmcli), the .rpms of DMZVM_PKG_DIR installed with dnf; NetworkManager disabled.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import traceback
@@ -3242,6 +3248,107 @@ def v35():
     stop_("v34p")
 
 
+# V36 (Debian 13, ifupdown) and V37 (Fedora 45, NetworkManager): R-CLI-121, R-CLI-122. `dmzctl links` on an installed box of another distribution,
+# from the real packages (DMZVM_PKG_DIR: a release run's pkg-debian/ and pkg-fedora/ artifacts), the guide's C2 then its reboot path.
+VLINKS = {  # scenario: (base image, guest, package subdirectory, its own seed port: a server on 8765 hands a guest the Arch seed)
+    "V36": ("base-debian.qcow2", "v36", "pkg-debian", 8767),
+    "V37": ("base-fedora.qcow2", "v37", "pkg-fedora", 8768),
+}
+DEB_IFUPDOWN = """auto lo
+iface lo inet loopback
+auto ens3
+iface ens3 inet dhcp
+auto ens4.200
+iface ens4.200 inet static
+    address 192.168.77.21/24
+    vlan-raw-device ens4
+"""
+
+
+def vlinks(sid):
+    base, g, sub, port = VLINKS[sid]
+    pkgs = os.path.join(os.environ.get("DMZVM_PKG_DIR", ""), sub)
+    if not os.path.isdir(pkgs):
+        rec(f"{sid}.packages", False, f"no {pkgs}: set DMZVM_PKG_DIR to a release run's artifacts (pkg-debian/, pkg-fedora/)")
+        return
+    v34_peer()
+    vm.stop(g)
+    time.sleep(1)
+    vm.start(g, os.path.join(vm.HERE, base), True, http_port=port, idx=1, lans=(V34_TRUNK,), mem="2048")
+    if not rec(f"{sid}.boot0", vm.wait_agent(g, 300), "the guest agent answers"):
+        return
+    names = sorted(f for f in os.listdir(pkgs) if f.startswith(("dmzd-tools", "dmzd_", "dmzd-2", "dmzd-features")))
+    sh(g, "mkdir -p /root/pkg")
+    for f in names:
+        vm.put(g, os.path.join(pkgs, f), "/root/pkg/" + f)
+    deb = sid == "V36"
+    if deb:  # the netinst installer's box: ifupdown, the LAN on ens4.200; netplan and networkd of the cloud image off
+        rc, out = sh(g, "export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null && apt-get install -y -q ifupdown vlan isc-dhcp-client "
+                        "/root/pkg/*.deb 2>&1 | tail -3; echo rc=$?", 1200)
+        sh(g, "mkdir -p /root/cloudnet && mv /etc/netplan/*.yaml /root/cloudnet/; rm -f /run/systemd/network/*netplan*; "
+              "printf 'network: {config: disabled}\n' > /etc/cloud/cloud.cfg.d/99-installer.cfg; "
+              "cat > /etc/network/interfaces <<'X'\n" + DEB_IFUPDOWN + "X\n"
+              "systemctl disable systemd-networkd.service systemd-networkd.socket >/dev/null 2>&1; systemctl enable networking >/dev/null 2>&1")
+        mgr = "networking"
+    else:  # Fedora's installer: NetworkManager, the LAN VLAN as an NM connection
+        rc, out = sh(g, "dnf -y -q install /root/pkg/*.rpm 2>&1 | tail -3; echo rc=$?", 1200)
+        sh(g, "nmcli con add type vlan con-name lan200 ifname ens4.200 dev ens4 id 200 ipv4.method manual ipv4.addresses 192.168.77.21/24 "
+              "ipv6.method disabled >/dev/null")
+        mgr = "NetworkManager"
+    _, ver = sh(g, "dmzctl --version 2>&1 | head -1")
+    rec(f"{sid}.install", "rc=0" in out and ver.strip().startswith("dmzctl 2."), (out + " " + ver).replace("\n", " | ")[-500:])
+    _, en = sh(g, "systemctl is-enabled dmzd.service; systemctl is-active dmzd.service")
+    rec(f"{sid}.dmzd-off", en.split()[:2] in (["disabled", "inactive"],), f"the package neither enables nor starts dmzd: {en.split()}")
+    st = reboot(g)
+    _, a = sh(g, "ip -br addr show ens4.200; sysctl -n net.ipv4.ip_forward; systemctl is-active " + mgr)
+    up = rec(f"{sid}.installer-box", st in ("running", "degraded") and "192.168.77.21/24" in a
+             and sh("v34p", "ping -c 2 -W 2 -I eth1.200 192.168.77.21 >/dev/null")[0] == 0,
+             f"the box as its installer leaves it: {mgr}, the LAN on ens4.200, the peer reaches it: {st!r} {a.split()}")
+    if not up:
+        return
+    _, before = sh(g, "ls /etc/systemd/network; ip -br link")
+    out = ""
+    for argv in ("add vlan wan0 --on ens4 --id 100", "add vlan lan0 --on ens4 --id 200",
+                 "role lan0 lan --address 192.168.77.21/24", "role wan0 wan --address 203.0.113.10/24 --gateway 203.0.113.1 --dns 10.0.2.3"):
+        rc, o = sh(g, f"dmzctl links {argv} --no-apply 2>&1; echo rc=$?")
+        out += o
+    _, after = sh(g, "ls /etc/systemd/network; ip -br link")
+    _, node = sh(g, "cat /etc/dmz/node.yml")
+    rec(f"{sid}.no-apply", out.count("rc=0") == 4 and before == after and "203.0.113.10/24" in node and "match:\n    name: ens4" in node,
+        "node.yml holds the links and roles, nothing on the network changed: " + (out + node).replace("\n", " | ")[-700:])
+    rc, out = sh(g, "dmzctl links apply 2>&1; echo rc=$?")
+    rec(f"{sid}.live-refuses", "rc=0" not in out and mgr.split(".")[0] in out and "--at-boot" in out, out.replace("\n", " | ")[-400:])
+    rc, out = sh(g, "dmzctl links apply --at-boot 2>&1; echo rc=$?")
+    _, act = sh(g, "systemctl is-active " + mgr)
+    rec(f"{sid}.at-boot", "rc=0" in out and act.strip() == "active", f"files written, {mgr} disabled but still running: {act.strip()!r} " + out.replace("\n", " | ")[-600:])
+    st = reboot(g)
+    _, a = sh(g, "ip -br addr; ip route show default; sysctl -n net.ipv4.ip_forward net.ipv6.conf.all.forwarding; "
+                 f"systemctl is-enabled {mgr}; systemctl is-active {mgr} systemd-networkd dmzd")
+    rec(f"{sid}.boot", st in ("running", "degraded"), repr(st))
+    vl = {}
+    for line in sh(g, "ip -d -j link show type vlan")[1:]:
+        try:
+            for l in json.loads(line):
+                vl[l["ifname"]] = (l.get("link"), l.get("linkinfo", {}).get("info_data", {}).get("id"))
+        except ValueError:
+            pass
+    rec(f"{sid}.vlans", vl == {"wan0": ("ens4", 100), "lan0": ("ens4", 200)}, f"dmzd's VLANs, the installer's ens4.200 gone: {vl}")
+    rec(f"{sid}.addresses", all(x in a for x in ("203.0.113.10/24", "192.168.77.21/24", "default via 203.0.113.1 dev wan0")), a.replace("\n", " | "))
+    w = a.split()
+    rec(f"{sid}.manager", "disabled" in w or "masked" in w, f"{mgr} is no longer started at boot: " + a.replace("\n", " | ")[-200:])
+    if deb:
+        _, m = sh(g, "systemctl is-enabled ifup@ens4.service 2>&1")
+        rec(f"{sid}.ifup-masked", "masked" in m, f"ifup@.service masked (udev starts it for a hot-plugged NIC): {m.strip()!r}")
+    _, f = sh(g, "sysctl -n net.ipv4.ip_forward net.ipv6.conf.all.forwarding; systemctl is-active dmzd")
+    rec(f"{sid}.no-forwarding", f.split()[:2] == ["0", "0"] and "active" not in f.split()[2:3], f"forwarding off, dmzd not running: {f.split()}")
+    rec(f"{sid}.reach", sh("v34p", "ping -c 2 -W 2 -I eth1.200 192.168.77.21 >/dev/null && ping -c 2 -W 2 -I eth1.100 203.0.113.10 >/dev/null")[0] == 0,
+        "the peer reaches the LAN and the WAN address on their VLANs")
+    rec(f"{sid}.gateway", sh(g, "ping -c 2 -W 2 203.0.113.1 >/dev/null")[0] == 0, "the box reaches its gateway on wan0")
+    _, ls = sh(g, "dmzctl links 2>&1")
+    rec(f"{sid}.list", "absent" not in ls and "wan0" in ls and "lan0" in ls, ls.replace("\n", " | ")[-400:])
+    stop_("v34p", g)
+
+
 def main(argv):
     global KEEP
     unknown = [a for a in argv[1:] if a.startswith("-") and a != "--keep"]
@@ -3260,7 +3367,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "V33": v33, "V34": v34, "V35": v35, "S1": s1, "S2": lambda: s1(publish=True)}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False), "V25": v25, "V26": v26, "V27": lambda: v26(cold=True), "V28": v28, "V29": v29, "V30": v30, "V31": v31, "V32": v32, "V33": v33, "V34": v34, "V35": v35, "V36": lambda: vlinks("V36"), "V37": lambda: vlinks("V37"), "S1": s1, "S2": lambda: s1(publish=True)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 tb = traceback.extract_tb(e.__traceback__)
                 rec(f"{n}.exception", False, repr(e) + " at " + "; ".join(f"{fr.name}:{fr.lineno} {fr.line}" for fr in tb[-3:]))

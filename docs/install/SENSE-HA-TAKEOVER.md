@@ -20,7 +20,8 @@ It starts from **installed boxes**: Arch Linux or Debian 13, installed the usual
 | node.yml by `links` with `--no-apply`, then the takeover from the installer's VLAN device with the session on the LAN address (C2, C5) | local KVM bed V34 (the takeover from the OS's own VLAN devices; node.yml there was written as a file) |
 | The reboot path of C2: `links` writes dmzd's files, then the takeover keeps the same devices and the session (C2, C5) | local KVM bed V35 (Arch): forwarding off before dmzd, the devices unchanged by the takeover, a reboot |
 | `links role` (wan, lan, interface) | unit tests; the same render path as V35 |
-| Debian 13: the takeover or `links apply --at-boot` replacing ifupdown on a trunk | **not yet run on a Debian box or bed**: the ifupdown steps are tested with a faked systemctl |
+| `links` with `--no-apply`, then `links apply --at-boot` and a reboot, from the installed packages (C2's reboot path) | local KVM bed V36 (Debian 13, ifupdown, the .debs) and V37 (Fedora 45, NetworkManager, the .rpms): the manager disabled, the installer's VLAN device gone, forwarding off, both addresses reached |
+| Debian 13: the takeover replacing ifupdown on a trunk (C5) | **not yet run on a Debian box or bed** |
 | The second node joining the live first one, on a VLAN HA link (C6, C7) | **not yet run end to end**: rehearse it on the bed or a spare box first |
 
 The cutover is by hand today: `dmzctl migrate cutover` and the watcher that follows the *Sense pair's CARP adverts (decided, Q-HA-60 point 2)
