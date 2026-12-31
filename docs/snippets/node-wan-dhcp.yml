@@ -10,7 +10,5 @@ wan:
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
-  mode: flat
   address: 10.10.0.1/24
-  domain: lan.example.net
-  dns: {enabled: true}
+  # the zone itself (mode, domain, dns, DHCP, ...) is in dmzd.yml zones.lan0 (dhcp-zone.yml, Q-CFG-20)

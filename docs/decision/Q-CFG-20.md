@@ -56,4 +56,10 @@ proposal above, as written.
 
 ## Actions
 
-- [ ] The spec (config.md, cli.md), the merge and split, the migration, the page (Cliff, #17).
+- [x] R-CFG-67 (config.md), the merge and split, `migrate split` (keeps each file's opening comments), the snippets, examples/home and
+  examples/standalone, TWO-FILES.md (2.5.37, schema-3).
+- [ ] As built, the zone is named by its `lan` entry's `name` (else `link`, else `lan0`) as R-CFG-62 does: no `zone:` key in node.yml, so the
+  merged document stays the same. An attachment to a zone dmzd.yml does not define is the old layout (a zone with every setting in node.yml) and
+  stays valid. `zone: NAME` and `dmzctl links role LINK zone NAME` are not built (R-CFG-67 gap).
+- [ ] The pair's zone sync (Q-HA-11) to carry `ntp`, `remote_networks` and `mode`.
+- [ ] The schema-3 migration (Q-CFG-19) stamps the layout; the page (Cliff, #17).

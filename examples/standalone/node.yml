@@ -14,5 +14,3 @@ lan:
   match: {mac: "aa:bb:cc:dd:ee:02"} # the NIC facing your network
   name: lan0
   address: 10.20.0.1/24
-  domain: lan.example.net
-  dns: {enabled: true}

@@ -289,12 +289,14 @@ func testCtx(t *testing.T) (*cli.Ctx, *bytes.Buffer, *bytes.Buffer) {
 // TestResplit_RCFG66_MovesTheSharedHAPartOnASplitBox: a box split before R-CFG-66 (fw1 of the field pair) has ha.vip, vrid and the secrets in node.yml;
 // `migrate split` there splits again: node.yml keeps role, interface, peer; dmzd.yml gets ha_shared; the merged document is unchanged; both old files
 // are kept; a second run moves nothing; a dmzd.yml with links: is refused (links legacy first).
+// R-CFG-67 too: the zone's settings move with it; each file keeps its opening comment.
 func TestResplit_RCFG66_MovesTheSharedHAPartOnASplitBox(t *testing.T) {
 	dir := t.TempDir()
 	np, mp := filepath.Join(dir, "node.yml"), filepath.Join(dir, "dmzd.yml")
-	node := "schema_version: 2\nhostname: fw1\nha:\n  enabled: true\n  role: secondary\n  interface: {link: ha0, address: 192.168.255.2/30}\n  peer: 192.168.255.1\n" +
+	node := "# fw1: the admin's note\nschema_version: 2\nhostname: fw1\nlan:\n  name: lan0\n  address: 10.0.0.3/24\n  remote_networks: [10.30.0.0/16]\n" +
+		"ha:\n  enabled: true\n  role: secondary\n  interface: {link: ha0, address: 192.168.255.2/30}\n  peer: 192.168.255.1\n" +
 		"  vip: {lan: 10.0.0.1/24, wan: 203.0.113.5/29}\n  vrid: 10\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  sync_key_file: /etc/dmz/ha/sync.key\n"
-	main := "schema_version: 2\nfirewall:\n  lan_to_wan: allow\n"
+	main := "# the pair's policy\nschema_version: 2\nfirewall:\n  lan_to_wan: allow\n"
 	_ = os.WriteFile(np, []byte(node), 0o644)
 	_ = os.WriteFile(mp, []byte(main), 0o640)
 	before, _ := config.Merge([]byte(node), []byte(main))
@@ -310,10 +312,12 @@ func TestResplit_RCFG66_MovesTheSharedHAPartOnASplitBox(t *testing.T) {
 	}
 	nb, _ := os.ReadFile(np)
 	mb, _ := os.ReadFile(mp)
-	if strings.Contains(string(nb), "vip") || strings.Contains(string(nb), "vrid") || !strings.Contains(string(nb), "peer: 192.168.255.1") {
+	if strings.Contains(string(nb), "vip") || strings.Contains(string(nb), "vrid") || strings.Contains(string(nb), "remote_networks") ||
+		!strings.Contains(string(nb), "peer: 192.168.255.1") || !strings.HasPrefix(string(nb), "# fw1: the admin's note\n") {
 		t.Errorf("node.yml:\n%s", nb)
 	}
-	if !strings.Contains(string(mb), "ha_shared:") || !strings.Contains(string(mb), "wan: 203.0.113.5/29") || !strings.Contains(string(mb), "lan_to_wan: allow") {
+	if !strings.Contains(string(mb), "ha_shared:") || !strings.Contains(string(mb), "wan: 203.0.113.5/29") || !strings.Contains(string(mb), "lan_to_wan: allow") ||
+		!strings.Contains(string(mb), "remote_networks: [10.30.0.0/16]") || !strings.HasPrefix(string(mb), "# the pair's policy\n") { // R-CFG-67, the heads kept
 		t.Errorf("dmzd.yml:\n%s", mb)
 	}
 	after, _ := config.Merge(nb, mb)

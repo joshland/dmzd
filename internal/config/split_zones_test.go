@@ -51,10 +51,13 @@ func TestSplit_RCFG62_DhcpGoesToZonesInDmzdYml(t *testing.T) {
 	if strings.Contains(s, "iot:") {
 		t.Errorf("a zone without dhcp gets no zones entry:\n%s", s)
 	}
-	for _, w := range []string{"domain: home.arpa", "address: 10.20.0.2/24", "name: iot"} { // option C: only dhcp moves
+	for _, w := range []string{"address: 10.20.0.2/24", "name: iot"} { // the attachment stays (Q-CFG-20, R-CFG-67)
 		if !strings.Contains(n, w) {
 			t.Errorf("node.yml lacks %q:\n%s", w, n)
 		}
+	}
+	if strings.Contains(n, "domain:") || !strings.Contains(s, "domain: home.arpa") { // the zone's settings move (R-CFG-67)
+		t.Errorf("domain belongs in dmzd.yml's zones:\n%s\n---\n%s", n, s)
 	}
 }
 
@@ -92,9 +95,11 @@ func TestMerge_RCFG62_ZonesRules(t *testing.T) {
 		{"both: dmzd.yml wins, with a warning", node, "schema_version: 2\nzones:\n  lan:\n    dhcp: {range: [10.20.0.100, 10.20.0.199]}\n", "10.20.0.100", "", true},
 		{"a zone found by its name when it has a link", node, "schema_version: 2\nzones:\n  iot:\n    dhcp: {range: [10.30.0.100, 10.30.0.150]}\n", "10.30.0.100", "", false},
 		{"the mapping form is zone lan0", single, "schema_version: 2\nzones:\n  lan0:\n    dhcp: {range: [10.20.0.100, 10.20.0.199]}\n", "10.20.0.100", "", false},
-		{"a zone node.yml does not have", node, "schema_version: 2\nzones:\n  guest:\n    dhcp: {}\n", "", "zones.guest: no lan zone named guest in node.yml", false},
-		{"only dhcp belongs in a zones entry", node, "schema_version: 2\nzones:\n  lan:\n    domain: x.arpa\n", "", "zones.lan.domain: only dhcp belongs in dmzd.yml's zones (Q-CFG-12)", false},
-		{"zones without lan", "schema_version: 2\n", "schema_version: 2\nzones:\n  lan:\n    dhcp: {}\n", "", "zones.lan: no lan zone named lan in node.yml", false},
+		{"a zone not attached on a single box: a warning (Q-CFG-20)", node, "schema_version: 2\nzones:\n  guest:\n    dhcp: {}\n", "10.20.0.50", "", true},
+		{"a zone not attached on an HA node: refused (Q-CFG-20)", node + "ha:\n  enabled: true\n", "schema_version: 2\nzones:\n  guest:\n    dhcp: {}\n", "", "zone guest is defined in zones but this node has no lan entry named guest", false},
+		{"the zone's settings fold in (R-CFG-67)", node, "schema_version: 2\nzones:\n  lan:\n    domain: x.arpa\n    remote_networks: [10.99.0.0/16]\n", "10.99.0.0/16", "", false},
+		{"an attachment key in zones: refused", node, "schema_version: 2\nzones:\n  lan:\n    address: 10.20.0.9/24\n", "", "zones.lan.address: not a zone setting", false},
+		{"ipv6.address in zones: refused", node, "schema_version: 2\nzones:\n  lan:\n    ipv6: {address: \"2001:db8::1/64\"}\n", "", "only ra belongs to the zone", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, warns, err := MergeWarn([]byte(tc.node), []byte(tc.shared))
@@ -116,7 +121,7 @@ func TestMerge_RCFG62_ZonesRules(t *testing.T) {
 			if got := len(warns) > 0; got != tc.wantWarn {
 				t.Errorf("warnings %v, want any=%v", warns, tc.wantWarn)
 			}
-			if tc.wantWarn && !(strings.Contains(warns[0], "lan") && strings.Contains(warns[0], NodeFile) && strings.Contains(warns[0], MainFile)) {
+			if tc.wantWarn && strings.Contains(tc.name, "dmzd.yml wins") && !(strings.Contains(warns[0], "lan") && strings.Contains(warns[0], NodeFile) && strings.Contains(warns[0], MainFile)) {
 				t.Errorf("the warning names the zone and both files: %q", warns[0])
 			}
 		})

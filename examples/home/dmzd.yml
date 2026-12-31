@@ -24,27 +24,6 @@ ddns:
   enabled: true
   names:
     - {provider: cloudflare, name: home.example.net, secret_file: /etc/dmz/ddns/cloudflare} # set it with: dmzctl secret set /etc/dmz/ddns/cloudflare
-zones:
-  home:
-    dhcp:
-      enabled: true
-      range: 192.168.10.100 - 192.168.10.199
-      reservations:
-        - {hostname: nas, mac: "aa:bb:cc:00:10:20", ip: 192.168.10.20}
-        - {hostname: printer, mac: "aa:bb:cc:00:10:21", ip: 192.168.10.21}
-        - {hostname: desktop, mac: "aa:bb:cc:00:10:30", ip: 192.168.10.30}
-  guest:
-    dhcp:
-      enabled: true
-      range: 192.168.20.100 - 192.168.20.199
-      lease_time: 3600 # visitors come and go
-  iot:
-    dhcp:
-      enabled: true
-      range: 192.168.30.100 - 192.168.30.199
-      reservations:
-        - {hostname: tv, mac: "aa:bb:cc:00:30:10", ip: 192.168.30.10}
-        - {hostname: camera-door, mac: "aa:bb:cc:00:30:11", ip: 192.168.30.11}
 vpn:
   remote:
     transit: 10.99.255.0/30
@@ -60,3 +39,30 @@ vpn:
         peers:
           - {name: alex-phone, ip: 10.99.0.2, public_key: "K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA="}
           - {name: sam-laptop, ip: 10.99.0.3, public_key: "TCbZB0wn2J7eWScMCsFLceBxsVI5UZ91R0svO6Y0gfU="}
+zones:
+  home:
+    domain: home.arpa
+    dns: {enabled: true, register_leases: true} # devices are found by name: nas.home.arpa
+    dhcp:
+      enabled: true
+      range: 192.168.10.100 - 192.168.10.199
+      reservations:
+        - {hostname: nas, mac: "aa:bb:cc:00:10:20", ip: 192.168.10.20}
+        - {hostname: printer, mac: "aa:bb:cc:00:10:21", ip: 192.168.10.21}
+        - {hostname: desktop, mac: "aa:bb:cc:00:10:30", ip: 192.168.10.30}
+  guest:
+    to_local: [dhcp, dns, icmp] # guests get an address and names, nothing else of the box (no ssh)
+    dns: {enabled: true}
+    dhcp:
+      enabled: true
+      range: 192.168.20.100 - 192.168.20.199
+      lease_time: 3600 # visitors come and go
+  iot:
+    to_local: [dhcp, dns, icmp]
+    dns: {enabled: true}
+    dhcp:
+      enabled: true
+      range: 192.168.30.100 - 192.168.30.199
+      reservations:
+        - {hostname: tv, mac: "aa:bb:cc:00:30:10", ip: 192.168.30.10}
+        - {hostname: camera-door, mac: "aa:bb:cc:00:30:11", ip: 192.168.30.11}

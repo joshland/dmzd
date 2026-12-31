@@ -153,15 +153,15 @@ func TestWriteFile_RCFG60_NodeYmlOnlyWhenTheCallerMay(t *testing.T) {
 	if s, _ := os.ReadFile(path); !strings.Contains(string(s), "lan_to_wan: deny") {
 		t.Errorf("dmzd.yml has the change:\n%s", s)
 	}
-	// a change confined to the shared keys of a lan entry needs no node permission; dhcp goes to dmzd.yml's zones (R-CFG-62), the others stay in lan
+	// a change confined to the shared keys of a lan entry needs no node permission; they go to dmzd.yml's zones (R-CFG-62, R-CFG-67)
 	dhcp := strings.Replace(edited, "address: 10.20.0.2/24", "address: 10.20.0.2/24\n  dhcp: {enabled: true}\n  domain: home.arpa", 1)
 	if err := WriteFile(path, []byte(dhcp), 0o640, WriteOpts{}); err != nil {
 		t.Fatalf("a shared zone key needs no node permission: %v", err)
 	}
-	if n, _ := os.ReadFile(filepath.Join(dir, NodeFile)); strings.Contains(string(n), "dhcp:") || !strings.Contains(string(n), "domain: home.arpa") {
-		t.Errorf("node.yml keeps domain in lan and no dhcp (R-CFG-62):\n%s", n)
+	if n, _ := os.ReadFile(filepath.Join(dir, NodeFile)); strings.Contains(string(n), "dhcp:") || strings.Contains(string(n), "domain:") {
+		t.Errorf("node.yml keeps neither dhcp nor domain (R-CFG-62, R-CFG-67):\n%s", n)
 	}
-	if s, _ := os.ReadFile(path); !strings.Contains(string(s), "zones:") {
+	if s, _ := os.ReadFile(path); !strings.Contains(string(s), "zones:") || !strings.Contains(string(s), "domain: home.arpa") {
 		t.Errorf("dmzd.yml carries the zone's dhcp:\n%s", s)
 	}
 	edited = dhcp

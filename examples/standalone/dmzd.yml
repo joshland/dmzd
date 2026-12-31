@@ -9,6 +9,8 @@ firewall:
     - {proto: tcp, port: 443, to: 10.20.0.21, to_port: 443}
 zones:
   lan0:
+    domain: lan.example.net
+    dns: {enabled: true}
     dhcp:
       enabled: true
       range: 10.20.0.100 - 10.20.0.199

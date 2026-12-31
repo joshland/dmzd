@@ -14,10 +14,7 @@ wan:
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
-  mode: flat
-  network: 10.10.0.0/24                    # the zone's DHCP is in dmzd.yml (zones:, see dhcp-zone.yml); the slices split its range
-  domain: lan.example.net
-  dns: {enabled: true}
+  network: 10.10.0.0/24                    # the zone itself (mode, domain, dns, DHCP) is in dmzd.yml zones.lan0 (dhcp-zone.yml); the slices split its range
 ha:
   enabled: true
   mode: split                              # active-standby (default) | split; with split `vip:` is not given, `slices:` is

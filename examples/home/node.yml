@@ -14,15 +14,9 @@ lan:
   - name: home
     match: {mac: "aa:bb:cc:dd:ee:02"}
     address: 192.168.10.1/24
-    domain: home.arpa
-    dns: {enabled: true, register_leases: true} # devices are found by name: nas.home.arpa
   - name: guest
     match: {mac: "aa:bb:cc:dd:ee:03"}
     address: 192.168.20.1/24
-    to_local: [dhcp, dns, icmp] # guests get an address and names, nothing else of the box (no ssh)
-    dns: {enabled: true}
   - name: iot
     match: {mac: "aa:bb:cc:dd:ee:04"}
     address: 192.168.30.1/24
-    to_local: [dhcp, dns, icmp]
-    dns: {enabled: true}

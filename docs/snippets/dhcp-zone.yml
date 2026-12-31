@@ -1,7 +1,11 @@
-# dmzd.yml part: a LAN zone's DHCP (Kea) under `zones:`, keyed by the zone's name from node.yml (R-CFG-62, Q-CFG-12). Both nodes of a pair serve the same leases, so it is shared.
-# Every key that `dhcp` takes is shown; only `range` is required (when enabled). The zone also needs `dhcp` in its to_local to answer clients.
+# dmzd.yml part: a LAN zone under `zones:`, keyed by the zone's name; node.yml's lan entry of that name attaches this node to it (R-CFG-62, R-CFG-67,
+# Q-CFG-12, Q-CFG-20). Both nodes of a pair serve the same zone, so it is shared. Every key that `dhcp` takes is shown; only `range` is required (when
+# enabled). The zone also needs `dhcp` in its to_local to answer clients.
 zones:
   lan0:                                 # the zone's name (node.yml lan[].name)
+    mode: flat                          # flat (default) | bird
+    domain: lan.example.net             # the zone's DNS domain (DHCP option 15)
+    dns: {enabled: true}                # the box answers DNS for the zone (default true)
     dhcp:
       enabled: true                     # default true
       range: 10.10.0.100 - 10.10.0.199  # the dynamic pool "first - last", inside the zone, without the zone's own and shared addresses; required when enabled
@@ -36,5 +40,5 @@ zones:
         - subnet: 10.20.2.0/24          # the smallest entry: subnet, range, via
           range: 10.20.2.100 - 10.20.2.199
           via: 10.10.0.2
-# The router (option 3) of the zone itself is always this box (or the VIP under HA); the zone's domain (option 15) comes from node.yml lan[].domain.
-# A relay subnet may lie inside or around a `routes:` entry, not equal to one (Q-DHCP-7). IPv6 on the zone (SLAAC, router advertisements) is node.yml lan[].ipv6.
+# The router (option 3) of the zone itself is always this box (or the VIP under HA); the zone's domain (option 15) is its `domain` above.
+# A relay subnet may lie inside or around a `routes:` entry, not equal to one (Q-DHCP-7). IPv6 on the zone: router advertisements are zones.<zone>.ipv6.ra, this node's IPv6 address and the prefix node.yml lan[].ipv6.

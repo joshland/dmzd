@@ -18,10 +18,8 @@ wan:
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
-  mode: flat
   address: 10.10.0.1/24
-  domain: lan.example.net
-  dns: {enabled: true}
   secondary:
     - 10.10.0.2/24                      # an alias in the same subnet (a service address that is not the gateway)
     - 10.11.0.1/24                      # a second network on the same wire: hosts there use 10.11.0.1 as their gateway
+  # the zone itself (mode, domain, dns, DHCP, ...) is in dmzd.yml zones.lan0 (dhcp-zone.yml, Q-CFG-20)

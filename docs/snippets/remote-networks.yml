@@ -1,10 +1,25 @@
-# dmzd.yml part: what remote networks are used for (R-NAT-7, R-RTG-15, Q-RTG-9); the zones are in node-remote-networks.yml. `dmzctl validate`
-# prints each neighbour's effective accept set: the zone's envelope, less the box's own networks and the deny list.
+# dmzd.yml part: remote networks, the networks behind a router on a zone, and what they are used for (R-CFG-53, R-NAT-7, R-RTG-15, Q-RTG-9); this
+# node's attachment to the zones is node-remote-networks.yml. A remote network is trusted on its zone: a legal source there, translated to the WAN,
+# served by the resolver and the time service, and the ceiling of what the zone's BGP neighbours may announce. It may be an envelope over the box's
+# own networks (Q-RTG-9): they are carved out of it. `dmzctl validate` prints each neighbour's effective accept set: the zone's envelope, less the
+# box's own networks and the deny list.
 zones:
   lan0:
+    mode: flat
+    domain: lan.example.net
+    dns: {enabled: true}
+    remote_networks:
+      allow: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]   # private space behind the core router; holds 10.10.0.0/24 and lab's 10.30.0.0/24 (carved out)
+      deny: [10.99.0.0/16]                                 # never believed from a neighbour, and no client of lan0
+      learn: bgp                                           # the routes come from BGP (routing below)
+    # the list form is allow without learning:  remote_networks: [10.40.0.0/16, 10.50.0.0/16]
     dhcp: {range: 10.10.0.100 - 10.10.0.199}
   lab:
+    mode: flat
+    dns: {enabled: true}
     dhcp: {enabled: false}                               # lab's hosts are addressed by hand
+    # no remote_networks: the network behind lab's router has a static route (routes: below), and a route's network is already a client of
+    # its zone; it lies inside lan0's envelope and is carved out of lan0
 routes:
   - {to: 10.88.0.0/16, via: 10.30.0.9, name: lab bench}   # behind lab's router; inside lan0's envelope, so lan0 does not claim it
 routing:

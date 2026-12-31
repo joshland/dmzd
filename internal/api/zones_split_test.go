@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"gopkg.in/yaml.v3"
 )
 
 // splitLayout turns a service's one-file configuration into node.yml and dmzd.yml (R-CFG-58), with dhcp in dmzd.yml's zones (R-CFG-62) unless
@@ -27,7 +28,7 @@ func splitLayout(t *testing.T, s *Service, oldNode bool) (nodePath, mainPath str
 			t.Fatalf("node.yml lacks %q:\n%s", addr, node)
 		}
 		node = []byte(strings.Replace(string(node), addr, addr+"  dhcp: {enabled: true, range: 10.10.0.100 - 10.10.0.253, lease_time: 3600}\n", 1))
-		shared = shared[:strings.Index(string(shared), "zones:")]
+		shared = withoutZoneDhcp(t, shared) // the zone's other settings stay in dmzd.yml (R-CFG-67): only the dhcp is the old node.yml copy
 	}
 	dir := filepath.Dir(s.ConfigPath)
 	nodePath, mainPath = filepath.Join(dir, config.NodeFile), filepath.Join(dir, config.MainFile)
@@ -42,6 +43,46 @@ func splitLayout(t *testing.T, s *Service, oldNode bool) (nodePath, mainPath str
 	}
 	s.ConfigPath = mainPath
 	return nodePath, mainPath
+}
+
+// withoutZoneDhcp is dmzd.yml without the dhcp of each zone (and without zones when nothing else is left in it).
+func withoutZoneDhcp(t *testing.T, shared []byte) []byte {
+	t.Helper()
+	var doc yaml.Node
+	if err := yaml.Unmarshal(shared, &doc); err != nil {
+		t.Fatal(err)
+	}
+	root := doc.Content[0]
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value != config.ZonesKey {
+			continue
+		}
+		zones := root.Content[i+1]
+		var keep []*yaml.Node
+		for j := 0; j+1 < len(zones.Content); j += 2 {
+			z := zones.Content[j+1]
+			var c []*yaml.Node
+			for x := 0; x+1 < len(z.Content); x += 2 {
+				if z.Content[x].Value != "dhcp" {
+					c = append(c, z.Content[x], z.Content[x+1])
+				}
+			}
+			z.Content = c
+			if len(c) > 0 {
+				keep = append(keep, zones.Content[j], z)
+			}
+		}
+		zones.Content = keep
+		if len(keep) == 0 {
+			root.Content = append(root.Content[:i], root.Content[i+2:]...)
+		}
+		break
+	}
+	b, err := yaml.Marshal(&doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // R-CFG-62, Q-HA-11: in the split layout a zone's dhcp lives in dmzd.yml's zones; a push carries a changed reservation to the peer, where it lands in

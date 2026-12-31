@@ -485,9 +485,31 @@ func WritePair(dir string, doc []byte, mode os.FileMode) (nodePath, mainPath str
 	return nodePath, mainPath, nil
 }
 
-// SharedZoneKeys are the keys of a lan entry that are the same on both nodes of a pair (the same list as internal/api ZoneKeys; "ipv6.ra" is the ra key
-// inside ipv6). They are written with the rest of the shared document, though they sit inside `lan` in node.yml.
-var SharedZoneKeys = []string{"dhcp", "domain", "dns", "to_local", "to_wan"}
+// SharedZoneKeys are the keys of a lan entry that belong to the zone, not to this node's attachment (R-CFG-62, Q-CFG-20 R-CFG-67; "ipv6.ra" is the ra
+// key inside ipv6, ZoneIPv6Keys). Split writes them in dmzd.yml's zones.<zone>; node.yml's lan entry keeps the attachment (match, link, name, address,
+// network, secondary, the IPv6 address and prefix, lldp). internal/api ZoneKeys, the keys the pair's zone sync compares, is a subset.
+var SharedZoneKeys = []string{"dhcp", "domain", "dns", "to_local", "to_wan", "ntp", "remote_networks", "mode"}
+
+// ZoneIPv6Keys are the keys inside a lan entry's ipv6 that belong to the zone (zones.<zone>.ipv6 in dmzd.yml, R-CFG-67).
+var ZoneIPv6Keys = []string{"ra"}
+
+func isZoneKey(k string) bool {
+	for _, z := range SharedZoneKeys {
+		if z == k {
+			return true
+		}
+	}
+	return false
+}
+
+func isZoneIPv6Key(k string) bool {
+	for _, z := range ZoneIPv6Keys {
+		if z == k {
+			return true
+		}
+	}
+	return false
+}
 
 // withoutSharedZoneKeys is doc with the shared keys of each lan entry removed (a copy), to tell a change of the node's own keys from one of the shared ones.
 // The HA timing values (R-CFG-63: ha.damping, ha.takeback.delay and .period) and the shared part of ha (R-CFG-66) are shared too and go the same way.
@@ -529,7 +551,12 @@ func withoutSharedZoneKeys(doc any) any {
 		}
 		if v6, ok := zm.Get("ipv6"); ok {
 			if v6m, ok := v6.(*Map); ok {
-				v6m.Delete("ra")
+				for _, k := range ZoneIPv6Keys {
+					v6m.Delete(k)
+				}
+				if len(v6m.Keys()) == 0 {
+					zm.Delete("ipv6")
+				}
 			}
 		}
 	}
@@ -544,8 +571,8 @@ func withoutSharedZoneKeys(doc any) any {
 	return c
 }
 
-// ZonesKey is the top-level key of dmzd.yml that carries each zone's dhcp (R-CFG-62, Q-CFG-12): zones.<zone>.dhcp. Only dhcp belongs there; the zone
-// itself (its interface, address and the other keys) stays in node.yml's lan.
+// ZonesKey is the top-level key of dmzd.yml that defines the zones (R-CFG-62, Q-CFG-12; R-CFG-67, Q-CFG-20): zones.<zone> holds the zone's settings
+// (SharedZoneKeys, ipv6.ra); node.yml's lan entry of the same name is this node's attachment to it.
 const ZonesKey = "zones"
 
 // zoneKeyOf is the zone name of a lan entry as the model resolves it: its name, else its link, else lan0.
@@ -576,23 +603,47 @@ func lanEntries(lan *yaml.Node) []*yaml.Node {
 	return nil
 }
 
-// cutDhcp returns a copy of the lan value without the dhcp of its entries, which it adds to *zones as <zone>: {dhcp: ...} (R-CFG-62), comments kept.
+// cutDhcp returns a copy of the lan value without the zone's settings (SharedZoneKeys, ipv6.ra), which it adds to *zones as <zone>: {...} (R-CFG-62,
+// R-CFG-67), comments kept. An entry with no zone setting adds nothing.
 func cutDhcp(lan *yaml.Node, zones **yaml.Node) *yaml.Node {
 	cp := *lan
 	cp.Content = append([]*yaml.Node(nil), lan.Content...)
 	strip := func(e *yaml.Node) *yaml.Node {
 		ce := *e
 		ce.Content = nil
+		zone := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 		for i := 0; i+1 < len(e.Content); i += 2 {
-			if e.Content[i].Value == "dhcp" {
-				if *zones == nil {
-					*zones = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			k, v := e.Content[i], e.Content[i+1]
+			switch {
+			case isZoneKey(k.Value):
+				zone.Content = append(zone.Content, k, v)
+				continue
+			case k.Value == "ipv6" && v.Kind == yaml.MappingNode:
+				own := *v
+				own.Content = nil
+				z6 := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+				for j := 0; j+1 < len(v.Content); j += 2 {
+					if isZoneIPv6Key(v.Content[j].Value) {
+						z6.Content = append(z6.Content, v.Content[j], v.Content[j+1])
+					} else {
+						own.Content = append(own.Content, v.Content[j], v.Content[j+1])
+					}
 				}
-				entry := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{e.Content[i], e.Content[i+1]}}
-				(*zones).Content = append((*zones).Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: zoneKeyOf(e)}, entry)
+				if len(z6.Content) > 0 {
+					zone.Content = append(zone.Content, k, z6)
+				}
+				if len(own.Content) > 0 {
+					ce.Content = append(ce.Content, k, &own)
+				}
 				continue
 			}
-			ce.Content = append(ce.Content, e.Content[i], e.Content[i+1])
+			ce.Content = append(ce.Content, k, v)
+		}
+		if len(zone.Content) > 0 {
+			if *zones == nil {
+				*zones = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			}
+			(*zones).Content = append((*zones).Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: zoneKeyOf(e)}, zone)
 		}
 		return &ce
 	}
@@ -609,8 +660,10 @@ func cutDhcp(lan *yaml.Node, zones **yaml.Node) *yaml.Node {
 	return &cp
 }
 
-// foldZones puts each zones.<zone>.dhcp of dmzd.yml into the lan entry of that zone in the merged mapping out (R-CFG-62). A zone node.yml does not
-// have, or a key other than dhcp, is refused; a dhcp that node.yml also has is replaced by dmzd.yml's, with a warning.
+// foldZones puts each zone of dmzd.yml's zones into the lan entry of that zone in the merged mapping out (R-CFG-62, R-CFG-67). A key that is not a
+// zone setting is refused; a setting that node.yml also has is replaced by dmzd.yml's, with a warning. A zone no lan entry attaches to is refused on an
+// HA node (a zone the other node serves alone drops out at failover) and a warning on a single box (Q-CFG-20: the page defines a zone first and binds
+// it afterwards); its settings are not used.
 func foldZones(out, zones *yaml.Node) ([]string, error) {
 	if zones == nil {
 		return nil, nil
@@ -622,9 +675,38 @@ func foldZones(out, zones *yaml.Node) ([]string, error) {
 	if lan := keyValue(out, "lan"); lan != nil {
 		entries = lanEntries(lan)
 	}
+	haOn := false
+	if ha := keyValue(out, "ha"); ha != nil && ha.Kind == yaml.MappingNode {
+		if en := keyValue(ha, "enabled"); en != nil && en.Value == "true" {
+			haOn = true
+		}
+	}
 	var warns []string
+	both := func(name, key string) {
+		warns = append(warns, fmt.Sprintf("zone %s: %s is in both %s and %s; %s's is used, remove the copy from %s (the next write moves it, R-CFG-67)", name, key, NodeFile, MainFile, MainFile, NodeFile))
+	}
 	for i := 0; i+1 < len(zones.Content); i += 2 {
 		name, z := zones.Content[i].Value, zones.Content[i+1]
+		if z.Kind != yaml.MappingNode && !(z.Kind == yaml.ScalarNode && z.Tag == "!!null") {
+			return nil, fmt.Errorf("%s: %s.%s must be a mapping of the zone's settings", MainFile, ZonesKey, name)
+		}
+		for j := 0; j+1 < len(z.Content); j += 2 {
+			k := z.Content[j].Value
+			if !isZoneKey(k) && k != "ipv6" {
+				return nil, fmt.Errorf("%s: %s.%s.%s: not a zone setting; this node's attachment (link, address, ...) stays in %s's lan (Q-CFG-20)", MainFile, ZonesKey, name, k, NodeFile)
+			}
+			if k == "ipv6" {
+				v := z.Content[j+1]
+				if v.Kind != yaml.MappingNode {
+					return nil, fmt.Errorf("%s: %s.%s.ipv6 must be a mapping", MainFile, ZonesKey, name)
+				}
+				for x := 0; x+1 < len(v.Content); x += 2 {
+					if !isZoneIPv6Key(v.Content[x].Value) {
+						return nil, fmt.Errorf("%s: %s.%s.ipv6.%s: only ra belongs to the zone; the address and prefix stay in %s's lan (Q-CFG-20)", MainFile, ZonesKey, name, v.Content[x].Value, NodeFile)
+					}
+				}
+			}
+		}
 		var target *yaml.Node
 		for _, e := range entries {
 			if zoneKeyOf(e) == name {
@@ -633,27 +715,54 @@ func foldZones(out, zones *yaml.Node) ([]string, error) {
 			}
 		}
 		if target == nil {
-			return nil, fmt.Errorf("%s: %s.%s: no lan zone named %s in %s", MainFile, ZonesKey, name, name, NodeFile)
-		}
-		if z.Kind != yaml.MappingNode {
-			return nil, fmt.Errorf("%s: %s.%s must be a mapping with dhcp", MainFile, ZonesKey, name)
+			if haOn {
+				return nil, fmt.Errorf("%s: zone %s is defined in %s but this node has no lan entry named %s: on an HA pair both nodes serve every zone (Q-CFG-20); attach it (dmzctl links role LINK lan ...) or remove it", MainFile, name, ZonesKey, name)
+			}
+			warns = append(warns, fmt.Sprintf("zone %s is defined in %s's %s but not attached on this node (no lan entry named %s): its settings are not used (Q-CFG-20)", name, MainFile, ZonesKey, name))
+			continue
 		}
 		for j := 0; j+1 < len(z.Content); j += 2 {
 			k, v := z.Content[j], z.Content[j+1]
-			if k.Value != "dhcp" {
-				return nil, fmt.Errorf("%s: %s.%s.%s: only dhcp belongs in dmzd.yml's zones (Q-CFG-12); the other zone keys stay in %s", MainFile, ZonesKey, name, k.Value, NodeFile)
-			}
-			replaced := false
+			var existing *yaml.Node
+			at := -1
 			for x := 0; x+1 < len(target.Content); x += 2 {
-				if target.Content[x].Value == "dhcp" {
-					target.Content[x+1] = v
-					replaced = true
-					warns = append(warns, fmt.Sprintf("zone %s: dhcp is in both %s and %s; %s's is used, remove the copy from %s (the next write moves it, R-CFG-62)", name, NodeFile, MainFile, MainFile, NodeFile))
+				if target.Content[x].Value == k.Value {
+					existing, at = target.Content[x+1], x+1
 				}
 			}
-			if !replaced {
-				target.Content = append(target.Content, k, v)
+			if k.Value != "ipv6" {
+				if existing != nil {
+					target.Content[at] = v
+					both(name, k.Value)
+				} else {
+					target.Content = append(target.Content, k, v)
+				}
+				continue
 			}
+			if existing == nil || existing.Kind != yaml.MappingNode {
+				if existing != nil {
+					target.Content[at] = v
+				} else {
+					target.Content = append(target.Content, k, v)
+				}
+				continue
+			}
+			merged := *existing
+			merged.Content = append([]*yaml.Node(nil), existing.Content...)
+			for x := 0; x+1 < len(v.Content); x += 2 {
+				done := false
+				for y := 0; y+1 < len(merged.Content); y += 2 {
+					if merged.Content[y].Value == v.Content[x].Value {
+						merged.Content[y+1] = v.Content[x+1]
+						both(name, "ipv6."+v.Content[x].Value)
+						done = true
+					}
+				}
+				if !done {
+					merged.Content = append(merged.Content, v.Content[x], v.Content[x+1])
+				}
+			}
+			target.Content[at] = &merged
 		}
 	}
 	return warns, nil
@@ -678,4 +787,26 @@ func DropKey(doc []byte, key string) (out []byte, found bool, err error) {
 	}
 	out, err = encode(root)
 	return out, true, err
+}
+
+// KeepHead is doc with the comment lines that open old put back in front of it (Merge and Split do not carry a file's opening comment, and a re-split
+// of the two files, R-CFG-66 R-CFG-67, keeps what the admin wrote at the top). doc is returned as it is when old opens with no comment or doc already
+// opens with the same lines.
+func KeepHead(old, doc []byte) []byte {
+	var head []byte
+	rest := old
+	for len(rest) > 0 && rest[0] == '#' {
+		i := bytes.IndexByte(rest, '\n')
+		if i < 0 {
+			head = append(head, rest...)
+			head = append(head, '\n')
+			break
+		}
+		head = append(head, rest[:i+1]...)
+		rest = rest[i+1:]
+	}
+	if len(head) == 0 || bytes.HasPrefix(doc, head) {
+		return doc
+	}
+	return append(head, doc...)
 }

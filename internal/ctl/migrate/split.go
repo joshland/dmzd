@@ -133,6 +133,7 @@ func Resplit(c *cli.Ctx, path string, dryRun bool) error {
 	if err != nil {
 		return err
 	}
+	node, shared = config.KeepHead(oldNode, node), config.KeepHead(oldMain, shared) // the comments the admin wrote at the top of each file
 	again, err := config.Merge(node, shared)
 	if err != nil {
 		return err

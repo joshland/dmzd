@@ -213,13 +213,14 @@ answers, the WAN's included, with no firewall until C5 (sshd is what listens): k
 
 ### C3. The pair's part, and this node's HA link
 
-The pair's shared settings are `<D2>`'s dmzd.yml: the firewall, NAT, DHCP, and under `ha_shared:` the VIPs, the VRRP id and the secret files
-(R-CFG-66). This node adds only its own side of HA: its HA link, its address there, its peer, its place in the pair.
+The pair's shared settings are `<D2>`'s dmzd.yml: the firewall, NAT, the zones (each zone's DHCP, domain, DNS, `remote_networks`, R-CFG-67),
+and under `ha_shared:` the VIPs, the VRRP id and the secret files (R-CFG-66). This node adds only its own side: its attachment to each zone (the
+LAN link and its address there, from C2), its HA link, its address there, its peer, its place in the pair.
 
 On `<D2>`, once:
 
     sudo dmzctl links legacy        # if its dmzd.yml still holds links: (split before 2.5.31): it says --move, run that
-    sudo dmzctl migrate split       # split before 2.5.37: its VIPs move from node.yml to dmzd.yml's ha_shared; "nothing to move" otherwise
+    sudo dmzctl migrate split       # split before 2.5.37: its VIPs move to dmzd.yml's ha_shared, its zones' settings to zones; "nothing to move" otherwise
 
 Then on `<D1>`:
 
@@ -231,6 +232,8 @@ Then on `<D1>`:
   `<D2>`'s (`ha.interface.address` in `<D2>`'s node.yml is the peer).
 - `--as primary`: `<D2>` replaced the old secondary, so this node is the primary.
 - `links role` says what is still missing (`no shared HA addresses` until dmzd.yml has `ha_shared`), and writes node.yml either way.
+- Each zone in dmzd.yml's `zones:` needs a `lan` entry of the same name in this node.yml (C2's `lan0`): on an HA node a zone this node does not
+  attach is refused (`zone NAME is defined in zones but this node has no lan entry named NAME`), since both nodes serve every zone.
 - `validate` checks the two together. This node's own LAN address must lie outside the DHCP range of dmzd.yml (`lan.dhcp.range: contains
   lan.address`): `<S1>`'s own LAN address was, so `sudo dmzctl links role lan0 lan --address ... --no-apply` puts it back if C2 used another.
 - Check that dmzd.yml's `lan_to_local` has `ssh` (it is how you log in after the takeover) and that `routing` accepts `<D1>`'s address

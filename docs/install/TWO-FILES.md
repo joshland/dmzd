@@ -11,22 +11,29 @@ A box's configuration is two files in `/etc/dmz/`, both starting with `schema_ve
 
 A key in the wrong file, or in both, is refused (`node.yml has the key firewall: it belongs in dmzd.yml`).
 
-**DHCP is in `dmzd.yml`** (R-CFG-62): each zone's whole `dhcp` (pools, reservations, options) sits under `zones:`, keyed by the zone's name, because both nodes
-of a pair serve the same leases:
+**The zones are defined in `dmzd.yml`** (R-CFG-62, R-CFG-67, Q-CFG-20, 2.5.37): each zone's settings, its `dhcp` (pools, reservations, options),
+`domain`, `dns`, `to_local`, `to_wan`, `ntp`, `remote_networks`, `mode` and `ipv6.ra`, sit under `zones:`, keyed by the zone's name, because both nodes of a
+pair serve the same zone. `node.yml`'s `lan` entry of that name is this node's attachment to it: the link, this node's address, `secondary`, `network`
+(split-ha) and the IPv6 address:
 
 ```yaml
 # node.yml                         # dmzd.yml
 lan:                               zones:
   - name: lan                        lan:
-    match: {mac: "..."}                dhcp:
-    address: 10.20.0.2/24                range: [10.20.0.100, 10.20.0.199]
-    domain: home.arpa                    reservations:
+    match: {mac: "..."}                domain: home.arpa
+    address: 10.20.0.2/24              remote_networks: [10.30.0.0/16]
+                                       dhcp:
+                                         range: [10.20.0.100, 10.20.0.199]
+                                         reservations:
                                            - {name: printer, mac: "...", ip: 10.20.0.10}
 ```
 
-A box split before 2.1.16 still has `dhcp` inside `lan` in `node.yml`: it is read as before, and the next `dmzctl edit` (or API write, or pair sync) moves
-it to `dmzd.yml`. If both files have one, `dmzd.yml`'s is used and `dmzctl apply` and the doctor warn until the `node.yml` copy is removed. The other shared
-zone keys (`dns`, `domain`, `to_local`, `to_wan`, `ipv6.ra`) stay inside `lan` in `node.yml`; a change confined to them is written without `dmzctl edit node`.
+A zone defined in `dmzd.yml` but not attached in `node.yml` is a warning on a single box (its settings are not used yet) and refused on an HA node:
+both nodes of a pair serve every zone. A box split before 2.5.37 still has these keys inside `lan` in `node.yml` (before 2.1.16, `dhcp` too): they are
+read as before, and the next `dmzctl edit` (or API write, or pair sync), or `dmzctl migrate split`, moves them to `dmzd.yml`. If both files have one,
+`dmzd.yml`'s is used and `dmzctl apply` and the doctor warn (`config.zones`) until the `node.yml` copy is removed. A change confined to a zone's settings
+is written without `dmzctl edit node`. The pair's zone sync carries `dhcp`, `domain`, `dns`, `to_local`, `to_wan` and `ipv6.ra`; set `ntp`,
+`remote_networks` and `mode` on both nodes until it carries them too.
 `dmzctl validate`, `plan`, `apply` and every other tool read the pair **merged**, as one document.
 
 **HA timing is in `dmzd.yml` too** (R-CFG-63, 2.1.46): `ha.damping` and `ha.takeback.delay` and `.period` belong under `ha_timing:` in `dmzd.yml`.
