@@ -254,6 +254,7 @@ func TestPreflight_RCLI84_RefusesAnUnconvergedNode(t *testing.T) {
 		{"unconverged", func(_, s *fakeNode) { s.f.Converged, s.f.Reasons = false, []string{"kea is not active"} }, "kea is not active"},
 		{"no daemon", func(p, _ *fakeNode) { p.f.Daemon = false }, "daemon does not run"},
 		{"fault", func(_, s *fakeNode) { s.f.State = "FAULT" }, "FAULT"},
+		{"held and both held", func(p, s *fakeNode) { p.f.State, p.f.Held, s.f.State, s.f.Held = "FAULT", true, "FAULT", true }, "one node MASTER and the other BACKUP"},
 		{"both master", func(_, s *fakeNode) { s.f.State = "MASTER" }, "one node MASTER and the other BACKUP"},
 		{"maintenance", func(_, s *fakeNode) { s.f.Maint = true }, "maintenance"},
 		{"no wg", func(_, s *fakeNode) { s.f.WG = false }, "wireguard-tools"},
@@ -582,3 +583,19 @@ func TestUndo_RCLI86_RemovesSectionTokensAndDevice(t *testing.T) {
 }
 
 func mustPrefix(s string) netip.Prefix { return netip.MustParsePrefix(s) }
+
+// TestPreflight_RCLI84_AHeldNodeIsTheStandby (field, 2026-12-31): the primary held for its takeover (`dmzctl ha hold on`, FAULT on purpose)
+// beside the active secondary is set up like a standby, with a note that the hold stays; a FAULT that is not a hold is still refused.
+func TestPreflight_RCLI84_AHeldNodeIsTheStandby(t *testing.T) {
+	ev := &events{}
+	p, s := pair(ev, "FAULT", "MASTER")
+	p.f.Held = true
+	var out strings.Builder
+	if _, err := Link(context.Background(), p, s, fastOpts(&out)); err != nil {
+		t.Fatalf("a held primary beside the active secondary: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "fw-a is held (dmzctl ha hold)") {
+		t.Errorf("no note of the hold:\n%s", out.String())
+	}
+	refusal(t, func(p, s *fakeNode) { p.f.State, s.f.State = "FAULT", "MASTER" }, "is in FAULT: fix the pair first")
+}

@@ -39,6 +39,7 @@ type Facts struct {
 	Role      string   `json:"role"`  // ha.role
 	State     string   `json:"state"` // /run/dmz/ha.state
 	Maint     bool     `json:"maintenance"`
+	Held      bool     `json:"held,omitempty"` // `dmzctl ha hold on` (R-HA-59) or the guard's hold: FAULT on purpose
 	Doc       string   `json:"doc"`
 	DocErr    string   `json:"doc_error,omitempty"`
 	Admin     string   `json:"admin,omitempty"` // the admin section as YAML, "" when there is none

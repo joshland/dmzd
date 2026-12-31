@@ -304,7 +304,7 @@ func preflight(ctx context.Context, p, s Node, o Opts) (*side, *side, error) {
 	}
 	for _, x := range []*side{P, S} {
 		switch {
-		case x.f.State == "FAULT":
+		case x.f.State == "FAULT" && !x.f.Held:
 			return nil, nil, fmt.Errorf("%s is in FAULT: fix the pair first (dmzctl ha status)", x.name)
 		case x.f.Maint:
 			return nil, nil, fmt.Errorf("%s is in maintenance: dmzctl ha maintenance off first", x.name)
@@ -321,12 +321,15 @@ func preflight(ctx context.Context, p, s Node, o Opts) (*side, *side, error) {
 		case x.f.SyncOff:
 			o.Say("note: sync is switched off on %s; the overlay is set up, and the sync checks will say off", x.name)
 		}
+		if x.f.State == "FAULT" && x.f.Held { // field, 2026-12-31: a node held for its takeover is FAULT on purpose; the overlay does not touch the hold
+			o.Say("note: %s is held (dmzctl ha hold): it stays in FAULT, the hold is kept; `dmzctl ha hold off` there when it may take over", x.name)
+		}
 	}
 	if P.f.PeerPin != S.f.PairPub || S.f.PeerPin != P.f.PairPub {
 		return nil, nil, errors.New("the pins do not match the nodes' pair keys: run dmzctl ha pair on both consoles first")
 	}
 	states := P.f.State + "/" + S.f.State
-	if states != "MASTER/BACKUP" && states != "BACKUP/MASTER" {
+	if eff := roleState(P.f) + "/" + roleState(S.f); eff != "MASTER/BACKUP" && eff != "BACKUP/MASTER" {
 		return nil, nil, fmt.Errorf("the pair is %s (%s/%s): one node MASTER and the other BACKUP are needed", states, P.name, S.name)
 	}
 	return P, S, nil
@@ -339,15 +342,24 @@ func nameOr(x *side) string {
 	return "a node"
 }
 
+// roleState is the node's VRRP state for this change, with a held node (FAULT on purpose, `dmzctl ha hold`, R-HA-59) counted as the standby:
+// it carries nothing and the overlay does not touch the hold.
+func roleState(f *Facts) string {
+	if f.State == "FAULT" && f.Held {
+		return "BACKUP"
+	}
+	return f.State
+}
+
 func standbyOf(a, b *side) *side {
-	if a.f.State == "BACKUP" {
+	if roleState(a.f) == "BACKUP" {
 		return a
 	}
 	return b
 }
 
 func activeOf(a, b *side) *side {
-	if a.f.State == "BACKUP" {
+	if roleState(a.f) == "BACKUP" {
 		return b
 	}
 	return a
@@ -664,7 +676,7 @@ func checkStandby(ctx context.Context, x *side, o Opts) error {
 		if err != nil {
 			return "cannot read it: " + err.Error()
 		}
-		if f.State != "BACKUP" {
+		if roleState(f) != "BACKUP" {
 			return "it is " + f.State + ", not BACKUP"
 		}
 		for _, p := range o.Paths {
@@ -698,7 +710,7 @@ func checkActive(ctx context.Context, x, standby *side, o Opts) error {
 		if err != nil {
 			return "cannot read the standby: " + err.Error()
 		}
-		if sf.State != "BACKUP" {
+		if roleState(sf) != "BACKUP" {
 			return "the standby is " + sf.State + ", not BACKUP"
 		}
 		return ""

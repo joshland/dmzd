@@ -165,6 +165,11 @@ func (l *Local) Facts(ctx context.Context) (*Facts, error) {
 	if mt, err := os.ReadFile(c.RP(paths.HAMaintFile)); err == nil {
 		f.Maint = strings.TrimSpace(string(mt)) == "1"
 	}
+	for _, h := range []string{paths.HAHeldFile, paths.HAHoldFile} { // a held node is in FAULT on purpose (R-HA-59)
+		if b, err := os.ReadFile(c.RP(h)); err == nil && strings.TrimSpace(string(b)) == "1" {
+			f.Held = true
+		}
+	}
 	if _, pub, err := pairing.LoadKey(c.RP(paths.HAPairKey)); err == nil {
 		f.PairPub = pub
 	}
