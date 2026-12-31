@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-20](../decision/Q-CFG-20.md) | open | Where zones are defined: dmzd.yml zones, node.yml only attachments | A or B |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-30 | [Q-CFG-20](../decision/Q-CFG-20.md) | Where zones are defined | A, in schema 3: the zone in dmzd.yml zones:, node.yml only attachments; unattached zone a warning on a single box, refused on a pair |
 | 2026-12-30 | [Q-CFG-19](../decision/Q-CFG-19.md) | Layout changes as schema migrations | Yes: one running schema_version (3 = Q-CFG-18's layout), migrations automatic at package upgrade, the sync paused on a schema skew |
 | 2026-12-30 | [Q-CFG-18](../decision/Q-CFG-18.md) | The shared part of `ha` moves to dmzd.yml | A: `ha_shared:` (vip, vrid, auth_pass_file, sync_key_file, sync_port); node.yml keeps role, interface, peer |
 | 2026-12-29 | [Q-CLI-28](../decision/Q-CLI-28.md) | `dmzctl links`: node.yml links built by dmzctl, the box reachable without hand-written networkd files | A without a daemon mode: dmzctl writes node.yml and the networkd files itself, network managers removed, flags with defaults |

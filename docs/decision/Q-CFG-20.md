@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-20
 title: "Where zones are defined: the zone in dmzd.yml zones:, node.yml lan: only this node's attachment, in schema 3"
-status: open
+status: decided
 raised: 2026-12-30
-decided:
+decided: 2026-12-30
 decider: owner
 blocks: []
 spec: [docs/spec/config.md R-CFG-58 R-CFG-60 R-CFG-62 R-CFG-66, docs/spec/cli.md R-CLI-124]
@@ -15,7 +15,7 @@ kind:
 
 # Q-CFG-20: Where zones are defined
 
-Decision: Not decided.
+Decision: A, in schema 3: the zone in dmzd.yml zones:, node.yml lan: only this node's attachment; an unattached zone a warning on a single box, refused on a pair.
 
 ## Question
 
@@ -47,6 +47,12 @@ A, in schema 3 (Q-CFG-19), in the same migration as `ha_shared`:
 6. `dmzctl links role LINK zone NAME --address CIDR` attaches a further zone (R-CLI-124 sets a single `lan:` today).
 
 ## Decision
+
+Owner (2026-12-30), verbatim: "1. Option A from cliff's proposal sounds good.  I think that I agree with all of your other concerns."
+
+The other concerns, as put to the owner: in schema 3 with `ha_shared` (one migration on the field units, not a schema 4 later); a zone
+defined but not attached on this node a warning on a single box and refused on an HA pair; an attachment to an undefined zone refused. The
+proposal above, as written.
 
 ## Actions
 
