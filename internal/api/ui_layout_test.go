@@ -3,6 +3,7 @@
 package api
 
 import (
+	"fmt"
 	"io/fs"
 	"regexp"
 	"strings"
@@ -18,8 +19,10 @@ func uiFile(t *testing.T, n string) string {
 	return string(b)
 }
 
-// R-API-37 (Q-WEB-19): the side navigation of the dmzd and Classic looks groups every tab by area, in order, and each tab has its panel; the
-// page head names the tab, its group and the box; the side looks' sheets have the narrow layout and the bars that stay in view.
+// R-API-37 (Q-WEB-19, owner 2026-12-30): the side navigation holds every group with its sub-tabs, in order, and each sub-tab has its panel; a
+// sub-tab not built yet is marked todo and its panel says so. The Bento rail lists the same groups; #subtabs shows the open group's sub-tabs; the
+// page head names the tab, its group and the box; the side looks' sheets have the narrow layout (only the groups in the side navigation, the
+// strip of sub-tabs) and the bars that stay in view.
 func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 	page, js := uiFile(t, "index.html"), uiFile(t, "app.js")
 
@@ -29,8 +32,8 @@ func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 		t.Fatal(`no side navigation <nav id="tabs-side" class="dz-nav side">`)
 	}
 	nav := page[start:end]
-	grpRe := regexp.MustCompile(`<div class="grp"><span class="gl dz-micro">([^<]+)</span>`)
-	tabRe := regexp.MustCompile(`<button data-tab="([a-z]+)" class="dz-nav__item"><span class="dz-nav__n">\d\d</span><span class="nl">[^<]+</span></button>`)
+	grpRe := regexp.MustCompile(`<div class="grp" data-group="([a-z]+)"><button class="gl dz-micro" data-group="([a-z]+)">([^<]+)</button>`)
+	tabRe := regexp.MustCompile(`<button data-tab="([a-z]+)" class="dz-nav__item( todo)?"><span class="dz-nav__n">\d\d</span><span class="nl">([^<]+)</span></button>`)
 	parts := grpRe.Split(nav, -1)
 	names := grpRe.FindAllStringSubmatch(nav, -1)
 	if len(parts) != len(names)+1 || strings.Contains(parts[0], "data-tab") {
@@ -39,39 +42,66 @@ func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 	if n, m := strings.Count(nav, "data-tab="), len(tabRe.FindAllString(nav, -1)); n != m {
 		t.Fatalf("%d tabs, %d in the item form (number, name)", n, m)
 	}
-	var groups []string
-	tabsOf := map[string][]string{}
+	type tab struct {
+		id, label string
+		todo      bool
+	}
+	type group struct {
+		id, label string
+		tabs      []tab
+	}
+	var got []group
 	for i, m := range names {
-		groups = append(groups, m[1])
-		for _, b := range tabRe.FindAllStringSubmatch(parts[i+1], -1) {
-			tabsOf[m[1]] = append(tabsOf[m[1]], b[1])
+		if m[1] != m[2] {
+			t.Errorf("group %s: its heading opens %s", m[1], m[2])
 		}
+		g := group{id: m[1], label: m[3]}
+		for _, b := range tabRe.FindAllStringSubmatch(parts[i+1], -1) {
+			g.tabs = append(g.tabs, tab{b[1], b[3], b[2] != ""})
+		}
+		got = append(got, g)
 	}
-
-	want := []struct {
-		group string
-		tabs  []string
-	}{
-		{"Status", []string{"overview"}},
-		{"Firewall", []string{"forwards", "between"}},
-		{"Network", []string{"devices", "names", "ddns"}},
-		{"VPN", []string{"vpn"}},
-		{"Box", []string{"node", "system", "advanced"}},
+	T := func(id, label string) tab { return tab{id, label, false} }
+	todo := func(id, label string) tab { return tab{id, label, true} }
+	want := []group{
+		{"overview", "Overview", []tab{T("overview", "Overview")}},
+		{"node", "Node", []tab{todo("links", "Links"), T("node", "Interfaces"), todo("zones", "Zones"), todo("routes", "Routes"), T("system", "System")}},
+		{"firewall", "Firewall", []tab{T("between", "Zone Policies"), T("forwards", "Port Forwards"), todo("nat", "NAT Config"), todo("snat", "SNAT Config")}},
+		{"devices", "Devices", []tab{T("devices", "Clients")}},
+		{"integrations", "Integrations", []tab{T("names", "DNS Names"), T("ddns", "Dynamic DNS")}},
+		{"vpn", "VPN", []tab{T("ipsec", "IPsec"), T("remote", "Remote Access"), T("wireguard", "Wireguard")}},
+		{"advanced", "Advanced", []tab{T("advanced", "Configuration"), todo("sync", "Pair Sync"), todo("doctor", "Doctor")}},
 	}
-	if len(groups) != len(want) {
-		t.Fatalf("groups %v, want %d", groups, len(want))
+	if len(got) != len(want) {
+		t.Fatalf("groups %v, want %d", got, len(want))
+	}
+	rail := regexp.MustCompile(`<button class="dz-rail__tab" data-group="([a-z]+)"><span class="dz-rail__n">\d\d</span><span>([^<]+)</span></button>`).FindAllStringSubmatch(page, -1)
+	if len(rail) != len(want) {
+		t.Errorf("the rail has %d groups, want %d", len(rail), len(want))
 	}
 	for i, w := range want {
-		t.Run(w.group, func(t *testing.T) {
-			if groups[i] != w.group {
-				t.Fatalf("group %d is %q, want %q", i, groups[i], w.group)
+		t.Run(w.label, func(t *testing.T) {
+			if got[i].id != w.id || got[i].label != w.label {
+				t.Fatalf("group %d is %s %q, want %s %q", i, got[i].id, got[i].label, w.id, w.label)
 			}
-			if strings.Join(tabsOf[w.group], ",") != strings.Join(w.tabs, ",") {
-				t.Errorf("tabs %v, want %v", tabsOf[w.group], w.tabs)
+			if fmt.Sprint(got[i].tabs) != fmt.Sprint(w.tabs) {
+				t.Errorf("tabs %v, want %v", got[i].tabs, w.tabs)
 			}
-			for _, tab := range w.tabs {
-				if !strings.Contains(page, `class="panel" id="tab-`+tab+`"`) {
-					t.Errorf("no panel for tab %s", tab)
+			if i < len(rail) && (rail[i][1] != w.id || rail[i][2] != w.label) {
+				t.Errorf("rail button %d is %s %q", i, rail[i][1], rail[i][2])
+			}
+			for _, x := range w.tabs {
+				panel := `<div class="panel" id="tab-` + x.id + `"`
+				if x.todo {
+					panel = `<div class="panel todo" id="tab-` + x.id + `" hidden>`
+					at := strings.Index(page, panel)
+					if at < 0 || !strings.Contains(page[at:at+strings.Index(page[at:], "</div>")], "<b>Not built yet.</b>") {
+						t.Errorf("tab %s: no todo panel saying it is not built yet", x.id)
+					}
+					continue
+				}
+				if !strings.Contains(page, panel) {
+					t.Errorf("no panel for tab %s", x.id)
 				}
 			}
 		})
@@ -83,11 +113,19 @@ func TestUI_RAPI37_SideLayoutGroupsEveryTab(t *testing.T) {
 		{"page head title", page, `<h1 class="dz-head__title" id="pagetitle">`},
 		{"page head group", page, `<div class="dz-head__eyebrow" id="eyebrow">`},
 		{"page head hostname", page, `<span id="host" class="dz-head__node">`},
-		{"title follows the tab", js, `title = b.lastElementChild.textContent`},
-		{"group follows the tab", js, `group = g.querySelector(".gl").textContent`},
-		{"the side looks show the group", js, `$("eyebrow").textContent = look.startsWith("bento") ? "Network" : group`},
+		{"the sub-tab strip under the head", page, "</header>\n  <nav id=\"subtabs\" class=\"subtabs\" aria-label=\"In this group\" hidden></nav>"},
+		{"groups read from the side navigation", js, `id: g.dataset.group, label: g.querySelector(".gl").textContent,`},
+		{"the strip only for a group of more than one", js, `sub.hidden = g.tabs.length < 2;`},
+		{"the group above the tab's name", js, `$("eyebrow").textContent = g.label === title ? "Network" : g.label;`},
+		{"the address names the group and the tab", js, `const want = "#" + (g.tabs.length > 1 ? g.id + "/" : "") + t;`},
+		{"a group opens on its last or first built sub-tab", js, `return lastSub[id] || (g.tabs.find(x => !x.todo) || g.tabs[0]).id;`},
 		{"hostname from /v1/system", js, `$("host").textContent = v.hostname`},
 		{"window title", js, `document.title = (v.hostname`},
+		{"the narrow dmzd look shows only the groups", uiFile(t, "side.css"), `nav.side .dz-nav__item { display: none; }`},
+		{"the narrow Classic look shows only the groups", uiFile(t, "classic.css"), `nav.side button[data-tab] { display:none; }`},
+		{"the wide dmzd look lists the sub-tabs at the side", uiFile(t, "side.css"), `@media (min-width: 821px) { #subtabs { display: none; } }`},
+		{"the wide Classic look lists the sub-tabs at the side", uiFile(t, "classic.css"), `@media (min-width:821px) { #subtabs { display:none; } }`},
+		{"Bento's strip of sub-tabs", uiFile(t, "style.css"), `.subtab.on { background: var(--dz-ink); color: var(--dz-on-ink); }`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if !strings.Contains(c.in, c.has) {

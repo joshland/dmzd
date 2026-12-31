@@ -225,3 +225,12 @@ svg.qr path { fill: #25373a; }
 
 /* Bento lite (R-API-37): the same look, nothing moves: no transition, no animation (the swirl is skipped in app.js) */
 .dz-still *, .dz-still *::before, .dz-still *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+
+/* ---------- R-API-37: the open group's sub-tabs, a strip under the page head; a sub-tab not built yet is greyed ---------- */
+.subtabs { display: flex; flex-wrap: wrap; margin: 0 0 var(--space-4); border-bottom: var(--stroke-bold) solid var(--dz-ink); }
+.subtab { height: 40px; padding: 0 var(--space-4); border: 0; border-right: var(--stroke-hair) solid var(--dz-rule); background: transparent; color: var(--dz-ink); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.subtab:hover { background: var(--dz-panel-2); }
+.subtab.on { background: var(--dz-ink); color: var(--dz-on-ink); }
+.subtab.todo { color: var(--dz-ink-2); font-weight: 500; }
+.subtab.todo.on { color: var(--dz-on-ink); }
+@media (max-width: 820px) { .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }

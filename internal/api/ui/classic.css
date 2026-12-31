@@ -44,6 +44,12 @@ nav.side .gl { font-size:.7rem; font-weight:600; letter-spacing:.08em; text-tran
 nav.side button { display:block; width:100%; text-align:left; background:transparent; color:var(--side-fg); border:0; border-radius:var(--r-sm); padding:.42rem .65rem; font-size:.93rem; }
 nav.side button:hover { background:rgba(255,255,255,.07); color:#fff; }
 nav.side button.on { background:var(--side-on); color:#fff; font-weight:600; }
+/* R-API-37: a group's name is a button that opens the group; a sub-tab not built yet is greyed */
+nav.side button.gl { background:transparent; color:var(--side-mut); font-size:.7rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; padding:0 .65rem .2rem; cursor:pointer; }
+nav.side button.gl:hover { background:transparent; color:#fff; }
+nav.side .grp.open > button.gl { color:var(--side-fg); }
+nav.side button.todo { color:var(--side-mut); font-style:italic; }
+nav.side button.todo.on { color:#fff; }
 .content { padding:1.25rem 1.75rem 3rem; display:grid; gap:1rem; align-content:start; max-width:1180px; width:100%; }
 
 /* A phone or a narrow window: the navigation is a strip under the top bar */
@@ -53,8 +59,11 @@ nav.side button.on { background:var(--side-on); color:#fff; font-weight:600; }
   main#app { grid-template-columns:minmax(0,1fr); }
   nav.side { position:sticky; top:var(--top); z-index:15; height:auto; flex-direction:row; overflow-x:auto; overflow-y:hidden; padding:.4rem .5rem; gap:.2rem; scrollbar-width:none; }
   nav.side .grp { flex-direction:row; gap:.2rem; }
-  nav.side .gl { display:none; }
   nav.side button { white-space:nowrap; width:auto; padding:.35rem .7rem; }
+  /* R-API-37: only the groups here; the open group's sub-tabs are the strip under the page head */
+  nav.side button.gl { font-size:.93rem; letter-spacing:0; text-transform:none; color:var(--side-fg); padding:.35rem .7rem; }
+  nav.side .grp.open > button.gl { background:var(--side-on); color:#fff; font-weight:600; }
+  nav.side button[data-tab] { display:none; }
   .content { padding:1rem .75rem 2.5rem; }
   .form label { grid-template-columns:1fr !important; gap:.2rem !important; }
   .form label small { grid-column:1 !important; }
@@ -251,3 +260,11 @@ header.top .dz-micro { text-transform:none; letter-spacing:0; font-size:.85rem; 
 .vpnbox__label { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
 .vpnbox__value { font-size: 2.6rem; line-height: 1; font-weight: 700; text-transform: none; letter-spacing: 0; }
 .vpnbox__cap { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* R-API-37: the open group's sub-tabs, a strip under the page head, on a narrow screen only (the side navigation lists them on a wide one) */
+.subtabs { display:flex; gap:.25rem; overflow-x:auto; scrollbar-width:none; padding:0 0 .5rem; border-bottom:1px solid var(--line); }
+.subtab { flex:none; background:transparent; color:var(--fg); border:1px solid var(--line); border-radius:var(--r-sm); padding:.35rem .8rem; white-space:nowrap; cursor:pointer; }
+.subtab.on { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+.subtab.todo { color:var(--mut); font-style:italic; }
+.subtab.todo.on { color:#fff; }
+@media (min-width:821px) { #subtabs { display:none; } }

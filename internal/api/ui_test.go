@@ -250,15 +250,16 @@ func TestUI_RAPI26_ZonesNotNetworks(t *testing.T) {
 		file, text, want string
 		count            int
 	}{
-		{"index.html", html, `<span>Zones</span></button>`, 1},                     // the Bento rail
-		{"index.html", html, `<span class="nl">Zones</span></button>`, 1},          // the side navigation
-		{"index.html", html, `<h2>Between zones</h2>`, 1},                          // the tab's heading
-		{"index.html", html, `<h2 class="dz-tile__title">Zones</h2>`, 1},           // the Overview's table tile
-		{"index.html", html, `<h2 class="dz-tile__title">Traffic by zone</h2>`, 1}, // the Overview's traffic tile
-		{"index.html", html, `<div class="dz-tile__label">Zones on</div>`, 1},      // the node tile
-		{"app.js", js, `"firewall.zones": "Zones"`, 1},                             // the name of a pending change
-		{"app.js", js, `["Zone", "Address", "DHCP range", "Fixed"]`, 1},            // the Overview's table head
-		{"app.js", js, `h("h2", {}, "Zone " + n.name + " "`, 1},                    // the Devices tab, one section per zone
+		{"index.html", html, `<span class="nl">Zone Policies</span></button>`, 1},      // Firewall → Zone Policies (R-API-37)
+		{"index.html", html, `<span class="nl">Zones</span></button>`, 1},              // Node → Zones (R-API-37)
+		{"index.html", html, `<h2>Between zones</h2>`, 1},                              // the tab's heading
+		{"index.html", html, `<h2 class="dz-tile__title">Zones</h2>`, 1},               // the Overview's table tile
+		{"index.html", html, `<h2 class="dz-tile__title">Traffic by zone</h2>`, 1},     // the Overview's traffic tile
+		{"index.html", html, `<div class="dz-tile__label">Zones on</div>`, 1},          // the node tile
+		{"app.js", js, `"firewall.zones": "Zones"`, 1},                                 // the name of a pending change
+		{"app.js", js, `["Zone", "Address", "DHCP range", "Fixed"]`, 1},                // the Overview's table head
+		{"app.js", js, `h("h2", {}, "Zone " + n.name + " "`, 1},                        // the Devices tab, one section per zone
+		{"app.js", js, `h("h3", {}, "Devices with fixed addresses (DHCP leases)")`, 1}, // owner, 2026-12-30: say they are DHCP leases
 		{"index.html", html, "Between networks", 0},
 		{"app.js", js, "Between networks", 0},
 		{"index.html", html, "Traffic by network", 0},
@@ -359,10 +360,10 @@ func TestUI_RFW57_RulesByInterface(t *testing.T) {
 	}
 }
 
-// TestUI_RAPI38_VPNHub (Q-WEB-20 point 2, R-API-38): the VPN tab opens on two tiles, Remote Access and Sites, counted from GET /v1/vpn/status;
-// each opens its view, whose sections are marked with it, and a back button returns to the tiles. A tunnel is named by its zone (its VPN
-// namespace), never by a host-side link, and its policy is shown read only.
-func TestUI_RAPI38_VPNHub(t *testing.T) {
+// TestUI_RAPI38_VPNSubTabs (Q-WEB-20 point 2, R-API-38, R-API-37): the VPN group has three sub-tabs, Remote Access, IPsec and WireGuard, each
+// headed by what GET /v1/vpn/status sees now; the sites of each kind, and the form for a new one, are on that kind's sub-tab. A tunnel is named
+// by its zone (its VPN namespace), never by a host-side link, and its policy is shown read only. The hub of tiles is gone.
+func TestUI_RAPI38_VPNSubTabs(t *testing.T) {
 	read := func(n string) string {
 		b, err := fs.ReadFile(UI(), n)
 		if err != nil {
@@ -375,11 +376,23 @@ func TestUI_RAPI38_VPNHub(t *testing.T) {
 		file, text, want string
 		count            int
 	}{
-		{"index.html", html, `data-vpnview="remote"><span class="vpnbox__label">Remote Access</span>`, 1},
-		{"index.html", html, `data-vpnview="sites"><span class="vpnbox__label">Sites</span>`, 1},
-		{"index.html", html, `<section data-vpnview-of="remote" hidden>`, 3},
-		{"index.html", html, `<section data-vpnview-of="sites" hidden>`, 3},
-		{"index.html", html, `id="vpnbackbtn"`, 1},
+		{"index.html", html, `<div class="panel" id="tab-remote" hidden>`, 1},
+		{"index.html", html, `<div class="panel" id="tab-ipsec" hidden>`, 1},
+		{"index.html", html, `<div class="panel" id="tab-wireguard" hidden>`, 1},
+		{"index.html", html, `<div id="vpnremote-now" class="mut">`, 1},
+		{"index.html", html, `<div id="vpnsites-now-ipsec" class="mut">`, 1},
+		{"index.html", html, `<div id="vpnsites-now-wireguard" class="mut">`, 1},
+		{"index.html", html, `<div id="ed-sites-ipsec"></div>`, 1},
+		{"index.html", html, `<div id="ed-sites-wireguard"></div>`, 1},
+		{"index.html", html, `<div id="siteform-ipsec"></div>`, 1},
+		{"index.html", html, `<div id="siteform-wireguard"></div>`, 1},
+		{"index.html", html, `vpnhub`, 0},
+		{"index.html", html, `data-vpnview`, 0},
+		{"app.js", js, `renderSiteForm("wireguard"); renderSiteForm("ipsec");`, 1},
+		{"app.js", js, `show("vpnsites-now-ipsec", ips.length ? siteTable(ips)`, 1},
+		{"app.js", js, `show("vpnsites-now-wireguard", wgs.length ? siteTable(wgs)`, 1},
+		{"app.js", js, `["remote", "ipsec", "wireguard"].includes(curTab)`, 1},
+		{"app.js", js, `setVpnView`, 0},
 		{"app.js", js, `api("GET", "/v1/vpn/status")`, 1},
 		{"app.js", js, `cell(t.namespace)`, 1},   // a device's zone
 		{"app.js", js, `cell(s.t.namespace)`, 2}, // a site's zone, WireGuard and IPsec

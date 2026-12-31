@@ -21,17 +21,15 @@
 <nav id="rail" class="dz-rail" aria-label="Main">
   <div class="dz-rail__brand"><span class="dz-rail__name">dmzd</span></div>
   <!-- R-API-26: one tab per category; the changes bar and the pending apply are seen from every tab -->
+  <!-- R-API-37: the groups; a group's sub-tabs are the strip at the top of its panel (#subtabs) -->
   <div id="tabs" class="dz-rail__tabs" hidden>
-    <button class="dz-rail__tab" data-tab="overview"><span class="dz-rail__n">01</span><span>Overview</span></button>
-    <button class="dz-rail__tab" data-tab="forwards"><span class="dz-rail__n">02</span><span>Port forwards</span></button>
-    <button class="dz-rail__tab" data-tab="between"><span class="dz-rail__n">03</span><span>Zones</span></button>
-    <button class="dz-rail__tab" data-tab="devices"><span class="dz-rail__n">04</span><span>Devices</span></button>
-    <button class="dz-rail__tab" data-tab="names"><span class="dz-rail__n">05</span><span>DNS names</span></button>
-    <button class="dz-rail__tab" data-tab="ddns"><span class="dz-rail__n">06</span><span>Dynamic DNS</span></button>
-    <button class="dz-rail__tab" data-tab="vpn"><span class="dz-rail__n">07</span><span>VPN</span></button>
-    <button class="dz-rail__tab" data-tab="node"><span class="dz-rail__n">08</span><span>Node</span></button>
-    <button class="dz-rail__tab" data-tab="system"><span class="dz-rail__n">09</span><span>System</span></button>
-    <button class="dz-rail__tab" data-tab="advanced"><span class="dz-rail__n">10</span><span>Advanced</span></button>
+    <button class="dz-rail__tab" data-group="overview"><span class="dz-rail__n">01</span><span>Overview</span></button>
+    <button class="dz-rail__tab" data-group="node"><span class="dz-rail__n">02</span><span>Node</span></button>
+    <button class="dz-rail__tab" data-group="firewall"><span class="dz-rail__n">03</span><span>Firewall</span></button>
+    <button class="dz-rail__tab" data-group="devices"><span class="dz-rail__n">04</span><span>Devices</span></button>
+    <button class="dz-rail__tab" data-group="integrations"><span class="dz-rail__n">05</span><span>Integrations</span></button>
+    <button class="dz-rail__tab" data-group="vpn"><span class="dz-rail__n">06</span><span>VPN</span></button>
+    <button class="dz-rail__tab" data-group="advanced"><span class="dz-rail__n">07</span><span>Advanced</span></button>
   </div>
   <div id="railend" class="rail-end">
    <div id="account" class="account">
@@ -59,25 +57,37 @@
   <p id="loginmsg" class="tight"></p>
 </section>
 <main id="app" class="dz-sheet" hidden>
-  <!-- R-API-37: the side navigation of the dmzd and Classic looks, the same tabs grouped by area (Q-WEB-19) -->
+  <!-- R-API-37: the side navigation of the dmzd and Classic looks: every group with its sub-tabs (Q-WEB-19); on a narrow screen only the groups,
+       and the open group's sub-tabs are the strip at the top of its panel. A sub-tab marked todo is not built yet and says so. -->
   <nav id="tabs-side" class="dz-nav side" aria-label="Sections" hidden>
     <div class="dz-nav__brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path class="cut" d="M8 12h8M12 8v8"/></svg><span class="dz-nav__name">dmzd</span></div>
     <span class="dz-ticks"></span>
-    <div class="grp"><span class="gl dz-micro">Status</span>
+    <div class="grp" data-group="overview"><button class="gl dz-micro" data-group="overview">Overview</button>
       <button data-tab="overview" class="dz-nav__item"><span class="dz-nav__n">01</span><span class="nl">Overview</span></button></div>
-    <div class="grp"><span class="gl dz-micro">Firewall</span>
-      <button data-tab="forwards" class="dz-nav__item"><span class="dz-nav__n">02</span><span class="nl">Port forwards</span></button>
-      <button data-tab="between" class="dz-nav__item"><span class="dz-nav__n">03</span><span class="nl">Zones</span></button></div>
-    <div class="grp"><span class="gl dz-micro">Network</span>
-      <button data-tab="devices" class="dz-nav__item"><span class="dz-nav__n">04</span><span class="nl">Devices</span></button>
-      <button data-tab="names" class="dz-nav__item"><span class="dz-nav__n">05</span><span class="nl">DNS names</span></button>
-      <button data-tab="ddns" class="dz-nav__item"><span class="dz-nav__n">06</span><span class="nl">Dynamic DNS</span></button></div>
-    <div class="grp"><span class="gl dz-micro">VPN</span>
-      <button data-tab="vpn" class="dz-nav__item"><span class="dz-nav__n">07</span><span class="nl">VPN</span></button></div>
-    <div class="grp"><span class="gl dz-micro">Box</span>
-      <button data-tab="node" class="dz-nav__item"><span class="dz-nav__n">08</span><span class="nl">Node</span></button>
-      <button data-tab="system" class="dz-nav__item"><span class="dz-nav__n">09</span><span class="nl">System</span></button>
-      <button data-tab="advanced" class="dz-nav__item"><span class="dz-nav__n">10</span><span class="nl">Advanced</span></button></div>
+    <div class="grp" data-group="node"><button class="gl dz-micro" data-group="node">Node</button>
+      <button data-tab="links" class="dz-nav__item todo"><span class="dz-nav__n">02</span><span class="nl">Links</span></button>
+      <button data-tab="node" class="dz-nav__item"><span class="dz-nav__n">03</span><span class="nl">Interfaces</span></button>
+      <button data-tab="zones" class="dz-nav__item todo"><span class="dz-nav__n">04</span><span class="nl">Zones</span></button>
+      <button data-tab="routes" class="dz-nav__item todo"><span class="dz-nav__n">05</span><span class="nl">Routes</span></button>
+      <button data-tab="system" class="dz-nav__item"><span class="dz-nav__n">06</span><span class="nl">System</span></button></div>
+    <div class="grp" data-group="firewall"><button class="gl dz-micro" data-group="firewall">Firewall</button>
+      <button data-tab="between" class="dz-nav__item"><span class="dz-nav__n">07</span><span class="nl">Zone Policies</span></button>
+      <button data-tab="forwards" class="dz-nav__item"><span class="dz-nav__n">08</span><span class="nl">Port Forwards</span></button>
+      <button data-tab="nat" class="dz-nav__item todo"><span class="dz-nav__n">09</span><span class="nl">NAT Config</span></button>
+      <button data-tab="snat" class="dz-nav__item todo"><span class="dz-nav__n">10</span><span class="nl">SNAT Config</span></button></div>
+    <div class="grp" data-group="devices"><button class="gl dz-micro" data-group="devices">Devices</button>
+      <button data-tab="devices" class="dz-nav__item"><span class="dz-nav__n">11</span><span class="nl">Clients</span></button></div>
+    <div class="grp" data-group="integrations"><button class="gl dz-micro" data-group="integrations">Integrations</button>
+      <button data-tab="names" class="dz-nav__item"><span class="dz-nav__n">12</span><span class="nl">DNS Names</span></button>
+      <button data-tab="ddns" class="dz-nav__item"><span class="dz-nav__n">13</span><span class="nl">Dynamic DNS</span></button></div>
+    <div class="grp" data-group="vpn"><button class="gl dz-micro" data-group="vpn">VPN</button>
+      <button data-tab="ipsec" class="dz-nav__item"><span class="dz-nav__n">14</span><span class="nl">IPsec</span></button>
+      <button data-tab="remote" class="dz-nav__item"><span class="dz-nav__n">15</span><span class="nl">Remote Access</span></button>
+      <button data-tab="wireguard" class="dz-nav__item"><span class="dz-nav__n">16</span><span class="nl">Wireguard</span></button></div>
+    <div class="grp" data-group="advanced"><button class="gl dz-micro" data-group="advanced">Advanced</button>
+      <button data-tab="advanced" class="dz-nav__item"><span class="dz-nav__n">17</span><span class="nl">Configuration</span></button>
+      <button data-tab="sync" class="dz-nav__item todo"><span class="dz-nav__n">18</span><span class="nl">Pair Sync</span></button>
+      <button data-tab="doctor" class="dz-nav__item todo"><span class="dz-nav__n">19</span><span class="nl">Doctor</span></button></div>
   </nav>
   <div id="content" class="content">
   <header class="dz-head">
@@ -88,6 +98,7 @@
     <div class="dz-head__aside"><span id="host" class="dz-head__node"></span><span id="ver" class="dz-micro"></span></div>
     <div class="dz-head__bar"></div>
   </header>
+  <nav id="subtabs" class="subtabs" aria-label="In this group" hidden></nav>
   <section id="pendingbar" class="dz-apply" hidden>
     <div class="dz-apply__inner">
       <div id="pending" class="dz-apply__text"></div>
@@ -239,28 +250,18 @@
     </section>
   </div>
 
-  <div class="panel" id="tab-vpn" hidden>
-    <!-- Q-WEB-20 point 2, R-API-38: the VPN hub. Two tiles, Remote Access and Sites, with what GET /v1/vpn/status sees now; each opens its view -->
-    <section id="vpnhub">
-      <h2>VPN</h2>
-      <p class="mut tight">Devices that reach this network from anywhere, and other sites joined to this one. Pick one to see and change it.</p>
-      <div class="vpnhub">
-        <button class="vpnbox" data-vpnview="remote"><span class="vpnbox__label">Remote Access</span><span id="vpnremote-n" class="vpnbox__value">–</span><span id="vpnremote-cap" class="vpnbox__cap mut">…</span></button>
-        <button class="vpnbox" data-vpnview="sites"><span class="vpnbox__label">Sites</span><span id="vpnsites-n" class="vpnbox__value">–</span><span id="vpnsites-cap" class="vpnbox__cap mut">…</span></button>
-      </div>
-    </section>
-    <p id="vpnback" class="tight" hidden><button class="ghost sm" id="vpnbackbtn">← VPN</button> <b id="vpnwhere"></b></p>
-    <section data-vpnview-of="remote" hidden>
+  <div class="panel" id="tab-remote" hidden>
+    <!-- Q-WEB-16, R-API-31, R-API-38: WireGuard remote access: the devices connected now, each device, and a new one -->
+    <section>
       <h2>Connected now</h2>
       <div id="vpnremote-now" class="mut">…</div>
     </section>
-    <!-- Q-WEB-16, R-API-31: WireGuard remote access -->
-    <section data-vpnview-of="remote" hidden>
+    <section>
       <h2>Remote Access (WireGuard)</h2>
       <p class="mut tight">Phones and laptops that reach this network from anywhere. Remove a line to shut a device out.</p>
       <div id="ed-vpn"></div>
     </section>
-    <section data-vpnview-of="remote" hidden>
+    <section>
       <h2>Add a phone or laptop</h2>
       <p class="mut tight">The box makes the device's keys. Scan the code with the WireGuard app, or save the file: it is shown once and kept nowhere. It works when the change is applied and kept.</p>
       <div class="row"><label class="mut">Tunnel <select id="vpntunnel"></select></label>
@@ -268,22 +269,45 @@
         <button id="vpnadd" class="p">Make its keys</button></div>
       <div id="vpnnew"></div>
     </section>
-    <section data-vpnview-of="sites" hidden>
-      <h2>Sites now</h2>
-      <div id="vpnsites-now" class="mut">…</div>
+  </div>
+
+  <div class="panel" id="tab-ipsec" hidden>
+    <!-- Q-WEB-17, R-API-32, R-API-33, R-API-38: IPsec site-to-site tunnels: their state now, each site, and a new one -->
+    <section>
+      <h2>IPsec sites now</h2>
+      <div id="vpnsites-now-ipsec" class="mut">…</div>
     </section>
-    <!-- Q-WEB-17, R-API-32, R-API-33: site to site -->
-    <section data-vpnview-of="sites" hidden>
-      <h2>Sites</h2>
-      <p class="mut tight">Other offices and networks joined to this one by a WireGuard or IPsec tunnel. Change a site's networks and which way connections may start; remove a site to cut it off. Policy rules, BGP and certificates are changed with <span class="tag">dmzctl vpn</span>.</p>
-      <div id="ed-sites"></div>
-      <div id="siteremote"></div>
+    <section>
+      <h2>IPsec sites</h2>
+      <p class="mut tight">Other offices and networks joined to this one by an IPsec tunnel. Change a site's networks and which way connections may start; remove a site to cut it off. Policy rules and certificates are changed with <span class="tag">dmzctl vpn</span>.</p>
+      <div id="ed-sites-ipsec"></div>
+      <div id="siteremote-ipsec"></div>
     </section>
-    <section data-vpnview-of="sites" hidden>
-      <h2>Add a site</h2>
+    <section>
+      <h2>Add an IPsec site</h2>
+      <p class="mut tight">The box gives the site its own tunnel and a key both sides share. Until you change it, our networks may reach the site and the site may not reach ours. Only an administrator adds one: it stores a key on the box.</p>
+      <div id="siteform-ipsec"></div>
+      <div id="sitenew-ipsec"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-wireguard" hidden>
+    <!-- Q-WEB-17, R-API-32, R-API-33, R-API-38: WireGuard site-to-site tunnels: their state now, each site, and a new one -->
+    <section>
+      <h2>WireGuard sites now</h2>
+      <div id="vpnsites-now-wireguard" class="mut">…</div>
+    </section>
+    <section>
+      <h2>WireGuard sites</h2>
+      <p class="mut tight">Other offices and networks joined to this one by a WireGuard tunnel. Change a site's networks and which way connections may start; remove a site to cut it off. Policy rules and BGP are changed with <span class="tag">dmzctl vpn</span>.</p>
+      <div id="ed-sites-wireguard"></div>
+      <div id="siteremote-wireguard"></div>
+    </section>
+    <section>
+      <h2>Add a WireGuard site</h2>
       <p class="mut tight">The box gives the site its own tunnel. Until you change it, our networks may reach the site and the site may not reach ours.</p>
-      <div id="siteform"></div>
-      <div id="sitenew"></div>
+      <div id="siteform-wireguard"></div>
+      <div id="sitenew-wireguard"></div>
     </section>
   </div>
 
@@ -321,13 +345,69 @@
     </section>
   </div>
 
+  <div class="panel todo" id="tab-links" hidden>
+    <section>
+      <h2>Links</h2>
+      <p class="tight">This node's NICs and the VLANs, bonds and bridges made on them (<span class="tag">links:</span> in node.yml).</p>
+      <p class="mut tight"><b>Not built yet.</b> The page may not change node.yml's links yet (Q-WEB-16, R-CFG-60). On the box: <span class="tag">dmzctl links</span>, <span class="tag">dmzctl links add vlan|bond|bridge</span>, <span class="tag">dmzctl links apply</span>.</p>
+    </section>
+  </div>
+
+  <div class="panel todo" id="tab-zones" hidden>
+    <section>
+      <h2>Zones</h2>
+      <p class="tight">This node's zones: the link each sits on and its address (<span class="tag">lan:</span> in node.yml). What may pass between them is Firewall → Zone Policies.</p>
+      <p class="mut tight"><b>Not built yet.</b> The page may not add or change a zone yet (Q-WEB-16, R-CFG-60). On the box: <span class="tag">dmzctl links role LINK lan --address CIDR</span> for the first zone, <span class="tag">dmzctl edit node</span> for more.</p>
+    </section>
+  </div>
+
+  <div class="panel todo" id="tab-routes" hidden>
+    <section>
+      <h2>Routes</h2>
+      <p class="tight">Static routes. Today they are all in dmzd.yml (<span class="tag">routes:</span>), the same on both nodes of a pair. Whether a node also has routes of its own, apart from the shared ones, is still to be decided.</p>
+      <p class="mut tight"><b>Not built yet.</b> On the box: <span class="tag">dmzctl route list|add|rm</span>.</p>
+    </section>
+  </div>
+
+  <div class="panel todo" id="tab-nat" hidden>
+    <section>
+      <h2>NAT Config</h2>
+      <p class="tight">How addresses are translated. Today that is the port forwards (Firewall → Port Forwards), the outbound masquerade on each internet side, which dmzd always makes, and the SNAT pins (SNAT Config).</p>
+      <p class="mut tight"><b>Not built yet.</b> What this page holds is still to be decided: there is no NAT setting beyond those yet.</p>
+    </section>
+  </div>
+
+  <div class="panel todo" id="tab-snat" hidden>
+    <section>
+      <h2>SNAT Config</h2>
+      <p class="tight">Outbound source address translation (<span class="tag">firewall.snat</span>).</p>
+      <p class="mut tight"><b>Not built yet.</b> On the box: <span class="tag">dmzctl edit</span>, or Advanced → Configuration.</p>
+    </section>
+  </div>
+
+  <div class="panel todo" id="tab-sync" hidden>
+    <section>
+      <h2>Pair Sync</h2>
+      <p class="tight">What the two nodes of a pair copy to each other, and whether they agree now.</p>
+      <p class="mut tight"><b>Not built yet.</b> On the box: <span class="tag">dmzctl ha status</span> and <span class="tag">dmzctl ha sync status</span>.</p>
+    </section>
+  </div>
+
+  <div class="panel todo" id="tab-doctor" hidden>
+    <section>
+      <h2>Doctor</h2>
+      <p class="tight">The box's own checks, with what to do about each.</p>
+      <p class="mut tight"><b>Not built yet.</b> On the box: <span class="tag">dmzctl doctor</span>. The page needs an API for it first.</p>
+    </section>
+  </div>
+
   <div class="panel" id="tab-advanced" hidden>
     <section>
       <h2>Configuration</h2>
       <!-- Q-WEB-18, R-API-34: dmzd.yml as the file is; node.yml beside it, read only -->
-      <p class="mut tight">The shared configuration, <span id="docname" class="tag">dmzd.yml</span>, as the file is, for an operator. The tabs change it one section at a time. This node's own keys (name, WAN, networks, pair) are in node.yml, below.</p>
+      <p class="mut tight">The shared configuration, <span id="docname" class="tag">dmzd.yml</span>, as the file is, for an operator. The tabs change it one section at a time. This node's own keys (name, links, WAN, zones, pair) are in node.yml, below.</p>
       <textarea id="doc" spellcheck="false" placeholder="dmzd.yml"></textarea>
-      <details id="nodebox" hidden><summary>This node's own file, <span id="nodename" class="tag">node.yml</span>: read only here. The System and Node tabs change its keys, or dmzctl on the box.</summary><pre id="nodedoc"></pre></details>
+      <details id="nodebox" hidden><summary>This node's own file, <span id="nodename" class="tag">node.yml</span>: read only here. Node → Interfaces and Node → System change some of its keys; dmzctl on the box changes any.</summary><pre id="nodedoc"></pre></details>
       <div class="row">
         <button id="load">Load from the box</button>
         <button id="validate">Validate</button>

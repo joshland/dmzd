@@ -36,7 +36,7 @@ function showApp(s) {
   $("login").hidden = true; $("app").hidden = false; $("tabs").hidden = false;
   if (s) { csrf = s.csrf; role = s.role; $("who").textContent = s.user + " (" + s.role + ")"; $("logout").hidden = false; $("tokbox").hidden = true; }
   else { role = ""; $("who").textContent = "API token"; $("logout").hidden = true; $("tokbox").hidden = false; }
-  showTab(location.hash.slice(1));
+  showTab(tabOfHash(location.hash.slice(1)));
   refresh(); loadAlerts(); loadHome(); loadOverview();
 }
 $("loginform").onsubmit = async ev => {
@@ -260,28 +260,66 @@ let cur = {};         // section id -> the value being edited
 let ddnsList = false; // the document has the list form of ddns
 let hplanned = null;  // {document, hash} the Apply button applies
 
-const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.tab);
+// R-API-37: the groups and their sub-tabs, read from the side navigation, the one list of them. The rail (Bento) shows the groups; the side
+// navigation shows every group with its sub-tabs, and on a narrow screen only the groups; #subtabs, at the top of the content, shows the open
+// group's sub-tabs in every look. A sub-tab marked todo is not built yet: its panel says so. The address is #group/tab (#tab for a group of one).
+const GROUPS = [...document.querySelectorAll("#tabs-side .grp")].map(g => ({
+  id: g.dataset.group, label: g.querySelector(".gl").textContent,
+  tabs: [...g.querySelectorAll("button[data-tab]")].map(b => ({ id: b.dataset.tab, label: b.querySelector(".nl").textContent, todo: b.classList.contains("todo") })),
+}));
+const TABS = GROUPS.flatMap(g => g.tabs.map(x => x.id));
+const groupOf = t => GROUPS.find(g => g.tabs.some(x => x.id === t));
+const lastSub = {}; // group id -> the sub-tab last open in it
+// groupTab: the sub-tab a group opens on: the one last open, else its first built one
+function groupTab(id) {
+  const g = GROUPS.find(x => x.id === id);
+  if (!g) return "overview";
+  return lastSub[id] || (g.tabs.find(x => !x.todo) || g.tabs[0]).id;
+}
+// tabOfHash reads #group/tab, #tab, or #group (an address from before the groups, #vpn, opens its group)
+function tabOfHash(v) {
+  const [a, b] = String(v || "").split("/");
+  if (b && TABS.includes(b)) return b;
+  if (TABS.includes(a)) return a;
+  return groupTab(a);
+}
 let curTab = "overview";
 function showTab(t) {
   if (!TABS.includes(t)) t = "overview";
   const from = TABS.find(x => !$("tab-" + x).hidden);
   const oldTitle = $("pagetitle").textContent.replace(/\u00a0/g, " ");
   curTab = t;
+  const g = groupOf(t);
+  lastSub[g.id] = t;
   // R-API-36: the state (tab, aria-current, hash, title) changes at once; only the picture follows
-  let title = "", group = "";
-  document.querySelectorAll("#tabs button, #tabs-side button").forEach(b => {
+  const title = g.tabs.find(x => x.id === t).label;
+  document.querySelectorAll("#tabs-side button[data-tab]").forEach(b => {
     const on = b.dataset.tab === t;
     b.classList.toggle("on", on); b.classList.toggle("is-active", on);
-    if (on) { b.setAttribute("aria-current", "page"); title = b.lastElementChild.textContent; const g = b.closest(".grp"); if (g) group = g.querySelector(".gl").textContent; }
-    else b.removeAttribute("aria-current");
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  $("eyebrow").textContent = look.startsWith("bento") ? "Network" : group; // Q-WEB-19: the side looks name the tab's group above it
+  document.querySelectorAll("#tabs button[data-group]").forEach(b => {
+    const on = b.dataset.group === g.id;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("#tabs-side .grp").forEach(x => x.classList.toggle("open", x.dataset.group === g.id));
+  const sub = $("subtabs");
+  sub.hidden = g.tabs.length < 2;
+  sub.replaceChildren(...g.tabs.map(x => {
+    const b = h("button", { "data-tab": x.id, class: "subtab" + (x.todo ? " todo" : "") + (x.id === t ? " on" : "") }, x.label);
+    if (x.id === t) b.setAttribute("aria-current", "true");
+    return b;
+  }));
+  $("eyebrow").textContent = g.label === title ? "Network" : g.label; // Q-WEB-19: the group above the tab's name
   pendingBar();
   if (t === "between") loadRules();
-  if (t === "vpn") loadVPNStatus();
-  if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+  if (t === "remote" || t === "ipsec" || t === "wireguard") loadVPNStatus();
+  const want = "#" + (g.tabs.length > 1 ? g.id + "/" : "") + t;
+  if (location.hash !== want) history.replaceState(null, "", want);
   swirlTo(from, t, oldTitle, title);
 }
+addEventListener("hashchange", () => showTab(tabOfHash(location.hash.slice(1))));
 
 // R-API-36: a tab change whirls the old tab's blocks into the centre, dissolving, and fans the new
 // tab's blocks out of it. Web Animations only (the CSP allows no inline style); the browser's
@@ -364,7 +402,10 @@ function swirlTo(from, to, oldTitle, title) {
     return Promise.all(inn).then(() => { if (gen === swirlGen) swapNow(to, title); });
   }).catch(() => { if (gen === swirlGen) swapNow(to, title); }); // a cancelled animation rejects: settle at once
 }
-$("tabs").onclick = $("tabs-side").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
+$("tabs").onclick = $("tabs-side").onclick = $("subtabs").onclick = e => {
+  const b = e.target.closest("button[data-tab], button[data-group]");
+  if (b) showTab(b.dataset.tab || groupTab(b.dataset.group));
+};
 
 const hsay = (t, cls) => show("homemsg", t ? h("p", { class: "tight " + (cls || "") }, t) : null);
 const clone = v => v === null || v === undefined ? v : JSON.parse(JSON.stringify(v));
@@ -524,7 +565,7 @@ function renderHome() {
     const id = "lan[" + n.name + "].dhcp";
     if (!cur[id] || typeof cur[id] !== "object") cur[id] = {};
     const form = h("div", {}), res = h("div", {});
-    dev.append(h("section", {}, h("h2", {}, "Zone " + n.name + " ", h("span", { class: "mut" }, n.address || "")), form, h("h3", {}, "Devices with a fixed address"), res));
+    dev.append(h("section", {}, h("h2", {}, "Zone " + n.name + " ", h("span", { class: "mut" }, n.address || "")), form, h("h3", {}, "Devices with fixed addresses (DHCP leases)"), res));
     formEditor(form, cur[id], [
       { k: "enabled", label: "Hand out addresses (DHCP)", type: "check" },
       { k: "range", label: "Addresses handed out", ph: "first - last", wide: true },
@@ -647,7 +688,7 @@ function renderVPN() {
   $("vpntunnel").replaceChildren(...saved.map(t => h("option", { value: t.name }, t.name)));
   $("vpnadd").disabled = readOnly() || !saved.length;
   renderSites();
-  renderSiteForm();
+  renderSiteForm("wireguard"); renderSiteForm("ipsec");
 }
 
 function qrSvg(q) {
@@ -706,7 +747,7 @@ function directions(name, toObj, toKey, fromObj, fromKey, ro) {
 
 function siteCard(name, kind, body, note, remove) {
   const other = h("button", { class: "sm" }, "Settings for the other end");
-  other.onclick = () => showRemote(name);
+  other.onclick = () => showRemote(name, kind === "IPsec" ? "ipsec" : "wireguard");
   const rm = h("button", { class: "sm" }, "Remove");
   rm.disabled = readOnly() || !remove;
   rm.onclick = () => {
@@ -717,9 +758,10 @@ function siteCard(name, kind, body, note, remove) {
     note ? h("p", { class: "mut tight" }, note) : null, h("div", { class: "row" }, other, rm));
 }
 
+// R-API-38: the sites of each kind on their own sub-tab, VPN → WireGuard and VPN → IPsec
 function renderSites() {
   if (!cur.ipsec || typeof cur.ipsec !== "object") cur.ipsec = {};
-  const cards = [];
+  let cards = [];
   const vpn = cur.vpn || {};
   for (const g of Object.keys(vpn)) {
     const ns = vpn[g];
@@ -747,6 +789,8 @@ function renderSites() {
       }
     }
   }
+  $("ed-sites-wireguard").replaceChildren(...(cards.length ? cards : [h("p", { class: "mut tight" }, "No WireGuard site yet.")]));
+  cards = [];
   const list = Array.isArray(cur.ipsec.tunnels) ? cur.ipsec.tunnels : [];
   for (const x of list) {
     if (!x || !x.name) continue;
@@ -766,15 +810,16 @@ function renderSites() {
       : (rules ? "It has policy rules too: see the ipsec section of the configuration. " : "") + "Its key is the file " + x.auth.psk_file + ": an administrator replaces it under IPsec keys.";
     cards.push(siteCard(x.name, "IPsec", body, note, cert ? null : () => { list.splice(list.indexOf(x), 1); }));
   }
-  $("ed-sites").replaceChildren(...(cards.length ? cards : [h("p", { class: "mut tight" }, "No site yet.")]), h("div", { id: "sitekeys" }));
+  $("ed-sites-ipsec").replaceChildren(...(cards.length ? cards : [h("p", { class: "mut tight" }, "No IPsec site yet.")]), h("div", { id: "sitekeys" }));
   loadSiteKeys();
 }
 
-async function showRemote(name) {
+async function showRemote(name, kind) {
+  const at = "siteremote-" + kind;
   let r;
   try { r = await api("GET", "/v1/vpn/site/" + encodeURIComponent(name)); }
-  catch (e) { show("siteremote", h("p", { class: "bad tight" }, e.status === 404 ? name + " is not saved yet: apply and keep the change first." : e.message)); return; }
-  show("siteremote", h("h3", {}, "What " + name + " must set up"), h("pre", {}, r.remote),
+  catch (e) { show(at, h("p", { class: "bad tight" }, e.status === 404 ? name + " is not saved yet: apply and keep the change first." : e.message)); return; }
+  show(at, h("h3", {}, "What " + name + " must set up"), h("pre", {}, r.remote),
     h("p", { class: "mut tight" }, r.kind === "ipsec" ? "The key is not shown: the other side must have the same one." : "Put the site's own private key where the file says."));
 }
 
@@ -810,10 +855,11 @@ function newKey() {
   return btoa(String.fromCharCode(...b));
 }
 
-function renderSiteForm() {
+// renderSiteForm makes the new-site form of one kind (R-API-33), on that kind's sub-tab
+function renderSiteForm(k) {
   const lab = (t, el, help) => h("label", {}, h("span", {}, t), el, help ? h("small", { class: "mut" }, help) : null);
   const inp = (ph, wide) => h("input", { type: "text", placeholder: ph || "", autocomplete: "off", class: wide ? "wide" : "" });
-  const kind = h("select", { "aria-label": "kind of tunnel" }, h("option", { value: "wireguard" }, "WireGuard"), h("option", { value: "ipsec" }, isAdmin() ? "IPsec" : "IPsec (an administrator adds it)"));
+  const kind = { value: k }, at = id => id + "-" + k;
   const name = inp("branch"), nets = inp("10.20.0.0/24", true);
   const pub = inp("the site's WireGuard public key", true), ep = inp("branch.example.net:51820");
   const peer = inp("198.51.100.7 or vpn.example.com"), locals = inp("all our networks", true);
@@ -830,10 +876,8 @@ function renderSiteForm() {
   const wg = h("div", { class: "form" }, lab("Its public key", pub, "from the site's WireGuard"), lab("Reached at", ep, "host:port; empty when the site connects to us"));
   const ip = h("div", { class: "form" }, lab("Its address", peer), lab("Our networks", locals, "empty: all of them"), lab("This box starts it", init),
     lab("Key", h("span", { class: "row" }, key, gen), "the same on both sides; at least 16 characters"));
-  const pick = () => { wg.hidden = kind.value !== "wireguard"; ip.hidden = !wg.hidden; };
-  kind.onchange = pick; pick();
   const go = h("button", { class: "p" }, "Review the new site");
-  go.disabled = readOnly();
+  go.disabled = readOnly() || (k === "ipsec" && !isAdmin());
   const list = t => t.split(/[\s,]+/).filter(Boolean);
   go.onclick = async () => {
     if (dirtyIds().length) { hsay("Apply or discard the other changes first: the site is added to the configuration as it is on the box.", "bad"); return; }
@@ -843,27 +887,27 @@ function renderSiteForm() {
     else Object.assign(req, { peer: peer.value.trim(), local_networks: list(locals.value), initiate: init.checked, psk: key.value });
     let r;
     try { r = await api("POST", "/v1/vpn/site", req); }
-    catch (e) { show("sitenew", e.body && e.body.errors ? errBox("bad", "Not possible as it is:", e.body.errors) : h("p", { class: "bad tight" }, e.message)); return; }
+    catch (e) { show(at("sitenew"), e.body && e.body.errors ? errBox("bad", "Not possible as it is:", e.body.errors) : h("p", { class: "bad tight" }, e.message)); return; }
     const shown = made; made = ""; key.value = "";
-    const eff = h("div", { id: "siteeff" }), files = h("div", { id: "sitefiles" });
+    const eff = h("div", { id: at("siteeff") }), files = h("div", { id: at("sitefiles") });
     const ap = h("button", { class: "d" }, "Apply");
     ap.disabled = !!r.plan.error;
     ap.onclick = async () => {
       try {
         await api("POST", "/v1/apply", { document: r.document, hash: r.plan.hash, window_minutes: +$("hwin").value, save: true });
-        show("sitenew", h("p", { class: "ok tight" }, r.name + " is added on trial: keep the change above. Below is what the other end must set up."));
+        show(at("sitenew"), h("p", { class: "ok tight" }, r.name + " is added on trial: keep the change above. Below is what the other end must set up."));
         await refresh();
-        showRemote(r.name);
+        showRemote(r.name, k);
       } catch (e) { hsay(e.message, "bad"); }
     };
-    show("sitenew", h("h3", {}, r.name + (r.address ? " (" + r.address + ")" : "")),
+    show(at("sitenew"), h("h3", {}, r.name + (r.address ? " (" + r.address + ")" : "")),
       r.kind === "ipsec" ? h("p", { class: "mut tight" }, r.key_stored ? "The key is stored on the box as " + r.key_file + "." : "No key given: set " + r.key_file + " below once the site is kept, then apply again.") : null,
       shown ? [h("p", { class: "warn tight" }, "Give the other side this key now. It is not shown again:"), h("pre", {}, shown)] : null,
       eff, files, h("div", { class: "row" }, ap));
-    showPlan(r.plan, "siteeff", "sitefiles");
+    showPlan(r.plan, at("siteeff"), at("sitefiles"));
   };
-  $("siteform").replaceChildren(h("div", { class: "form" }, lab("Kind", kind), lab("Name", name, "letters, digits and hyphens"), lab("Its networks", nets, "what is reached through the tunnel, comma separated")),
-    wg, ip, dirs, h("div", { class: "row" }, go));
+  $(at("siteform")).replaceChildren(h("div", { class: "form" }, lab("Name", name, "letters, digits and hyphens"), lab("Its networks", nets, "what is reached through the tunnel, comma separated")),
+    k === "wireguard" ? wg : ip, dirs, h("div", { class: "row" }, go));
 }
 
 async function loadIfaces() {
@@ -1312,18 +1356,9 @@ $("fwapply").onclick = async () => {
   } catch (e) { fwSay(e.status === 409 ? e.message + " (review again)" : e.message, "bad"); }
 };
 
-// ---- Q-WEB-20 point 2, R-API-38: the VPN hub. Two tiles, Remote Access and Sites, count what GET /v1/vpn/status sees now; a tile opens its view,
-// whose first section lists the devices or sites with their state. A tunnel is named by its VPN namespace, the zone of Q-WEB-20 point 3, never by a
+// ---- Q-WEB-20 point 2, R-API-38: VPN → Remote Access, IPsec and WireGuard, each headed by what GET /v1/vpn/status sees now: the devices, or the
+// sites of that kind, with their state. A tunnel is named by its VPN namespace, the zone of Q-WEB-20 point 3, never by a
 // host-side link; its policy is shown read only until rules can name the zone (R-FW-61).
-let vpnView = "";
-function setVpnView(v) {
-  vpnView = v;
-  $("vpnhub").hidden = !!v; $("vpnback").hidden = !v;
-  $("vpnwhere").textContent = v === "remote" ? "Remote Access" : v === "sites" ? "Sites" : "";
-  document.querySelectorAll("[data-vpnview-of]").forEach(e => { e.hidden = e.dataset.vpnviewOf !== v; });
-}
-document.querySelectorAll(".vpnbox").forEach(b => { b.onclick = () => setVpnView(b.dataset.vpnview); });
-$("vpnbackbtn").onclick = () => setVpnView("");
 // vpnZoneOf is the namespace a tunnel of the document ends in: its group, or group-name for a tunnel with isolate (R-CFG-40).
 function vpnZoneOf(t) {
   for (const g of Object.keys(cur.vpn || {})) if (((cur.vpn[g] || {}).tunnels || []).includes(t)) return t.isolate ? g + "-" + t.name : g;
@@ -1348,8 +1383,7 @@ async function loadVPNStatus() {
   let v;
   try { v = await api("GET", "/v1/vpn/status"); }
   catch (e) {
-    for (const k of ["vpnremote", "vpnsites"]) { $(k + "-n").textContent = "–"; $(k + "-cap").textContent = e.message; }
-    show("vpnremote-now", h("span", { class: "bad" }, e.message)); show("vpnsites-now", h("span", { class: "bad" }, e.message));
+    for (const k of ["vpnremote-now", "vpnsites-now-ipsec", "vpnsites-now-wireguard"]) show(k, h("span", { class: "bad" }, e.message));
     return;
   }
   const now = Date.now() / 1000, devs = [], sites = [];
@@ -1357,18 +1391,12 @@ async function loadVPNStatus() {
     if (t.kind === "ipsec") { sites.push({ t, ipsec: t.ipsec }); continue; }
     for (const p of t.peers) (p.site ? sites : devs).push({ t, p });
   }
-  const up = s => s.ipsec ? s.ipsec.state === "up" : s.p.connected;
-  const nd = devs.filter(d => d.p.connected).length, ns = sites.filter(up).length;
-  $("vpnremote-n").textContent = devs.length ? String(nd) : "–";
-  $("vpnremote-cap").textContent = devs.length ? "of " + devs.length + " device" + (devs.length > 1 ? "s" : "") + " connected now" : "No device yet.";
-  $("vpnsites-n").textContent = sites.length ? String(ns) : "–";
-  $("vpnsites-cap").textContent = sites.length ? "of " + sites.length + " site" + (sites.length > 1 ? "s" : "") + " up now" : "No site yet.";
   const cell = x => h("td", {}, x), num = x => h("td", { class: "num" }, x);
   show("vpnremote-now", devs.length ? h("table", { class: "fwtable" }, h("tr", {}, ["Device", "Zone", "Address", "State", "From", "In", "Out"].map(c => h("th", {}, c))),
     devs.map(({ t, p }) => h("tr", {}, cell(p.name), cell(t.namespace), cell(p.address), cell(peerState(t, p, now)), cell(p.endpoint || ""),
       num(fmtBytes(p.rx_bytes)), num(fmtBytes(p.tx_bytes))))) : h("span", { class: "mut" }, "No device is set up."));
-  show("vpnsites-now", sites.length ? h("table", { class: "fwtable" }, h("tr", {}, ["Site", "Kind", "Zone", "State", "Since", "In", "Out"].map(c => h("th", {}, c))),
-    sites.map(s => {
+  const siteTable = list => h("table", { class: "fwtable" }, h("tr", {}, ["Site", "Kind", "Zone", "State", "Since", "In", "Out"].map(c => h("th", {}, c))),
+    list.map(s => {
       if (s.ipsec) {
         const i = s.ipsec, st = i.error ? h("span", { class: "bad", title: i.error }, "unknown") : h("span", { class: i.state === "up" ? "ok" : i.state === "down" ? "bad" : "mut" }, i.state);
         return h("tr", { title: i.proposal || "" }, cell(s.t.name), cell("IPsec, " + i.peer), cell(s.t.namespace), cell(st),
@@ -1377,7 +1405,10 @@ async function loadVPNStatus() {
       const p = s.p;
       return h("tr", { title: p.address }, cell(p.name), cell("WireGuard"), cell(s.t.namespace), cell(peerState(s.t, p, now)),
         cell(p.handshake ? "handshake " + ago(now - p.handshake) + " ago" : ""), num(fmtBytes(p.rx_bytes)), num(fmtBytes(p.tx_bytes)));
-    })) : h("span", { class: "mut" }, "No site is set up."));
+    }));
+  const ips = sites.filter(x => x.ipsec), wgs = sites.filter(x => !x.ipsec);
+  show("vpnsites-now-ipsec", ips.length ? siteTable(ips) : h("span", { class: "mut" }, "No IPsec site is set up."));
+  show("vpnsites-now-wireguard", wgs.length ? siteTable(wgs) : h("span", { class: "mut" }, "No WireGuard site is set up."));
 }
 
 async function loadHome() {
@@ -1439,4 +1470,4 @@ setLook((() => { try { return localStorage.getItem("dmzd.look"); } catch (e) { r
 start();
 setInterval(() => { if (!$("app").hidden) { loadAlerts(); refresh(); } }, 15000);
 setInterval(() => { if (!$("app").hidden && !$("tab-overview").hidden) loadOverview(); }, 10000);
-setInterval(() => { if (!$("app").hidden && !$("tab-vpn").hidden) loadVPNStatus(); }, 15000); // R-API-38
+setInterval(() => { if (!$("app").hidden && ["remote", "ipsec", "wireguard"].includes(curTab)) loadVPNStatus(); }, 15000); // R-API-38
