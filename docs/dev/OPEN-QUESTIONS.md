@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CFG-19](../decision/Q-CFG-19.md) | open | Layout changes as schema migrations: one running schema_version, automatic application, the sync paused on a schema skew | yes or changes |
 
 ## Work lists that are not decisions
 
