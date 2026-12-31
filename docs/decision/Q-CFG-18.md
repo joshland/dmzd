@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-18
 title: "The shared part of ha (the VIPs, vrid, secrets, sync port) moves to dmzd.yml; node.yml keeps the node's own side"
-status: open
+status: decided
 raised: 2026-12-30
-decided:
+decided: 2026-12-30
 decider: owner
 blocks: []
 spec: [docs/spec/config.md R-CFG-58 R-CFG-63, docs/spec/cli.md R-CLI-124]
@@ -15,7 +15,7 @@ kind:
 
 # Q-CFG-18: The shared part of ha moves to dmzd.yml; node.yml keeps the node's own side
 
-Decision: Not decided.
+Decision: A: `ha_shared:` in dmzd.yml holds vip, vrid, auth_pass_file, sync_key_file, sync_port; node.yml keeps the node's own side.
 
 ## Question
 
@@ -48,6 +48,12 @@ shared addresses: 79 validation problems, about 75 of them port forwards and SNA
 A.
 
 ## Decision
+
+Owner (2026-12-30), verbatim, to the proposal of option A (the shared part under a key beside `ha_timing:`, a node.yml copy read and moved at the
+next write, `links role ... ha` writing only the node's three facts, addresses optional, no `ha mirror`): "yes, and if you have the answers you
+need, build."
+
+A, as written under Options.
 
 ## Actions
 

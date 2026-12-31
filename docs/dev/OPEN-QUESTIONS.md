@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-18](../decision/Q-CFG-18.md) | open | The shared part of `ha` (VIPs, vrid, secrets, sync port) moves to dmzd.yml | A, B or C |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-30 | [Q-CFG-18](../decision/Q-CFG-18.md) | The shared part of `ha` moves to dmzd.yml | A: `ha_shared:` (vip, vrid, auth_pass_file, sync_key_file, sync_port); node.yml keeps role, interface, peer |
 | 2026-12-29 | [Q-CLI-28](../decision/Q-CLI-28.md) | `dmzctl links`: node.yml links built by dmzctl, the box reachable without hand-written networkd files | A without a daemon mode: dmzctl writes node.yml and the networkd files itself, network managers removed, flags with defaults |
 | 2026-12-28 | [Q-WEB-21](../decision/Q-WEB-21.md) | The web page's wording on a business box: no "home" (issue #14) | B for now: every visible "home" neutral, code names and `/v1/home` stay; the owner consults Kaleb |
 | 2026-12-28 | [Q-HA-60](../decision/Q-HA-60.md) | A *Sense HA pair moved to dmzd one box at a time: a persistent hold, test windows, a role swap (issue dmzd#11) | Held keeps every shared address offline; `ha swap`; no timer: the cutover takes the addresses when the old CARP pair lets go and gives them back, held, when it returns |
