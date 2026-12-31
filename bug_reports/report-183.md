@@ -1,6 +1,6 @@
 # report-183: keepalived hangs or crashes when the directory of the persistent-hold track file is missing, and the HA apply fails
 
-**Status:** open
+**Status:** fixed in 2.5.37 (schema-3 branch; bed proof: V10 without the tmpfiles workaround pending)
 **Found:** 2026-12-30, local KVM bed scenario V10 (the VIP pair), on the `schema-3` branch; reproduced twice, both nodes.
 **Issue:** -
 **Area:** HA apply (keepalived), the persistent hold (`track_file dmz_held`)

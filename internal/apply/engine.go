@@ -152,6 +152,11 @@ var knownComponents = map[string]bool{"hold": true, "system": true, "network": t
 // runtimeDirs are created before any component (R-APPLY-12).
 var runtimeDirs = []string{"/etc/bird", "/etc/keepalived", "/etc/conntrackd", "/usr/lib/dmz/ha", "/etc/dmz/vpn"}
 
+// privateRuntimeDirs are created 0700 in the same step. /var/lib/dmz/ha holds the persistent hold (R-HA-59), which keepalived's
+// track_file dmz_held reads: with the directory missing keepalived 2.4 hangs in -t and dumps core at start (report-183). The package's
+// tmpfiles creates it too; the apply does not rely on that.
+var privateRuntimeDirs = []string{"/var/lib/dmz/ha"}
+
 // Apply runs the steps of R-APPLY-11. It stops at the first failure (R-APPLY-28); nothing is rolled back.
 func (e *Engine) Apply(ctx context.Context) (*Report, error) {
 	if !e.LockHeld && !e.Opt.Check { // R-APPLY-54: the whole run holds the apply lock; a check run changes nothing
@@ -190,6 +195,16 @@ func (e *Engine) apply(ctx context.Context) error {
 		}
 		if _, err := e.FS.Lstat(d); notExist(err) {
 			if err := e.FS.MkdirAll(d); err != nil {
+				return fail("cannot create %s: %v", d, err)
+			}
+		}
+	}
+	for _, d := range privateRuntimeDirs {
+		if e.Opt.Check {
+			continue
+		}
+		if _, err := e.FS.Lstat(d); notExist(err) {
+			if err := e.FS.MkdirMode(d, 0o700); err != nil {
 				return fail("cannot create %s: %v", d, err)
 			}
 		}
