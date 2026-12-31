@@ -67,12 +67,20 @@ func runRole(c *cli.Ctx, a *cli.Args) int {
 			return nil, cli.Errorf("node.yml has no link %q (`dmzctl links` lists them; `dmzctl links add vlan ...` adds one)", link)
 		}
 		var said []string
-		if get(node, "schema_version") == nil { // both files carry it, equal (R-CFG-58); dmzd.yml's when there is one
-			v := any(int64(2))
-			if m, err := e.loadMain(); err == nil && get(m, "schema_version") != nil {
-				v = get(m, "schema_version")
-			}
-			node.Set("schema_version", v)
+		// both files carry it, equal (R-CFG-58): dmzd.yml's when there is one, else the newest (node.yml written here is in the newest layout,
+		// R-CFG-68); a node.yml at 2 or later follows a dmzd.yml at a later schema (one copied from the other node after its migration)
+		var mainSchema int64
+		if m, err := e.loadMain(); err == nil {
+			mainSchema, _ = get(m, "schema_version").(int64)
+		}
+		switch nv, _ := get(node, "schema_version").(int64); {
+		case get(node, "schema_version") == nil && mainSchema != 0:
+			node.Set("schema_version", mainSchema)
+		case get(node, "schema_version") == nil:
+			node.Set("schema_version", int64(config.SchemaLatest))
+		case nv >= 2 && mainSchema > nv && mainSchema <= config.SchemaLatest:
+			node.Set("schema_version", mainSchema)
+			said = append(said, fmt.Sprintf("schema_version %d, as dmzd.yml (R-CFG-68)", mainSchema))
 		}
 		if get(node, "hostname") == nil { // a node.yml started by `links add` has none; the box's own name, asked of nobody
 			h := e.hostname()

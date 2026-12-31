@@ -148,3 +148,26 @@ func TestWriteFile_RCFG66_MovesTheNodeCopyWithoutTheNodePermission(t *testing.T)
 		t.Error("a change of ha.role was written without the node permission")
 	}
 }
+
+// TestMerge_RCFG68_TwoSchemasFromTwoOnAreReadAtTheLower: node.yml and dmzd.yml at 2 and 3 (a migration not run yet, a dmzd.yml copied from a node
+// at the other number) merge at the lower number with a warning naming `dmzctl migrate upgrade`; 1 against 2 is still refused.
+func TestMerge_RCFG68_TwoSchemasFromTwoOnAreReadAtTheLower(t *testing.T) {
+	for _, tc := range []struct {
+		node, main, want, err string
+	}{
+		{"schema_version: 3\nhostname: a\n", "schema_version: 2\nfirewall: {lan_to_wan: allow}\n", "schema_version: 2", ""},
+		{"schema_version: 2\nhostname: a\n", "schema_version: 3\nfirewall: {lan_to_wan: allow}\n", "schema_version: 2", ""},
+		{"schema_version: 1\nhostname: a\n", "schema_version: 2\nfirewall: {lan_to_wan: allow}\n", "", "both files carry the same one"},
+	} {
+		out, warns, err := MergeWarn([]byte(tc.node), []byte(tc.main))
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%q + %q: err %v, want %q", tc.node, tc.main, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || !strings.Contains(string(out), tc.want) || len(warns) != 1 || !strings.Contains(warns[0], "dmzctl migrate upgrade") {
+			t.Errorf("%q + %q: %v %v\n%s", tc.node, tc.main, err, warns, out)
+		}
+	}
+}

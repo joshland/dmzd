@@ -574,3 +574,28 @@ func TestLinks_RCLI124_RolesWithoutAddressesAndTheHALink(t *testing.T) {
 		t.Errorf("10-dmz-ha.network:\n%s", got)
 	}
 }
+
+// TestLinks_RCFG68_NodeYmlFollowsThePairsSchema: a node.yml started by `links` with no dmzd.yml is at the newest schema; a node.yml at 2 follows a
+// dmzd.yml at 3 copied from the other node (after its migration) at the next role.
+func TestLinks_RCFG68_NodeYmlFollowsThePairsSchema(t *testing.T) {
+	root := box(t, "ens16")
+	np := filepath.Join(root, "etc/dmz/node.yml")
+	if rc, out, e := run(t, root, nil, "add", "vlan", "lan0", "--on", "ens16", "--id", "200", "--root", root); rc != 0 {
+		t.Fatalf("%d %s %s", rc, out, e)
+	}
+	if rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--no-apply", "--root", root); rc != 0 {
+		t.Fatalf("%d %s %s", rc, out, e)
+	}
+	if n := read(t, np); !strings.Contains(n, "schema_version: 3") {
+		t.Errorf("a new node.yml is at the newest schema:\n%s", n)
+	}
+	_ = os.WriteFile(np, []byte(strings.Replace(read(t, np), "schema_version: 3", "schema_version: 2", 1)), 0o600)
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/dmzd.yml"), []byte("schema_version: 3\nfirewall:\n  lan_to_wan: allow\n"), 0o600)
+	rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--no-apply", "--root", root)
+	if rc != 0 || !strings.Contains(out, "schema_version 3, as dmzd.yml") {
+		t.Fatalf("%d %s %s", rc, out, e)
+	}
+	if n := read(t, np); !strings.Contains(n, "schema_version: 3") {
+		t.Errorf("node.yml follows dmzd.yml:\n%s", n)
+	}
+}

@@ -152,9 +152,21 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 	}
 	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	nv, sv := keyValue(nr, "schema_version"), keyValue(sr, "schema_version")
+	var warns []string
+	if nv != nil && sv != nil && nv.Value != sv.Value {
+		// R-CFG-68: two numbers from 2 on are the same features in two layouts (a migration not run yet, or a dmzd.yml copied from a node at
+		// the other number): read at the lower one, with a warning; `dmzctl migrate upgrade` brings both to the newest
+		a, e1 := strconv.Atoi(nv.Value)
+		b, e2 := strconv.Atoi(sv.Value)
+		if e1 != nil || e2 != nil || a < 2 || b < 2 {
+			return nil, nil, fmt.Errorf("schema_version is %s in %s and %s in %s: both files carry the same one", nv.Value, NodeFile, sv.Value, MainFile)
+		}
+		if b < a {
+			nv = sv
+		}
+		warns = append(warns, fmt.Sprintf("schema_version is %d in %s and %d in %s: read as schema %d; `dmzctl migrate upgrade` brings both to %d (R-CFG-68)", a, NodeFile, b, MainFile, min(a, b), SchemaLatest))
+	}
 	switch {
-	case nv != nil && sv != nil && nv.Value != sv.Value:
-		return nil, nil, fmt.Errorf("schema_version is %s in %s and %s in %s: both files carry the same one", nv.Value, NodeFile, sv.Value, MainFile)
 	case nv != nil:
 		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "schema_version"}, nv)
 	case sv != nil:
@@ -162,7 +174,6 @@ func MergeWarn(node, shared []byte) ([]byte, []string, error) {
 	}
 	seen := map[string]string{}
 	folded := map[string]bool{}
-	var warns []string
 	add := func(r *yaml.Node, file string, wantNode bool) error {
 		for i := 0; i+1 < len(r.Content); i += 2 {
 			k, v := r.Content[i], r.Content[i+1]
