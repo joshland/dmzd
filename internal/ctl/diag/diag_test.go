@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"io"
 	"os"
 	"path/filepath"
@@ -300,6 +301,9 @@ func TestDiag_RCLI100_WindowCollectsTheJournal(t *testing.T) {
 	if !strings.Contains(a["window/journal-all.txt"], "sent 0 priority") {
 		t.Errorf("the journal text is not in the archive: %q", a["window/journal-all.txt"])
 	}
+	if !hasLog(e, "conntrackd -C "+paths.ConntrackdConf+" -s") { // dmzd's conntrackd.conf, not conntrackd's default (field 2026-12-31: "can't connect")
+		t.Error("conntrackd -s without dmzd's -C")
+	}
 	if !hasLog(e, "journalctl --no-pager --utc -o short-precise --since -5m") || !hasLog(e, "-k") || !hasLog(e, "-b -1") {
 		t.Errorf("journalctl arguments: %v", e.run.Log)
 	}
@@ -392,5 +396,26 @@ func TestDiag_RCLI114_CollectsDmzdLogs(t *testing.T) {
 	b := a["dmz/logs/bootstrap-20261209-145008.txt"]
 	if !strings.Contains(b, "refused  secrets") || !strings.Contains(b, "# exit 1") || strings.Contains(b, "198.51.100.7") || strings.Contains(b, "fw-main") {
 		t.Errorf("the run log must be there, anonymized:\n%s", b)
+	}
+}
+
+// TestDiag_RCLI100_NotApplicableIsNotAFailure (field 2026-12-31): a VM's missing DMI and thermal files, no sensors and a virtual interface's
+// ethtool answers are not applicable, not failures; a command that cannot reach its daemon is a failure.
+func TestDiag_RCLI100_NotApplicableIsNotAFailure(t *testing.T) {
+	for _, c := range []struct {
+		e  Entry
+		na bool
+	}{
+		{Entry{Source: "/sys/class/dmi/id/board_name", Error: "open /sys/class/dmi/id/board_name: no such file or directory"}, true},
+		{Entry{Source: "/sys/class/thermal/thermal_zone*/temp", Error: "no file matches /sys/class/thermal/thermal_zone*/temp"}, true},
+		{Entry{Source: "sensors", Error: "sensors: No sensors found!"}, true},
+		{Entry{Source: "ethtool -g wgha0", Error: "ethtool -g wgha0: netlink error: Operation not supported"}, true},
+		{Entry{Source: "ethtool -S wan0", Error: "ethtool -S wan0: no stats available"}, true},
+		{Entry{Source: "conntrackd -s", Error: "conntrackd -s: [ERROR] can't connect: is conntrackd running?"}, false},
+		{Entry{Source: "/etc/dmz/node.yml", Error: "open /etc/dmz/node.yml: no such file or directory"}, false},
+	} {
+		if got := NotApplicable(c.e); got != c.na {
+			t.Errorf("%s: not applicable %v, want %v", c.e.Error, got, c.na)
+		}
 	}
 }

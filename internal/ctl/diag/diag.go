@@ -21,6 +21,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/mcp"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
@@ -87,6 +88,18 @@ type Manifest struct {
 	Since      string    `json:"window_since,omitempty"`
 	Until      string    `json:"window_until,omitempty"`
 	Items      []Entry   `json:"items"`
+}
+
+// NotApplicable is an item that failed because the machine has no such thing (a VM's missing DMI, thermal or cpufreq files, no sensors, a
+// virtual interface without rings, channels, coalescing or NIC statistics): not a gap in the report. The summary counts these apart from the
+// real failures (field 2026-12-31: the summary's "missing or failed" read as missing tools).
+func NotApplicable(e Entry) bool {
+	for _, s := range []string{"Operation not supported", "no stats available", "No sensors found", "no file matches /sys/"} {
+		if strings.Contains(e.Error, s) {
+			return true
+		}
+	}
+	return strings.HasPrefix(e.Source, "/sys/") && strings.Contains(e.Error, "no such file or directory")
 }
 
 // Report is the collected text by item name, the manifest and the numbers.
@@ -283,7 +296,11 @@ func (k *collector) window(since, until string) {
 		{"date", "-u"}, {"timedatectl"}, {"chronyc", "tracking"}, {"ip", "-br", "addr"}, {"ip", "-br", "link"}, {"ip", "neigh"}, {"systemctl", "--failed", "--no-pager"},
 		{"conntrackd", "-s"}, {"dmzctl", "ha", "status"},
 	} {
-		k.cmd("window/state-"+strings.Join(c, "-"), 30*time.Second, c...)
+		argv := c
+		if c[0] == "conntrackd" { // dmzd's conntrackd.conf names its socket; without -C conntrackd reads its default file and cannot connect (R-HA-12)
+			argv = []string{"conntrackd", "-C", paths.ConntrackdConf, "-s"}
+		}
+		k.cmd("window/state-"+strings.Join(c, "-"), 30*time.Second, argv...)
 	}
 }
 
@@ -372,18 +389,26 @@ func run(c *cli.Ctx, a *cli.Args, stop bool) int {
 			return c.Fail(err)
 		}
 	}
-	ok, bad := 0, 0
+	ok, na := 0, 0
+	var bad []string
 	for _, e := range rep.Manifest.Items {
-		if e.OK {
+		switch {
+		case e.OK:
 			ok++
-		} else {
-			bad++
+		case NotApplicable(e):
+			na++
+		default:
+			bad = append(bad, e.Name)
 		}
 	}
 	if stop {
 		os.Remove(c.RP(markPath))
 	}
-	c.Printf("%s: %d items collected, %d missing or failed (see manifest.json)%s\n", out, ok, bad, map[bool]string{true: ", anonymized", false: ""}[rep.Manifest.Anonymized])
+	c.Printf("%s: %d items collected, %d not applicable on this machine, %d failed%s (see manifest.json)\n", out, ok, na, len(bad),
+		map[bool]string{true: ", anonymized", false: ""}[rep.Manifest.Anonymized])
+	if len(bad) > 0 {
+		c.Printf("failed: %s\n", strings.Join(bad, ", "))
+	}
 	return 0
 }
 
