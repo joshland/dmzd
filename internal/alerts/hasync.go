@@ -71,6 +71,15 @@ func PairSkewConds(local, peer int, syncOff bool) []Cond {
 	return []Cond{{ID: "AL-HA-16", Subject: "version", Class: Problem, Severity: "warning", Req: "R-HA-31", Reason: err.Error()}}
 }
 
+// SchemaSkewConds returns AL-HA-16 (subject "schema") while the two nodes' configurations are at different schema numbers (R-CFG-68, Q-CFG-19): the
+// sync is paused until the lower one is migrated. skew is the refusal (nil: the same schema); with sync switched off nothing is raised.
+func SchemaSkewConds(skew error, syncOff bool) []Cond {
+	if skew == nil || syncOff {
+		return nil
+	}
+	return []Cond{{ID: "AL-HA-16", Subject: "schema", Class: Problem, Severity: "warning", Req: "R-CFG-68", Reason: skew.Error()}}
+}
+
 // SyncBlockLongConds returns AL-HA-32 (info) for each blocked sync category, or the `sync off` switch, that has stood longer than limit (R-HA-57,
 // Q-HA-56): a block made for an upgrade or a migration must not be forgotten. since is when each was first seen; reason is the configured one.
 func SyncBlockLongConds(since map[string]time.Time, reason string, now time.Time, limit time.Duration) []Cond {

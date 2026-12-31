@@ -96,9 +96,12 @@ func build(s *Service) (http.Handler, []string) {
 		var nw *NodeWriteError
 		var pv *PeerVIPError
 		var skew *pairing.SkewError
+		var sskew *SchemaSkewError
 		switch {
 		case errors.As(err, &skew):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "pair_skew": true, "pair_protocol": s.pairProtocol()})
+		case errors.As(err, &sskew):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "schema_skew": true, "schema_version": sskew.Local})
 		case errors.As(err, &sc):
 			reply(w, http.StatusForbidden, map[string]any{"error": err.Error(), "scope": sc.Scope, "needs": "admin", "keys": sc.Keys})
 		case errors.As(err, &nw):
@@ -360,6 +363,10 @@ func build(s *Service) (http.Handler, []string) {
 			fail(w, err)
 			return
 		}
+		if err := s.CheckPeerSchema(r); err != nil { // R-CFG-68
+			fail(w, err)
+			return
+		}
 		var req SyncRequest
 		if err := json.Unmarshal(body(r), &req); err != nil {
 			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
@@ -374,6 +381,10 @@ func build(s *Service) (http.Handler, []string) {
 	})
 	mux.HandleFunc("POST /v1/sync/apply", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.CheckPeerProtocol(r); err != nil { // R-HA-31
+			fail(w, err)
+			return
+		}
+		if err := s.CheckPeerSchema(r); err != nil { // R-CFG-68
 			fail(w, err)
 			return
 		}

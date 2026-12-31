@@ -309,6 +309,28 @@ func checkZones(cfgPath string) []Finding {
 	return out
 }
 
+// schemaOfConfig is the schema of the configuration at path (absent: 1; 0 when it cannot be read).
+func schemaOfConfig(path string) int64 {
+	b, err := config.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	v, err := config.Parse(b)
+	if err != nil {
+		return 0
+	}
+	m, ok := v.(*config.Map)
+	if !ok {
+		return 1
+	}
+	sv, has := m.Get("schema_version")
+	if !has {
+		return 1
+	}
+	n, _ := sv.(int64)
+	return n
+}
+
 // checkUpgrade is the R-MIG-28 row (Q-CFG-19): a schema step still pending is a warning (the box runs as configured; `dmzctl migrate upgrade` does
 // it), a manual one names its command, and a file written by a newer dmzd is a defect (dmzd refuses it).
 func checkUpgrade(cfgPath string) []Finding {
@@ -825,6 +847,9 @@ func checkPeerDrift(env Env) []Finding {
 	} else if werr := pairing.CheckWindow(pairing.ProtocolVersion, peer.PairProtocol); werr != nil && !hold.Off {
 		// R-HA-31: outside the N/N-1 window nothing is synced and nothing is compared (AL-HA-16)
 		out = append(out, Finding{Check: "ha.version", Level: Defect, Alert: "AL-HA-16", Text: werr.Error()})
+	} else if serr := api.CheckSchema(schemaOfConfig(env.ConfigPath), peer.SchemaVersion); serr != nil && !hold.Off {
+		// R-CFG-68, Q-CFG-19: two layouts of the files: the sync is paused (AL-HA-16) and the sections are compared again once both are migrated
+		out = append(out, Finding{Check: "ha.schema", Level: Warn, Alert: "AL-HA-16", Text: serr.Error()})
 	} else if pairing.VersionsDiffer(version.Version, pairing.ProtocolVersion, peer.DmzdVersion, peer.PairProtocol) {
 		// R-HA-31, Q-HA-19: a rolling upgrade is in progress; the plan hash carries the version, so a difference is expected and AL-HA-15 is held back
 		out = append(out, Finding{Check: "ha.drift", Level: OK, Text: "held back: the nodes run different versions (this node " + version.Version + ", the peer " + func() string {

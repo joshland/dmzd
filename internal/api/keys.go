@@ -76,6 +76,7 @@ type PeerVersion struct {
 	Dmzd     string
 	Blocked  []string
 	Known    []string // the peer's shared sections (report-131); nil from a node before 2.1.80
+	Schema   int64    // the peer's configuration schema (R-CFG-68); 0 from a node before it (schema 2)
 }
 
 // peerSectionDigests is the peer's per-section digests and version, fetched at most once per peerKeyTTL (a failed fetch is cached too).
@@ -93,7 +94,7 @@ func (s *Service) peerSectionDigests() (map[string]string, PeerVersion, error) {
 		err = peer.Do(ctx, "GET", "/v1/sync/shared", nil, &sh)
 		cancel()
 		c.val = SectionDigests(sh.Sections)
-		c.ver = PeerVersion{Protocol: sh.PairProtocol, Dmzd: sh.DmzdVersion, Blocked: sh.Blocked, Known: sh.Known}
+		c.ver = PeerVersion{Protocol: sh.PairProtocol, Dmzd: sh.DmzdVersion, Blocked: sh.Blocked, Known: sh.Known, Schema: sh.SchemaVersion}
 	}
 	c.at, c.err = time.Now(), err
 	return c.val, c.ver, c.err
@@ -114,6 +115,8 @@ func (s *Service) syncRule() alerts.Rule {
 				peer, pv, perr := s.peerSectionDigests()
 				// R-HA-31: while the nodes run different builds the drift alarm is held back (the plan hash carries the version), and a pair outside the window is AL-HA-16
 				differ := perr == nil && pairing.VersionsDiffer(s.Version, s.pairProtocol(), pv.Dmzd, pv.Protocol)
+				schemaErr := CheckSchema(sh.SchemaVersion, pv.Schema)
+				differ = differ || (perr == nil && schemaErr != nil)    // R-CFG-68: two layouts are compared again once both are migrated
 				skip := skipped(SharedSections, sh.Blocked, pv.Blocked) // R-HA-57: a blocked section's difference is intended
 				if perr == nil {
 					skip = append(skip, unknownTo(pv.Known)...) // report-131: a section the peer's build does not know is no drift
@@ -121,6 +124,7 @@ func (s *Service) syncRule() alerts.Rule {
 				out = append(out, alerts.HADriftConds(withoutBlocked(SectionDigests(sh.Sections), skip), withoutBlocked(peer, skip), perr, off.Off, differ)...)
 				if perr == nil {
 					out = append(out, alerts.PairSkewConds(s.pairProtocol(), pv.Protocol, off.Off)...)
+					out = append(out, alerts.SchemaSkewConds(schemaErr, off.Off)...)
 				}
 			}
 		}

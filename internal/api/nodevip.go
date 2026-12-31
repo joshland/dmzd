@@ -157,6 +157,10 @@ func peerVIPRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int,
 			fail(w, err)
 			return nil, req, false
 		}
+		if err := s.CheckPeerSchema(r); err != nil { // R-CFG-68: and the schema
+			fail(w, err)
+			return nil, req, false
+		}
 		if err := json.Unmarshal(body(r), &req); err != nil || len(req.VIP) == 0 {
 			reply(w, http.StatusBadRequest, map[string]any{"error": `the body must be JSON {"vip": {...}}`})
 			return nil, req, false

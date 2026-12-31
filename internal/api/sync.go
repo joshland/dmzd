@@ -80,6 +80,7 @@ type PeerClient struct {
 	CA         *x509.CertPool // the pair CA of this node; nil: the pin alone decides
 	HTTP       *http.Client   // nil: a verifying client is made
 	Protocol   int            // the pair protocol version sent in X-DMZ-Pair; 0: this build's (R-HA-31)
+	Schema     int64          // this node's configuration schema, sent in X-DMZ-Schema (R-CFG-68); 0: not sent
 }
 
 func (c *PeerClient) client() *http.Client {
@@ -115,6 +116,9 @@ func (c *PeerClient) Do(ctx context.Context, method, path string, in, out any) e
 		pv = pairing.ProtocolVersion
 	}
 	req.Header.Set(pairing.ProtocolHeader, strconv.Itoa(pv))
+	if c.Schema != 0 {
+		req.Header.Set(SchemaHeader, strconv.FormatInt(c.Schema, 10))
+	}
 	resp, err := c.client().Do(req)
 	if err != nil {
 		return fmt.Errorf("the peer is unreachable: %w", err)
@@ -162,7 +166,7 @@ func (s *Service) peer() (*PeerClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the peer token: %w", err)
 	}
-	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256, CA: pairca.LoadPool(s.Root), Protocol: s.PairProtocol}, nil
+	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256, CA: pairca.LoadPool(s.Root), Protocol: s.PairProtocol, Schema: schemaOfDoc(b)}, nil
 }
 
 // Shared is the shared sections of the document on disk, as YAML text, and their digest.
@@ -178,6 +182,8 @@ type Shared struct {
 	BlockReason string   `json:"block_reason,omitempty"`
 	// Known is the shared sections this node knows (report-131); absent from a node before 2.1.80, which knows LegacySharedSections.
 	Known []string `json:"known,omitempty"`
+	// SchemaVersion is this node's configuration schema (R-CFG-68); absent (0) from a node before it, which is schema 2.
+	SchemaVersion int64 `json:"schema_version,omitempty"`
 }
 
 // SectionDigests is the SHA-256 (hex) of each shared section's text, by section name: what the drift alarm and the doctor compare (Q-HA-12).
@@ -246,7 +252,7 @@ func (s *Service) SharedNow() (*Shared, error) {
 	d, err := sharedDigest(sec, zs)
 	blk := SyncBlockOf(b)
 	return &Shared{Sections: sec, Zones: zs, Digest: d, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version, Blocked: blk.Block, BlockReason: blk.Reason,
-		Known: SharedSections}, err
+		Known: SharedSections, SchemaVersion: schemaOfDoc(b)}, err
 }
 
 // pairProtocol is this node's pair protocol version (R-HA-31); the field lets a test play another version.
@@ -382,6 +388,10 @@ type SyncStatus struct {
 	PeerBlocked SyncBlock `json:"peer_blocked"`
 	// PeerUnknown is the shared sections this node has that the peer's build does not know (report-131): not compared, not pushed.
 	PeerUnknown []string `json:"peer_unknown,omitempty"`
+	// R-CFG-68, Q-CFG-19: both nodes' configuration schemas; SchemaSkew is the refusal while they differ ("" when they agree): the sync is paused.
+	SchemaVersion     int64  `json:"schema_version,omitempty"`
+	PeerSchemaVersion int64  `json:"peer_schema_version,omitempty"`
+	SchemaSkew        string `json:"schema_skew,omitempty"`
 }
 
 // SectionDigest is one shared section's digest on this node and on the peer ("" where the section is absent).
@@ -465,6 +475,13 @@ func (s *Service) SyncStatus(ctx context.Context) (*SyncStatus, error) {
 	if err := pairing.CheckWindow(loc.PairProtocol, theirs.PairProtocol); err != nil {
 		st.Skew = err.Error()
 	}
+	st.SchemaVersion, st.PeerSchemaVersion = loc.SchemaVersion, theirs.SchemaVersion
+	if st.PeerSchemaVersion == 0 {
+		st.PeerSchemaVersion = peerSchemaDefault
+	}
+	if err := CheckSchema(loc.SchemaVersion, theirs.SchemaVersion); err != nil {
+		st.SchemaSkew = err.Error()
+	}
 	return st, nil
 }
 
@@ -508,6 +525,9 @@ func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, err
 		return nil, err
 	}
 	if err := pairing.CheckWindow(loc.PairProtocol, theirs.PairProtocol); err != nil { // R-HA-31: outside N/N-1 nothing is planned, applied or confirmed
+		return nil, err
+	}
+	if err := CheckSchema(loc.SchemaVersion, theirs.SchemaVersion); err != nil { // R-CFG-68: two layouts: nothing is planned, applied or confirmed
 		return nil, err
 	}
 	// R-HA-57: a block on either node wins. Every category blocked: nothing to do. Otherwise a blocked section is sent as the peer has it, so the peer
