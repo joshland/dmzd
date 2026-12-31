@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CFG-18](../decision/Q-CFG-18.md) | open | The shared part of `ha` (VIPs, vrid, secrets, sync port) moves to dmzd.yml | A, B or C |
 
 ## Work lists that are not decisions
 
