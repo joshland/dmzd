@@ -649,7 +649,7 @@ func svcList(v any, def []any) any {
 }
 
 // schemaV2 is whether the document says schema_version: 2.
-func schemaV2(cfg dict) bool { n, _ := get(cfg, "schema_version").(int64); return n == 2 }
+func schemaV2(cfg dict) bool { return isV2(cfg) }
 
 // noTwice refuses a known service listed twice in one list (R-VAL-455, Q-VAL-8): the ruleset would carry the rule twice. An unknown one is already
 // refused as unknown.

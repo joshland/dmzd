@@ -102,7 +102,7 @@ func checkIPsec(cfg dict) []string {
 	}
 	var errs []string
 	err := func(p, text string) { errs = append(errs, "ipsec"+p+": "+text) }
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err("", "needs schema_version: 2 (Q-VPN-3)")
 	}
 	sec, ok := get(cfg, "ipsec").(dict)

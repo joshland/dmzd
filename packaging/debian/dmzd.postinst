@@ -16,6 +16,10 @@ case "$1" in
     fi
     # R-APPLY-65 (report-162): an upgrade ($2 is the version configured before) restarts a running daemon on the new binary, as the Arch post_upgrade
     # and the RPM %post do; a stopped daemon stays stopped. The loaded ruleset is not touched by a restart, and a pending apply survives it (R-APPLY-55).
+    # R-MIG-28 (Q-CFG-19): an upgrade brings the configuration to the schema of the new version (the automatic steps only; the configuration stays the same, the old files are kept); a manual step is named, never fatal
+    if [ -n "$2" ] && [ -x /usr/bin/dmzctl ]; then
+      /usr/bin/dmzctl migrate upgrade --auto || true
+    fi
     if [ -n "$2" ] && [ -d /run/systemd/system ]; then
       systemctl try-restart dmzd.service >/dev/null 2>&1 || true
     fi

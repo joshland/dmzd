@@ -8,8 +8,8 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
-// TestSchemaVersion_RVAL436 checks the one place the validator reads schema_version: only the integer 2 is schema 2; absent and 1 are schema 1;
-// anything else is invalid (`must be 1 or 2`) and not schema 2.
+// TestSchemaVersion_RVAL436 checks the one place the validator reads schema_version: the integers 2 and 3 have the schema 2 features (R-CFG-68: 3 is
+// schema 2 with the layout of Q-CFG-18 and Q-CFG-20); absent and 1 are schema 1; anything else, a newer schema among them, is invalid and not schema 2.
 func TestSchemaVersion_RVAL436(t *testing.T) {
 	for _, c := range []struct {
 		doc  string
@@ -19,7 +19,8 @@ func TestSchemaVersion_RVAL436(t *testing.T) {
 		{"hostname: a\n", true, false},
 		{"schema_version: 1\n", true, false},
 		{"schema_version: 2\n", true, true},
-		{"schema_version: 3\n", false, false},
+		{"schema_version: 3\n", true, true},
+		{"schema_version: 4\n", false, false},
 		{"schema_version: 0\n", false, false},
 		{"schema_version: \"2\"\n", false, false},
 		{"schema_version: 2.0\n", false, false},

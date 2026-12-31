@@ -40,7 +40,7 @@ func checkAdmin(cfg dict) []string {
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }
 	if !schemaVersionOK(cfg) {
-		err("schema_version", "must be 1 or 2")
+		err("schema_version", schemaVersionText(cfg))
 	}
 	av, has := cfg.Get("admin")
 	if !has {

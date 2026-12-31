@@ -11,6 +11,12 @@ A box's configuration is two files in `/etc/dmz/`, both starting with `schema_ve
 
 A key in the wrong file, or in both, is refused (`node.yml has the key firewall: it belongs in dmzd.yml`).
 
+**`schema_version` says which layout the files have** (R-CFG-68, R-MIG-28, Q-CFG-19, 2.5.37): 2 is the two files, 3 the layout below (the zones and
+the pair's HA keys in `dmzd.yml`). An upgrade of the package moves a box to the newest schema by itself (`dmzctl migrate upgrade --auto` in its
+post-upgrade): the keys move, the configuration stays the same, the old files are kept as `FILE.bak-DATE`. `dmzctl migrate upgrade --check` lists what
+is still pending and `dmzctl migrate upgrade` does it; the doctor warns (`config.upgrade`) until it is done. One step is never automatic: a `links:` left
+in `dmzd.yml` (`dmzctl links legacy` decides whose links they are). A file with a newer schema than the installed dmzd reads is refused: upgrade dmzd.
+
 **The zones are defined in `dmzd.yml`** (R-CFG-62, R-CFG-67, Q-CFG-20, 2.5.37): each zone's settings, its `dhcp` (pools, reservations, options),
 `domain`, `dns`, `to_local`, `to_wan`, `ntp`, `remote_networks`, `mode` and `ipv6.ra`, sit under `zones:`, keyed by the zone's name, because both nodes of a
 pair serve the same zone. `node.yml`'s `lan` entry of that name is this node's attachment to it: the link, this node's address, `secondary`, `network`

@@ -465,7 +465,7 @@ func Canonical(v any) string {
 // WritePair writes a whole document as the two files of the split layout in dir (R-CLI-101: the takeover and `host adopt --write`). It returns the paths of
 // node.yml and dmzd.yml; when the second write fails the first is removed again.
 func WritePair(dir string, doc []byte, mode os.FileMode) (nodePath, mainPath string, err error) {
-	node, shared, err := Split(doc)
+	node, shared, err := Split(StampLatest(doc))
 	if err != nil {
 		return "", "", err
 	}
@@ -483,6 +483,33 @@ func WritePair(dir string, doc []byte, mode os.FileMode) (nodePath, mainPath str
 		return "", "", err
 	}
 	return nodePath, mainPath, nil
+}
+
+// StampLatest is doc with a schema_version of 2 or later raised to SchemaLatest (R-CFG-68): Split writes the newest layout, so two files it makes
+// from a whole document are at the newest schema. Schema 1 and a document without the key stay as they are, and so does a doc that does not load.
+func StampLatest(doc []byte) []byte {
+	var root yaml.Node
+	if err := yaml.Unmarshal(doc, &root); err != nil || root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
+		return doc
+	}
+	m := root.Content[0]
+	if m.Kind != yaml.MappingNode {
+		return doc
+	}
+	v := keyValue(m, "schema_version")
+	if v == nil || v.Kind != yaml.ScalarNode {
+		return doc
+	}
+	n, err := strconv.ParseInt(v.Value, 10, 64)
+	if err != nil || n < 2 || n >= SchemaLatest {
+		return doc
+	}
+	v.Value = strconv.Itoa(SchemaLatest)
+	out, err := encode(&root)
+	if err != nil {
+		return doc
+	}
+	return out
 }
 
 // SharedZoneKeys are the keys of a lan entry that belong to the zone, not to this node's attachment (R-CFG-62, Q-CFG-20 R-CFG-67; "ipv6.ra" is the ra

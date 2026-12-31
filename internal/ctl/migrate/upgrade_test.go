@@ -92,7 +92,7 @@ func TestUpgrade_RMIG21_Cases(t *testing.T) {
 		{
 			name:   "a quoted version is refused, not guessed at",
 			src:    "schema_version: \"1\"\nhostname: fw\nwan:\n  match: {mac: \"aa:bb:cc:dd:ee:01\"}\n  name: wan0\n  mode: gateway\n  address: 203.0.113.2/29\n  gateway: 203.0.113.1\nlan:\n  match: {mac: \"aa:bb:cc:dd:ee:02\"}\n  name: lan0\n  address: 10.20.0.1/24\n  dhcp: {enabled: false}\n",
-			errSub: "schema_version: must be 1 or 2",
+			errSub: "schema_version: must be 1, 2 or 3",
 		},
 	}
 	for _, tc := range tests {

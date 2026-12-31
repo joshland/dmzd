@@ -50,7 +50,7 @@ func Shaping(cfg dict) (*shaping.Config, []string) {
 	if w == nil || !has(w, "shaping") {
 		return nil, nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		return nil, []string{"wan.shaping: needs schema_version: 2 (Q-NET-5)"}
 	}
 	c, errs := shaping.Decode(get(w, "shaping"))

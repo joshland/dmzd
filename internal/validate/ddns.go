@@ -51,7 +51,7 @@ func checkDDNS(cfg dict) []string {
 	if !present {
 		return nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err("ddns", "needs schema_version: 2 (Q-DNS-11)")
 	}
 	items, ok := v.([]any)

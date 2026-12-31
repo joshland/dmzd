@@ -10,7 +10,7 @@ func WanMonitor(cfg dict) (*wanmon.Config, []string) {
 	if w == nil || !has(w, "monitor") {
 		return nil, nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		return nil, []string{"wan.monitor: needs schema_version: 2 (Q-NET-8)"}
 	}
 	return wanmon.Decode(get(w, "monitor"))
@@ -27,7 +27,7 @@ func checkWanGarp(cfg dict) []string {
 	if w == nil || !has(w, "suppress_garp") {
 		return nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		return []string{"wan.suppress_garp: needs schema_version: 2 (Q-NET-10)"}
 	}
 	if !isBool(get(w, "suppress_garp")) {

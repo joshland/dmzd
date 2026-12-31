@@ -452,8 +452,10 @@ func (w *work) set(k string, v any) { w.m.Set(k, v) }
 
 // schemaV2 makes the file schema 2 (R-CFG-55; HA needs it too, R-HA-32): the key stays where it is, or comes first when the file had none.
 func (w *work) schemaV2() {
-	if _, has := w.m.Get("schema_version"); has {
-		w.m.Set("schema_version", int64(2))
+	if sv, has := w.m.Get("schema_version"); has {
+		if n, _ := sv.(int64); n < 2 { // a later schema (R-CFG-68) stays as it is
+			w.m.Set("schema_version", int64(2))
+		}
 		return
 	}
 	n := config.NewMap()

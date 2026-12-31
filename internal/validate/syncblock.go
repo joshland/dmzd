@@ -48,7 +48,7 @@ func checkSyncBlock(cfg dict) []string {
 	if !present {
 		return nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err(SyncKey, "needs schema_version: 2 (R-HA-57)")
 	}
 	d, ok := sv.(dict)

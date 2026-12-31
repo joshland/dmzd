@@ -25,6 +25,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/provision"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
@@ -113,6 +114,7 @@ func Diagnose(env Env) []Finding {
 		_ = env.NamesReconcile()
 	}
 	layout := append(checkSecretLayout(env.ConfigPath), checkZones(env.ConfigPath)...)
+	layout = append(layout, checkUpgrade(env.ConfigPath)...)
 	m, err := status.LoadModel(env.ConfigPath)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
@@ -303,6 +305,33 @@ func checkZones(cfgPath string) []Finding {
 			check = "config.ha_shared"
 		}
 		out = append(out, Finding{Check: check, Level: Warn, Text: w})
+	}
+	return out
+}
+
+// checkUpgrade is the R-MIG-28 row (Q-CFG-19): a schema step still pending is a warning (the box runs as configured; `dmzctl migrate upgrade` does
+// it), a manual one names its command, and a file written by a newer dmzd is a defect (dmzd refuses it).
+func checkUpgrade(cfgPath string) []Finding {
+	if !config.SplitLayout(cfgPath) { // a one-file box is R-CFG-61's: its next apply splits it, and the package's post-upgrade does the rest
+		return nil
+	}
+	steps, err := migrate.Pending(cfgPath)
+	if errors.Is(err, migrate.ErrNoConfig) {
+		return nil
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "the schema of a newer dmzd") {
+			return []Finding{{Check: "config.upgrade", Level: Defect, Text: err.Error()}}
+		}
+		return nil // a file that does not load is the config row's
+	}
+	var out []Finding
+	for _, s := range steps {
+		text := s.What + ": dmzctl migrate upgrade (" + s.Requirement + ")"
+		if !s.Automatic {
+			text = s.What + ": run " + s.Command + ", then dmzctl migrate upgrade (" + s.Requirement + ")"
+		}
+		out = append(out, Finding{Check: "config.upgrade", Level: Warn, Text: text})
 	}
 	return out
 }

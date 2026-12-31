@@ -260,7 +260,7 @@ func resolve(cfg dict) *Model {
 	var sres sysctl.Result
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
 	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts
-	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
+	m.V2 = schemaAtLeast2(get(cfg, "schema_version")) // R-CFG-68: a later schema is schema 2 with a newer layout of the files
 	m.Wan.Shaping, _ = validate.Shaping(cfg)
 	m.Wan.Monitor, _ = validate.WanMonitor(cfg)
 	if w, _ := get(cfg, "wan").(dict); w != nil {
@@ -899,7 +899,7 @@ func getOrNil(d dict, k string) any {
 	return get(d, k)
 }
 
-func pyEqInt(v any, n int64) bool { x, ok := v.(int64); return ok && x == n }
+func schemaAtLeast2(v any) bool { x, ok := v.(int64); return ok && x >= 2 }
 
 // resolveHaLink reads ha.link (Q-HA-9). Every HA pair uses the IPv6 link-local transport (Q-HA-22, R-SW-44), so the result is never nil and its
 // mode is "linklocal": the `v4` mode is gone, and an absent ha.link is the link-local default.

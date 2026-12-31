@@ -191,6 +191,8 @@ if [ -x /usr/bin/dmzctl ]; then
   /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
 fi
 if [ "$1" -ge 2 ]; then
+  # R-MIG-28 (Q-CFG-19): an upgrade brings the configuration to the schema of the new version (the automatic steps only; the configuration stays the same, the old files are kept); a manual step is named, never fatal
+  if [ -x /usr/bin/dmzctl ]; then /usr/bin/dmzctl migrate upgrade --auto || :; fi
   # an upgrade restarts a running daemon on the new binary, as the Arch post_upgrade does
   if [ -d /run/systemd/system ]; then systemctl try-restart dmzd.service >/dev/null 2>&1 || :; fi
 else

@@ -39,7 +39,8 @@ func Spec() *cli.Spec {
 			"Beside gateway.yml it writes gateway-parallel.yml: the same node beside the box in service, on its own proposed addresses, DHCP off, no CARP address,\n" +
 			"the HE tunnel off (R-MIG-15, R-MIG-16); install the one you choose. The address list says which addresses duplicate the *Sense box's (R-MIG-19).\n" +
 			"check compares the export, gateway.yml (-c) and the running node and lists every difference, grouped by what needs action (R-MIG-17).\n" +
-			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-MIG-21).\n" +
+			"upgrade brings the box's configuration to the current schema in steps, --check lists them (R-MIG-28); with FILE it rewrites a schema v1 file's\n" +
+			"schema_version to 2 and nothing else (R-MIG-21).\n" +
 			"scrub writes a copy of an export without secrets, certificates or identifying details, to share it (R-MIG-22).",
 		Subs: []*cli.Spec{{Name: "opnsense", RootFn: opnsenseRoot, Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
 			Flags: []*cli.Flag{

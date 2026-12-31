@@ -48,7 +48,7 @@ func checkHADamping(cfg, h dict) []string {
 	if !ok {
 		return []string{"ha.damping: must be a mapping"}
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err("", "needs schema_version: 2 (Q-HA-16)")
 	}
 	if !truthy(get(h, "enabled")) {

@@ -252,7 +252,7 @@ func TestFastTakeover_RCLI70_ReplaceTakesARestorePoint(t *testing.T) {
 	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24", "--replace"); rc != 0 {
 		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
 	}
-	if b, _ := os.ReadFile(e.cfgPath()); !strings.Contains(string(b), "schema_version: 2") {
+	if b, _ := os.ReadFile(e.cfgPath()); !strings.Contains(string(b), "schema_version: 3") { // R-CFG-68: the two files are written at the newest schema
 		t.Errorf("the config was not replaced:\n%s", b)
 	}
 	if baks, _ := filepath.Glob(e.legacyPath() + ".bak-*"); len(baks) != 1 {
@@ -272,12 +272,12 @@ func TestFastTakeover_RCLI101_WritesTheTwoFiles(t *testing.T) {
 	}
 	n, _ := os.ReadFile(e.nodePath())
 	m, _ := os.ReadFile(e.cfgPath())
-	for _, w := range []string{"schema_version: 2", "hostname: fw", "wan:", "lan:", "address: 192.168.10.1/24"} {
+	for _, w := range []string{"schema_version: 3", "hostname: fw", "wan:", "lan:", "address: 192.168.10.1/24"} { // R-CFG-68
 		if !strings.Contains(string(n), w) {
 			t.Errorf("node.yml lacks %q:\n%s", w, n)
 		}
 	}
-	for _, w := range []string{"schema_version: 2", "firewall:", "lan_to_local"} {
+	for _, w := range []string{"schema_version: 3", "firewall:", "lan_to_local"} {
 		if !strings.Contains(string(m), w) {
 			t.Errorf("dmzd.yml lacks %q:\n%s", w, m)
 		}
