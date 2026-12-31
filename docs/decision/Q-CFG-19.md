@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-19
 title: "Configuration layout changes as schema migrations: one running schema_version, automatic application, and a pair that pauses its sync on a schema skew"
-status: open
+status: decided
 raised: 2026-12-30
-decided:
+decided: 2026-12-30
 decider: owner
 blocks: []
 spec: [docs/spec/config.md R-CFG-58 R-CFG-66, docs/spec/migrate.md R-MIG-21, docs/contracts/peer-sync.md, docs/spec/ha.md R-HA-31]
@@ -15,7 +15,7 @@ kind:
 
 # Q-CFG-19: Configuration layout changes as schema migrations
 
-Decision: Not decided.
+Decision: Yes: schema_version is a running serial (3 = Q-CFG-18's layout); migrations N to N+1, automatic at package upgrade; sync paused on a schema skew.
 
 ## Question
 
@@ -58,6 +58,11 @@ out without breaking HA or the pair sync?
    reading of old files stays tested). The bed: a pair on mixed schemas (failover works, the sync pauses with the warning, then resumes).
 
 ## Decision
+
+Owner (2026-12-30), verbatim, to the proposal as written: "yes, and whatever we have pending if possible, we need to commnicate it to CLiff.  If
+we ahve a nascent release which we're still testing locally, we should push it to a separate branch and notify cliff of the work."
+
+The proposal, as written. Work still tested locally goes to a branch of its own, and Cliff is told on the issue.
 
 ## Actions
 

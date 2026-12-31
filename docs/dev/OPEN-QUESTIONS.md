@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-CFG-19](../decision/Q-CFG-19.md) | open | Layout changes as schema migrations: one running schema_version, automatic application, the sync paused on a schema skew | yes or changes |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-30 | [Q-CFG-19](../decision/Q-CFG-19.md) | Layout changes as schema migrations | Yes: one running schema_version (3 = Q-CFG-18's layout), migrations automatic at package upgrade, the sync paused on a schema skew |
 | 2026-12-30 | [Q-CFG-18](../decision/Q-CFG-18.md) | The shared part of `ha` moves to dmzd.yml | A: `ha_shared:` (vip, vrid, auth_pass_file, sync_key_file, sync_port); node.yml keeps role, interface, peer |
 | 2026-12-29 | [Q-CLI-28](../decision/Q-CLI-28.md) | `dmzctl links`: node.yml links built by dmzctl, the box reachable without hand-written networkd files | A without a daemon mode: dmzctl writes node.yml and the networkd files itself, network managers removed, flags with defaults |
 | 2026-12-28 | [Q-WEB-21](../decision/Q-WEB-21.md) | The web page's wording on a business box: no "home" (issue #14) | B for now: every visible "home" neutral, code names and `/v1/home` stay; the owner consults Kaleb |
