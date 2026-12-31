@@ -168,3 +168,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-180](report-180.md) | `dmzctl takeover` on VLANs of one trunk writes a configuration that does not validate | fixed in 2.5.34 |
 | [report-181](report-181.md) | a declared ethernet link's `match.name` took any text | fixed in 2.5.31 |
 | [report-182](report-182.md) | After a restart with another key, the split elector's slices come out differently from run to run (TestHost_RELECT21 fails in CI) | open |
+| [report-183](report-183.md) | keepalived hangs or crashes when the directory of the persistent-hold track file is missing, and the HA apply fails | open |
