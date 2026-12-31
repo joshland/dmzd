@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
 // A minimal valid v1 document (R-MIG-21): the upgrade must touch only the schema_version line.
@@ -283,4 +284,53 @@ func testCtx(t *testing.T) (*cli.Ctx, *bytes.Buffer, *bytes.Buffer) {
 			}
 			return ""
 		}, Now: func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) }}, out, errb
+}
+
+// TestResplit_RCFG66_MovesTheSharedHAPartOnASplitBox: a box split before R-CFG-66 (fw1 of the field pair) has ha.vip, vrid and the secrets in node.yml;
+// `migrate split` there splits again: node.yml keeps role, interface, peer; dmzd.yml gets ha_shared; the merged document is unchanged; both old files
+// are kept; a second run moves nothing; a dmzd.yml with links: is refused (links legacy first).
+func TestResplit_RCFG66_MovesTheSharedHAPartOnASplitBox(t *testing.T) {
+	dir := t.TempDir()
+	np, mp := filepath.Join(dir, "node.yml"), filepath.Join(dir, "dmzd.yml")
+	node := "schema_version: 2\nhostname: fw1\nha:\n  enabled: true\n  role: secondary\n  interface: {link: ha0, address: 192.168.255.2/30}\n  peer: 192.168.255.1\n" +
+		"  vip: {lan: 10.0.0.1/24, wan: 203.0.113.5/29}\n  vrid: 10\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  sync_key_file: /etc/dmz/ha/sync.key\n"
+	main := "schema_version: 2\nfirewall:\n  lan_to_wan: allow\n"
+	_ = os.WriteFile(np, []byte(node), 0o644)
+	_ = os.WriteFile(mp, []byte(main), 0o640)
+	before, _ := config.Merge([]byte(node), []byte(main))
+	c, out, errb := testCtx(t)
+	if err := Resplit(c, mp, true); err != nil || !strings.Contains(out.String(), "+ha_shared:") {
+		t.Fatalf("dry run: %v\n%s%s", err, out, errb)
+	}
+	if b, _ := os.ReadFile(np); string(b) != node {
+		t.Fatal("the dry run changed node.yml")
+	}
+	if err := Resplit(c, mp, false); err != nil {
+		t.Fatalf("%v\n%s", err, errb)
+	}
+	nb, _ := os.ReadFile(np)
+	mb, _ := os.ReadFile(mp)
+	if strings.Contains(string(nb), "vip") || strings.Contains(string(nb), "vrid") || !strings.Contains(string(nb), "peer: 192.168.255.1") {
+		t.Errorf("node.yml:\n%s", nb)
+	}
+	if !strings.Contains(string(mb), "ha_shared:") || !strings.Contains(string(mb), "wan: 203.0.113.5/29") || !strings.Contains(string(mb), "lan_to_wan: allow") {
+		t.Errorf("dmzd.yml:\n%s", mb)
+	}
+	after, _ := config.Merge(nb, mb)
+	a, _ := config.Parse(before)
+	b, _ := config.Parse(after)
+	if config.Canonical(a) != config.Canonical(b) {
+		t.Errorf("the configuration changed:\n%s", after)
+	}
+	if baks, _ := filepath.Glob(filepath.Join(dir, "*.bak-*")); len(baks) != 2 {
+		t.Errorf("both old files kept: %v", baks)
+	}
+	out.Reset()
+	if err := Resplit(c, mp, false); err != nil || !strings.Contains(out.String(), "nothing to move") {
+		t.Errorf("a second run: %v %s", err, out)
+	}
+	_ = os.WriteFile(mp, append(mb, []byte("links:\n  - {name: x, kind: ethernet, match: {name: ens9}}\n")...), 0o640)
+	if err := Resplit(c, mp, false); err == nil || !strings.Contains(err.Error(), "dmzctl links legacy") {
+		t.Errorf("links in dmzd.yml: %v", err)
+	}
 }

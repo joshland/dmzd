@@ -9,7 +9,7 @@ hold: R-HA-59 ([ha](../spec/ha.md)).
 It starts from **installed boxes**: Arch Linux or Debian 13, installed the usual way, with a login and a network the installer gave them
 (on a trunk: the installer's VLAN). dmzd replaces that network configuration; you do not write one.
 
-**Needs dmzd 2.5.36 or later** on both boxes: `dmzctl links` and `links role` (R-CLI-120 to R-CLI-124), the VLAN trunk takeover
+**Needs dmzd 2.5.37 or later** on both boxes: `dmzctl links` and `links role` (R-CLI-120 to R-CLI-124), the pair's HA keys in dmzd.yml (R-CFG-66), the VLAN trunk takeover
 (report-180, R-APPLY-66), `links` in node.yml (Q-CFG-17).
 
 **What is proven, and where** (2026-12-29):
@@ -72,7 +72,7 @@ On each box, logged in at its console or over the network the OS installer confi
       | sudo tee /etc/apt/sources.list.d/dmzd-testing.list
     sudo apt-get update && sudo apt-get install -y dmzd dmzd-features
 
-Check: `dmzctl --version` says 2.5.36 or later on both boxes.
+Check: `dmzctl --version` says 2.5.37 or later on both boxes (a testing build until 2.5.37 is published).
 
 Take both exports first: System > Configuration > Backups on `<S1>` and on `<S2>`. Keep them off the repository and off shared drives: they
 hold the network and secrets.
@@ -211,37 +211,34 @@ installer's VLAN device that holds an id (`VLAN 200 on ens16 is held by ens16.20
 (NetworkManager, Debian's ifupdown, netplan: then `sudo dmzctl links apply --at-boot` before the reboot). After that reboot every address
 answers, the WAN's included, with no firewall until C5 (sshd is what listens): keep that window short.
 
-### C3. The HA part of node.yml
+### C3. The pair's part, and this node's HA link
 
-The HA role needs the peer and the shared addresses, so `links role` does not set it. It comes from `<S1>`'s export, converted for this box:
+The pair's shared settings are `<D2>`'s dmzd.yml: the firewall, NAT, DHCP, and under `ha_shared:` the VIPs, the VRRP id and the secret files
+(R-CFG-66). This node adds only its own side of HA: its HA link, its address there, its peer, its place in the pair.
 
-    sudo dmzctl migrate opnsense --in s1-config.xml --out /root/mig --node a --nic ens16=wan --nic ens16=lan --ha-vlan 900
-    sudo dmzctl -c /root/mig/gateway.yml migrate split          # /root/mig/node.yml and /root/mig/dmzd.yml
-    diff /etc/dmz/node.yml /root/mig/node.yml                   # the same links and roles, plus ha:
-    sudo cp /etc/dmz/node.yml /etc/dmz/node.yml.links           # what C2 built
-    sudo cp /root/mig/node.yml /etc/dmz/node.yml
+On `<D2>`, once:
 
-The shared part is the one the pair runs now. On `<D2>`, once:
-
-    sudo dmzctl links legacy        # if its dmzd.yml still holds links: (split before 2.5.31), it says --move: run that
+    sudo dmzctl links legacy        # if its dmzd.yml still holds links: (split before 2.5.31): it says --move, run that
+    sudo dmzctl migrate split       # split before 2.5.37: its VIPs move from node.yml to dmzd.yml's ha_shared; "nothing to move" otherwise
 
 Then on `<D1>`:
 
     sudo scp root@<D2>:/etc/dmz/dmzd.yml /etc/dmz/dmzd.yml
+    sudo dmzctl links role ha0 ha --address 192.168.255.1/30 --peer 192.168.255.2 --as primary --no-apply
     sudo dmzctl validate
 
-- `--nic ens16=wan --nic ens16=lan`: one NIC for both roles; the export carried them as VLANs on one port. The trunk is named as the NIC,
-  so nothing is renamed.
-- `--ha-vlan 900` adds `ha0`, the HA link, with `<D1>`'s HA address. It must be an id of its own: not the LAN's, not the WAN's.
-- `--node a` makes it the primary, with `<D2>` as its peer.
-- The diff must show the same VLAN ids and addresses as C2. A different address in the conversion is the export's; if C2's is the right
-  one, `sudo dmzctl links role ...` puts it back after the copy.
+- `ha0` is the HA VLAN of C2 (900): an id of its own, not the LAN's, not the WAN's. The two addresses are the HA link's /30: this node's and
+  `<D2>`'s (`ha.interface.address` in `<D2>`'s node.yml is the peer).
+- `--as primary`: `<D2>` replaced the old secondary, so this node is the primary.
+- `links role` says what is still missing (`no shared HA addresses` until dmzd.yml has `ha_shared`), and writes node.yml either way.
+- `validate` checks the two together. This node's own LAN address must lie outside the DHCP range of dmzd.yml (`lan.dhcp.range: contains
+  lan.address`): `<S1>`'s own LAN address was, so `sudo dmzctl links role lan0 lan --address ... --no-apply` puts it back if C2 used another.
 - Check that dmzd.yml's `lan_to_local` has `ssh` (it is how you log in after the takeover) and that `routing` accepts `<D1>`'s address
   (the BGP neighbours accepted `<S1>`'s, which it now has).
 
 ### C4. The pair's secrets, byte for byte
 
-    dmzctl secret check             # on <D2>: the files of the pair (the ha.* keys: auth_pass_file, sync_key_file)
+    dmzctl secret check             # on <D2>: the files of the pair (ha_shared's auth_pass_file, sync_key_file)
     scp -p root@<D2>:<each of those paths> <the same path>      # on <D1>, one per file
     dmzctl secret check             # on <D1>: every file present, mode 0600
 
@@ -295,8 +292,8 @@ recipe wants.
 
 ### C8. Afterwards
 
-- `/var/lib/dmz/links-aside/` holds what `links` put aside (the installer's networkd files, netplan's YAML), `/etc/dmz/node.yml.links`
-  C2's node.yml and `/root/dmzd.yml.before` an earlier dmzd.yml: delete them once the pair runs.
+- `/var/lib/dmz/links-aside/` holds what `links` put aside (the installer's networkd files, netplan's YAML), `/root/dmzd.yml.before` an
+  earlier dmzd.yml, and `<D2>`'s `/etc/dmz/*.bak-DATE` its files before `migrate split`: delete them once the pair runs.
 - Keep the exports and the conversions off shared drives.
 
 **A management VLAN of its own** (neither WAN nor LAN): `sudo dmzctl links add vlan mgmt0 --on ens16 --id <ID>` and
@@ -308,7 +305,7 @@ log in on the LAN address.
 | After | Undo with |
 |---|---|
 | A2 to A4, C4 | nothing changed on the network; delete the files |
-| C3 | copy `node.yml.links` back over node.yml and remove dmzd.yml: nothing on the network changed |
+| C3 | `sudo cp /etc/dmz/node.yml.bak /etc/dmz/node.yml` (the node.yml before `links role ... ha`) and remove dmzd.yml: nothing on the network changed |
 | C2 | nothing changed on the network (`--no-apply`); `sudo dmzctl links rm` and `links role` change node.yml again |
 | A5, C5 (not confirmed) | the timer rolls the takeover back by itself; `dmzctl host rollback` does it now |
 | A5, C5 (confirmed) | `dmzctl restore --last-good` from the console |
@@ -322,5 +319,5 @@ log in on the LAN address.
 - Following the *Sense pair: take the addresses when its CARP adverts stop, give them back when they return (decided, point 2).
 - The hold stopping DHCP and BGP announcements by itself (A3 is the manual stand-in).
 - `dmzctl ha swap`.
-- The HA role by command (`links role ... ha`): it comes from the conversion (C3) or `dmzctl ha add`.
+- The pair sync carrying `ha_shared` (R-CFG-66): a VIP change made on one node by hand is copied to the other with its dmzd.yml.
 - A management address that stays open for new logins (R-NET-14, endpoints).

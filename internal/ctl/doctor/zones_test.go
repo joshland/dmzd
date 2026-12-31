@@ -52,3 +52,14 @@ func TestCheckZones_RCFG63_HATimingInBothFilesIsAWarning(t *testing.T) {
 		t.Errorf("findings %+v", got)
 	}
 }
+
+// TestCheckZones_RCFG66_HASharedInBothFilesIsAWarning: ha.vip in both node.yml and dmzd.yml's ha_shared is a warning on its own row.
+func TestCheckZones_RCFG66_HASharedInBothFilesIsAWarning(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "node.yml"), []byte("schema_version: 2\nha:\n  role: primary\n  vip: {lan: 10.0.0.1/24}\n"), 0o640)
+	_ = os.WriteFile(filepath.Join(dir, "dmzd.yml"), []byte("schema_version: 2\nha_shared:\n  vip: {lan: 10.0.0.2/24}\n"), 0o640)
+	got := checkZones(filepath.Join(dir, "dmzd.yml"))
+	if len(got) != 1 || got[0].Check != "config.ha_shared" || got[0].Level != Warn || !strings.Contains(got[0].Text, "ha.vip") {
+		t.Errorf("findings %+v", got)
+	}
+}

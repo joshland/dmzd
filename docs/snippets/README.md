@@ -15,6 +15,7 @@ An index of small, working configuration examples: one shape, one file, each wit
 
 | Snippet | File | What it shows |
 |---|---|---|
+| [ha-shared-split.yml](ha-shared-split.yml) | dmzd.yml part | The shared part of ha of the split-ha pair (vrid, secret files; the VIPs are in the slices) (R-CFG-66) |
 | [ha-timing.yml](ha-timing.yml) | dmzd.yml part | The pair's HA timing values under `ha_timing:` (takeback delay and period, damping), every value the default (R-CFG-63, Q-CFG-15) |
 | [time.yml](time.yml) | dmzd.yml part | The clock: NTP `servers` (host, pool, NTS), the system `tz`, and where serving time to a zone is switched (R-TIME-2, R-TIME-5, R-TIME-17) |
 | [sync-block.yml](sync-block.yml) | dmzd.yml part | Block a section from the pair's config sync for an upgrade, with the `reason`; `all` and `dmzctl ha sync off` (R-HA-57) |
@@ -23,7 +24,8 @@ An index of small, working configuration examples: one shape, one file, each wit
 | [node-interfaces.yml](node-interfaces.yml) | node.yml part | Plain interfaces: addresses and routes on a NIC with no role, closed by the firewall, and a dummy loopback (Q-NET-12); set with `dmzctl ifconfig set` (R-NET-17, R-FW-51, R-CLI-117) |
 | [node-multiwan.yml](node-multiwan.yml) | node.yml part | Multi-WAN: a static WAN on tier 1, a DHCP backup line under `uplinks` on tier 2, each with its `check`; `dmzctl status uplinks` shows them (R-MWAN-1, R-MWAN-2, R-MWAN-8) |
 | [node-two-zones.yml](node-two-zones.yml) | node.yml part | Two LAN zones (office, guest) on two NICs, with a per-zone `to_local` (R-CFG-58) |
-| [node-ha-vip.yml](node-ha-vip.yml) | node.yml part | The `ha` block of a vip-ha pair, the primary's: link, peer, VIPs, vrid, secret files; what differs on the secondary (R-CFG-58) |
+| [node-ha-vip.yml](node-ha-vip.yml) | node.yml part | The `ha` block of a vip-ha pair, the primary's own side: link, address, peer; what differs on the secondary (R-CFG-58, R-CFG-66) |
+| [ha-shared.yml](ha-shared.yml) | dmzd.yml part | The pair's shared part of ha under `ha_shared:`: the VIPs, vrid, secret files (R-CFG-66, Q-CFG-18) |
 | [node-ha-split.yml](node-ha-split.yml) | node.yml part | A split-ha pair's `wan`, `lan` and `ha`: `network` instead of node addresses, `mode: split` and two `slices`, each with a WAN VIP (R-SPLIT-1, R-SPLIT-2, R-SPLIT-12, R-SPLIT-13) |
 | [dhcp-zone.yml](dhcp-zone.yml) | dmzd.yml part | A LAN zone's DHCP under `zones:`, every key: range, lease time, reservations, NTP option, DNS/TFTP/boot overrides for the zone, a reservation and a relay subnet, relay subnets (R-CFG-62, R-TIME-8, R-CFG-52, R-DHCP-16) |
 | [dhcp-two-zones.yml](dhcp-two-zones.yml) | dmzd.yml part | DHCP for the two zones of node-two-zones.yml (R-CFG-62) |

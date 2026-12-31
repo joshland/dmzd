@@ -444,12 +444,13 @@ func TestLinks_RCLI124_RoleSetsTheAddressesByCommand(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"role", "ha0", "ha", "--address", "10.1.1.1/30"}, "the HA role needs the peer"},
 		{[]string{"role", "nope", "lan", "--address", "10.1.1.1/24"}, `node.yml has no link "nope"`},
 		{[]string{"role", "wan0", "lan", "--address", "10.1.1.1/24"}, "wan0 is the wan link already"},
-		{[]string{"role", "wan0", "wan", "--address", "203.0.113.2/29"}, "a static WAN needs --gateway"},
-		{[]string{"role", "wan0", "wan", "--address", "203.0.113.2/29", "--gateway", "198.51.100.1"}, "must be an address inside 203.0.113.0/29"},
-		{[]string{"role", "lan0", "lan"}, "--address CIDR is needed"},
+		{[]string{"role", "wan0", "wan", "--address", "203.0.113.2/29"}, "wan.gateway: required"},
+		{[]string{"role", "wan0", "wan", "--address", "203.0.113.2/29", "--gateway", "198.51.100.1"}, "must be an address inside the WAN's network"},
+		{[]string{"role", "lan0", "lan", "--gateway", "192.168.77.1"}, "--gateway, --dhcp and --dns are for the WAN"},
+		{[]string{"role", "lan0", "lan", "--peer", "192.168.77.1"}, "--peer and --as are for the HA link"},
+		{[]string{"role", "lan0", "dmz"}, "one of wan, lan, interface, ha"},
 	} {
 		if rc, _, e := run(t, root, nil, append(tc.argv, "--root", root)...); rc == 0 || !strings.Contains(e, tc.want) {
 			t.Errorf("%v: %d %s", tc.argv, rc, e)
@@ -499,5 +500,77 @@ func TestLinks_RCLI120_NoApplyTouchesNothingOnTheNetwork(t *testing.T) {
 	}
 	if node := read(t, filepath.Join(root, "etc/dmz/node.yml")); !strings.Contains(node, "address: 203.0.113.10/29") || !strings.Contains(node, "address: 192.168.77.21/24") {
 		t.Errorf("node.yml:\n%s", node)
+	}
+}
+
+// TestLinks_RCLI124_RolesWithoutAddressesAndTheHALink: Q-CFG-18 (owner, 2026-12-30: "We should be able to create the links, assign the roles to
+// interfaces, and only selectively add specific addresses"). A role without an address is written and the files wait, naming what is missing; a role
+// given again without --address keeps its address. The HA role writes the node's own side only (role, link, address, peer); the VIPs come from dmzd.yml's
+// ha_shared, and until dmzd.yml has them node.yml is written and the files wait.
+func TestLinks_RCLI124_RolesWithoutAddressesAndTheHALink(t *testing.T) {
+	root := box(t, "ens16")
+	_ = os.MkdirAll(filepath.Join(root, "etc"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/hostname"), []byte("fw0\n"), 0o644)
+	for _, v := range [][2]string{{"wan0", "100"}, {"lan0", "200"}, {"ha0", "900"}} {
+		if rc, _, e := run(t, root, nil, "add", "vlan", v[0], "--on", "ens16", "--id", v[1], "--root", root); rc != 0 {
+			t.Fatalf("add %s: %d %s", v[0], rc, e)
+		}
+	}
+	nd := filepath.Join(root, "etc/systemd/network")
+	dmzFiles := func() []string {
+		var out []string
+		m, _ := filepath.Glob(filepath.Join(nd, "10-dmz-*.network"))
+		for _, f := range m {
+			if !strings.Contains(f, "10-dmz-link-") { // the links' own files, written by links add
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--root", root)
+	if rc != 0 || !strings.Contains(out, "the LAN is lan0: no address yet") || !strings.Contains(out, "node.yml has no wan and no lan address yet") {
+		t.Fatalf("lan without an address: %d %s %s", rc, out, e)
+	}
+	rc, out, e = run(t, root, nil, "role", "wan0", "wan", "--root", root)
+	if rc != 0 || !strings.Contains(out, "no wan address and no lan address") || len(dmzFiles()) != 0 {
+		t.Fatalf("wan without an address: %d %s %s %v", rc, out, e, dmzFiles())
+	}
+	if rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--address", "192.168.77.21/24", "--root", root); rc != 0 || !strings.Contains(out, "no wan address yet") {
+		t.Fatalf("lan address: %d %s %s", rc, out, e)
+	}
+	if rc, out, e := run(t, root, nil, "role", "wan0", "wan", "--address", "203.0.113.10/29", "--gateway", "203.0.113.9", "--root", root); rc != 0 || len(dmzFiles()) == 0 {
+		t.Fatalf("wan address: %d %s %s", rc, out, e)
+	}
+	if rc, _, e := run(t, root, nil, "role", "lan0", "lan", "--root", root); rc != 0 || !strings.Contains(read(t, filepath.Join(root, "etc/dmz/node.yml")), "address: 192.168.77.21/24") {
+		t.Fatalf("the role again without --address keeps the address: %d %s", rc, e)
+	}
+	// the HA link: --as is needed once, the peer inside the link's network
+	if rc, _, e := run(t, root, nil, "role", "ha0", "ha", "--address", "192.168.255.1/30", "--peer", "192.168.255.2", "--root", root); rc == 0 || !strings.Contains(e, "--as primary|secondary") {
+		t.Errorf("ha without --as: %d %s", rc, e)
+	}
+	if rc, _, e := run(t, root, nil, "role", "ha0", "ha", "--address", "192.168.255.1/30", "--peer", "10.0.0.2", "--as", "primary", "--root", root); rc == 0 || !strings.Contains(e, "must be the other node's address inside 192.168.255.0/30") {
+		t.Errorf("a peer outside the link: %d %s", rc, e)
+	}
+	rc, out, e = run(t, root, nil, "role", "ha0", "ha", "--address", "192.168.255.1/30", "--peer", "192.168.255.2", "--as", "primary", "--root", root)
+	if rc != 0 || !strings.Contains(out, "no shared HA addresses (dmzd.yml's ha_shared)") || !strings.Contains(out, "copy dmzd.yml from the other node") {
+		t.Fatalf("ha before dmzd.yml has the VIPs: %d %s %s", rc, out, e)
+	}
+	node := read(t, filepath.Join(root, "etc/dmz/node.yml"))
+	for _, want := range []string{"role: primary", "link: ha0", "address: 192.168.255.1/30", "peer: 192.168.255.2", "enabled: true"} {
+		if !strings.Contains(node, want) {
+			t.Errorf("node.yml lacks %q:\n%s", want, node)
+		}
+	}
+	if strings.Contains(node, "vip") || strings.Contains(node, "vrid") || strings.Contains(node, "secret") {
+		t.Errorf("node.yml holds a shared ha key:\n%s", node)
+	}
+	// the pair's dmzd.yml, copied from the other node: the VIPs in ha_shared; now the whole node renders, the HA link with its address
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/dmzd.yml"), []byte("schema_version: 2\nha_shared:\n  vip: {lan: 192.168.77.1/24, wan: 203.0.113.12/29}\n"+
+		"  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  sync_key_file: /etc/dmz/ha/sync.key\n"), 0o600)
+	if rc, out, e := run(t, root, nil, "apply", "--root", root); rc != 0 {
+		t.Fatalf("apply with ha_shared: %d %s %s", rc, out, e)
+	}
+	if got := read(t, filepath.Join(nd, "10-dmz-ha.network")); !strings.Contains(got, "Address=192.168.255.1/30") {
+		t.Errorf("10-dmz-ha.network:\n%s", got)
 	}
 }

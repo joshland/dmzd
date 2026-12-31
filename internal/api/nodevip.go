@@ -9,13 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
-// Q-WEB-16 point 6, R-API-30: a change of the VIPs (ha.vip, each node's own node.yml) made in the page goes to both nodes of the pair. The peer is asked to
+// Q-WEB-16 point 6, R-API-30: a change of the VIPs (ha.vip, the pair's shared ha_shared since R-CFG-66) made in the page goes to both nodes of the pair. The peer is asked to
 // put the same ha.vip into its own document, plan it at the review, and apply it right after this node's apply under the same rollback window; a confirm
 // confirms the peer first, a rollback rolls both back. Contract: docs/contracts/peer-sync.md, "The VIPs from the page".
 const (
@@ -45,10 +44,12 @@ func vipSection(doc []byte) (json.RawMessage, error) {
 	return buf.Bytes(), nil
 }
 
-// changesVIP reports whether a document changes ha.vip against the one on disk.
+// changesVIP reports whether a document changes ha.vip against the one on disk. The VIPs are shared (dmzd.yml's ha_shared, R-CFG-66, Q-CFG-18), not a
+// node key, so the merged documents' ha.vip are compared.
 func (s *Service) changesVIP(doc []byte) bool {
-	keys, err := NodeChanges(docOnDisk(s.configPath()), doc)
-	return err == nil && slices.Contains(keys, "ha.vip")
+	a, e1 := vipSection(docOnDisk(s.configPath()))
+	b, e2 := vipSection(doc)
+	return e1 == nil && e2 == nil && !bytes.Equal(a, b)
 }
 
 // peerVIPDoc is this node's document with the peer's ha.vip put in: what the peer routes plan and apply.

@@ -299,6 +299,8 @@ func checkZones(cfgPath string) []Finding {
 			check = "config.legacy"
 		case strings.Contains(w, "("+config.HATimingKey+")"): // R-CFG-63: an HA timing value in both files
 			check = "config.ha_timing"
+		case strings.Contains(w, "("+config.HASharedKey+")"): // R-CFG-66: a shared HA key (vip, vrid, ...) in both files
+			check = "config.ha_shared"
 		}
 		out = append(out, Finding{Check: check, Level: Warn, Text: w})
 	}

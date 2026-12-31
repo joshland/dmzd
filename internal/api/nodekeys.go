@@ -10,12 +10,13 @@ import (
 )
 
 // Q-WEB-16: the page may change a few of the node's own keys (node.yml, R-CFG-58) through the ordinary plan, apply and confirm, each with the scope it
-// needs: the hostname and the prompt apply, the WAN and the VIPs admin. Any other node key stays root on the box only (R-CFG-60).
+// needs: the hostname and the prompt apply, the WAN admin. Any other node key stays root on the box only (R-CFG-60). The VIPs are no node key since
+// R-CFG-66 (Q-CFG-18): they are shared, in dmzd.yml's ha_shared, and a change of them is an ordinary shared change (R-API-30 still takes it to both nodes).
 func nodeKeyScope(key string) string {
 	switch key {
 	case "hostname", "prompt": // the prompt key: R-CFG-65, Q-CFG-16
 		return "apply"
-	case "wan", "ha.vip":
+	case "wan":
 		return "admin"
 	}
 	return ""
@@ -103,9 +104,6 @@ func (s *Service) checkNodeKeys(ctx context.Context, doc []byte) error {
 	}
 	var bad []string
 	for _, k := range keys {
-		if k == "ha.vip" && ScopeOf(ctx) == PeerScope { // R-API-30: the peer applies the VIPs a page changed on its pair node
-			continue
-		}
 		if need := nodeKeyScope(k); need == "" || !allows(ScopeOf(ctx), need) {
 			bad = append(bad, k)
 		}

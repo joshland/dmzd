@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-// Q-WEB-16, R-API-28: the node keys a page edit changes, and the scope each needs: the hostname apply, the WAN and ha.vip admin, the rest root only.
+// Q-WEB-16, R-API-28: the node keys a page edit changes, and the scope each needs: the hostname apply, the WAN admin, the rest root only. The shared part
+// of ha (R-CFG-66: vip, vrid) is no node key.
 func TestNodeChanges_RAPI28_KeysAndTheirScope(t *testing.T) {
 	b, err := os.ReadFile("../../examples/vip-ha/node-a.yml")
 	if err != nil {
@@ -28,7 +29,7 @@ func TestNodeChanges_RAPI28_KeysAndTheirScope(t *testing.T) {
 		{"a full hostname", "hostname: fw-a", "hostname: gw1.example.net", []string{"hostname"}, "apply"},
 		{"the prompt (R-CFG-65)", "hostname: ", "prompt: full\nhostname: ", []string{"prompt"}, "apply"},
 		{"the WAN gateway", "gateway: 203.0.113.1", "gateway: 203.0.113.6", []string{"wan"}, "admin"},
-		{"the VRRP id is not ha.vip", "vrid: 10", "vrid: 11", []string{"ha.vrid"}, ""},
+		{"the VRRP id is shared (R-CFG-66)", "vrid: 10", "vrid: 11", nil, ""},
 		{"a LAN address", "address: 10.20.0.2/24", "address: 10.20.0.4/24", []string{"lan"}, ""},
 	}
 	for _, tc := range tests {
@@ -58,7 +59,7 @@ func TestNodeChanges_RAPI28_KeysAndTheirScope(t *testing.T) {
 	}
 	end := strings.Index(doc[vip+7:], "\n  ") + vip + 7
 	moved := doc[:vip] + strings.Replace(doc[vip:end+1], ".1", ".5", 1) + doc[end+1:]
-	if got, _ := NodeChanges([]byte(doc), []byte(moved)); !reflect.DeepEqual(got, []string{"ha.vip"}) {
-		t.Errorf("a VIP moved: %v, want [ha.vip]", got)
+	if got, _ := NodeChanges([]byte(doc), []byte(moved)); got != nil {
+		t.Errorf("a VIP moved is a shared change (R-CFG-66), no node key: %v", got)
 	}
 }

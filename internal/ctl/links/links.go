@@ -86,14 +86,16 @@ func Spec() *cli.Spec {
 			{Name: "rm", Root: cli.RootYes, Help: "remove a link from node.yml (refused while something names it)", Flags: editFlags(),
 				Args: []*cli.Arg{{Name: "name", N: cli.One, Help: "the link's name"}}, Run: runRm},
 			{Name: "apply", Root: cli.RootYes, Help: "write the networkd files from node.yml (dmzd need not run)", Flags: applyFlags(), Run: runApply},
-			{Name: "role", Root: cli.RootYes, Help: "put a role and its address on a link: wan, lan or interface",
+			{Name: "role", Root: cli.RootYes, Help: "put a role on a link: wan, lan, interface or ha; its address when given",
 				Flags: append([]*cli.Flag{
 					{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "CIDR", Help: "the box's address on the link, with its prefix"},
 					{Names: []string{"--gateway"}, Dest: "gateway", Kind: cli.String, Metavar: "IP", Help: "the WAN's default gateway"},
 					{Names: []string{"--dhcp"}, Dest: "dhcp", Kind: cli.Bool, Help: "the WAN's address and gateway by DHCP"},
 					{Names: []string{"--dns"}, Dest: "dns", Kind: cli.String, Metavar: "A,B", Help: "the WAN's upstream resolvers"},
+					{Names: []string{"--peer"}, Dest: "peer", Kind: cli.String, Metavar: "IP", Help: "the HA link: the other node's address on it"},
+					{Names: []string{"--as"}, Dest: "as", Kind: cli.String, Metavar: "ROLE", Help: "the HA link: primary or secondary, this node's place in the pair"},
 				}, editFlags()...),
-				Args: []*cli.Arg{{Name: "link", N: cli.One, Help: "a link of node.yml (dmzctl links)"}, {Name: "role", N: cli.One, Help: "wan, lan or interface"}},
+				Args: []*cli.Arg{{Name: "link", N: cli.One, Help: "a link of node.yml (dmzctl links)"}, {Name: "role", N: cli.One, Help: "wan, lan, interface or ha"}},
 				Run:  runRole},
 			{Name: "legacy", Root: cli.RootYes, Help: "a links: left in dmzd.yml (before 2.5.31, or a dmzd.yml copied from the other node): show, --move or --discard",
 				Flags: []*cli.Flag{rootFlag,
@@ -524,7 +526,7 @@ func (e *env) edit(a *cli.Args, mut func(*config.Map) ([]string, error)) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	miss := missingRole(next) // R-CLI-124: one role set, the other not yet: node.yml is written, the files wait for both
+	miss := e.missing(next) // R-CLI-124: a role or an address not yet set: node.yml is written, the files wait until it is whole
 	if miss != nil {
 		if errs := validate.LinksOnly(next); len(errs) > 0 {
 			return c.Fail(problems("node.yml", errs))

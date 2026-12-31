@@ -57,7 +57,7 @@ A, as written under Options.
 
 ## Actions
 
-- [ ] R-CFG-64: `ha_shared:` split, merge, warnings, the write without the node permission, `migrate split` on a split box; R-CFG-58 amended.
-- [ ] R-CLI-124: the ha role by command, addresses optional.
-- [ ] SENSE-HA-TAKEOVER and TWO-FILES name the new layout.
+- [x] R-CFG-66 (R-CFG-64 was taken): `ha_shared:` split, merge, warnings, the write without the node permission, `migrate split` on a split box, the doctor's `config.ha_shared`, the API (R-API-28, R-API-30), the snippets; R-CFG-58 amended.
+- [x] R-CLI-124: the ha role by command, addresses optional.
+- [x] SENSE-HA-TAKEOVER and TWO-FILES name the new layout.
 - [ ] The pair sync carries `ha_shared` (as `ha_timing`, an open action of Q-CFG-15).

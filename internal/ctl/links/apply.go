@@ -120,7 +120,7 @@ func (e *env) apply(a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	if miss := missingRole(node); miss != nil {
+	if miss := e.missing(node); miss != nil {
 		return c.Failf("%s", missingText(miss))
 	}
 	files, err := e.render(node)

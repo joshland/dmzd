@@ -35,6 +35,14 @@ default. A copy still under `ha:` in `node.yml` is read as before; if both files
 (`config.ha_timing`); the next write moves it. The rest of `ha` (the role, the peer, the addresses, `takeback.mode` and `.max`) stays in `node.yml`.
 The pair sync does not carry `ha_timing` yet: set it on both nodes.
 
+**The pair's shared HA keys are in `dmzd.yml`** (R-CFG-66, Q-CFG-18, 2.5.37): `ha.vip` (every shared address), `vrid`, `auth_pass_file`,
+`sync_key_file` and `sync_port` belong under `ha_shared:` in `dmzd.yml`, the same text on both nodes ([ha-shared.yml](../snippets/ha-shared.yml)).
+`node.yml`'s `ha` keeps this node's own side: `enabled`, `role`, `interface` (the HA link and this node's address on it), `peer` and the rest; by
+command, `dmzctl links role LINK ha --address CIDR --peer IP --as primary|secondary`. A copy still under `ha:` in `node.yml` is read as before; if
+both files have a key, `dmzd.yml`'s is used and the doctor warns (`config.ha_shared`). `sudo dmzctl migrate split` on a box split before 2.5.37
+moves them now (the configuration is unchanged, the old files are kept as `.bak-DATE`); the next write does the same. A second node then needs only
+the first node's `dmzd.yml` and its own three HA facts.
+
 ## Who writes them
 
 | Writer | File |

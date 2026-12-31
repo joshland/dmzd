@@ -1,0 +1,6 @@
+# dmzd.yml part: the shared part of ha of the split-ha pair in node-ha-split.yml (R-CFG-66, Q-CFG-18): no `vip` (each slice carries its VIPs), the vrid
+# and the secret files, the same text on both nodes.
+ha_shared:
+  vrid: 20                                 # slice a is VRID 20, slice b VRID 21
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key

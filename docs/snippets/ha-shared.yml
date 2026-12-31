@@ -1,0 +1,9 @@
+# dmzd.yml part: the pair's shared part of ha under `ha_shared:` (R-CFG-66, Q-CFG-18), the same text on both nodes. Needs each node's own side of
+# ha in its node.yml (node-ha-vip.yml): role, interface, peer.
+ha_shared:
+  vip:                                    # the shared addresses that move with the active role
+    wan: 203.0.113.4/29                   # same network and prefix as the nodes' wan.address
+    lan: 10.10.0.254/24                   # same network and prefix as the nodes' lan.address
+  vrid: 10                                # VRRP router id (default 10)
+  auth_pass_file: /etc/dmz/ha/vrrp.secret # the VRRP password, at most 8 characters, the same file on both nodes
+  sync_key_file: /etc/dmz/ha/sync.key     # HMAC key of the guard and sync channel, >= 32 bytes, mode 0600, the same on both nodes

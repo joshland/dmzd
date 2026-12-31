@@ -2,7 +2,8 @@
 # carry traffic, each owns a slice of VIPs.
 # - No node IPv4 address on a live interface (Q-HA-49, Q-HA-58): the WAN and each zone name their `network`; every IPv4 address there is a slice's VIP. The node's own
 #   traffic on the LAN uses IPv6 link-local; its WAN egress is its slice's WAN VIP, so every slice has one. `address`, `secondary` and `address: dhcp` are refused.
-# - The secondary's node.yml: role: secondary, ha.interface 192.168.255.2/30, ha.peer 192.168.255.1; the same networks, slices and vrid.
+# - The secondary's node.yml: role: secondary, ha.interface 192.168.255.2/30, ha.peer 192.168.255.1; the same networks and slices.
+# - The vrid and the secret files are the pair's, in dmzd.yml (ha-shared-split.yml, R-CFG-66).
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}
   name: wan0
@@ -23,9 +24,6 @@ ha:
   role: primary
   interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}   # the HA link keeps its addresses
   peer: 192.168.255.2
-  vrid: 20                                 # slice a is VRID 20, slice b VRID 21
-  auth_pass_file: /etc/dmz/ha/vrrp.secret
-  sync_key_file: /etc/dmz/ha/sync.key
   slices:                                  # one VIP per LAN zone and one WAN VIP per slice; each node must own at least one
     - name: a
       owner: primary                       # the slice's owner carries it while both nodes are up
