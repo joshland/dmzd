@@ -4,6 +4,7 @@ package links
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,7 +60,7 @@ func (e *env) renderWith(node *config.Map, main []byte) (map[string]string, erro
 		}
 	}
 	if errs := validate.Validate(doc); len(errs) > 0 {
-		return nil, problems("the configuration", errs)
+		return nil, cli.Errorf("%v%s", problems("the configuration", errs), rangeHint(doc, errs))
 	}
 	m, err := model.Resolve(doc)
 	if err != nil {
@@ -72,6 +73,55 @@ func (e *env) renderWith(node *config.Map, main []byte) (map[string]string, erro
 		}
 	}
 	return out, nil
+}
+
+// rangeHint explains a LAN address inside the DHCP range (field, 2026-12-31: the second node of a pair took the first's dmzd.yml, whose
+// range held its LAN address): the range is the pair's (dmzd.yml), the address this node's, and the command that fixes it with the first free
+// address of the subnet outside the range, not the VIP and not the address now. Empty for every other problem.
+func rangeHint(doc any, errs []string) string {
+	hit := false
+	for _, e := range errs {
+		hit = hit || strings.HasPrefix(e, "lan.dhcp.range: contains lan.address")
+	}
+	m, _ := doc.(*config.Map)
+	lan, _ := get(m, "lan").(*config.Map)
+	dhcp, _ := get(lan, "dhcp").(*config.Map)
+	if !hit || lan == nil || dhcp == nil {
+		return ""
+	}
+	p, err := netip.ParsePrefix(str(get(lan, "address")))
+	lohi := strings.SplitN(str(get(dhcp, "range")), "-", 2)
+	if err != nil || len(lohi) != 2 {
+		return ""
+	}
+	lo, err1 := netip.ParseAddr(strings.TrimSpace(lohi[0]))
+	hi, err2 := netip.ParseAddr(strings.TrimSpace(lohi[1]))
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	var vip netip.Addr
+	ha, _ := get(m, "ha").(*config.Map)
+	if v, _ := get(ha, "vip").(*config.Map); v != nil {
+		if vp, err := netip.ParsePrefix(str(get(v, "lan"))); err == nil {
+			vip = vp.Addr()
+		}
+	}
+	link := str(get(lan, "link"))
+	if link == "" {
+		link = "lan0"
+	}
+	free := ""
+	for a := p.Masked().Addr().Next(); p.Contains(a) && p.Contains(a.Next()); a = a.Next() { // the last address is the broadcast
+		if (a.Compare(lo) < 0 || a.Compare(hi) > 0) && a != vip && a != p.Addr() {
+			free = fmt.Sprintf("%s/%d", a, p.Bits())
+			break
+		}
+	}
+	h := fmt.Sprintf("\nThis node's LAN address %s is inside the DHCP range %s - %s. The range is the pair's (dmzd.yml, zones), the address is this node's (node.yml):", p.Addr(), lo, hi)
+	if free != "" {
+		h += fmt.Sprintf(" give this node an address outside the range and not the other node's, for example\n  dmzctl links role %s lan --address %s --no-apply", link, free)
+	}
+	return h + "\nor move the range in dmzd.yml (then on both nodes)."
 }
 
 func problems(what string, errs []string) error {

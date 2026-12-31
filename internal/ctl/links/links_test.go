@@ -637,3 +637,31 @@ func TestLinks_RCLI124_LegacyMoveBesideRoles(t *testing.T) {
 		t.Errorf("after the move:\nnode.yml\n%s\ndmzd.yml\n%s", n, m)
 	}
 }
+
+// TestLinks_RCLI124_AddressInTheRangeSaysWhatToDo (field, 2026-12-31): a LAN address inside the pair's DHCP range (dmzd.yml copied from the
+// other node) is refused, and the message says which file holds which and gives the command with the first free address outside the range.
+func TestLinks_RCLI124_AddressInTheRangeSaysWhatToDo(t *testing.T) {
+	root := box(t, "ens16")
+	for _, v := range [][2]string{{"wan0", "100"}, {"lan0", "200"}} {
+		if rc, _, e := run(t, root, nil, "add", "vlan", v[0], "--on", "ens16", "--id", v[1], "--root", root); rc != 0 {
+			t.Fatalf("add %s: %d %s", v[0], rc, e)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/dmzd.yml"), []byte("schema_version: 3\nfirewall:\n  lan_to_wan: allow\nzones:\n  lan0:\n    dhcp:\n      enabled: true\n      range: 192.168.77.1 - 192.168.77.200\n"), 0o640)
+	if rc, out, e := run(t, root, nil, "role", "wan0", "wan", "--dhcp", "--no-apply", "--root", root); rc != 0 {
+		t.Fatalf("wan: %d %s %s", rc, out, e)
+	}
+	rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--address", "192.168.77.150/24", "--no-apply", "--root", root)
+	if rc == 0 {
+		t.Fatalf("an address inside the range is refused: %s", out)
+	}
+	for _, want := range []string{"lan.dhcp.range: contains lan.address (192.168.77.150)", "inside the DHCP range 192.168.77.1 - 192.168.77.200",
+		"the pair's (dmzd.yml, zones)", "dmzctl links role lan0 lan --address 192.168.77.201/24 --no-apply"} {
+		if !strings.Contains(e, want) {
+			t.Errorf("the message lacks %q:\n%s", want, e)
+		}
+	}
+	if rc, out, e := run(t, root, nil, "role", "lan0", "lan", "--address", "192.168.77.201/24", "--no-apply", "--root", root); rc != 0 {
+		t.Errorf("the suggested address is taken: %d %s %s", rc, out, e)
+	}
+}
