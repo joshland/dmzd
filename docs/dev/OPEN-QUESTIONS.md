@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-CFG-20](../decision/Q-CFG-20.md) | open | Where zones are defined: dmzd.yml zones, node.yml only attachments | A or B |
 
 ## Work lists that are not decisions
 
