@@ -189,7 +189,7 @@ package_dmzd-admin() {
 # meta package, no files, with the diag tier of packaging/deps.tsv (TestPKGBUILD_RCLI100_DmzdDiagHasTheDiagTier keeps them equal).
 package_dmzd-diag() {
   pkgdesc='dmzd diagnostics: every tool a diagnosis of the box may want (capture, paths, DNS, hardware, load); no files'
-  depends=(dmzd-tools lm_sensors pciutils numactl dmidecode tcpdump wireshark-cli mtr traceroute bind iperf3 iputils sysstat strace lsof openbsd-netcat socat nmap smartmontools htop iftop)
+  depends=(dmzd-tools lm_sensors pciutils numactl dmidecode tcpdump wireshark-cli mtr traceroute bind iperf3 iputils sysstat strace lsof openbsd-netcat socat fping nmap smartmontools htop iftop)
   optdepends=()
 }
 

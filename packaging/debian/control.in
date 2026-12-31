@@ -46,7 +46,7 @@ Architecture: all
 Depends: ${misc:Depends}, dmzd-tools (= ${source:Version}), @DIAG@
 Description: dmzd diagnostics: every tool a diagnosis of the box may want
  Meta package: capture (tcpdump, tshark), paths and latency (mtr, traceroute,
- irtt, iperf3), DNS (dig), the hardware (sensors, lspci, dmidecode, numactl,
+ irtt, iperf3, fping), DNS (dig), the hardware (sensors, lspci, dmidecode, numactl,
  smartctl), load over time (sysstat) and process tools (strace, lsof), so
  `dmzctl diag` collects everything and a remote session has what it needs.
  No files; nothing runs.

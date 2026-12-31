@@ -97,6 +97,7 @@ Nothing of dmzd needs these; `dmzctl diag` collects more with them and a remote 
 | lsof | `lsof` | `lsof` | `lsof` | `lsof` | `lsof` | dmzd-diag |
 | nc (port checks) | `openbsd-netcat` | `netcat-openbsd` | `netcat-openbsd` | `nmap-ncat` | `nmap-ncat` | dmzd-diag |
 | socat | `socat` | `socat` | `socat` | `socat` | `socat` | dmzd-diag |
+| fping (many hosts at once, loss and latency) | `fping` | `fping` | `fping` | `fping` | `fping?` | EPEL on CentOS |
 | nmap (what answers on a network) | `nmap` | `nmap` | `nmap` | `nmap` | `nmap` | dmzd-diag |
 | smartctl (disk health) | `smartmontools` | `smartmontools` | `smartmontools` | `smartmontools` | `smartmontools` | dmzd-diag |
 | htop | `htop` | `htop` | `htop` | `htop` | `htop?` | EPEL on CentOS |

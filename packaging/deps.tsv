@@ -43,6 +43,7 @@ diag	strace	strace	strace	strace	strace	strace	dmzd-diag
 diag	lsof	lsof	lsof	lsof	lsof	lsof	dmzd-diag
 diag	nc (port checks)	openbsd-netcat	netcat-openbsd	netcat-openbsd	nmap-ncat	nmap-ncat	dmzd-diag
 diag	socat	socat	socat	socat	socat	socat	dmzd-diag
+diag	fping (many hosts at once, loss and latency)	fping	fping	fping	fping	fping?	EPEL on CentOS
 diag	nmap (what answers on a network)	nmap	nmap	nmap	nmap	nmap	dmzd-diag
 diag	smartctl (disk health)	smartmontools	smartmontools	smartmontools	smartmontools	smartmontools	dmzd-diag
 diag	htop	htop	htop	htop	htop	htop?	EPEL on CentOS
