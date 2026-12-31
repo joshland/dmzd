@@ -47,6 +47,8 @@ type Service struct {
 
 	// PeerOverride replaces the peer client built from admin.peer (tests).
 	PeerOverride *PeerClient
+	// Migrations are the configuration's schema steps (R-MIG-28), dmzctl's, handed in by the daemon; nil: the routes say there are none here.
+	Migrations Migrations
 
 	// TokensPath is the token file the replication of R-API-23 reads and writes; empty: /etc/dmz/api-tokens.json under Root.
 	TokensPath string

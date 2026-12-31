@@ -18,6 +18,9 @@ import (
 // SchemaHeader carries the sender's schema number on every call to the peer; a node that predates it sends none, which reads as schema 2.
 const SchemaHeader = "X-DMZ-Schema"
 
+// schemaLatest is config.SchemaLatest, the newest schema this dmzd reads.
+const schemaLatest = config.SchemaLatest
+
 // peerSchemaDefault is the schema of a peer that does not say (a build before R-CFG-68): those were all at schema 2.
 const peerSchemaDefault = 2
 

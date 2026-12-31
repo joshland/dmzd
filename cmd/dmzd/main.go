@@ -13,6 +13,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
@@ -211,7 +212,8 @@ func cmdServe(args []string, stderr *os.File) int {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
-	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, TokensPath: *tokenFile, Root: os.Getenv("DMZ_ROOT"), Version: version.Version, PairProtocol: pairProtocolFromEnv(os.Getenv, stderr)}
+	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, TokensPath: *tokenFile, Root: os.Getenv("DMZ_ROOT"), Version: version.Version, PairProtocol: pairProtocolFromEnv(os.Getenv, stderr),
+		Migrations: migrate.ForDaemon(os.Getenv("DMZ_ROOT"))} // R-MIG-28
 	if followLayout {
 		svc.ResolveConfig = func() string { return config.Path(os.Getenv) }
 	}

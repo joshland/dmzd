@@ -356,6 +356,8 @@ func needScope(method, path string) string {
 		return "admin"
 	case path == "/v1/alerts/ack":
 		return "apply"
+	case path == MigrationsApplyPath: // R-MIG-28: the steps rewrite node.yml as well as dmzd.yml
+		return "admin"
 	case path == "/v1/sync/apply" || path == "/v1/sync/push":
 		return "apply"
 	case path == "/v1/sync/plan":

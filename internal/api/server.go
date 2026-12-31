@@ -517,6 +517,7 @@ func build(s *Service) (http.Handler, []string) {
 	interfaceRoutes(mux, s, reply)              // R-API-29
 	uplinkRoutes(mux, s, reply)                 // R-MWAN-8
 	peerVIPRoutes(mux, s, reply, body, fail)    // R-API-30
+	migrationRoutes(mux, s, reply, fail)        // R-MIG-28
 	vpnRoutes(mux, s, reply, body, fail)        // R-API-31
 	fwRoutes(mux, s, reply, body, fail)         // R-FW-60
 	vpnSiteRoutes(mux, s, reply, body, fail)    // R-API-32, R-API-33
