@@ -25,6 +25,15 @@ var roleKeys = []string{"wan", "lan", "ha", "interfaces", "uplinks"}
 // the renderer. With a role: the whole document (node.yml merged with dmzd.yml when that is there) is checked by validate.Validate, and the files are
 // every file the full render puts under /etc/systemd/network, the ones an apply would write.
 func (e *env) render(node *config.Map) (map[string]string, error) {
+	b, err := os.ReadFile(e.mainPath())
+	if err != nil {
+		b = nil
+	}
+	return e.renderWith(node, b)
+}
+
+// renderWith renders node.yml beside the given dmzd.yml text (nil: none), for a change to both files checked before either is written.
+func (e *env) renderWith(node *config.Map, main []byte) (map[string]string, error) {
 	roles := false
 	for _, k := range roleKeys {
 		roles = roles || get(node, k) != nil
@@ -36,7 +45,7 @@ func (e *env) render(node *config.Map) (map[string]string, error) {
 		return render.LinkFiles(model.ResolveLinksOnly(node)), nil
 	}
 	var doc any = node
-	if b, err := os.ReadFile(e.mainPath()); err == nil {
+	if b := main; b != nil {
 		nb, err := cli.Dump(node)
 		if err != nil {
 			return nil, err

@@ -169,3 +169,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-181](report-181.md) | a declared ethernet link's `match.name` took any text | fixed in 2.5.31 |
 | [report-182](report-182.md) | After a restart with another key, the split elector's slices come out differently from run to run (TestHost_RELECT21 fails in CI) | open |
 | [report-183](report-183.md) | keepalived hangs or crashes when the directory of the persistent-hold track file is missing, and the HA apply fails | fixed in 2.5.37 (schema-3) |
+| [report-184](report-184.md) | `dmzctl links legacy --move` refuses with "links in both" on a node that has its roles | fixed in 2.5.39 |

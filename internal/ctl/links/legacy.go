@@ -118,6 +118,10 @@ func runLegacy(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
+	out, _, err := config.DropKey(raw, "links")
+	if err != nil {
+		return c.Fail(err)
+	}
 	if move {
 		node, err := e.loadNode(true)
 		if err != nil {
@@ -127,7 +131,8 @@ func runLegacy(c *cli.Ctx, a *cli.Args) int {
 			return c.Failf("%s has links of its own: both cannot be in effect. `dmzctl links legacy --discard` removes dmzd.yml's", e.nodePath())
 		}
 		node.Set("links", get(main, "links"))
-		if _, err := e.render(node); err != nil {
+		if _, err := e.renderWith(node, out); err != nil { // beside dmzd.yml as it will be, without its links
+
 			return c.Fail(err)
 		}
 		text, err := cli.Dump(node)
@@ -143,10 +148,6 @@ func runLegacy(c *cli.Ctx, a *cli.Args) int {
 			return c.Fail(err)
 		}
 		c.Printf("moved the links to %s\n", e.nodePath())
-	}
-	out, _, err := config.DropKey(raw, "links")
-	if err != nil {
-		return c.Fail(err)
 	}
 	if err := config.AtomicWrite(e.mainPath()+".bak", raw, 0o600); err != nil {
 		return c.Fail(err)

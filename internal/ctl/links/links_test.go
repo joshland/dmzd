@@ -599,3 +599,41 @@ func TestLinks_RCFG68_NodeYmlFollowsThePairsSchema(t *testing.T) {
 		t.Errorf("node.yml follows dmzd.yml:\n%s", n)
 	}
 }
+
+// TestLinks_RCLI124_LegacyMoveBesideRoles (field, 2026-12-31): a node.yml with its roles (lan, wan) and a dmzd.yml that still holds links:
+// --move checks node.yml with the links beside dmzd.yml as it will be (without them), not as it is: before, the merge refused the links in both.
+func TestLinks_RCLI124_LegacyMoveBesideRoles(t *testing.T) {
+	root := box(t, "ens16")
+	for _, v := range [][2]string{{"wan0", "100"}, {"lan0", "200"}} {
+		if rc, _, e := run(t, root, nil, "add", "vlan", v[0], "--on", "ens16", "--id", v[1], "--root", root); rc != 0 {
+			t.Fatalf("add %s: %d %s", v[0], rc, e)
+		}
+	}
+	for _, r := range [][]string{{"lan0", "lan", "--address", "192.168.77.21/24"}, {"wan0", "wan", "--dhcp"}} {
+		if rc, out, e := run(t, root, nil, append(append([]string{"role"}, r...), "--no-apply", "--root", root)...); rc != 0 {
+			t.Fatalf("role %v: %d %s %s", r, rc, out, e)
+		}
+	}
+	np, mp := filepath.Join(root, "etc/dmz/node.yml"), filepath.Join(root, "etc/dmz/dmzd.yml")
+	nb, _ := os.ReadFile(np)
+	var links string // node.yml's top-level links: block, as text
+	in := false
+	for _, l := range strings.SplitAfter(string(nb), "\n") {
+		if l != "" && l[0] != ' ' && l[0] != '-' {
+			in = strings.HasPrefix(l, "links:")
+		}
+		if in {
+			links += l
+		}
+	}
+	rest, _, _ := config.DropKey(nb, "links")
+	_ = os.WriteFile(np, rest, 0o644)
+	_ = os.WriteFile(mp, []byte("schema_version: 3\nfirewall:\n  lan_to_wan: allow\n"+links), 0o640)
+	rc, out, e := run(t, root, nil, "legacy", "--move", "--root", root)
+	if rc != 0 || !strings.Contains(out, "moved the links") {
+		t.Fatalf("--move beside roles: %d %s %s", rc, out, e)
+	}
+	if n, m := read(t, np), read(t, mp); !strings.Contains(n, "links:") || strings.Contains(m, "links") {
+		t.Errorf("after the move:\nnode.yml\n%s\ndmzd.yml\n%s", n, m)
+	}
+}
