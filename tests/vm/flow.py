@@ -158,7 +158,10 @@ def boot(name, idx=1, push=True, **kw):
         sh(name, f"mv /usr/bin/{b}.new /usr/bin/{b} && chmod 755 /usr/bin/{b}")
     vm.put(name, os.path.join(REPO, "packaging/arch/dmz-provision-resume.service"), "/usr/lib/systemd/system/dmz-provision-resume.service")
     vm.put(name, os.path.join(REPO, "packaging/arch/dmzd.service"), "/usr/lib/systemd/system/dmzd.service")  # R-ALERT-11: its address families
-    sh(name, "systemctl daemon-reload && dmzctl journal on >/dev/null")
+    # the package's directories as this checkout has them: the base image's 1.40.77 package predates /var/lib/dmz/ha (2.5.15, R-HA-59), and keepalived
+    # 2.4.3 hangs in `keepalived -t` on a track_file in a missing directory beside vrrp_no_swap (V10, 2026-12-30)
+    vm.put(name, os.path.join(REPO, "packaging/arch/dmzd.tmpfiles"), "/usr/lib/tmpfiles.d/dmzd.conf")
+    sh(name, "systemd-tmpfiles --create /usr/lib/tmpfiles.d/dmzd.conf >/dev/null 2>&1; systemctl daemon-reload && dmzctl journal on >/dev/null")
 
 
 def reboot(name):
