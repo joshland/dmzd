@@ -21,6 +21,7 @@ TIERS = [
     ("ha-shared-wan", "Single-IP HA (`ha.wan.shared`)", "One WAN MAC and one DHCP address for the pair."),
     ("routing", "Routing (`wan.mode: bird`, `lan.mode: bird`, a peer with `routing: bird`)", ""),
     ("vpn", "VPN", ""),
+    ("diag", "Diagnostics (the dmzd-diag meta package)", "Nothing of dmzd needs these; `dmzctl diag` collects more with them and a remote session has what it needs."),
     ("build", "Building dmzd", ""),
     ("test", "Testing dmzd", "Every test that needs these skips without them."),
 ]
@@ -63,6 +64,7 @@ def render():
            "- **dmzd** (every package format): the *Always needed* tier.",
            "- **dmzd-features**: a meta package that depends on dmzd and every feature tier except build and test (DHCP, DNS, HA, HA with IPv6, single-IP HA, routing, VPN tools).",
            "  Install it for a box that may use any mode; install only dmzd and let the first apply add what the configuration needs.",
+           "- **dmzd-diag**: a meta package that depends on dmzd-tools and the *Diagnostics* tier: every tool a diagnosis may want. No files; nothing runs.",
            "- Build and test dependencies are for the containers and for developers, never for the installed package.", ""]
     return "\n".join(md)
 

@@ -60,6 +60,16 @@ Requires:       %{name} = %{version}-%{release}
 %description features
 Meta package: DHCP, DNS, high availability, single-IP HA, routing and VPN tools for a box that may run any mode of dmzd.
 
+%package diag
+Summary:        dmzd diagnostics: every tool a diagnosis of the box may want
+BuildArch:      noarch
+Requires:       %{name}-tools = %{version}-%{release}
+%include %{dmz_inc}/requires-diag.inc
+
+%description diag
+Meta package (R-CLI-100): capture, path and latency, DNS, hardware, load and process tools, so dmzctl diag collects everything and a
+remote session has what it needs. No files; nothing runs.
+
 %if %{with selinux}
 %package selinux
 Summary:        SELinux policy module for dmzd: the confined domain dmzd_t
@@ -237,6 +247,8 @@ MSG
 %{_datadir}/bash-completion/completions/dmzd-webbs
 
 %files features
+
+%files diag
 
 %if %{with selinux}
 # Fedora's SELinux packaging: the module is installed at priority 200 and the files whose context it changes are relabelled after the transaction

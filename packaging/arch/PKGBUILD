@@ -10,7 +10,7 @@
 # The version is taken from internal/version/version.go (CLAUDE.md, Versioning).
 
 pkgbase=dmzd
-pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-all dmzd-admin dmzd-prometheus terraform-provider-dmz)
+pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-all dmzd-admin dmzd-prometheus dmzd-diag terraform-provider-dmz)
 pkgver=2.5.39
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
@@ -182,6 +182,14 @@ package_dmzd-prometheus() {
 package_dmzd-admin() {
   pkgdesc='dmzd for the administrator: dmzctl, the web bootstrap and migrator (dmzd-webbs); no daemon'
   depends=(dmzd-tools "dmzd-webbs=$pkgver-$pkgrel")
+  optdepends=()
+}
+
+# dmzd-diag (R-CLI-100; owner, 2026-12-31: "a dmzd-diag pacakge that pulls in every possible dependency that diagnostics would want"): a
+# meta package, no files, with the diag tier of packaging/deps.tsv (TestPKGBUILD_RCLI100_DmzdDiagHasTheDiagTier keeps them equal).
+package_dmzd-diag() {
+  pkgdesc='dmzd diagnostics: every tool a diagnosis of the box may want (capture, paths, DNS, hardware, load); no files'
+  depends=(dmzd-tools lm_sensors pciutils numactl dmidecode tcpdump wireshark-cli mtr traceroute bind iperf3 iputils sysstat strace lsof openbsd-netcat socat nmap smartmontools htop iftop)
   optdepends=()
 }
 

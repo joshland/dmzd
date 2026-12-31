@@ -74,6 +74,34 @@ One WAN MAC and one DHCP address for the pair.
 |---|---|---|---|---|---|---|
 | traceroute (vpn trace; tracepath from iputils is the fallback) | `traceroute` | `traceroute` | `traceroute` | `traceroute` | `traceroute` | optional |
 
+## Diagnostics (the dmzd-diag meta package)
+
+Nothing of dmzd needs these; `dmzctl diag` collects more with them and a remote session has what it needs.
+
+| Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
+|---|---|---|---|---|---|---|
+| sensors (hardware sensors) | `lm_sensors` | `lm-sensors` | `lm-sensors` | `lm_sensors` | `lm_sensors` | dmzd-diag |
+| lspci (the NICs and their drivers) | `pciutils` | `pciutils` | `pciutils` | `pciutils` | `pciutils` | dmzd-diag |
+| numactl (NUMA layout) | `numactl` | `numactl` | `numactl` | `numactl` | `numactl` | dmzd-diag |
+| dmidecode (the board and firmware) | `dmidecode` | `dmidecode` | `dmidecode` | `dmidecode` | `dmidecode` | dmzd-diag |
+| tcpdump (packet capture) | `tcpdump` | `tcpdump` | `tcpdump` | `tcpdump` | `tcpdump` | dmzd-diag |
+| tshark (decoded capture) | `wireshark-cli` | `tshark` | `tshark` | `wireshark-cli` | `wireshark-cli` | Debian and Ubuntu ask whether non-root users may capture; the default (no) is right |
+| mtr (path loss and latency) | `mtr` | `mtr-tiny` | `mtr-tiny` | `mtr` | `mtr` | dmzd-diag |
+| traceroute | `traceroute` | `traceroute` | `traceroute` | `traceroute` | `traceroute` | dmzd-diag |
+| dig (DNS queries) | `bind` | `bind9-dnsutils` | `bind9-dnsutils` | `bind-utils` | `bind-utils` | dmzd-diag |
+| iperf3 (throughput) | `iperf3` | `iperf3` | `iperf3` | `iperf3` | `iperf3` | dmzd-diag |
+| irtt (latency and loss like a voice call; the failover test) | - | `irtt` | `irtt` | `irtt?` | - | not in Arch's repositories (AUR) or CentOS: install it by hand there |
+| ping, arping | `iputils` | `iputils-ping` `iputils-arping` | `iputils-ping` `iputils-arping` | `iputils` | `iputils` | dmzd-diag |
+| sar, iostat, mpstat (load over time) | `sysstat` | `sysstat` | `sysstat` | `sysstat` | `sysstat` | dmzd-diag |
+| strace | `strace` | `strace` | `strace` | `strace` | `strace` | dmzd-diag |
+| lsof | `lsof` | `lsof` | `lsof` | `lsof` | `lsof` | dmzd-diag |
+| nc (port checks) | `openbsd-netcat` | `netcat-openbsd` | `netcat-openbsd` | `nmap-ncat` | `nmap-ncat` | dmzd-diag |
+| socat | `socat` | `socat` | `socat` | `socat` | `socat` | dmzd-diag |
+| nmap (what answers on a network) | `nmap` | `nmap` | `nmap` | `nmap` | `nmap` | dmzd-diag |
+| smartctl (disk health) | `smartmontools` | `smartmontools` | `smartmontools` | `smartmontools` | `smartmontools` | dmzd-diag |
+| htop | `htop` | `htop` | `htop` | `htop` | `htop?` | EPEL on CentOS |
+| iftop (traffic by host) | `iftop` | `iftop` | `iftop` | `iftop` | `iftop?` | EPEL on CentOS |
+
 ## Building dmzd
 
 | Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
@@ -95,4 +123,5 @@ Every test that needs these skips without them.
 - **dmzd** (every package format): the *Always needed* tier.
 - **dmzd-features**: a meta package that depends on dmzd and every feature tier except build and test (DHCP, DNS, HA, HA with IPv6, single-IP HA, routing, VPN tools).
   Install it for a box that may use any mode; install only dmzd and let the first apply add what the configuration needs.
+- **dmzd-diag**: a meta package that depends on dmzd-tools and the *Diagnostics* tier: every tool a diagnosis may want. No files; nothing runs.
 - Build and test dependencies are for the containers and for developers, never for the installed package.

@@ -3,7 +3,7 @@
 
   gen-metadata.py TARGET                      print the lists (Depends:, Recommends:, Suggests:, Features-Depends:)
   gen-metadata.py debian|ubuntu --debian-dir D   write D/control (from D/control.in) and D/changelog
-  gen-metadata.py fedora|centos --rpm-dir D      write D/requires-core.inc and D/requires-features.inc for packaging/rpm/dmzd.spec
+  gen-metadata.py fedora|centos --rpm-dir D      write D/requires-core.inc, D/requires-features.inc and D/requires-diag.inc for packaging/rpm/dmzd.spec
 
 TARGET is debian, ubuntu, fedora or centos (arch is handled by its PKGBUILD). The version comes from internal/version/version.go.
 """
@@ -54,6 +54,7 @@ def lists(target):
         "Recommends": names(target, RECOMMENDS, core),
         "Suggests": names(target, SUGGESTS, core),
         "Features-Depends": names(target, RECOMMENDS + SUGGESTS, core),
+        "Diag-Depends": names(target, ["diag"], core),  # dmzd-diag: every tool a diagnosis may want (R-CLI-100)
     }
 
 
@@ -81,6 +82,7 @@ def main():
             "RECOMMENDS": ", ".join(ls["Recommends"]),
             "SUGGESTS": ", ".join(ls["Suggests"]),
             "FEATURES": ", ".join(ls["Features-Depends"]),
+            "DIAG": ", ".join(ls["Diag-Depends"]),
         })
         date = email.utils.formatdate(int(os.environ.get("SOURCE_DATE_EPOCH", "0")) or None)
         with open(os.path.join(d, "changelog"), "w") as f:
@@ -95,6 +97,9 @@ def main():
                     f.write("%s: %s\n" % ("Requires" if key == "Depends" else key, n))
         with open(os.path.join(d, "requires-features.inc"), "w") as f:
             for n in ls["Features-Depends"]:
+                f.write("Requires: %s\n" % n)
+        with open(os.path.join(d, "requires-diag.inc"), "w") as f:
+            for n in ls["Diag-Depends"]:
                 f.write("Requires: %s\n" % n)
     else:
         for k, vals in ls.items():
