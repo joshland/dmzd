@@ -7,6 +7,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -278,6 +279,10 @@ func isNegativeNumber(s string) bool {
 	return err == nil && strings.HasPrefix(s, "-")
 }
 
+// negativeSpan is a relative time such as -5m or -2h (journalctl's --since form, which `dmzctl diag --since` documents); no option looks like
+// one, so it is a value, not a flag (field, 2026-12-31: `--since "-2h"` was refused).
+var negativeSpan = regexp.MustCompile(`^-[0-9]+(\.[0-9]+)?(us|ms|s|sec|m|min|h|d|w)$`)
+
 // parseLevel reads the options and positionals of one level. A group takes its subcommand from the first positional and hands over the rest.
 func parseLevel(s *Spec, path []string, argv []string, args *Args) ([]string, *subCall, error) {
 	var pos []string
@@ -317,7 +322,7 @@ func parseLevel(s *Spec, path []string, argv []string, args *Args) ([]string, *s
 				continue
 			}
 			if !hasVal {
-				if i+1 >= len(argv) || (strings.HasPrefix(argv[i+1], "-") && !isNegativeNumber(argv[i+1]) && argv[i+1] != "-") {
+				if i+1 >= len(argv) || (strings.HasPrefix(argv[i+1], "-") && !isNegativeNumber(argv[i+1]) && !negativeSpan.MatchString(argv[i+1]) && argv[i+1] != "-") {
 					return nil, nil, &usageError{s, path, fmt.Sprintf("argument %s: expected one argument", flagName(f))}
 				}
 				i++

@@ -280,7 +280,7 @@ func TestDiag_RCLI100_WindowCollectsTheJournal(t *testing.T) {
 	e := newEnv(t)
 	out := filepath.Join(e.root, "w.tar.gz")
 	e.run.On(`^journalctl .*--since -5m`, apply.Result{Stdout: "Dec 04 03:23:54.066241 fw-main Keepalived_vrrp[541]: (DMZ) sent 0 priority\n"})
-	if rc := e.ctl("--since", "5m", "--out", out); rc != 0 {
+	if rc := e.ctl("--since", "-5m", "--out", out); rc != 0 { // the form the help names; "5m" reads the same (field 2026-12-31: "-2h" was refused as a flag)
 		t.Fatalf("rc %d %s", rc, e.err)
 	}
 	a := archive(t, out)
